@@ -64,6 +64,7 @@ import {
   setDiagnosticsMeta,
   setIgnoreDiagnosticSourcesMeta,
 } from './plugins/diagnostics.js';
+import { keepAttrsPlugin } from './plugins/keep-attrs.js';
 import { exampleNumbersPlugin } from './plugins/example-numbers.js';
 import { slashMenuPlugin } from './plugins/slash-menu.js';
 import {
@@ -266,6 +267,7 @@ export function createFwmdEditorState(
     dropCursor(),
     gapCursor(),
     tableEditing(),
+    keepAttrsPlugin(),
     wsDecorationsPlugin({
       initialHostWs: options.hostWs,
       onActiveWritingSystemChange: options.onActiveWritingSystemChange,

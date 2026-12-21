@@ -1,8 +1,16 @@
 import MarkdownIt from 'markdown-it';
-import type { Mark, Node as PmNode } from 'prosemirror-model';
+import type { Mark, MarkType, Node as PmNode } from 'prosemirror-model';
 import { fwmdSyntax } from 'markdown-it-fwmd';
 import { type Meta, parseFrontMatter } from 'markdown-it-fwmd/ws';
-import { extractFwmdAttrs } from './attrs.js';
+import {
+  type AttrPair,
+  elementAttrs,
+  extractFwmdAttrs,
+  hasElementAttrs,
+  languageOf,
+  mergeElementAttrs,
+  pickElementAttrs,
+} from './attrs.js';
 import { LineIndex, computeLfLineStarts } from './lines.js';
 import { fwmdSchema } from './schema.js';
 import { SourceMap } from './source-map.js';
@@ -55,6 +63,7 @@ const CONFLICT_OPEN_RE = /^<{7}(?:[ \t]|$)/;
 const CONFLICT_SEP_RE = /^={7}[ \t]*$/;
 const CONFLICT_CLOSE_RE = /^>{7}(?:[ \t]|$)/;
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const TRAILING_ATTRS_RE = /^\n[ \t\n]*\{[^\n]*\}[ \t]*(?=\n|$)/;
 const FENCE_CLOSE_RE = /^ {0,3}(`+|~+)[ \t]*$/;
 
 let sharedParser: MarkdownIt | undefined;
@@ -124,6 +133,23 @@ function buildMarkSet(stack: readonly Mark[]): readonly Mark[] {
   return set;
 }
 
+/**
+ * A mark carrying the attributes of its `{...}` block. `nest` records how deep it was, so that
+ * it is written back in the same order: which element wraps which decides the language that
+ * applies and what a viewer renders.
+ */
+function attributedMark(type: MarkType, attrs: Record<string, unknown>, stack: readonly Mark[]): Mark {
+  return type.create({ ...attrs, nest: stack.length });
+}
+
+/** em, strong, strike or code; one inside another of the same type adds to its attributes. */
+function delimiterMark(type: MarkType, pairs: AttrPair[] | null, stack: readonly Mark[]): Mark {
+  const own = elementAttrs(pairs);
+  const outer = [...stack].reverse().find((m) => m.type === type);
+  const attrs = outer ? mergeElementAttrs(pickElementAttrs(outer.attrs), own) : own;
+  return attributedMark(type, { ...attrs }, stack.filter((m) => m !== outer));
+}
+
 function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
   if (!children || children.length === 0) return [];
   const out: PmNode[] = [];
@@ -147,61 +173,51 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
       }
       case 'code_inline': {
         if (c.content.length > 0) {
-          const extraStack: Mark[] = [...stack, fwmdSchema.marks.code.create()];
-          if (c.attrs && c.attrs.length > 0) {
-            const a = extractFwmdAttrs(c.attrs, { withVia: true, withGuid: false });
-            extraStack.push(
-              fwmdSchema.marks.ws.create({
-                lang: a.lang,
-                via: a.via,
-                dir: a.dir,
-                id: a.id,
-                classes: a.classes,
-                extraAttrs: a.extraAttrs,
-              }),
-            );
-          }
-          out.push(fwmdSchema.text(c.content, buildMarkSet(extraStack)));
+          const code = delimiterMark(fwmdSchema.marks.code, c.attrs, stack);
+          out.push(fwmdSchema.text(c.content, buildMarkSet([...stack, code])));
         }
         break;
       }
       case 'em_open': {
-        stack.push(fwmdSchema.marks.em.create());
+        stack.push(delimiterMark(fwmdSchema.marks.em, c.attrs, stack));
         break;
       }
       case 'strong_open': {
-        stack.push(fwmdSchema.marks.strong.create());
+        stack.push(delimiterMark(fwmdSchema.marks.strong, c.attrs, stack));
         break;
       }
       case 's_open': {
-        stack.push(fwmdSchema.marks.strike.create());
+        stack.push(delimiterMark(fwmdSchema.marks.strike, c.attrs, stack));
         break;
       }
       case 'span_open': {
         const a = extractFwmdAttrs(c.attrs, { withVia: true, withGuid: false });
         stack.push(
-          fwmdSchema.marks.ws.create({
-            lang: a.lang,
-            via: a.via,
-            dir: a.dir,
-            id: a.id,
-            classes: a.classes,
-            extraAttrs: a.extraAttrs,
-          }),
+          attributedMark(
+            fwmdSchema.marks.ws,
+            { lang: a.lang, via: a.via, dir: a.dir, id: a.id, classes: a.classes, extraAttrs: a.extraAttrs },
+            stack,
+          ),
         );
         break;
       }
       case 'link_open': {
         const a = extractFwmdAttrs(c.attrs, { withVia: false, withGuid: true, omit: ['href', 'title'] });
         stack.push(
-          fwmdSchema.marks.link.create({
-            href: c.attrGet('href') || '',
-            title: c.attrGet('title'),
-            id: a.id,
-            classes: a.classes,
-            guid: a.guid,
-            extraAttrs: a.extraAttrs,
-          }),
+          attributedMark(
+            fwmdSchema.marks.link,
+            {
+              href: c.attrGet('href') || '',
+              title: c.attrGet('title'),
+              id: a.id,
+              classes: a.classes,
+              lang: c.attrGet('lang'),
+              dir: c.attrGet('dir'),
+              guid: a.guid,
+              extraAttrs: a.extraAttrs,
+            },
+            stack,
+          ),
         );
         break;
       }
@@ -239,6 +255,8 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
               title: c.attrGet('title'),
               id: a.id,
               classes: a.classes,
+              lang: c.attrGet('lang'),
+              dir: c.attrGet('dir'),
               guid: a.guid,
               extraAttrs: a.extraAttrs,
             },
@@ -300,7 +318,16 @@ function parseContainerChildren(cur: TokenCursor, closeType: string): PmNode[] {
   return children;
 }
 
+/** A block token's attributes, less those markdown-it itself writes from the syntax. */
+function blockAttrs(t: Token) {
+  const pairs = (t.attrs ?? []).filter(
+    ([k, v]) => k !== 'start' && !(k === 'style' && /^text-align:(left|center|right)$/.test(v)),
+  ) as AttrPair[];
+  return elementAttrs(pairs);
+}
+
 function parseTable(cur: TokenCursor): PmNode {
+  const tableAttrs = blockAttrs(cur.tokens[cur.idx]);
   cur.idx++; // table_open
   const rows: PmNode[] = [];
 
@@ -340,7 +367,7 @@ function parseTable(cur: TokenCursor): PmNode {
           if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === cellClose) cur.idx++;
           const para = fwmdSchema.nodes.paragraph.create(null, inlineNodes);
           const cellType = isHeader ? fwmdSchema.nodes.table_header : fwmdSchema.nodes.table_cell;
-          cells.push(cellType.create(align ? { align } : null, para));
+          cells.push(cellType.create({ ...blockAttrs(ct), align }, para));
         } else {
           cur.idx++;
         }
@@ -357,7 +384,7 @@ function parseTable(cur: TokenCursor): PmNode {
     const cell = fwmdSchema.nodes.table_cell.create(null, fwmdSchema.nodes.paragraph.create());
     rows.push(fwmdSchema.nodes.table_row.create(null, [cell]));
   }
-  return fwmdSchema.nodes.table.create(null, rows);
+  return fwmdSchema.nodes.table.create(tableAttrs, rows);
 }
 
 function parseList(cur: TokenCursor, ordered: boolean): PmNode {
@@ -373,6 +400,7 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
       break;
     }
     if (t.type === 'list_item_open') {
+      const itemAttrs = blockAttrs(t);
       cur.idx++;
       const itemBlocks: PmNode[] = [];
       while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'list_item_close') {
@@ -389,7 +417,7 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
       if (itemBlocks.length === 0) {
         itemBlocks.push(fwmdSchema.nodes.paragraph.create());
       }
-      items.push(fwmdSchema.nodes.list_item.create(null, itemBlocks));
+      items.push(fwmdSchema.nodes.list_item.create(itemAttrs, itemBlocks));
     } else {
       cur.idx++;
     }
@@ -402,16 +430,17 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
   if (ordered) {
     const startAttr = openTok.attrGet('start');
     const order = startAttr ? Number(startAttr) || 1 : 1;
-    return fwmdSchema.nodes.ordered_list.create({ order, tight }, items);
+    return fwmdSchema.nodes.ordered_list.create({ ...blockAttrs(openTok), order, tight }, items);
   }
   const bullet = openTok.markup === '*' || openTok.markup === '+' ? openTok.markup : '-';
-  return fwmdSchema.nodes.bullet_list.create({ tight, bullet }, items);
+  return fwmdSchema.nodes.bullet_list.create({ ...blockAttrs(openTok), tight, bullet }, items);
 }
 
 function parseBlockToken(cur: TokenCursor): PmNode | null {
   const t = cur.tokens[cur.idx];
   switch (t.type) {
     case 'paragraph_open': {
+      const paraAttrs = blockAttrs(t);
       cur.idx++;
       let inlineNodes: PmNode[] = [];
       while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'paragraph_close') {
@@ -421,7 +450,7 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
         }
       }
       if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === 'paragraph_close') cur.idx++;
-      return fwmdSchema.nodes.paragraph.create(null, inlineNodes);
+      return fwmdSchema.nodes.paragraph.create(paraAttrs, inlineNodes);
     }
 
     case 'heading_open': {
@@ -437,7 +466,7 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
       }
       if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === 'heading_close') cur.idx++;
       return fwmdSchema.nodes.heading.create(
-        { level, id: a.id, classes: a.classes, extraAttrs: a.extraAttrs },
+        { level, id: a.id, classes: a.classes, lang: a.lang, dir: a.dir, extraAttrs: a.extraAttrs },
         inlineNodes,
       );
     }
@@ -480,7 +509,7 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
 
     case 'hr': {
       cur.idx++;
-      return fwmdSchema.nodes.horizontal_rule.create();
+      return fwmdSchema.nodes.horizontal_rule.create(blockAttrs(t));
     }
 
     case 'fence': {
@@ -492,6 +521,8 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
         return fwmdSchema.nodes.gloss_block.create({
           id: a.id,
           classes: a.classes.length > 0 ? a.classes : ['gloss'],
+          lang: a.lang,
+          dir: a.dir,
           extraAttrs: a.extraAttrs,
           info: t.info || '',
           fence,
@@ -505,6 +536,8 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
           fence,
           id: a.id,
           classes: a.classes,
+          lang: a.lang,
+          dir: a.dir,
           extraAttrs: a.extraAttrs,
         },
         textNode,
@@ -613,6 +646,11 @@ export function parseFwmd(src: string): ParseResult {
       }
       if (rawStart < normCursor) rawStart = normCursor;
       if (rawEnd < rawStart) rawEnd = rawStart;
+      // `{...}` on its own line after a list or table belongs to it, though its token map stops short.
+      const trailing = TRAILING_ATTRS_RE.exec(norm.slice(rawEnd));
+      if (trailing && /^(bullet_list|ordered_list|table)$/.test(node.type.name) && hasElementAttrs(pickElementAttrs(node.attrs))) {
+        rawEnd += trailing[0].length;
+      }
     }
 
     const sepBefore = norm.slice(normCursor, rawStart);

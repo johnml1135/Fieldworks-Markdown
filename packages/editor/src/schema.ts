@@ -1,6 +1,12 @@
 import { Schema, type MarkSpec, type NodeSpec } from 'prosemirror-model';
 import { tableNodes } from 'prosemirror-tables';
-import { type AttrPair, toDomFwmdAttrs } from './attrs.js';
+import {
+  type AttrPair,
+  elementAttrSpec,
+  elementDomAttrs,
+  readElementDomAttrs,
+  toDomFwmdAttrs,
+} from './attrs.js';
 import { CUSTOM_BLOCK_HTML_POLICY, sanitizeUrl } from './html-sanitize.js';
 
 type DomAttrReader = { getAttribute?: (name: string) => string | null };
@@ -12,6 +18,11 @@ function parseClassesAttr(el: DomAttrReader): string[] {
 
 function parseWsDomAttrs(dom: unknown) {
   const el = dom as DomAttrReader;
+  const stored = readElementDomAttrs(dom);
+  if (stored) {
+    const via = stored.lang ? null : (stored.classes.find((c) => c === 'v' || c === 'a') ?? null);
+    return { ...stored, via, classes: stored.classes.filter((c) => c !== via) };
+  }
   const lang = el.getAttribute?.('lang')?.trim() || null;
   const rawDir = el.getAttribute?.('dir')?.trim().toLowerCase() || null;
   const dir = rawDir === 'ltr' || rawDir === 'rtl' || rawDir === 'auto' ? rawDir : null;
@@ -44,10 +55,50 @@ function parseWsDomAttrs(dom: unknown) {
   return { lang, via, dir, id, classes };
 }
 
+/** A parse rule that restores the FWMD attributes `elementDomAttrs` wrote. */
+function withStored(tag: string, extra: Record<string, unknown> = {}) {
+  return { tag, getAttrs: (dom: unknown) => ({ ...extra, ...readElementDomAttrs(dom) }) };
+}
+
+/** `['tag', attrs, 0]`, or `['tag', 0]` when there is nothing to say. */
+function contentDom(tag: string, attrs: Record<string, unknown>) {
+  const out = elementDomAttrs(attrs);
+  return Object.keys(out).length > 0 ? ([tag, out, 0] as const) : ([tag, 0] as const);
+}
+
+/** One table cell attribute, kept through the clipboard by the cell's `data-fwmd-attrs`. */
+function cellAttr(name: 'id' | 'classes' | 'lang' | 'dir' | 'extraAttrs') {
+  return {
+    default: name === 'classes' || name === 'extraAttrs' ? [] : null,
+    getFromDOM(dom: unknown) {
+      return readElementDomAttrs(dom)?.[name] ?? (name === 'classes' || name === 'extraAttrs' ? [] : null);
+    },
+    setDOMAttr(value: unknown, attrs: Record<string, unknown>) {
+      const stored = attrs['data-fwmd-attrs'] ? JSON.parse(String(attrs['data-fwmd-attrs'])) : {};
+      const out = elementDomAttrs({ ...stored, [name]: value });
+      const style = [attrs.style, out.style].filter(Boolean).join('; ');
+      Object.assign(attrs, out, style ? { style } : {});
+    },
+  };
+}
+
+/** `guid` travels among the stored extra attributes; links and images keep it in its own attribute. */
+function storedWithGuid(dom: unknown) {
+  const stored = readElementDomAttrs(dom);
+  if (!stored) return {};
+  const guid = stored.extraAttrs.find(([k]) => k === 'guid')?.[1] ?? null;
+  return { ...stored, guid, extraAttrs: stored.extraAttrs.filter(([k]) => k !== 'guid') };
+}
+
 const tables = tableNodes({
   tableGroup: 'block',
   cellContent: 'block+',
   cellAttributes: {
+    id: cellAttr('id'),
+    classes: cellAttr('classes'),
+    lang: cellAttr('lang'),
+    dir: cellAttr('dir'),
+    extraAttrs: cellAttr('extraAttrs'),
     align: {
       default: null,
       getFromDOM(dom) {
@@ -63,6 +114,15 @@ const tables = tableNodes({
     },
   },
 });
+
+const tableSpec: NodeSpec = {
+  ...tables.table,
+  attrs: elementAttrSpec(),
+  parseDOM: [withStored('table')],
+  toDOM(node) {
+    return ['table', elementDomAttrs(node.attrs), ['tbody', 0]];
+  },
+};
 
 const nodes: Record<string, NodeSpec> = {
   doc: {
@@ -85,9 +145,10 @@ const nodes: Record<string, NodeSpec> = {
   paragraph: {
     content: 'inline*',
     group: 'block',
-    parseDOM: [{ tag: 'p' }],
-    toDOM() {
-      return ['p', 0];
+    attrs: elementAttrSpec(),
+    parseDOM: [withStored('p')],
+    toDOM(node) {
+      return contentDom('p', node.attrs);
     },
   },
 
@@ -97,22 +158,12 @@ const nodes: Record<string, NodeSpec> = {
     defining: true,
     attrs: {
       level: { default: 1 },
-      id: { default: null },
-      classes: { default: [] as string[] },
-      extraAttrs: { default: [] as AttrPair[] },
+      ...elementAttrSpec(),
     },
-    parseDOM: [1, 2, 3, 4, 5, 6].map((level) => ({
-      tag: `h${level}`,
-      attrs: { level },
-    })),
+    parseDOM: [1, 2, 3, 4, 5, 6].map((level) => withStored(`h${level}`, { level })),
     toDOM(node) {
       const level = Math.max(1, Math.min(6, Number(node.attrs.level) || 1));
-      const domAttrs = toDomFwmdAttrs({
-        id: node.attrs.id,
-        classes: node.attrs.classes,
-        extraAttrs: node.attrs.extraAttrs,
-      });
-      return Object.keys(domAttrs).length > 0 ? [`h${level}`, domAttrs, 0] : [`h${level}`, 0];
+      return contentDom(`h${level}`, node.attrs);
     },
   },
 
@@ -128,9 +179,10 @@ const nodes: Record<string, NodeSpec> = {
 
   horizontal_rule: {
     group: 'block',
-    parseDOM: [{ tag: 'hr' }],
-    toDOM() {
-      return ['hr'];
+    attrs: elementAttrSpec(),
+    parseDOM: [withStored('hr')],
+    toDOM(node) {
+      return ['hr', elementDomAttrs(node.attrs)];
     },
   },
 
@@ -140,6 +192,7 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       order: { default: 1 },
       tight: { default: true },
+      ...elementAttrSpec(),
     },
     parseDOM: [
       {
@@ -147,12 +200,14 @@ const nodes: Record<string, NodeSpec> = {
         getAttrs(dom) {
           const el = dom as { getAttribute?: (name: string) => string | null };
           const start = el.getAttribute?.('start');
-          return { order: start ? +start : 1 };
+          return { order: start ? +start : 1, ...readElementDomAttrs(dom) };
         },
       },
     ],
     toDOM(node) {
-      return node.attrs.order === 1 ? ['ol', 0] : ['ol', { start: String(node.attrs.order) }, 0];
+      const domAttrs = elementDomAttrs(node.attrs);
+      if (node.attrs.order !== 1) domAttrs.start = String(node.attrs.order);
+      return ['ol', domAttrs, 0];
     },
   },
 
@@ -162,23 +217,26 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       tight: { default: true },
       bullet: { default: '-' },
+      ...elementAttrSpec(),
     },
-    parseDOM: [{ tag: 'ul' }],
-    toDOM() {
-      return ['ul', 0];
+    parseDOM: [withStored('ul')],
+    toDOM(node) {
+      return contentDom('ul', node.attrs);
     },
   },
 
   list_item: {
     content: 'block+',
     defining: true,
-    parseDOM: [{ tag: 'li' }],
-    toDOM() {
-      return ['li', 0];
+    attrs: elementAttrSpec(),
+    parseDOM: [withStored('li')],
+    toDOM(node) {
+      return contentDom('li', node.attrs);
     },
   },
 
   ...tables,
+  table: tableSpec,
 
   fenced_div: {
     content: 'block+',
@@ -193,19 +251,19 @@ const nodes: Record<string, NodeSpec> = {
       extraAttrs: { default: [] as AttrPair[] },
       fence: { default: ':::' },
     },
-    parseDOM: [{ tag: 'div[data-fwmd-div]' }],
-    toDOM(node) {
-      const domAttrs = toDomFwmdAttrs(
-        {
-          id: node.attrs.id,
-          classes: node.attrs.classes,
-          lang: node.attrs.lang,
-          via: node.attrs.via,
-          dir: node.attrs.dir,
-          extraAttrs: node.attrs.extraAttrs,
+    parseDOM: [
+      {
+        tag: 'div[data-fwmd-div]',
+        getAttrs(dom) {
+          const stored = readElementDomAttrs(dom);
+          if (!stored) return {};
+          const via = stored.lang ? null : (stored.classes.find((c) => c === 'v' || c === 'a') ?? null);
+          return { ...stored, via, classes: stored.classes.filter((c) => c !== via) };
         },
-        'fwmd-div',
-      );
+      },
+    ],
+    toDOM(node) {
+      const domAttrs = elementDomAttrs(node.attrs, 'fwmd-div');
       domAttrs['data-fwmd-div'] = 'true';
       return ['div', domAttrs, 0];
     },
@@ -215,23 +273,15 @@ const nodes: Record<string, NodeSpec> = {
     group: 'block',
     atom: true,
     attrs: {
-      id: { default: null },
+      ...elementAttrSpec(),
       classes: { default: ['gloss'] as string[] },
-      extraAttrs: { default: [] as AttrPair[] },
       info: { default: '' },
       fence: { default: '```' },
       raw: { default: '' },
     },
-    parseDOM: [{ tag: 'pre.fwmd-gloss' }],
+    parseDOM: [withStored('pre.fwmd-gloss')],
     toDOM(node) {
-      const domAttrs = toDomFwmdAttrs(
-        {
-          id: node.attrs.id,
-          classes: node.attrs.classes,
-          extraAttrs: node.attrs.extraAttrs,
-        },
-        'fwmd-gloss',
-      );
+      const domAttrs = elementDomAttrs(node.attrs, 'fwmd-gloss');
       return ['pre', domAttrs, ['code', String(node.attrs.raw || '')]];
     },
   },
@@ -245,17 +295,11 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       info: { default: '' },
       fence: { default: '```' },
-      id: { default: null },
-      classes: { default: [] as string[] },
-      extraAttrs: { default: [] as AttrPair[] },
+      ...elementAttrSpec(),
     },
-    parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }],
+    parseDOM: [{ ...withStored('pre'), preserveWhitespace: 'full' }],
     toDOM(node) {
-      const domAttrs = toDomFwmdAttrs({
-        id: node.attrs.id,
-        classes: node.attrs.classes,
-        extraAttrs: node.attrs.extraAttrs,
-      });
+      const domAttrs = elementDomAttrs(node.attrs);
       if (node.attrs.info) domAttrs['data-info'] = String(node.attrs.info);
       return ['pre', domAttrs, ['code', 0]];
     },
@@ -298,7 +342,7 @@ const nodes: Record<string, NodeSpec> = {
       id: { default: null },
       classes: { default: [] as string[] },
       guid: { default: null },
-      extraAttrs: { default: [] as AttrPair[] },
+      ...elementAttrSpec(),
     },
     parseDOM: [
       {
@@ -318,17 +362,13 @@ const nodes: Record<string, NodeSpec> = {
             id: el.getAttribute?.('id') || null,
             classes: parseClassesAttr(el),
             guid: el.getAttribute?.('data-guid') || el.getAttribute?.('guid') || null,
+            ...storedWithGuid(dom),
           };
         },
       },
     ],
     toDOM(node) {
-      const domAttrs = toDomFwmdAttrs({
-        id: node.attrs.id,
-        classes: node.attrs.classes,
-        guid: node.attrs.guid,
-        extraAttrs: node.attrs.extraAttrs,
-      });
+      const domAttrs = elementDomAttrs(node.attrs);
       domAttrs['src'] = String(node.attrs.src || '');
       domAttrs['alt'] = String(node.attrs.alt || '');
       if (node.attrs.title) domAttrs['title'] = String(node.attrs.title);
@@ -362,6 +402,7 @@ const marks: Record<string, MarkSpec> = {
       id: { default: null },
       classes: { default: [] as string[] },
       extraAttrs: { default: [] as AttrPair[] },
+      nest: { default: 0 },
     },
     parseDOM: [
       { tag: 'span[data-fwmd-ws]', getAttrs: parseWsDomAttrs },
@@ -370,14 +411,7 @@ const marks: Record<string, MarkSpec> = {
       { tag: 'span.fwmd-a', getAttrs: parseWsDomAttrs },
     ],
     toDOM(mark) {
-      const domAttrs = toDomFwmdAttrs({
-        lang: mark.attrs.lang,
-        via: mark.attrs.via,
-        dir: mark.attrs.dir,
-        id: mark.attrs.id,
-        classes: mark.attrs.classes,
-        extraAttrs: mark.attrs.extraAttrs,
-      });
+      const domAttrs = elementDomAttrs(mark.attrs);
       domAttrs['data-fwmd-ws'] = 'true';
       return ['span', domAttrs, 0];
     },
@@ -391,7 +425,8 @@ const marks: Record<string, MarkSpec> = {
       id: { default: null },
       classes: { default: [] as string[] },
       guid: { default: null },
-      extraAttrs: { default: [] as AttrPair[] },
+      ...elementAttrSpec(),
+      nest: { default: 0 },
     },
     parseDOM: [
       {
@@ -410,17 +445,13 @@ const marks: Record<string, MarkSpec> = {
             id: el.getAttribute?.('id') || null,
             classes: parseClassesAttr(el),
             guid: el.getAttribute?.('data-guid') || el.getAttribute?.('guid') || null,
+            ...storedWithGuid(dom),
           };
         },
       },
     ],
     toDOM(mark) {
-      const domAttrs = toDomFwmdAttrs({
-        id: mark.attrs.id,
-        classes: mark.attrs.classes,
-        guid: mark.attrs.guid,
-        extraAttrs: mark.attrs.extraAttrs,
-      });
+      const domAttrs = elementDomAttrs(mark.attrs);
       domAttrs['href'] = String(mark.attrs.href || '');
       if (mark.attrs.title) domAttrs['title'] = String(mark.attrs.title);
       return ['a', domAttrs, 0];
@@ -428,32 +459,36 @@ const marks: Record<string, MarkSpec> = {
   },
 
   em: {
-    parseDOM: [{ tag: 'em' }, { tag: 'i' }],
-    toDOM() {
-      return ['em', 0];
+    attrs: { ...elementAttrSpec(), nest: { default: 0 } },
+    parseDOM: [withStored('em'), withStored('i')],
+    toDOM(mark) {
+      return contentDom('em', mark.attrs);
     },
   },
 
   strong: {
-    parseDOM: [{ tag: 'strong' }, { tag: 'b' }],
-    toDOM() {
-      return ['strong', 0];
+    attrs: { ...elementAttrSpec(), nest: { default: 0 } },
+    parseDOM: [withStored('strong'), withStored('b')],
+    toDOM(mark) {
+      return contentDom('strong', mark.attrs);
     },
   },
 
   strike: {
-    parseDOM: [{ tag: 's' }, { tag: 'del' }, { tag: 'strike' }],
-    toDOM() {
-      return ['s', 0];
+    attrs: { ...elementAttrSpec(), nest: { default: 0 } },
+    parseDOM: [withStored('s'), withStored('del'), withStored('strike')],
+    toDOM(mark) {
+      return contentDom('s', mark.attrs);
     },
   },
 
   code: {
     code: true,
-    excludes: 'em strong strike code',
-    parseDOM: [{ tag: 'code' }],
-    toDOM() {
-      return ['code', 0];
+    excludes: 'code',
+    attrs: { ...elementAttrSpec(), nest: { default: 0 } },
+    parseDOM: [withStored('code')],
+    toDOM(mark) {
+      return contentDom('code', mark.attrs);
     },
   },
 };

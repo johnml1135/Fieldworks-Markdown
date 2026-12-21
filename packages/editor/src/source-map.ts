@@ -202,6 +202,8 @@ class BlockAligner {
             this.flushMarks(this.mdPos);
           }
           this.skipHorizontalWs();
+          this.skipAttrBlock();
+          this.skipHorizontalWs();
           if (this.raw[this.mdPos] === '|') this.mdPos++;
           pmCell += cell.nodeSize;
         }
@@ -375,9 +377,13 @@ class BlockAligner {
       common++;
     }
 
-    // Close marks from innermost (end of prev) back to `common`
-    for (let i = prev.length - 1; i >= common; i--) {
-      this.skipClosingMark(prev[i]);
+    // Close the marks that end here, innermost first: take whichever one's syntax comes next.
+    const closing = prev.slice(common);
+    while (closing.length > 0) {
+      let i = closing.length - 1;
+      while (i >= 0 && !this.closesHere(closing[i])) i--;
+      const [mark] = closing.splice(i < 0 ? closing.length - 1 : i, 1);
+      this.skipClosingMark(mark);
     }
 
     // Open new marks from `common` to end of `nextMarks`
@@ -388,11 +394,29 @@ class BlockAligner {
     this.activeMarks = nextMarks;
   }
 
+  private closesHere(mark: Mark): boolean {
+    const at = (s: string) => this.raw.startsWith(s, this.mdPos);
+    switch (mark.type.name) {
+      case 'link':
+      case 'ws':
+        return at(']') || at('>');
+      case 'strong':
+        return at('**') || at('__');
+      case 'em':
+        return at('*') || at('_');
+      case 'strike':
+        return at('~~');
+      default:
+        return at('`') || at(' `');
+    }
+  }
+
   private skipClosingMark(mark: Mark): void {
     const name = mark.type.name;
     if (name === 'link') {
       if (this.raw[this.mdPos] === '>') {
         this.mdPos++;
+        this.skipAttrBlock();
       } else if (this.raw[this.mdPos] === ']') {
         this.mdPos++;
         this.skipLinkTail();
@@ -413,22 +437,26 @@ class BlockAligner {
         this.mdPos++;
       }
       while (this.mdPos < this.raw.length && this.raw[this.mdPos] === '`') this.mdPos++;
+      this.skipAttrBlock();
       return;
     }
     if (name === 'strike') {
       if (this.raw.startsWith('~~', this.mdPos)) this.mdPos += 2;
+      this.skipAttrBlock();
       return;
     }
     if (name === 'strong') {
       if (this.raw.startsWith('**', this.mdPos) || this.raw.startsWith('__', this.mdPos)) {
         this.mdPos += 2;
       }
+      this.skipAttrBlock();
       return;
     }
     if (name === 'em') {
       if (this.raw[this.mdPos] === '*' || this.raw[this.mdPos] === '_') {
         this.mdPos++;
       }
+      this.skipAttrBlock();
     }
   }
 
@@ -530,7 +558,8 @@ class BlockAligner {
 
   private skipAttrBlock(): void {
     if (this.raw[this.mdPos] !== '{') return;
-    const m = /^\{[^}\n]*\}/.exec(this.raw.slice(this.mdPos));
+    // A quoted value may hold a `}`.
+    const m = /^\{(?:"(?:\\.|[^"\\\n])*"|[^}"\n])*\}/.exec(this.raw.slice(this.mdPos));
     if (m) this.mdPos += m[0].length;
   }
 

@@ -24,6 +24,8 @@ import type {
   ToggleWritingSystemOptions,
   WritingSystemOverride,
 } from './host.js';
+import { languageOf, pickElementAttrs } from './attrs.js';
+import { attrsChangedOnPurpose } from './plugins/keep-attrs.js';
 import { getWsResolverFromState } from './plugins/ws-decorations.js';
 import { fwmdSchema } from './schema.js';
 import { createWsResolver, getMetaDefaults } from './ws-resolve.js';
@@ -196,10 +198,11 @@ function toggleListType(targetName: 'bullet_list' | 'ordered_list'): Command {
       if (dispatch) {
         const listPos = state.selection.$from.before(otherDepth);
         const listNode = state.selection.$from.node(otherDepth);
-        const attrs =
-          targetName === 'ordered_list'
-            ? { order: 1, tight: listNode.attrs.tight !== false }
-            : { bullet: '-', tight: listNode.attrs.tight !== false };
+        const attrs = {
+          ...pickElementAttrs(listNode.attrs),
+          ...(targetName === 'ordered_list' ? { order: 1 } : { bullet: '-' }),
+          tight: listNode.attrs.tight !== false,
+        };
         dispatch(state.tr.setNodeMarkup(listPos, targetType, attrs));
       }
       return true;
@@ -245,20 +248,66 @@ export function insertHorizontalRule(): Command {
   };
 }
 
+/** Toggles bold, italic or strikethrough. It can come off code, but is not put onto it. */
+function toggleEmphasis(type: MarkType): Command {
+  const { code } = fwmdSchema.marks;
+  return (state, dispatch, view) => {
+    const { from, to, empty, $from } = state.selection;
+    const onCode: [number, number][] = [];
+    let other = false;
+    if (empty) {
+      const marks = state.storedMarks ?? $from.marks();
+      if (code.isInSet(marks) && !type.isInSet(marks)) return false;
+    } else {
+      state.doc.nodesBetween(from, to, (node, pos) => {
+        if (!node.isInline) return true;
+        if (code.isInSet(node.marks) && !type.isInSet(node.marks)) {
+          onCode.push([Math.max(from, pos), Math.min(to, pos + node.nodeSize)]);
+        } else other = true;
+        return false;
+      });
+      if (onCode.length > 0 && !other) return false;
+    }
+    return toggleMark(type)(
+      state,
+      dispatch &&
+        ((tr) => {
+          for (const [a, b] of onCode) tr.removeMark(a, b, type);
+          dispatch(tr);
+        }),
+      view,
+    );
+  };
+}
+
 export function toggleBold(): Command {
-  return toggleMark(fwmdSchema.marks.strong);
+  return toggleEmphasis(fwmdSchema.marks.strong);
 }
 
 export function toggleItalic(): Command {
-  return toggleMark(fwmdSchema.marks.em);
+  return toggleEmphasis(fwmdSchema.marks.em);
 }
 
 export function toggleStrike(): Command {
-  return toggleMark(fwmdSchema.marks.strike);
+  return toggleEmphasis(fwmdSchema.marks.strike);
 }
 
+/** Code takes no emphasis of its own, so turning it on removes bold, italic and strikethrough. */
 export function toggleCode(): Command {
-  return toggleMark(fwmdSchema.marks.code);
+  const { code, em, strong, strike } = fwmdSchema.marks;
+  return (state, dispatch, view) =>
+    toggleMark(code)(
+      state,
+      dispatch &&
+        ((tr) => {
+          if (!isMarkActive(state, code)) {
+            const { from, to } = state.selection;
+            for (const type of [em, strong, strike]) tr.removeMark(from, to, type).removeStoredMark(type);
+          }
+          dispatch(tr);
+        }),
+      view,
+    );
 }
 
 export function getActiveLinkAttrs(
@@ -410,6 +459,34 @@ export function insertTable(rows = 3, cols = 3): Command {
 }
 
 /**
+ * Removes the language from bold, italic, links and the like that lie wholly inside the range,
+ * so that the writing system chosen for the range is the one that shows. Returns how many
+ * languages still set around the range a new span has to go inside.
+ */
+function clearLanguageWithin(tr: EditorState['tr'], from: number, to: number): number {
+  let outer = 0;
+  const inside: { from: number; to: number; mark: Mark }[] = [];
+  tr.doc.nodesBetween(from, to, (node, pos, parent, index) => {
+    if (!node.isInline || !parent) return true;
+    for (const mark of node.marks) {
+      if (mark.type === fwmdSchema.marks.ws || !languageOf(mark.attrs)) continue;
+      let start = pos;
+      let end = pos + node.nodeSize;
+      for (let i = index - 1; i >= 0 && mark.isInSet(parent.child(i).marks); i--) start -= parent.child(i).nodeSize;
+      for (let i = index + 1; i < parent.childCount && mark.isInSet(parent.child(i).marks); i++) end += parent.child(i).nodeSize;
+      if (start >= from && end <= to) inside.push({ from: pos, to: pos + node.nodeSize, mark });
+      else outer = Math.max(outer, Number(mark.attrs.nest ?? 0) + 1);
+    }
+    return false;
+  });
+  for (const { from: a, to: b, mark } of inside) {
+    const classes = (mark.attrs.classes as string[]).filter((c) => c !== 'v' && c !== 'a');
+    tr.removeMark(a, b, mark).addMark(a, b, mark.type.create({ ...mark.attrs, lang: null, dir: null, classes, nest: 0 }));
+  }
+  return outer;
+}
+
+/**
  * Toggles a `ws` mark on the current selection or stored marks.
  * If an identical `ws` mark is already active, removes it; if a different `ws` mark
  * is active, replaces it.
@@ -461,10 +538,12 @@ export function toggleWritingSystem(opts: ToggleWritingSystemOptions): Command {
 
     if (dispatch) {
       let tr = state.tr.removeMark(from, to, wsType);
+      const outer = clearLanguageWithin(tr, from, to);
       if (!(sawTextOrInline && allHaveExact)) {
-        tr = tr.addMark(from, to, newMark);
+        // `nest` puts the new span inside any bold or link that keeps a language of its own.
+        tr = tr.addMark(from, to, outer ? wsType.create({ ...newMark.attrs, nest: outer }) : newMark);
       }
-      dispatch(tr);
+      dispatch(tr.setMeta(attrsChangedOnPurpose, true));
     }
     return true;
   };

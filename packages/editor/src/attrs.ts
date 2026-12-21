@@ -125,3 +125,109 @@ export function toDomFwmdAttrs(attrs: AttrBlockInput, baseClass?: string): Recor
   }
   return out;
 }
+
+/** The attributes a construct keeps: every key of its `{...}` block, `.v` and `.a` among the classes. */
+export interface ElementAttrs {
+  id: string | null;
+  classes: string[];
+  lang: string | null;
+  dir: string | null;
+  extraAttrs: AttrPair[];
+}
+
+/** Node or mark spec attributes for `ElementAttrs`. */
+export function elementAttrSpec(): Record<string, { default: unknown }> {
+  return {
+    id: { default: null },
+    classes: { default: [] },
+    lang: { default: null },
+    dir: { default: null },
+    extraAttrs: { default: [] },
+  };
+}
+
+export function elementAttrs(pairs: AttrPair[] | null | undefined): ElementAttrs {
+  const { id, classes, lang, dir, extraAttrs } = extractFwmdAttrs(pairs, { withVia: false });
+  return { id, classes, lang, dir, extraAttrs };
+}
+
+/** The `ElementAttrs` of a node or mark; a ws mark's or div's `via` becomes a class. */
+export function pickElementAttrs(attrs: Record<string, unknown>): ElementAttrs {
+  const classes = [...((attrs.classes as string[] | undefined) ?? [])];
+  const via = attrs.via as string | null | undefined;
+  if (via && !classes.includes(via)) classes.push(via);
+  const extraAttrs = [...((attrs.extraAttrs as AttrPair[] | undefined) ?? [])];
+  if (attrs.guid) extraAttrs.unshift(['guid', String(attrs.guid)]);
+  return {
+    id: (attrs.id as string | null) ?? null,
+    classes,
+    lang: (attrs.lang as string | null) ?? null,
+    dir: (attrs.dir as string | null) ?? null,
+    extraAttrs,
+  };
+}
+
+export function hasElementAttrs(a: ElementAttrs): boolean {
+  return !!(a.id || a.lang || a.dir || a.classes.length || a.extraAttrs.length);
+}
+
+/** Both sets of attributes; where they disagree the inner one wins. */
+export function mergeElementAttrs(outer: ElementAttrs, inner: ElementAttrs): ElementAttrs {
+  const extra = new Map(outer.extraAttrs);
+  for (const [k, v] of inner.extraAttrs) extra.set(k, v);
+  return {
+    id: inner.id ?? outer.id,
+    classes: [...new Set([...outer.classes, ...inner.classes])],
+    lang: inner.lang ?? outer.lang,
+    dir: inner.dir ?? outer.dir,
+    extraAttrs: [...extra],
+  };
+}
+
+/** The language marking among a construct's attributes, or null when it has none. */
+export function languageOf(
+  attrs: Record<string, unknown>,
+): { lang: string | null; via: 'v' | 'a' | null; dir: string | null } | null {
+  const classes = (attrs.classes as string[] | undefined) ?? [];
+  const lang = (attrs.lang as string | null) || null;
+  const dir = (attrs.dir as string | null) || null;
+  const via =
+    (attrs.via as 'v' | 'a' | null) ||
+    (lang ? null : classes.includes('v') ? 'v' : classes.includes('a') ? 'a' : null);
+  return lang || via || dir ? { lang, via, dir } : null;
+}
+
+const DOM_ATTR = 'data-fwmd-attrs';
+const SAFE_NAME = /^[^\s{}="'<>\/]+$/;
+
+/** `toDOM` attributes that survive the clipboard: the visible ones plus the whole set as JSON. */
+export function elementDomAttrs(attrs: Record<string, unknown>, baseClass?: string): Record<string, string> {
+  const a = pickElementAttrs(attrs);
+  const out = toDomFwmdAttrs(a, baseClass);
+  if (hasElementAttrs(a)) out[DOM_ATTR] = JSON.stringify(a);
+  return out;
+}
+
+/** Reads what `elementDomAttrs` wrote; null when the element carries none or it is not well formed. */
+export function readElementDomAttrs(dom: unknown): ElementAttrs | null {
+  const json = (dom as { getAttribute?: (n: string) => string | null }).getAttribute?.(DOM_ATTR);
+  if (!json) return null;
+  let v: Partial<ElementAttrs>;
+  try {
+    v = JSON.parse(json) as Partial<ElementAttrs>;
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== 'object') return null;
+  const name = (x: unknown): x is string => typeof x === 'string' && SAFE_NAME.test(x);
+  const text = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null);
+  return {
+    id: name(v.id) ? v.id : null,
+    classes: Array.isArray(v.classes) ? v.classes.filter(name) : [],
+    lang: text(v.lang),
+    dir: text(v.dir),
+    extraAttrs: Array.isArray(v.extraAttrs)
+      ? v.extraAttrs.filter((p): p is AttrPair => Array.isArray(p) && name(p[0]) && typeof p[1] === 'string')
+      : [],
+  };
+}
