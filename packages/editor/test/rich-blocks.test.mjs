@@ -82,3 +82,13 @@ test('current and source modes keep the markup visible for a custom-style div', 
   assert.ok(h.container.textContent.includes('custom-style="Example Sentence"'));
   h.destroy();
 });
+
+test('rich: host resolveImageSrc maps the picture src but the text keeps the original path', () => {
+  const src = '![A hut](pictures/hut.jpg)\n';
+  const h = mountTestEditor(src, { resolveImageSrc: (s) => `https://webview.test/doc/${s}` });
+  h.editor.setMode('rich');
+  const img = h.pmEl().querySelector('.fwmd-figure img');
+  assert.equal(img.getAttribute('src'), 'https://webview.test/doc/pictures/hut.jpg');
+  assert.equal(h.editor.getText(), src);
+  h.destroy();
+});

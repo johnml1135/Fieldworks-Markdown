@@ -119,6 +119,14 @@ function localRootsFor(extensionUri: vscode.Uri, document: vscode.TextDocument):
   return roots;
 }
 
+/** Webview URI of the document's folder, or undefined where relative pictures cannot load (untitled, remote schemes). */
+function documentBaseUri(webview: vscode.Webview, document: vscode.TextDocument): string | undefined {
+  if (document.uri.scheme !== 'file') return undefined;
+  const folder = vscode.Uri.joinPath(document.uri, '..');
+  const uri = webview.asWebviewUri(folder).toString();
+  return uri.endsWith('/') ? uri : `${uri}/`;
+}
+
 class LiveSession {
   readonly uriKey: string;
   activeWs: ActiveSpanInfo | null = null;
@@ -530,6 +538,7 @@ export class FwmdCustomEditorProvider
       scriptUri,
       styleUri,
       nonce,
+      baseUri: documentBaseUri(panel.webview, document),
     });
 
     const session = new LiveSession(document, panel, {

@@ -1,6 +1,7 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import type { EditorView, NodeView } from 'prosemirror-view';
 import { toDomFwmdAttrs } from '../attrs.js';
+import type { FwmdEditorHost } from '../host.js';
 
 /**
  * Draws a picture as the image plus its caption (the Markdown alt text), so the
@@ -13,7 +14,11 @@ export class ImageNodeView implements NodeView {
   private caption: HTMLElement;
   private node: PmNode;
 
-  constructor(node: PmNode, view: EditorView) {
+  constructor(
+    node: PmNode,
+    view: EditorView,
+    private readonly host: FwmdEditorHost = {},
+  ) {
     this.node = node;
     const doc = view.dom.ownerDocument;
     this.dom = doc.createElement('span');
@@ -38,7 +43,8 @@ export class ImageNodeView implements NodeView {
     )) {
       this.img.setAttribute(k, v);
     }
-    this.img.setAttribute('src', String(attrs.src || ''));
+    const src = String(attrs.src || '');
+    this.img.setAttribute('src', this.host.resolveImageSrc ? this.host.resolveImageSrc(src) : src);
     this.img.setAttribute('alt', String(attrs.alt || ''));
     if (attrs.title) this.img.setAttribute('title', String(attrs.title));
     this.caption.textContent = String(attrs.alt || '');

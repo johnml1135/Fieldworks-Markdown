@@ -536,7 +536,7 @@ export function createFwmdEditor(
         spellcheck: host.spellcheck ? 'true' : 'false',
       },
       nodeViews: {
-        image: (node, editorView) => new ImageNodeView(node, editorView),
+        image: (node, editorView) => new ImageNodeView(node, editorView, host),
         gloss_block: (node, editorView, getPos, decorations) =>
           new GlossNodeView(
             node,
