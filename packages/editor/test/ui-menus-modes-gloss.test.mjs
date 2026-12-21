@@ -992,28 +992,22 @@ test('gloss-nodeview: picker click writes the picked sense into \\sn with one di
 
     // gloss kind with gloss and guid: one dispatch, \\sn written
     nextResult = { gloss: 'baby', guid: G };
-    const dispatches = [];
-    const orig = h.editor.view.dispatch.bind(h.editor.view);
-    h.editor.view.dispatch = (tr) => {
-      if (tr.docChanged) dispatches.push(tr);
-      return orig(tr);
-    };
+    const changesBefore = h.changes.length;
     h.clickButton(btn('ge'));
     await flush();
-    assert.equal(dispatches.length, 1);
+    assert.equal(h.changes.length - changesBefore, 1);
     assert.equal(snLine().split(/\s+/)[1], G);
     h.assertValidMarkdown('picker gloss sn');
 
     // morpheme kind with text and guid: single dispatch, \\sn replaced
     const G2 = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
     nextResult = { text: 'mwanaa', guid: G2 };
-    dispatches.length = 0;
+    const changesMid = h.changes.length;
     h.clickButton(btn('mb'));
     await flush();
-    assert.equal(dispatches.length, 1);
+    assert.equal(h.changes.length - changesMid, 1);
     assert.equal(snLine().split(/\s+/)[1], G2);
     h.assertValidMarkdown('picker morpheme sn');
-    h.editor.view.dispatch = orig;
     assert.deepEqual(h.uncaughtErrors, []);
   } finally {
     h.destroy();

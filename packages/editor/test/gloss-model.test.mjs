@@ -354,11 +354,13 @@ test('a later hand edit resets the picked sense to *', () => {
   assert.equal(snLine(serializeGlossTiers(m)).split(/\s+/)[1], '*');
 });
 
-test('a new \\sn tier is appended after the existing tiers, ft included', () => {
-  const m = parseGlossTiers(pickRaw);
+test('a new \\sn tier is appended after the existing single tiers (ps) and before the free tiers (ft)', () => {
+  const raw = pickRaw.replace('\\ft', '\\ps-en   PRON-TNS-V-FV N\n\\ft');
+  const m = parseGlossTiers(raw);
+  assert.equal(m.ok, true);
   setMorphSense(m, 0, 0, G1);
   const lines = serializeGlossTiers(m).split('\n');
   const marker = (l) => l.match(/^\\([a-z]+)/)[1];
-  assert.deepEqual(lines.map(marker), ['tx', 'mb', 'ge', 'ft', 'sn']);
+  assert.deepEqual(lines.map(marker), ['tx', 'mb', 'ge', 'ps', 'sn', 'ft']);
   assert.deepEqual(diags(lines.join('\n')), []);
 });
