@@ -154,12 +154,18 @@ body.vscode-dark,
   cursor: text;
 }
 
-.fwmd-pm .fwmd-caption:empty::before {
+.fwmd-pm .fwmd-caption p {
+  display: inline;
+  margin: 0;
+}
+
+.fwmd-pm .fwmd-caption .fwmd-caption-empty::before {
   content: attr(data-placeholder);
   opacity: 0.5;
 }
 
-.fwmd-pm .fwmd-caption:focus {
+.fwmd-pm .fwmd-caption:focus,
+.fwmd-pm .fwmd-caption:focus-within {
   outline: 1px solid var(--fwmd-border);
   outline-offset: 1px;
 }

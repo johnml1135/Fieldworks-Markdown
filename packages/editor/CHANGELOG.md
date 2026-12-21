@@ -2,6 +2,10 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
+## Unreleased
+
+- A picture caption keeps its formatting (emphasis, language spans) rendered while it is edited in Rich mode: it is now a small nested editor, so the Writer never sees markup (#36).
+
 ## 0.2.0 - 2026-12-21
 
 - A picture caption can be edited in Rich mode: it is a plain-text field on the image node view that changes only the caption; the stored text always re-parses to the same picture (#35).
