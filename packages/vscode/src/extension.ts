@@ -18,11 +18,13 @@ export type {
   CustomBlockRenderResult,
   CustomBlockRenderer,
   FwmdApi,
+  LiveEditor,
   PickerContext,
   PickerKind,
   PickerProvider,
   PickerRequest,
   PickerResult,
+  RevealRangeOptions,
   WritingSystemMap,
   WritingSystemOverride,
   WritingSystemProvider,
@@ -192,6 +194,11 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     onDidChangeActiveWritingSystem: liveEditor.onDidChangeActiveWritingSystem,
     getVisibleLiveDocuments: () => liveEditor.getVisibleLiveDocuments(),
     onDidChangeVisibleLiveDocuments: liveEditor.onDidChangeVisibleLiveDocuments,
+    getActiveLiveEditor: () => undefined,
+    onDidChangeActiveLiveEditor: new vscode.EventEmitter<never>().event,
+    onDidChangeLiveEditorSelection: new vscode.EventEmitter<never>().event,
+    onDidChangeLiveEditorVisibleRanges: new vscode.EventEmitter<never>().event,
+    revealRange: async () => false,
   };
 }
 
