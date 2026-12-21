@@ -716,8 +716,10 @@ test('regression 3: editing a fenced_div preserves fwmd-ws-div on an adjacent fe
   assert.equal(firstDivDecos[0].type.attrs.dir, 'rtl');
 });
 
-test("regression 4: font-family CSS escaping escapes \\\\ and ' cleanly", () => {
-  assert.equal(escapeCssFontName("Foo\\Bar'Baz"), "Foo\\\\Bar\\'Baz");
+test("regression 4: font-family CSS escaping strips what could leave the font name", () => {
+  assert.equal(escapeCssFontName("Foo\\Bar'Baz"), 'FooBarBaz');
+  assert.equal(escapeCssFontName("X';color:red\f\u0000</style>"), 'Xcolor:red/style');
+  assert.equal(escapeCssFontName('Noto Sans Tamil'), 'Noto Sans Tamil');
 
   const src = 'Text [word]{lang=seh}.';
   const parsed = parseFwmd(src);
@@ -737,7 +739,7 @@ test("regression 4: font-family CSS escaping escapes \\\\ and ' cleanly", () => 
   const wPos = findTextOffset(state.doc, 'word');
   const decos = wsDecorationsPluginKey.getState(state).decorations.find(wPos, wPos + 4);
   assert.equal(decos.length, 1);
-  assert.ok(decos[0].type.attrs.style.includes("font-family: 'Charis\\\\Test\\'Font'"));
+  assert.ok(decos[0].type.attrs.style.includes("font-family: 'CharisTestFont'"));
 });
 
 test('regression 5: external setText resets history state so undo returns false and cannot revert onto synced text', () => {
