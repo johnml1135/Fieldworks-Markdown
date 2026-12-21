@@ -318,3 +318,45 @@ l3-check-bad-guid-picture:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
+l2-gloss-sn:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l2-gloss-sn-star:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-sn-misaligned:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-sn-bad-guid:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-sn-suffix:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-sn-no-mb:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-gloss-sn-multiword:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-sn-duplicate:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail

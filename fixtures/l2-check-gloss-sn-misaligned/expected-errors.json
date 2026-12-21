@@ -1,0 +1,9 @@
+[
+  {
+    "severity": "error",
+    "code": "fwmd.gloss.misaligned",
+    "line": 11,
+    "column": 1,
+    "endColumn": 4
+  }
+]

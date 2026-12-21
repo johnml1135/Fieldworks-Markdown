@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  editMorphCell,
   isValidBcp47Tag,
   morphsOfToken,
   parseGlossTiers,
@@ -206,4 +207,91 @@ test('parseGlossTiers preserves invalidTag flags, tierOrder, and separator-only 
   assert.equal(sepOnly.ok, true);
   if (!sepOnly.ok) return;
   assert.deepEqual(sepOnly.words, [{ tx: 'foobar', morphs: [{ mb: '---', ge: '---' }, { mb: '=', ge: '=' }] }]);
+});
+
+const SN_A = '3f2b8c1e-5a7d-4e90-b1c2-0a9d6e4f7b31';
+const SN_B = '7c4d9a02-1b6e-4f38-8d5a-2e1f0c9b6a47';
+
+test('\\sn tier round-trips byte-identical and aligns to the morphemes', () => {
+  const raw = [
+    '\\tx-seh  ndapalita           bukhu',
+    '\\mb-seh  nda- pa-  lit -a    bukhu',
+    '\\ge-en   1SG- PST- buy -FV   book',
+    '\\ps-en   PRO- TAM- V   -SFX  N',
+    `\\sn      ${SN_A} * ${SN_B} * ${SN_A}`,
+    "\\ft-en   'I bought a book.'",
+  ].join('\n');
+  const parsed = parseGlossTiers(raw);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.hasSn, true);
+  assert.deepEqual(parsed.words.flatMap((w) => w.morphs.map((m) => m.sn)), [SN_A, '*', SN_B, '*', SN_A]);
+  assert.equal(serializeGlossTiers(parsed), raw);
+});
+
+test('\\sn survives editing a gloss, mb or ps cell and keeps its alignment', () => {
+  const raw = [
+    '\\tx-seh  ndapalita',
+    '\\mb-seh  nda- pa- lit -a',
+    '\\ge-en   1SG- PST- buy -FV',
+    `\\sn      ${SN_A} * ${SN_B} *`,
+  ].join('\n');
+  const parsed = parseGlossTiers(raw);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  parsed.words[0].morphs[2].ge = 'purchase';
+  parsed.words[0].morphs[0].mb = 'ndi-';
+  const ser = serializeGlossTiers(parsed);
+  const again = parseGlossTiers(ser);
+  assert.equal(again.ok, true);
+  if (!again.ok) return;
+  assert.deepEqual(again.words[0].morphs.map((m) => m.sn), [SN_A, '*', SN_B, '*']);
+  assert.equal(again.words[0].morphs[2].ge, 'purchase');
+  assert.match(ser, new RegExp(`\\\\sn {6}${SN_A} \\* ${SN_B} \\*$`, 'm'));
+});
+
+test('\\sn misalignment, bad GUID and a language suffix are rejected', () => {
+  const base = ['\\tx-seh  ab', '\\mb-seh  a-b', '\\ge-en   x-y'];
+  const bad = (sn) => parseGlossTiers([...base, sn].join('\n'));
+  assert.equal(bad(`\\sn      ${SN_A}`).reason, 'misaligned');
+  assert.equal(bad(`\\sn      ${SN_A} not-a-guid`).reason, 'bad-guid');
+  assert.equal(bad(`\\sn-en   ${SN_A} *`).reason, 'bad-line');
+  assert.equal(parseGlossTiers(['\\tx-seh  ab', `\\sn      ${SN_A}`].join('\n')).reason, 'missing-tier');
+});
+
+function snModel() {
+  const parsed = parseGlossTiers(
+    [
+      '\\tx-seh  ndapalita',
+      '\\mb-seh  nda- pa- lit -a',
+      '\\ge-en   1SG- PST- buy -FV',
+      '\\ps-en   PRO- TAM- V   -SFX',
+      `\\sn      ${SN_A} ${SN_B} ${SN_A} ${SN_B}`,
+      "\\ft-en   'I bought.'",
+    ].join('\n'),
+  );
+  assert.equal(parsed.ok, true);
+  return parsed;
+}
+const sns = (m) => m.words[0].morphs.map((x) => x.sn);
+
+test('editing mb or ge sets that morpheme sn to *; ps and ft leave sn alone', () => {
+  let m = snModel();
+  editMorphCell(m, 0, 2, 'ge', 'purchase');
+  assert.deepEqual(sns(m), [SN_A, SN_B, '*', SN_B]);
+  m = snModel();
+  editMorphCell(m, 0, 0, 'mb', 'ndi-');
+  assert.deepEqual(sns(m), ['*', SN_B, SN_A, SN_B]);
+  m = snModel();
+  editMorphCell(m, 0, 1, 'ps', 'TNS-');
+  m.freeTiers[0].text = 'changed';
+  assert.deepEqual(sns(m), [SN_A, SN_B, SN_A, SN_B]);
+  assert.equal(parseGlossTiers(serializeGlossTiers(m)).ok, true);
+});
+
+test('an edit that leaves the cell value unchanged keeps sn', () => {
+  const m = snModel();
+  editMorphCell(m, 0, 1, 'ge', 'PST-');
+  editMorphCell(m, 0, 0, 'mb', 'nda-');
+  assert.deepEqual(sns(m), [SN_A, SN_B, SN_A, SN_B]);
 });

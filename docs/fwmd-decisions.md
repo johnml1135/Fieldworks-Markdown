@@ -98,3 +98,5 @@ Vern tested `markdown-it-fwmd` 0.1.0 and asked for four changes; each is decided
 ## Owner decisions, 2026-12-15
 
 33. A picture with no GUID is a new picture: valid FWMD, and readers and the canonical form keep its path, caption and attributes. FieldWorks assigns the GUID when the Guide goes back into FieldWorks. Spec R-L3-5; fixtures `l3-picture-guid`, `l3-picture-new`; issue #1.
+
+34. Issue #2, the `\sn` sense tier: an optional gloss tier `\sn` holds one sense GUID per morpheme of `\mb`, or `*` for a morpheme with no sense (a typed gloss). It is a flat token list, takes no language suffix, and misalignment or a bad GUID are errors (R-L2-12). Renderers do not display it (no HTML row, no LaTeX line); importers such as FieldWorks may use it to set `WfiMorphBundle.Sense`. Unknown tiers stay errors. In the editor, a hand edit of a morpheme's `\mb` or `\ge` sets its `\sn` token to `*`, because a kept GUID would claim a sense the text no longer shows; editing `\ps` or `\ft` leaves it alone.

@@ -575,10 +575,11 @@ end
 -- Gloss fences
 ---------------------------------------------------------------------------
 
-local FALLBACK = { tx = 'vernacular', mb = 'vernacular', ge = 'analysis', ps = 'analysis', ft = 'analysis', lt = 'analysis', nt = 'analysis' }
+local FALLBACK = { tx = 'vernacular', mb = 'vernacular', ge = 'analysis', ps = 'analysis', sn = 'analysis', ft = 'analysis', lt = 'analysis', nt = 'analysis' }
 
-local KNOWN = { tx = true, mb = true, ge = true, ps = true, ft = true, lt = true, nt = true }
-local SINGLE = { tx = true, mb = true, ge = true, ps = true }
+local KNOWN = { tx = true, mb = true, ge = true, ps = true, sn = true, ft = true, lt = true, nt = true }
+local SINGLE = { tx = true, mb = true, ge = true, ps = true, sn = true }
+local GUID_PAT = '^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$'
 
 -- tokens -> words -> morphemes. A token joins its neighbour when it ends with
 -- "-" or "=" or the neighbour starts with one. Inside a token, "-" and "=" separate morphemes.
@@ -646,8 +647,25 @@ local function parse_gloss(text, fence_line)
         elseif not KNOWN[mk] then
           report('error', 'fwmd.gloss.unknown-tier', lineno, 'unknown tier marker \\' .. mk, gloss_at(lineno, raw, 1, 4))
           ok = false
+        elseif mk == 'sn' and tag then
+          -- \sn holds sense GUIDs, not language text: it takes no language suffix.
+          report('error', 'fwmd.gloss.bad-line', lineno, '\\sn takes no language suffix', first_tok)
+          ok = false
         else
           local invalid = false
+          if mk == 'sn' then
+            local pos = 4
+            while true do
+              local a, b = raw:find('%S+', pos)
+              if not a then break end
+              local tok = raw:sub(a, b)
+              if tok ~= '*' and not tok:match(GUID_PAT) then
+                report('error', 'fwmd.gloss.bad-guid', lineno, '\\sn: not a GUID or *: ' .. tok, gloss_at(lineno, raw, a, b + 1))
+                ok = false
+              end
+              pos = b + 1
+            end
+          end
           local marker_at = gloss_at(lineno, raw, 1, tag and (5 + #tag) or 4)
           local tag_at
           if tag then tag_at = gloss_at(lineno, raw, tag == '' and 4 or 5, math.max(5 + #tag, 5)) end
@@ -656,7 +674,7 @@ local function parse_gloss(text, fence_line)
             invalid = true
           elseif tag then
             check_declared(tag, lineno, tag_at)
-          else
+          elseif mk ~= 'sn' then
             local def = ctx[FALLBACK[mk]]
             if not def then
               report('error', 'fwmd.gloss.missing-lang', lineno,
@@ -692,6 +710,10 @@ local function parse_gloss(text, fence_line)
     report('error', 'fwmd.gloss.missing-tier', by.ps.line, '\\ps needs \\mb and \\ge: it aligns to the morphemes', by.ps.at)
     return nil
   end
+  if by.sn and not by.mb then
+    report('error', 'fwmd.gloss.missing-tier', by.sn.line, '\\sn needs \\mb and \\ge: it aligns to the morphemes', by.sn.at)
+    return nil
+  end
   if by.mb then
     g.mbwords = words_of_line(by.mb.text)
     g.gewords = words_of_line(by.ge.text)
@@ -710,6 +732,17 @@ local function parse_gloss(text, fence_line)
       if #g.mbwords[i] ~= #g.gewords[i] then
         report('error', 'fwmd.gloss.misaligned', by.ge.line,
           'word ' .. i .. ': \\ge has ' .. #g.gewords[i] .. ' morphemes, \\mb has ' .. #g.mbwords[i], by.ge.at)
+        return nil
+      end
+    end
+    if by.sn then
+      local nmorph = 0
+      for _, w in ipairs(g.mbwords) do nmorph = nmorph + #w end
+      local nsn = 0
+      for _ in by.sn.text:gmatch('%S+') do nsn = nsn + 1 end
+      if nsn ~= nmorph then
+        report('error', 'fwmd.gloss.misaligned', by.sn.line,
+          '\\sn has ' .. nsn .. ' senses, \\mb has ' .. nmorph .. ' morphemes', by.sn.at)
         return nil
       end
     end
@@ -772,6 +805,7 @@ local function gloss_html(g, id, label, kind, ext)
     ncols = #g.txwords
   end
   for _, t in ipairs(g.tiers) do
+   if t.marker ~= 'sn' then
     local a = html_lang_attrs(tier_tag(t))
     local row = '<tr class="' .. t.marker .. '">'
     if t.marker == 'tx' then
@@ -788,6 +822,7 @@ local function gloss_html(g, id, label, kind, ext)
       row = row .. '<td' .. (ncols > 1 and (' colspan="' .. ncols .. '"') or '') .. a .. '>' .. esc(t.text) .. '</td>'
     end
     out[#out + 1] = row .. '</tr>'
+   end
   end
   out[#out + 1] = '</table></div>'
   return table.concat(out, '\n')
@@ -810,7 +845,9 @@ local function gloss_latex(g, id, kind)
   local gll_done = false
   for _, t in ipairs(g.tiers) do
     local tag = tier_tag(t)
-    if t.marker == 'tx' then
+    if t.marker == 'sn' then
+      -- not shown
+    elseif t.marker == 'tx' then
       o[#o + 1] = latex_lang(tag, t.text) .. '\\\\'
     elseif t.marker == 'ps' then
       o[#o + 1] = '\\\\ ' .. join(g.pswords, tag)

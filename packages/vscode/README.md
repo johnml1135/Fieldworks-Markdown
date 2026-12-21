@@ -18,7 +18,7 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
   - **`Rich`**: True WYSIWYG editing with dual fonts, RTL isolation, inline `fwmd.*` diagnostics, and per-block verbatim Markdown round-tripping.
   - **`Current`**: Shows colored FWMD syntax highlighting inline for the paragraph under the caret while keeping headings, tables, and glosses WYSIWYG.
   - **`Source`**: Switches cleanly back to VS Code's native plain-text Markdown editor (also available from the title bar or **`FieldWorks Markdown: Open as Plain Text`**).
-- **FLEx-style interlinear glosses (`{.gloss}`):** Interactive wrapping morpheme/word grid for `\tx`, `\mb`, `\ge`, `\ps`, `\ft`, `\lt`, and `\nt` tiers, with automatic alignment checking.
+- **FLEx-style interlinear glosses (`{.gloss}`):** Interactive wrapping morpheme/word grid for `\tx`, `\mb`, `\ge`, `\ps`, `\sn` (sense GUIDs, not displayed), `\ft`, `\lt`, and `\nt` tiers, with automatic alignment checking.
 - **Keyboard-first commands (`Alt+/` and `/`):** Press `Alt+/` anywhere in the editor for Google Docs–style menu search across formatting, writing systems, tables, glosses, and view modes; type `/` at the start of a line or after space for the slash insert menu.
 - **Formatting & metadata:** Selection bubble bar, expandable `Aa` formatting row, collapsible YAML `Meta` front-matter drawer, and quiet accent-bar fenced divs (`::: {lang=...}`, `::: {.example}`).
 - **Vern & companion integration:** Renders HTML morphological parse tables on hover (`parsed (1)`, morphemes, glosses, grammatical info, and `Open in panel` command links), surfaces code-action quick fixes, and adapts cleanly to split panes and narrow viewports.

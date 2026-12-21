@@ -3,6 +3,7 @@ import type { Decoration, EditorView, NodeView } from 'prosemirror-view';
 import {
   type FreeTier,
   type GlossModel,
+  editMorphCell,
   parseGlossTiers,
   serializeGlossTiers,
 } from '../gloss-model.js';
@@ -609,9 +610,9 @@ export class GlossNodeView implements NodeView {
         lang,
       });
       if (!result || !this.model) return;
-      if (result.text !== undefined) morph.mb = result.text;
-      if (result.gloss !== undefined) morph.ge = result.gloss;
-      if (result.pos !== undefined && this.model.hasPs) morph.ps = result.pos;
+      if (result.text !== undefined) editMorphCell(this.model, wordIdx, morphIdx, 'mb', result.text);
+      if (result.gloss !== undefined) editMorphCell(this.model, wordIdx, morphIdx, 'ge', result.gloss);
+      if (result.pos !== undefined && this.model.hasPs) editMorphCell(this.model, wordIdx, morphIdx, 'ps', result.pos);
       const newRaw = serializeGlossTiers(this.model);
       this.commitRaw(newRaw);
       this.renderBody();
@@ -748,9 +749,9 @@ export class GlossNodeView implements NodeView {
     } else {
       const morph = word.morphs[entry.morphIdx];
       if (!morph) return;
-      if (entry.kind === 'mb') morph.mb = cleaned;
-      else if (entry.kind === 'ge') morph.ge = cleaned;
-      else if (entry.kind === 'ps') morph.ps = cleaned;
+      if (entry.kind === 'mb' || entry.kind === 'ge' || entry.kind === 'ps') {
+        editMorphCell(this.model, entry.wordIdx, entry.morphIdx, entry.kind, cleaned);
+      }
     }
     this.commitRaw(serializeGlossTiers(this.model));
   }

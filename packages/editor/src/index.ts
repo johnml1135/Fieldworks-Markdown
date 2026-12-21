@@ -22,6 +22,7 @@ export {
   isValidBcp47Tag,
   morphsOfToken,
   parseGlossTiers,
+  editMorphCell,
   serializeGlossTiers,
   wordsOfLine,
   type FreeTier,
