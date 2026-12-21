@@ -253,6 +253,7 @@ export function mountWebviewClient(
 
     editor = createEditor(editorSlot, msg.text, {
       resolveImageSrc: (src) => resolveImageSrc(src, imageBase),
+      onImageLoad: (info) => host.postMessage({ type: 'pictureStatus', ...info }),
       writingSystems: msg.writingSystems,
       editable: msg.editable,
       ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,

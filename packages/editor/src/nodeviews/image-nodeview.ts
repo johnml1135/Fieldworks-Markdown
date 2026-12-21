@@ -27,7 +27,18 @@ export class ImageNodeView implements NodeView {
     this.caption = doc.createElement('span');
     this.caption.className = 'fwmd-caption';
     this.dom.append(this.img, this.caption);
+    this.img.addEventListener('load', () => this.report(true));
+    this.img.addEventListener('error', () => this.report(false));
     this.sync();
+  }
+
+  private report(loaded: boolean): void {
+    this.dom.classList.toggle('fwmd-figure-broken', !loaded);
+    this.host.onImageLoad?.({
+      src: String(this.node.attrs.src || ''),
+      loaded,
+      naturalWidth: loaded ? this.img.naturalWidth : 0,
+    });
   }
 
   private sync(): void {

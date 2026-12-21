@@ -61,4 +61,8 @@ test('resolveImageSrc puts relative pictures under the document folder and leave
   assert.equal(resolveImageSrc('https://x.test/a.png', base), 'https://x.test/a.png');
   assert.equal(resolveImageSrc('data:image/png;base64,AA==', base), 'data:image/png;base64,AA==');
   assert.equal(resolveImageSrc('pictures/hut.jpg', null), 'pictures/hut.jpg');
+  assert.equal(resolveImageSrc('pictures\\hut.jpg', base), base + 'pictures/hut.jpg');
+  for (const abs of ['C:\\pics\\hut.jpg', 'C:/pics/hut.jpg', 'd:\\a.png', '\\\\server\\share\\a.png']) {
+    assert.equal(resolveImageSrc(abs, base), abs, abs);
+  }
 });

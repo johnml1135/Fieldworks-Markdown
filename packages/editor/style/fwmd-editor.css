@@ -140,6 +140,11 @@ body.vscode-dark,
   margin: 0 auto;
 }
 
+.fwmd-pm .fwmd-figure-broken img {
+  min-width: 3em;
+  min-height: 1.5em;
+}
+
 .fwmd-pm .fwmd-caption {
   display: block;
   font-size: 0.85em;

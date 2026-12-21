@@ -92,3 +92,14 @@ test('rich: host resolveImageSrc maps the picture src but the text keeps the ori
   assert.equal(h.editor.getText(), src);
   h.destroy();
 });
+
+test('rich: host hears whether a picture loaded; a failed load marks the figure broken', () => {
+  const seen = [];
+  const h = mountTestEditor('![A hut](pictures/hut.jpg)\n', { onImageLoad: (i) => seen.push(i) });
+  h.editor.setMode('rich');
+  const img = h.pmEl().querySelector('.fwmd-figure img');
+  img.dispatchEvent(new img.ownerDocument.defaultView.Event('error'));
+  assert.deepEqual(seen, [{ src: 'pictures/hut.jpg', loaded: false, naturalWidth: 0 }]);
+  assert.ok(h.pmEl().querySelector('.fwmd-figure-broken'));
+  h.destroy();
+});
