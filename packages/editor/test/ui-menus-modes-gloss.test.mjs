@@ -956,6 +956,70 @@ test('gloss-nodeview: openPicker slot updates mb/ge/ps, handles null, and hides 
   }
 });
 
+test('gloss-nodeview: picker click writes the picked sense into \\sn with one dispatch, and ignores a guid-only pick', async () => {
+  const G = '7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d';
+  const src = [
+    '---',
+    'fwmd: 1',
+    'vernacular: seh',
+    'analysis: en',
+    '---',
+    '',
+    '```{.gloss #g1}',
+    '\\tx-seh  mwana',
+    '\\mb-seh  mwana',
+    '\\ge-en   child',
+    "\\ft-en   'child'",
+    '```',
+  ].join('\n');
+  let nextResult;
+  const h = mountTestEditor(src, { openPicker: async () => nextResult });
+  const flush = async () => {
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+  };
+  const snLine = () => h.editor.getText().split('\n').find((l) => l.startsWith('\\sn'));
+  try {
+    const glossEl = h.pmEl().querySelector('.fwmd-gloss');
+    const btn = (kind) => glossEl.querySelector(`.fwmd-flex-${kind} .fwmd-flex-picker-btn`);
+
+    // guid only: ignored, no \\sn, no change
+    nextResult = { guid: G };
+    const before = h.editor.getText();
+    h.clickButton(btn('ge'));
+    await flush();
+    assert.equal(snLine(), undefined);
+    assert.equal(h.editor.getText(), before);
+
+    // gloss kind with gloss and guid: one dispatch, \\sn written
+    nextResult = { gloss: 'baby', guid: G };
+    const dispatches = [];
+    const orig = h.editor.view.dispatch.bind(h.editor.view);
+    h.editor.view.dispatch = (tr) => {
+      if (tr.docChanged) dispatches.push(tr);
+      return orig(tr);
+    };
+    h.clickButton(btn('ge'));
+    await flush();
+    assert.equal(dispatches.length, 1);
+    assert.equal(snLine().split(/\s+/)[1], G);
+    h.assertValidMarkdown('picker gloss sn');
+
+    // morpheme kind with text and guid: single dispatch, \\sn replaced
+    const G2 = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+    nextResult = { text: 'mwanaa', guid: G2 };
+    dispatches.length = 0;
+    h.clickButton(btn('mb'));
+    await flush();
+    assert.equal(dispatches.length, 1);
+    assert.equal(snLine().split(/\s+/)[1], G2);
+    h.assertValidMarkdown('picker morpheme sn');
+    h.editor.view.dispatch = orig;
+    assert.deepEqual(h.uncaughtErrors, []);
+  } finally {
+    h.destroy();
+  }
+});
+
 // ============================================================================
 // 4b. CustomBlockNodeView (custom-block-nodeview.ts) & FrontMatterNodeView
 // ============================================================================

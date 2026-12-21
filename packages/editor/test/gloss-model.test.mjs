@@ -7,8 +7,10 @@ import {
   morphsOfToken,
   parseGlossTiers,
   serializeGlossTiers,
+  setMorphSense,
   wordsOfLine,
 } from '@fwmd/editor';
+import { check } from 'markdown-it-fwmd';
 import {
   morphsOfToken as fwmdMorphsOfToken,
   validTag as fwmdValidTag,
@@ -297,9 +299,6 @@ test('an edit that leaves the cell value unchanged keeps sn', () => {
 });
 
 // --- picked sense (#12, R-L2-12) ---
-import { check } from 'markdown-it-fwmd';
-import { setMorphSense } from '@fwmd/editor';
-
 const G1 = '7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d';
 const G2 = 'AAAAAAAA-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const pickRaw = [
@@ -353,4 +352,13 @@ test('a later hand edit resets the picked sense to *', () => {
   setMorphSense(m, 0, 0, G1);
   editMorphCell(m, 0, 0, 'ge', 'other');
   assert.equal(snLine(serializeGlossTiers(m)).split(/\s+/)[1], '*');
+});
+
+test('a new \\sn tier is appended after the existing tiers, ft included', () => {
+  const m = parseGlossTiers(pickRaw);
+  setMorphSense(m, 0, 0, G1);
+  const lines = serializeGlossTiers(m).split('\n');
+  const marker = (l) => l.match(/^\\([a-z]+)/)[1];
+  assert.deepEqual(lines.map(marker), ['tx', 'mb', 'ge', 'ft', 'sn']);
+  assert.deepEqual(diags(lines.join('\n')), []);
 });
