@@ -61,6 +61,10 @@ The command-line tool `fwmd-html` renders HTML on stdout with markdown-it `html:
 
 The FWMD rules are in [spec/fwmd.md](https://github.com/johnml1135/Fieldworks-Markdown/blob/main/spec/fwmd.md).
 
+## Untrusted text
+
+With attribute syntax on, author `{...}` attributes (`href`, `style`, `id`, names that look like event handlers, and so on) reach the HTML even with `html: false`. The plugin has no attribute allow-list option, to keep it small. A host that shows untrusted text must sanitise the rendered HTML itself, for example with an allow-list as vern's preview does. Font names from front matter or writing-system resolution are stripped of quotes, backslashes, semicolons, angle brackets, braces, ampersands and control characters, so they can only set `font-family`.
+
 ## Limitations
 
 - `column` and `endColumn` are given for `fwmd.lang.*`, `fwmd.ws.undeclared`, `fwmd.gloss.*`, `fwmd.ref.unknown` and `fwmd.link.bad-guid`, not for front matter rules. Tokens are matched to the source by order of occurrence; if one cannot be found the diagnostic has only a line, so keep the whole-line underline as the fallback. `endLine` is given rarely.

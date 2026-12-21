@@ -26,11 +26,9 @@ function readMetaFromDoc(doc: PmNode): Meta | null {
   return null;
 }
 
+/** Same character set markdown-it-fwmd's cssFont and fwmd.lua's css_font strip: a font name can only set font-family. */
 export function escapeCssFontName(font: string): string {
-  return font
-    .replace(/\\/g, '\\\\')
-    .replace(/'/g, "\\'")
-    .replace(/[\r\n<>";]/g, '');
+  return font.replace(/[\u0000-\u001f\u007f'"\\;<>&{}]/g, '');
 }
 
 function buildStyleAttr(font?: string, fontSizeScale?: number): string {

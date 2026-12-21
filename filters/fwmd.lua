@@ -354,6 +354,11 @@ local function resolve_ws(tag)
   return dir, font
 end
 
+-- A font name may only ever set font-family: drop quotes, backslashes, semicolons, angle brackets, braces, ampersands and control characters.
+local function css_font(s)
+  return (s:gsub("[%c'\"\\;<>&{}]", ''))
+end
+
 local function esc(s)
   return (s:gsub('&', '&amp;'):gsub('<', '&lt;'):gsub('>', '&gt;'):gsub('"', '&quot;'))
 end
@@ -364,7 +369,7 @@ local function html_lang_attrs(tag)
   local dir, font = resolve_ws(tag)
   local s = ' lang="' .. esc(tag) .. '"'
   if dir then s = s .. ' dir="' .. dir .. '"' end
-  if font then s = s .. ' style="font-family: \'' .. esc(font) .. '\'"' end
+  if font then s = s .. ' style="font-family: \'' .. esc(css_font(font)) .. '\'"' end
   return s
 end
 
@@ -495,7 +500,7 @@ local function resolve_element(el, line, loc)
   local dir, font = resolve_ws(tag)
   if dir and not el.attributes.dir then el.attributes.dir = dir end
   if font then
-    local st = "font-family: '" .. font .. "'"
+    local st = "font-family: '" .. css_font(font) .. "'"
     if el.attributes.style then st = st .. '; ' .. el.attributes.style end
     el.attributes.style = st
   end
