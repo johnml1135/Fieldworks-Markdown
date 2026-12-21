@@ -14,10 +14,13 @@ export interface Gloss {
   mbwords?: string[][];
   gewords?: string[][];
   pswords?: string[][];
+  /** One sense GUID or `*` per morpheme of `\mb`, flat across words. */
+  snmorphs?: string[];
 }
 
-const KNOWN = new Set(['tx', 'mb', 'ge', 'ps', 'ft', 'lt', 'nt']);
-const SINGLE = new Set(['tx', 'mb', 'ge', 'ps']);
+const KNOWN = new Set(['tx', 'mb', 'ge', 'ps', 'sn', 'ft', 'lt', 'nt']);
+const SINGLE = new Set(['tx', 'mb', 'ge', 'ps', 'sn']);
+const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const VERNACULAR = new Set(['tx', 'mb']);
 const isSep = (c: string) => c === '-' || c === '=';
 
@@ -77,6 +80,7 @@ export type GlossFailReason =
   | 'duplicate-tier'
   | 'missing-tx'
   | 'missing-tier'
+  | 'bad-guid'
   | 'misaligned';
 
 export interface ParseGlossError {
@@ -135,6 +139,21 @@ export function parseGlossDetailed(
       failLine('unknown-tier', 'fwmd.gloss.unknown-tier', lineno, 'unknown tier marker \\' + mk, { raw, start: 0, end: 3 });
       return;
     }
+    if (mk === 'sn' && tag !== null) {
+      // \sn holds sense GUIDs, not language text: it takes no language suffix.
+      failLine('bad-line', 'fwmd.gloss.bad-line', lineno, '\\sn takes no language suffix', firstTok);
+      return;
+    }
+    if (mk === 'sn') {
+      const tokRe = /\S+/g;
+      tokRe.lastIndex = 3;
+      for (let tm = tokRe.exec(raw); tm; tm = tokRe.exec(raw)) {
+        if (tm[0] !== '*' && !GUID.test(tm[0])) {
+          failLine('bad-guid', 'fwmd.gloss.bad-guid', lineno, '\\sn: not a GUID or *: ' + tm[0],
+            { raw, start: tm.index, end: tm.index + tm[0].length });
+        }
+      }
+    }
     const kind = VERNACULAR.has(mk) ? 'vernacular' : 'analysis';
     const dflt = defaults[kind];
     let invalid = false;
@@ -145,7 +164,7 @@ export function parseGlossDetailed(
       invalid = true;
     } else if (tag !== null) {
       diag?.declared(tag, lineno, tagTok);
-    } else if (!dflt) {
+    } else if (mk !== 'sn' && !dflt) {
       err('fwmd.gloss.missing-lang', lineno,
         `tier \\${mk} has no language suffix and the front matter has no ${kind}:`, { raw, start: 0, end: 3 });
     }
@@ -174,6 +193,9 @@ export function parseGlossDetailed(
   if (by.ps && !by.mb) {
     return fail('missing-tier', 'fwmd.gloss.missing-tier', by.ps.line, '\\ps needs \\mb and \\ge: it aligns to the morphemes', by.ps.where);
   }
+  if (by.sn && !by.mb) {
+    return fail('missing-tier', 'fwmd.gloss.missing-tier', by.sn.line, '\\sn needs \\mb and \\ge: it aligns to the morphemes', by.sn.where);
+  }
   if (by.mb) {
     g.mbwords = wordsOfLine(by.mb.text);
     g.gewords = wordsOfLine(by.ge.text);
@@ -197,6 +219,14 @@ export function parseGlossDetailed(
     }
     const geErr = mismatch(by.ge, '\\ge', g.gewords);
     if (geErr) return geErr;
+    if (by.sn) {
+      g.snmorphs = by.sn.text.split(/\s+/).filter(Boolean);
+      const nmorph = g.mbwords.reduce((n, w) => n + w.length, 0);
+      if (g.snmorphs.length !== nmorph) {
+        return fail('misaligned', 'fwmd.gloss.misaligned', by.sn.line,
+          `\\sn has ${g.snmorphs.length} senses, \\mb has ${nmorph} morphemes`, by.sn.where);
+      }
+    }
     if (g.pswords) {
       const psErr = mismatch(by.ps, '\\ps', g.pswords);
       if (psErr) return psErr;

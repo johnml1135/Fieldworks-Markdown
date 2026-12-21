@@ -207,3 +207,53 @@ test('parseGlossTiers preserves invalidTag flags, tierOrder, and separator-only 
   if (!sepOnly.ok) return;
   assert.deepEqual(sepOnly.words, [{ tx: 'foobar', morphs: [{ mb: '---', ge: '---' }, { mb: '=', ge: '=' }] }]);
 });
+
+const SN_A = '3f2b8c1e-5a7d-4e90-b1c2-0a9d6e4f7b31';
+const SN_B = '7c4d9a02-1b6e-4f38-8d5a-2e1f0c9b6a47';
+
+test('\\sn tier round-trips byte-identical and aligns to the morphemes', () => {
+  const raw = [
+    '\\tx-seh  ndapalita  bukhu',
+    '\\mb-seh  nda- pa- lit -a  bukhu',
+    '\\ge-en   1SG- PST- buy -FV  book',
+    '\\ps-en   PRO- TAM- V -SFX  N',
+    `\\sn      ${SN_A} * ${SN_B} * ${SN_A}`,
+    "\\ft-en   'I bought a book.'",
+  ].join('\n');
+  const parsed = parseGlossTiers(raw);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.hasSn, true);
+  assert.deepEqual(parsed.words.flatMap((w) => w.morphs.map((m) => m.sn)), [SN_A, '*', SN_B, '*', SN_A]);
+  assert.equal(serializeGlossTiers(parsed), raw);
+});
+
+test('\\sn survives editing a gloss, mb or ps cell and keeps its alignment', () => {
+  const raw = [
+    '\\tx-seh  ndapalita',
+    '\\mb-seh  nda- pa- lit -a',
+    '\\ge-en   1SG- PST- buy -FV',
+    `\\sn      ${SN_A} * ${SN_B} *`,
+  ].join('\n');
+  const parsed = parseGlossTiers(raw);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  parsed.words[0].morphs[2].ge = 'purchase';
+  parsed.words[0].morphs[0].mb = 'ndi-';
+  const ser = serializeGlossTiers(parsed);
+  const again = parseGlossTiers(ser);
+  assert.equal(again.ok, true);
+  if (!again.ok) return;
+  assert.deepEqual(again.words[0].morphs.map((m) => m.sn), [SN_A, '*', SN_B, '*']);
+  assert.equal(again.words[0].morphs[2].ge, 'purchase');
+  assert.match(ser, new RegExp(`\\\\sn {6}${SN_A} \\* ${SN_B} \\*$`, 'm'));
+});
+
+test('\\sn misalignment, bad GUID and a language suffix are rejected', () => {
+  const base = ['\\tx-seh  ab', '\\mb-seh  a-b', '\\ge-en   x-y'];
+  const bad = (sn) => parseGlossTiers([...base, sn].join('\n'));
+  assert.equal(bad(`\\sn      ${SN_A}`).reason, 'misaligned');
+  assert.equal(bad(`\\sn      ${SN_A} not-a-guid`).reason, 'bad-guid');
+  assert.equal(bad(`\\sn-en   ${SN_A} *`).reason, 'bad-line');
+  assert.equal(parseGlossTiers(['\\tx-seh  ab', `\\sn      ${SN_A}`].join('\n')).reason, 'missing-tier');
+});

@@ -1,0 +1,9 @@
+[
+  {
+    "severity": "error",
+    "code": "fwmd.gloss.bad-guid",
+    "line": 11,
+    "column": 49,
+    "endColumn": 59
+  }
+]

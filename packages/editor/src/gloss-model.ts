@@ -9,7 +9,7 @@ import {
 
 export { isValidBcp47Tag, morphsOfToken, wordsOfLine, type GlossFailReason };
 
-export type SingleTierMarker = 'tx' | 'mb' | 'ge' | 'ps';
+export type SingleTierMarker = 'tx' | 'mb' | 'ge' | 'ps' | 'sn';
 export type FreeTierMarker = 'lt' | 'ft' | 'nt';
 export type TierMarker = SingleTierMarker | FreeTierMarker;
 
@@ -17,6 +17,8 @@ export interface GlossMorpheme {
   mb: string;
   ge: string;
   ps?: string;
+  /** Sense GUID from the `\sn` tier, or `*` for none. Not shown in the grid; carried so it is never lost. */
+  sn?: string;
 }
 
 export interface GlossWord {
@@ -38,6 +40,7 @@ export interface GlossModel {
   tierOrder: SingleTierMarker[];
   hasMorphemes: boolean;
   hasPs: boolean;
+  hasSn: boolean;
   txTag: string | null;
   mbTag: string | null;
   geTag: string | null;
@@ -56,7 +59,7 @@ export interface GlossParseError {
 
 export type GlossParseResult = GlossModel | GlossParseError;
 
-const SINGLE = new Set<string>(['tx', 'mb', 'ge', 'ps']);
+const SINGLE = new Set<string>(['tx', 'mb', 'ge', 'ps', 'sn']);
 const isSep = (c: string): boolean => c === '-' || c === '=';
 
 /**
@@ -96,7 +99,9 @@ export function parseGlossTiers(
   const mb = singleByMarker.mb;
   const ge = singleByMarker.ge;
   const ps = singleByMarker.ps;
+  const sn = singleByMarker.sn;
 
+  let snIndex = 0;
   const words: GlossWord[] = gloss.txwords.map((txWord, i) => {
     if (!gloss.mbwords || !gloss.gewords) {
       return { tx: txWord, morphs: [] };
@@ -108,6 +113,7 @@ export function parseGlossTiers(
       mb: mbMorph,
       ge: gList[j],
       ...(pList ? { ps: pList[j] } : {}),
+      ...(gloss.snmorphs ? { sn: gloss.snmorphs[snIndex++] } : {}),
     }));
     return { tx: txWord, morphs };
   });
@@ -119,6 +125,7 @@ export function parseGlossTiers(
     tierOrder,
     hasMorphemes: !!(mb && ge),
     hasPs: !!ps,
+    hasSn: !!sn,
     txTag: tx.tag,
     mbTag: mb ? mb.tag : null,
     geTag: ge ? ge.tag : null,
@@ -160,9 +167,13 @@ export function serializeGlossTiers(model: GlossModel): string {
     model.tierOrder.length > 0
       ? model.tierOrder
       : model.hasMorphemes
-        ? model.hasPs
-          ? ['tx', 'mb', 'ge', 'ps']
-          : ['tx', 'mb', 'ge']
+        ? [
+            'tx',
+            'mb',
+            'ge',
+            ...(model.hasPs ? (['ps'] as const) : []),
+            ...(model.hasSn ? (['sn'] as const) : []),
+          ]
         : ['tx'];
 
   const tagForSingle = (mk: SingleTierMarker): string | null => {
@@ -175,12 +186,15 @@ export function serializeGlossTiers(model: GlossModel): string {
         return model.geTag;
       case 'ps':
         return model.psTag;
+      case 'sn':
+        return null; // \sn takes no language suffix
     }
   };
 
   for (const mk of activeSingle) {
     if ((mk === 'mb' || mk === 'ge') && !model.hasMorphemes) continue;
     if (mk === 'ps' && (!model.hasMorphemes || !model.hasPs)) continue;
+    if (mk === 'sn' && (!model.hasMorphemes || !model.hasSn)) continue;
     prefixes.push(tierPrefix(mk, tagForSingle(mk)));
   }
   for (const ft of model.freeTiers) {
@@ -267,12 +281,14 @@ export function serializeGlossTiers(model: GlossModel): string {
   for (const mk of activeSingle) {
     if ((mk === 'mb' || mk === 'ge') && !model.hasMorphemes) continue;
     if (mk === 'ps' && (!model.hasMorphemes || !model.hasPs)) continue;
+    if (mk === 'sn' && (!model.hasMorphemes || !model.hasSn)) continue;
     const prefix = tierPrefix(mk, tagForSingle(mk)).padEnd(bodyCol);
     let body = '';
     if (mk === 'tx') body = formatTxLine();
     else if (mk === 'mb') body = formatMorphLine(mbWordTokens);
     else if (mk === 'ge') body = formatMorphLine(geWordTokens);
     else if (mk === 'ps') body = formatMorphLine(psWordTokens);
+    else if (mk === 'sn') body = model.words.flatMap((w) => w.morphs.map((m) => m.sn?.trim() || '*')).join(' ');
     lines.push(`${prefix}${body}`);
   }
 

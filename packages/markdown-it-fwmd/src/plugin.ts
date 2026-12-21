@@ -52,7 +52,7 @@ function langAttrs(ctx: Ctx, tag: string | null | undefined): string {
 }
 
 const FALLBACK: { [m: string]: 'vernacular' | 'analysis' } = {
-  tx: 'vernacular', mb: 'vernacular', ge: 'analysis', ps: 'analysis', ft: 'analysis', lt: 'analysis', nt: 'analysis',
+  tx: 'vernacular', mb: 'vernacular', ge: 'analysis', ps: 'analysis', sn: 'analysis', ft: 'analysis', lt: 'analysis', nt: 'analysis',
 };
 
 // The tag a tier is rendered in: its own, else the default for its type; none when the tag is invalid.
@@ -77,6 +77,7 @@ function glossHtml(ctx: Ctx, g: Gloss, id: string | null, label: string, kind: '
   if (g.mbwords) for (const w of g.mbwords) ncols += Math.max(w.length, 1);
   else ncols = g.txwords.length;
   for (const t of g.tiers) {
+    if (t.marker === 'sn') continue; // not shown
     const a = langAttrs(ctx, tierTag(ctx, t));
     let row = `<tr class="${t.marker}">`;
     if (t.marker === 'tx') {
