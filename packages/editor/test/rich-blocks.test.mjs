@@ -103,3 +103,69 @@ test('rich: host hears whether a picture loaded; a failed load marks the figure 
   assert.ok(h.pmEl().querySelector('.fwmd-figure-broken'));
   h.destroy();
 });
+
+// ---- caption editing in Rich mode (#6, spec R-L3-5) ----
+
+function editCaption(h, text, index = 0) {
+  const cap = h.pmEl().querySelectorAll('.fwmd-caption')[index];
+  cap.focus();
+  cap.textContent = text;
+  cap.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  return cap;
+}
+
+test('rich caption: editing changes only the caption, for pictures with and without a guid', () => {
+  const src =
+    `![A hut](pictures/hut.jpg "Hut"){.wide guid=${GUID} width=50%}\n\n` +
+    '![A well](pictures/well.png){.x}\n';
+  const h = mount(src);
+  editCaption(h, 'A tall hut', 0);
+  editCaption(h, 'A deep well', 1);
+  assert.equal(
+    h.editor.getText(),
+    `![A tall hut](pictures/hut.jpg "Hut"){.wide guid=${GUID} width=50%}\n\n` +
+      '![A deep well](pictures/well.png){.x}\n',
+  );
+  h.destroy();
+});
+
+test('rich caption: emphasis and a language span survive a text edit and show formatted at rest', () => {
+  const src = '![A *small* [hut]{lang=sw} here](pictures/hut.jpg)\n';
+  const h = mount(src);
+  const cap = h.pmEl().querySelector('.fwmd-caption');
+  assert.ok(cap.querySelector('em'), 'emphasis drawn');
+  assert.ok(!cap.textContent.includes('*'));
+  cap.focus();
+  assert.equal(cap.textContent, 'A *small* [hut]{lang=sw} here');
+  editCaption(h, 'A *small* [hut]{lang=sw} there');
+  assert.equal(h.editor.getText(), '![A *small* [hut]{lang=sw} there](pictures/hut.jpg)\n');
+  cap.dispatchEvent(new h.window.FocusEvent('blur'));
+  assert.ok(cap.querySelector('em'), 'formatted again after leaving');
+  h.destroy();
+});
+
+test('rich caption: undo restores the old caption; an empty caption writes ![](path)', () => {
+  const src = `![A hut](pictures/hut.jpg){guid=${GUID}}\n`;
+  const h = mount(src);
+  editCaption(h, '');
+  assert.equal(h.editor.getText(), `![](pictures/hut.jpg){guid=${GUID}}\n`);
+  h.pressKey(h.pmEl().querySelector('.fwmd-caption'), 'z', { ctrlKey: true });
+  assert.equal(h.editor.getText(), src);
+  assert.equal(h.pmEl().querySelector('.fwmd-caption').textContent, 'A hut');
+  h.destroy();
+});
+
+test('rich caption: Backspace in an empty caption keeps the picture; Enter leaves the caption; a stray bracket is escaped', () => {
+  const src = '![A hut](pictures/hut.jpg)\n';
+  const h = mount(src);
+  const cap = editCaption(h, '');
+  const bs = h.pressKey(cap, 'Backspace');
+  assert.equal(bs.defaultPrevented, false, 'left to the field');
+  assert.ok(h.pmEl().querySelector('.fwmd-figure img'), 'picture still there');
+  editCaption(h, 'a ] b');
+  assert.equal(h.editor.getText(), '![a \\] b](pictures/hut.jpg)\n');
+  const en = h.pressKey(cap, 'Enter');
+  assert.equal(en.defaultPrevented, true);
+  assert.equal(h.editor.getText(), '![a \\] b](pictures/hut.jpg)\n');
+  h.destroy();
+});

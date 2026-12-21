@@ -150,6 +150,18 @@ body.vscode-dark,
   font-size: 0.85em;
   color: var(--fwmd-muted);
   margin-top: 2px;
+  min-height: 1.2em;
+  cursor: text;
+}
+
+.fwmd-pm .fwmd-caption:empty::before {
+  content: attr(data-placeholder);
+  opacity: 0.5;
+}
+
+.fwmd-pm .fwmd-caption:focus {
+  outline: 1px solid var(--fwmd-border);
+  outline-offset: 1px;
 }
 
 .fwmd-pm hr {
