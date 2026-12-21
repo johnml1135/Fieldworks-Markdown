@@ -194,6 +194,8 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     onDidChangeActiveWritingSystem: liveEditor.onDidChangeActiveWritingSystem,
     getVisibleLiveDocuments: () => liveEditor.getVisibleLiveDocuments(),
     onDidChangeVisibleLiveDocuments: liveEditor.onDidChangeVisibleLiveDocuments,
+    visibleLiveEditors: [],
+    onDidChangeVisibleLiveEditors: new vscode.EventEmitter<never>().event,
     getActiveLiveEditor: () => undefined,
     onDidChangeActiveLiveEditor: new vscode.EventEmitter<never>().event,
     onDidChangeLiveEditorSelection: new vscode.EventEmitter<never>().event,
