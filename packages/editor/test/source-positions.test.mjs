@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { decodeHTMLStrict } from 'entities';
+
+import { parse } from './_fwmd-html.mjs';
+
+/** Whether this stretch of source is a way of writing the character. */
+function writes(source, char) {
+  if (source === char || source === `\\${char}`) return true;
+  if (source.startsWith('&')) return decodeHTMLStrict(source).includes(char);
+  // A line ending, with the next line's markers and indentation, reads as a space.
+  return char === ' ' && /^ *(?:\\|)?\n[ \t>]*$/.test(source);
+}
+
+/** Every character of every textblock maps to source that writes it, in order. */
+function check(source, label = '') {
+  const { doc, sourceMap } = parse(source);
+  let characters = 0;
+  let done = 0;
+  let previous = 0;
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'front_matter') return false;
+    if (!node.isText) return true;
+    for (let i = 0; i < node.text.length; i++) {
+      const code = node.text.charCodeAt(i);
+      const from = sourceMap.pmToMd(pos + i, 1);
+      const to = sourceMap.pmToMd(pos + i + 1, -1);
+      const written = source.slice(from, to);
+      assert.ok(
+        writes(written, node.text[i]),
+        `${label}character ${JSON.stringify(node.text[i])} maps to ${JSON.stringify(written)} at ${from} in ${JSON.stringify(source)}`,
+      );
+      // The two units of one reference (an astral character, say) share its source.
+      const shared = from === previous && to === done;
+      const secondHalf = code >= 0xdc00 && code <= 0xdfff;
+      assert.ok(shared || secondHalf || from >= done, `${label}positions go back at ${from} in ${JSON.stringify(source)}`);
+      previous = from;
+      done = to;
+      characters++;
+    }
+    return true;
+  });
+  return characters;
+}
+
+test('named, numeric and astral character references', () => {
+  check('&eacute;cat sat');
+  check('a&#x1F600;b &#128512; &Alpha;&beta;&frac12; &NotEqualTilde; &ThickSpace; &#0; &#xD800; &nosuch; &amp;amp;');
+});
+
+test('inline code across a line leaves every later mark in place', () => {
+  check('see `foo(a,\nb)` then **these** words');
+  check('> see `foo(a,\n> b)` then **these** words');
+  check('- see `foo(a,\n     b)` then *these* words');
+  check('x `\nfoo\n` y **z**');
+  check('| `a\\|b` then |\n| --- |');
+  check('> a <span\n> data-x="1">tag</span> then these');
+  const { doc, sourceMap } = parse('see `foo(a,\nb)` then **these** words');
+  let at = -1;
+  doc.descendants((n, p) => {
+    if (n.isText && n.text === 'these') at = p;
+  });
+  assert.equal(sourceMap.pmToMd(at), 'see `foo(a,\nb)` then **'.length);
+});
+
+test('a line break in inline code and half of an emoji do not map to nothing or inside a reference', () => {
+  const broken = parse('`a\nb`').sourceMap;
+  assert.deepEqual(broken.pmRangeToMd(2, 3), { from: 2, to: 3 });
+  const source = 'a&#x1F600;b';
+  const emoji = parse(source).sourceMap;
+  for (const [from, to] of [[2, 3], [3, 4], [2, 4]]) {
+    const range = emoji.pmRangeToMd(from, to);
+    assert.equal(source.slice(range.from, range.to), '&#x1F600;');
+  }
+});
+
+// mulberry32: a run is repeated by its seed.
+function random(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function generate(seed) {
+  const rnd = random(seed);
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  const atom = () =>
+    pick([
+      () => pick(['cat', 'sat', 'a', 'é', 'ŋuma', '😀', 'x.y', '(a)', '"q"']),
+      () => pick(['&eacute;', '&amp;', '&lt;', '&nbsp;', '&hellip;', '&Alpha;', '&copy;', '&NotEqualTilde;', '&#233;', '&#x1F600;', '&nosuch;']),
+      () => pick(['\\*', '\\_', '\\[', '\\`', '\\\\', '\\&amp;', 'a & b', 'x_y']),
+      () => `\`${pick(['a b', 'a\nb', 'foo(a,\nb)', 'x\n y', '&amp;', 'a\\b', '\nz\n', ' p '])}\``,
+    ])();
+  const inline = (depth, used) => {
+    const roll = rnd();
+    if (depth > 1 || roll < 0.6) return atom();
+    const [name, open, close] = pick(
+      [
+        ['strong', '**', '**'],
+        ['em', '*', '*'],
+        ['strike', '~~', '~~'],
+        ['span', '[', ']{lang=seh}'],
+        ['link', '[', '](u){k="a } b"}'],
+      ].filter(([n]) => !used.has(n)),
+    );
+    const next = new Set([...used, name]);
+    return `${open}w ${inline(depth + 1, next)}${pick([' ', '\n'])}w${close}${rnd() < 0.3 ? '{.k}' : ''}`;
+  };
+  const line = () => Array.from({ length: 2 + Math.floor(rnd() * 5) }, () => inline(0, new Set())).join(pick([' ', ' ', '\n']));
+  const oneLine = () => line().replace(/\n/g, ' ');
+  const prefixed = (first, rest, text) => first + text.split('\n').join(`\n${rest}`);
+  const block = () =>
+    pick([
+      line,
+      () => `## ${oneLine()}`,
+      () => prefixed('> ', '> ', line()),
+      () => `${prefixed('- ', '  ', line())}\n${prefixed('- ', '  ', line())}`,
+      () => prefixed('1. ', '   ', line()),
+      () => `| ${oneLine()} | b |\n| --- | --- |\n| c | ${oneLine()} |`,
+      () => `::: {lang=seh}\n\n${line()}\n\n:::`,
+    ])();
+  return [block(), block(), block()].join('\n\n') + '\n';
+}
+
+test('every character of 5,000 generated documents maps to where it is written', () => {
+  let characters = 0;
+  for (let seed = 1; seed <= 5000; seed++) characters += check(generate(seed), `seed ${seed}: `);
+  assert.ok(characters > 100_000, `${characters} characters`);
+});
