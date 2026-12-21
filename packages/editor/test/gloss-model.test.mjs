@@ -213,10 +213,10 @@ const SN_B = '7c4d9a02-1b6e-4f38-8d5a-2e1f0c9b6a47';
 
 test('\\sn tier round-trips byte-identical and aligns to the morphemes', () => {
   const raw = [
-    '\\tx-seh  ndapalita  bukhu',
-    '\\mb-seh  nda- pa- lit -a  bukhu',
-    '\\ge-en   1SG- PST- buy -FV  book',
-    '\\ps-en   PRO- TAM- V -SFX  N',
+    '\\tx-seh  ndapalita           bukhu',
+    '\\mb-seh  nda- pa-  lit -a    bukhu',
+    '\\ge-en   1SG- PST- buy -FV   book',
+    '\\ps-en   PRO- TAM- V   -SFX  N',
     `\\sn      ${SN_A} * ${SN_B} * ${SN_A}`,
     "\\ft-en   'I bought a book.'",
   ].join('\n');
