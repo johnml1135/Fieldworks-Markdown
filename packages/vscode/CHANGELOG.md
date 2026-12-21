@@ -2,7 +2,7 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; the first Marketplace release is the next one.
 
-## Unreleased
+## 0.2.0 - 2026-12-21
 
 - Picture captions can be edited in the Rich Text Editor (#35).
 - Diagnostics run at least every 10 s while typing: a max-wait debouncer forces a check after the first unchecked edit, and a forced result is published even if the document has moved on a few keystrokes (#27).
