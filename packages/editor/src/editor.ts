@@ -22,16 +22,13 @@ import { goToNextCell, tableEditing } from 'prosemirror-tables';
 import { EditorView } from 'prosemirror-view';
 import {
   exitWritingSystem,
+  markKeyBindings,
   insertGlossExample,
   isMarkActive,
   setHeading,
   setParagraph,
-  toggleBold,
   toggleBulletList,
-  toggleCode,
-  toggleItalic,
   toggleOrderedList,
-  toggleStrike,
   toggleWritingSystem,
 } from './commands.js';
 import type {
@@ -197,13 +194,7 @@ function buildFwmdKeymap() {
     'Mod-z': undo,
     'Mod-y': redo,
     'Mod-Shift-z': redo,
-    'Mod-b': toggleBold(),
-    'Mod-i': toggleItalic(),
-    'Mod-Shift-x': toggleStrike(),
-    'Mod-`': toggleCode(),
-    'Mod-Shift-v': toggleWritingSystem({ via: 'v' }),
-    'Mod-Shift-a': toggleWritingSystem({ via: 'a' }),
-    'Mod-Shift-Space': exitWritingSystem(),
+    ...markKeyBindings(),
     Escape: (state, dispatch, view) =>
       state.selection.empty ? exitWritingSystem()(state, dispatch, view) : false,
     'Mod-Alt-0': setParagraph(),

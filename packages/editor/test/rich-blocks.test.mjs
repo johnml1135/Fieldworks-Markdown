@@ -104,14 +104,29 @@ test('rich: host hears whether a picture loaded; a failed load marks the figure 
   h.destroy();
 });
 
-// ---- caption editing in Rich mode (#6, spec R-L3-5) ----
+// ---- caption editing in Rich mode (#6, #36, spec R-L3-5) ----
+// The caption is a nested editor: the Writer types plain words and formatting stays rendered.
 
+function captionView(h, index = 0) {
+  return h.pmEl().querySelectorAll('.fwmd-caption')[index].fwmdCaptionView;
+}
+
+/** The Writer types `text` as plain words (no markup is interpreted) in an empty-then-typed caption. */
 function editCaption(h, text, index = 0) {
   const cap = h.pmEl().querySelectorAll('.fwmd-caption')[index];
   cap.focus();
-  cap.textContent = text;
-  cap.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  const v = cap.fwmdCaptionView;
+  text = text.replace(/\s*[\r\n]+\s*/g, ' '); // a key press cannot type a line break here
+  const { tr, doc } = v.state;
+  v.dispatch(text ? tr.replaceWith(1, doc.content.size - 1, v.state.schema.text(text)) : tr.delete(1, doc.content.size - 1));
   return cap;
+}
+
+/** The Writer types `text` at the caret, as a key press would. */
+function typeAt(h, pos, text, index = 0) {
+  const v = captionView(h, index);
+  v.focus();
+  v.dispatch(v.state.tr.insertText(text, pos));
 }
 
 test('rich caption: editing changes only the caption, for pictures with and without a guid', () => {
@@ -129,22 +144,42 @@ test('rich caption: editing changes only the caption, for pictures with and with
   h.destroy();
 });
 
-test('rich caption: emphasis and a language span survive a text edit and show formatted at rest', () => {
-  const src = '![A *small* [hut]{lang=sw} here](pictures/hut.jpg)\n';
+test('rich caption: formatting stays rendered while the caption has focus, and focus changes nothing', () => {
+  const src = `![A *small* [hut]{lang=sw} here](pictures/hut.jpg){guid=${GUID}}\n`;
   const h = mount(src);
   const cap = h.pmEl().querySelector('.fwmd-caption');
-  assert.ok(cap.querySelector('em'), 'emphasis drawn');
-  assert.ok(!cap.textContent.includes('*'));
+  assert.ok(cap.querySelector('em'), 'emphasis drawn at rest');
   cap.focus();
-  assert.equal(cap.textContent, 'A *small* [hut]{lang=sw} here');
-  editCaption(h, 'A *small* [hut]{lang=sw} there');
-  assert.equal(h.editor.getText(), '![A *small* [hut]{lang=sw} there](pictures/hut.jpg)\n');
+  cap.dispatchEvent(new h.window.FocusEvent('focus'));
+  assert.ok(cap.querySelector('em'), 'emphasis drawn while focused');
+  assert.ok(cap.querySelector('span[lang="sw"]'), 'language span drawn while focused');
+  assert.equal(cap.textContent, 'A small hut here', 'no markup text while focused');
+  assert.ok(!/[*\[\]{}]/.test(cap.textContent));
   cap.dispatchEvent(new h.window.FocusEvent('blur'));
-  assert.ok(cap.querySelector('em'), 'formatted again after leaving');
+  assert.equal(h.editor.getText(), src, 'an untouched caption is byte-identical');
   h.destroy();
 });
 
-test('rich caption: undo restores the old caption; an empty caption writes ![](path)', () => {
+test('rich caption: typing inside emphasis keeps it emphasised and writes the same markup', () => {
+  const h = mount('![A *small* hut](pictures/hut.jpg)\n');
+  const v = captionView(h);
+  // "A small hut": position 1 is the paragraph start; "small" spans 3..8
+  typeAt(h, 6, 'ish');
+  assert.equal(h.editor.getText(), '![A *smaishll* hut](pictures/hut.jpg)\n');
+  assert.equal(v.dom.querySelector('em').textContent, 'smaishll');
+  h.destroy();
+});
+
+test('rich caption: typing inside a language span keeps the language', () => {
+  const h = mount('![A [hut]{lang=sw} here](pictures/hut.jpg)\n');
+  // "A hut here": hut spans 3..6
+  typeAt(h, 5, 'X');
+  assert.equal(h.editor.getText(), '![A [huXt]{lang=sw} here](pictures/hut.jpg)\n');
+  assert.equal(captionView(h).dom.querySelector('span[lang="sw"]').textContent, 'huXt');
+  h.destroy();
+});
+
+test('rich caption: undo restores the old caption, formatting included; an empty caption writes ![](path)', () => {
   const src = `![A hut](pictures/hut.jpg){guid=${GUID}}\n`;
   const h = mount(src);
   editCaption(h, '');
@@ -152,6 +187,81 @@ test('rich caption: undo restores the old caption; an empty caption writes ![](p
   h.pressKey(h.pmEl().querySelector('.fwmd-caption'), 'z', { ctrlKey: true });
   assert.equal(h.editor.getText(), src);
   assert.equal(h.pmEl().querySelector('.fwmd-caption').textContent, 'A hut');
+  h.destroy();
+  const f = mount('![A *small* hut](pictures/hut.jpg)\n');
+  typeAt(f, 2, 'q');
+  assert.equal(f.editor.getText(), '![Aq *small* hut](pictures/hut.jpg)\n');
+  f.pressKey(f.pmEl().querySelector('.fwmd-caption'), 'z', { ctrlKey: true });
+  assert.equal(f.editor.getText(), '![A *small* hut](pictures/hut.jpg)\n');
+  assert.ok(f.pmEl().querySelector('.fwmd-caption em'), 'emphasis back after undo');
+  f.pressKey(f.pmEl().querySelector('.fwmd-caption'), 'y', { ctrlKey: true });
+  assert.equal(f.editor.getText(), '![Aq *small* hut](pictures/hut.jpg)\n');
+  f.destroy();
+});
+
+test('rich caption: Ctrl-B and Ctrl-I apply and remove strong and emphasis, and the result round-trips', async () => {
+  const { parseFwmd } = await import('../dist/index.js');
+  const h = mount('![A hut here](pictures/hut.jpg){guid=' + GUID + '}\n');
+  const cap = h.pmEl().querySelector('.fwmd-caption');
+  const v = captionView(h);
+  const { TextSelection } = await import('prosemirror-state');
+  const select = (a, b) => v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, a, b)));
+  v.focus();
+  select(3, 6); // "hut"
+  h.pressKey(cap, 'b', { ctrlKey: true });
+  assert.equal(h.editor.getText(), '![A **hut** here](pictures/hut.jpg){guid=' + GUID + '}\n');
+  assert.ok(cap.querySelector('strong'), 'strong drawn');
+  select(3, 6);
+  h.pressKey(cap, 'i', { ctrlKey: true });
+  assert.ok(cap.querySelector('em strong, strong em'), 'both drawn');
+  const both = h.editor.getText();
+  const para = parseFwmd(both).doc.firstChild;
+  assert.equal(para.childCount, 1);
+  assert.equal(para.firstChild.attrs.guid, GUID);
+  const h2 = mount(both);
+  assert.ok(h2.pmEl().querySelector('.fwmd-caption em') && h2.pmEl().querySelector('.fwmd-caption strong'), 'reload keeps both');
+  h2.destroy();
+  select(3, 6);
+  h.pressKey(cap, 'b', { ctrlKey: true });
+  select(3, 6);
+  h.pressKey(cap, 'i', { ctrlKey: true });
+  assert.equal(h.editor.getText(), '![A hut here](pictures/hut.jpg){guid=' + GUID + '}\n');
+  assert.ok(!cap.querySelector('em, strong'));
+  h.destroy();
+});
+
+test('rich caption: a { typed in a code span stays a plain { in the code, and in plain text it is escaped', async () => {
+  const h = mount('![a `x` b](pictures/hut.jpg){guid=' + GUID + '}\n');
+  const v = captionView(h);
+  typeAt(h, 4, '{'); // after x, inside the code mark
+  assert.equal(h.editor.getText(), '![a `x{` b](pictures/hut.jpg){guid=' + GUID + '}\n');
+  assert.equal(v.dom.querySelector('code').textContent, 'x{');
+  const h2 = mount(h.editor.getText());
+  assert.equal(h2.pmEl().querySelector('.fwmd-caption code').textContent, 'x{');
+  assert.equal(h2.pmEl().querySelector('.fwmd-caption').textContent, 'a x{ b');
+  typeAt(h, 1, '{'); // plain text before the code
+  assert.equal(h.editor.getText(), '![\\{a `x{` b](pictures/hut.jpg){guid=' + GUID + '}\n');
+  const h3 = mount(h.editor.getText());
+  assert.equal(h3.pmEl().querySelector('.fwmd-caption').textContent, '{a x{ b');
+  h.destroy();
+  h2.destroy();
+  h3.destroy();
+});
+
+test('rich caption: an empty caption shows its placeholder', () => {
+  const h = mount('![](pictures/hut.jpg)\n');
+  const p = h.pmEl().querySelector('.fwmd-caption p');
+  assert.ok(p.classList.contains('fwmd-caption-empty'));
+  assert.equal(p.getAttribute('data-placeholder'), 'Add a caption');
+  h.destroy();
+});
+
+test('rich caption: pasted multi-line text stays one line', () => {
+  const h = mount('![A hut](pictures/hut.jpg)\n');
+  const v = captionView(h);
+  const text = v.someProp('clipboardTextParser', (f) => f('x\ny', v.state.doc.resolve(1), false, v));
+  v.dispatch(v.state.tr.replaceSelection(text));
+  assert.equal(h.editor.getText(), '![x yA hut](pictures/hut.jpg)\n');
   h.destroy();
 });
 
@@ -197,7 +307,7 @@ test('rich caption: for any typed caption the stored text re-parses to the same 
     assert.equal(img.attrs.guid, GUID);
     assert.deepEqual(img.attrs.classes, ['wide']);
     assert.ok(text.endsWith(`{.wide guid=${GUID} width=50%}\n`), text);
-    // the field keeps exactly what was typed, and a fresh view of the stored text shows it again
+    // the field keeps exactly what was typed, and a fresh view of the stored text shows it again, unfocused too
     const expected = typed.replace(/\s*[\r\n]+\s*/g, ' ');
     assert.equal(cap.textContent, expected, 'field untouched while typing');
     const h2 = mount(text);
@@ -228,6 +338,30 @@ test('rich caption: IME composition guards Enter and Escape; Escape outside comp
   assert.equal(key('Enter', { isComposing: true }).defaultPrevented, false, 'isComposing');
   assert.equal(key('Escape', { keyCode: 229 }).defaultPrevented, false, 'keyCode 229');
   assert.equal(key('Escape').defaultPrevented, true, 'plain Escape leaves');
+  h.destroy();
+});
+
+test('rich caption: during composition the caption keeps its DOM, Enter and undo are left to the IME, and the text lands once composed', () => {
+  const h = mount('![A *small* hut](pictures/hut.jpg)\n');
+  const cap = h.pmEl().querySelector('.fwmd-caption');
+  const v = captionView(h);
+  cap.focus();
+  cap.dispatchEvent(new h.window.Event('compositionstart', { bubbles: true }));
+  assert.equal(v.composing, true);
+  const em = cap.querySelector('em');
+  const key = (k, init) => {
+    const ev = new h.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, isComposing: true, keyCode: 229, ...init });
+    cap.dispatchEvent(ev);
+    return ev;
+  };
+  const enter = key('Enter');
+  const undo = key('z', { ctrlKey: true });
+  assert.equal(enter.defaultPrevented, false, 'Enter belongs to the IME');
+  assert.equal(undo.defaultPrevented, false, 'Ctrl+Z belongs to the IME');
+  v.dispatch(v.state.tr.insertText('உ', 2));
+  assert.equal(cap.querySelector('em'), em, 'emphasis element not re-created mid-composition');
+  cap.dispatchEvent(new h.window.Event('compositionend', { bubbles: true }));
+  assert.equal(h.editor.getText(), '![Aஉ *small* hut](pictures/hut.jpg)\n');
   h.destroy();
 });
 

@@ -1,84 +1,69 @@
-import { DOMSerializer, type Node as PmNode } from 'prosemirror-model';
+import { Fragment, Slice, type Node as PmNode } from 'prosemirror-model';
+import { keymap } from 'prosemirror-keymap';
 import { redo, undo } from 'prosemirror-history';
-import { TextSelection } from 'prosemirror-state';
-import type { EditorView, NodeView } from 'prosemirror-view';
+import { EditorState, Plugin, TextSelection, type Transaction } from 'prosemirror-state';
+import { Decoration, DecorationSet, EditorView, type NodeView } from 'prosemirror-view';
 import { toDomFwmdAttrs } from '../attrs.js';
 import type { FwmdEditorHost } from '../host.js';
 import { parseFwmd } from '../parse.js';
+import { markKeyBindings } from '../commands.js';
 import { fwmdSchema } from '../schema.js';
+import { serializeBlock } from '../serialize.js';
 
-/**
- * Turns what the Writer typed into the stored caption (the Markdown alt text) so the
- * picture line always parses back to the same picture. Line breaks become spaces. A
- * backslash typed before a bracket or at the end of the caption is a literal
- * backslash, so each such run is doubled; a bracket with no partner then gets one
- * more backslash. {@link altToCaption} undoes exactly this, so the field reads back
- * as typed. Backslashes before other characters (`\*`) are left alone.
- */
-export function captionToAlt(typed: string): string {
-  const text = typed.replace(/\s*[\r\n]+\s*/g, ' ');
-  const unbalanced = new Set<number>();
-  const open: number[] = [];
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '[') open.push(i);
-    else if (text[i] === ']') {
-      if (open.length) open.pop();
-      else unbalanced.add(i);
+const BRACE = '\uE000';
+const EMPTY_CAPTION = 'fwmd-caption-empty';
+
+/** The caption's inline content as an editor document: one paragraph. */
+function captionDoc(alt: string): PmNode {
+  const schema = fwmdSchema;
+  if (alt) {
+    const parsed = parseFwmd(alt);
+    const para = parsed.ok ? parsed.doc.firstChild : null;
+    if (para && parsed.ok && parsed.doc.childCount === 1 && para.type.name === 'paragraph') {
+      return schema.topNodeType.create(null, para);
     }
+    // Block syntax (a heading, a list): show it as the plain words it is, not as markup.
+    return schema.topNodeType.create(null, schema.nodes.paragraph.create(null, schema.text(alt)));
   }
-  for (const i of open) unbalanced.add(i);
-  let out = '';
-  for (let i = 0; i < text.length; ) {
-    if (text[i] === '\\') {
-      let j = i;
-      while (text[j] === '\\') j++;
-      const n = j - i;
-      const next = text[j];
-      if (next === undefined || next === '[' || next === ']') {
-        out += '\\'.repeat(2 * n);
-        if (next !== undefined && unbalanced.has(j)) out += '\\';
-        if (next !== undefined) out += next;
-        i = j + 1;
-      } else {
-        out += text.slice(i, j);
-        i = j;
-      }
-    } else if (unbalanced.has(i)) {
-      out += '\\' + text[i];
-      i++;
-    } else {
-      out += text[i];
-      i++;
-    }
-  }
-  return out;
+  return schema.topNodeType.create(null, schema.nodes.paragraph.create());
 }
 
-/** The inverse of {@link captionToAlt}: what the field shows for a stored caption. */
-export function altToCaption(alt: string): string {
-  let out = '';
-  for (let i = 0; i < alt.length; ) {
-    if (alt[i] === '\\') {
-      let j = i;
-      while (alt[j] === '\\') j++;
-      const n = j - i;
-      const next = alt[j];
-      if (next === undefined) {
-        out += '\\'.repeat(Math.floor(n / 2));
-        i = j;
-      } else if (next === '[' || next === ']') {
-        out += '\\'.repeat(Math.floor(n / 2)) + next;
-        i = j + 1;
-      } else {
-        out += alt.slice(i, j);
-        i = j;
+/** What the caption stores for an editor document: the paragraph's Markdown, on one line. */
+export function docToAlt(doc: PmNode): string {
+  // A typed `{` is a letter, not the start of an attribute block; the body serializer leaves it bare.
+  const mapText = (frag: Fragment): Fragment => {
+    const out: PmNode[] = [];
+    frag.forEach((n) => {
+      // In a code span a backslash is literal, so a `{` there needs no escape.
+      if (n.isText) {
+        const code = n.marks.some((m) => m.type.name === 'code');
+        out.push(code ? n : fwmdSchema.text((n.text as string).replace(/\{/g, BRACE), n.marks));
       }
-    } else {
-      out += alt[i];
-      i++;
-    }
-  }
-  return out;
+      else out.push(n.copy(mapText(n.content)));
+    });
+    return Fragment.from(out);
+  };
+  const para = doc.firstChild as PmNode;
+  const text = serializeBlock(para.copy(mapText(para.content)));
+  return text.replace(/\s*[\r\n]+\s*/g, ' ').replace(new RegExp(BRACE, 'g'), '\\{');
+}
+
+/** Pasted content becomes inline content only, joined with spaces, so the caption stays one paragraph. */
+function flattenSlice(slice: Slice): Slice {
+  const out: PmNode[] = [];
+  const walk = (frag: Fragment): void => {
+    frag.forEach((n) => {
+      if (n.isInline) {
+        if (n.type.name !== 'hard_break') out.push(n);
+        else out.push(fwmdSchema.text(' '));
+      } else {
+        if (out.length) out.push(fwmdSchema.text(' '));
+        walk(n.content);
+      }
+    });
+  };
+  walk(slice.content);
+  return new Slice(Fragment.from(out), 0, 0);
 }
 
 /**
@@ -86,22 +71,27 @@ export function altToCaption(alt: string): string {
  * Writer never has to read `![caption](path){guid=...}`. Pictures without a GUID
  * are valid.
  *
- * The caption is a plain-text contenteditable field inside the atom node view.
- * Each edit dispatches one `setNodeMarkup` that changes only `alt`; src, title,
- * id, classes, guid and extra attributes are copied through untouched, so the
- * serialiser reproduces the line byte for byte apart from the caption. At rest
- * the caption shows its formatting (emphasis, language spans); while focused it
- * shows the raw caption text so formatting survives editing exactly. Edits are
- * dispatched on input outside IME composition and once on compositionend, so
- * Tamil and Arabic composition never sees a re-render mid-composition.
+ * The caption is a small nested ProseMirror editor (one paragraph, the inline schema
+ * and marks of the main editor), so emphasis, language spans and the rest stay
+ * rendered while the Writer types; no markup is ever shown. The editor is only
+ * created from the stored alt; it never writes back until the Writer changes the
+ * caption, so an untouched picture line is reproduced byte for byte. Each change
+ * dispatches one `setNodeMarkup` on the outer editor that changes only `alt`; src,
+ * title, id, classes, guid and extra attributes are copied through untouched.
+ * Undo and redo go to the outer editor history, which also covers caption edits.
+ * The caption stays a single paragraph (Enter and Escape leave it, pastes are
+ * flattened). Block syntax in a stored caption (a heading, a list) shows as plain
+ * words rather than markup.
  */
 export class ImageNodeView implements NodeView {
   readonly dom: HTMLElement;
   private img: HTMLImageElement;
   private caption: HTMLElement;
   private node: PmNode;
-  private composing = false;
-  private editing = false;
+  /** The nested caption editor. */
+  readonly captionView: EditorView;
+  /** The alt the nested editor currently shows; an outer change to anything else resets it. */
+  private shownAlt: string;
 
   constructor(
     node: PmNode,
@@ -115,35 +105,51 @@ export class ImageNodeView implements NodeView {
     this.dom.className = 'fwmd-figure';
     this.img = doc.createElement('img');
     this.caption = doc.createElement('span');
-    this.caption.className = 'fwmd-caption';
-    this.caption.setAttribute('contenteditable', 'plaintext-only');
-    this.caption.setAttribute('role', 'textbox');
-    this.caption.setAttribute('aria-label', 'Caption');
-    this.caption.setAttribute('aria-multiline', 'false');
-    this.caption.setAttribute('data-placeholder', 'Add a caption');
-    this.caption.spellcheck = true;
-    this.caption.addEventListener('focus', () => this.onFocus());
-    this.caption.addEventListener('blur', () => this.onBlur());
-    this.caption.addEventListener('input', () => {
-      if (!this.composing) this.commit();
-    });
-    this.caption.addEventListener('compositionstart', () => {
-      this.composing = true;
-    });
-    this.caption.addEventListener('compositionend', () => {
-      this.composing = false;
-      this.commit();
-    });
-    this.caption.addEventListener('keydown', (e) => this.onKeyDown(e));
-    this.caption.addEventListener('paste', (e) => {
-      e.preventDefault();
-      const text = e.clipboardData?.getData('text/plain') ?? '';
-      if (text) doc.execCommand('insertText', false, text.replace(/[\r\n]+/g, ' '));
-    });
+    this.shownAlt = String(node.attrs.alt || '');
+    this.captionView = new EditorView(
+      { mount: this.caption },
+      {
+        state: this.captionState(this.shownAlt),
+        attributes: {
+          class: 'fwmd-caption',
+          role: 'textbox',
+          'aria-label': 'Caption',
+          'aria-multiline': 'false',
+        },
+        dispatchTransaction: (tr) => this.onCaptionTransaction(tr),
+        handleKeyDown: (_v, e) => this.onKeyDown(e),
+        transformPasted: flattenSlice,
+        clipboardTextParser: (text) =>
+          new Slice(Fragment.from(text.replace(/[\r\n]+/g, ' ') ? fwmdSchema.text(text.replace(/[\r\n]+/g, ' ')) : []), 0, 0),
+      },
+    );
+    Object.assign(this.caption, { fwmdCaptionView: this.captionView });
     this.dom.append(this.img, this.caption);
     this.img.addEventListener('load', () => this.report(true));
     this.img.addEventListener('error', () => this.report(false));
     this.sync();
+  }
+
+  private captionState(alt: string): EditorState {
+    return EditorState.create({
+      doc: captionDoc(alt),
+      plugins: [
+        keymap(markKeyBindings()),
+        new Plugin({
+          props: {
+            decorations: (state) =>
+              state.doc.textContent === ''
+                ? DecorationSet.create(state.doc, [
+                    Decoration.node(0, state.doc.firstChild!.nodeSize, {
+                      class: EMPTY_CAPTION,
+                      'data-placeholder': 'Add a caption',
+                    }),
+                  ])
+                : null,
+          },
+        }),
+      ],
+    });
   }
 
   private report(loaded: boolean): void {
@@ -172,70 +178,34 @@ export class ImageNodeView implements NodeView {
     this.img.setAttribute('src', this.host.resolveImageSrc ? this.host.resolveImageSrc(src) : src);
     this.img.setAttribute('alt', String(attrs.alt || ''));
     if (attrs.title) this.img.setAttribute('title', String(attrs.title));
-    this.syncCaption();
-  }
-
-  /** Shows the caption: raw text while editing, formatted at rest. */
-  private syncCaption(): void {
-    const alt = String(this.node.attrs.alt || '');
-    if (this.editing) {
-      // Leave the field alone when it already shows this caption (the Writer's own keystrokes).
-      const shown = altToCaption(alt);
-      if ((this.caption.textContent ?? '') !== shown) this.caption.textContent = shown;
-    } else {
-      this.renderFormatted(alt);
+    // The caption changed from outside (undo, redo, a source edit): show it.
+    const alt = String(attrs.alt || '');
+    if (alt !== this.shownAlt) {
+      this.shownAlt = alt;
+      const state = this.captionState(alt);
+      this.captionView.updateState(state);
+      if (this.captionView.hasFocus()) {
+        this.captionView.dispatch(
+          this.captionView.state.tr.setSelection(TextSelection.atEnd(this.captionView.state.doc)),
+        );
+      }
     }
   }
 
-  private renderFormatted(alt: string): void {
-    this.caption.textContent = '';
-    if (!alt) return;
-    const parsed = parseFwmd(alt);
-    const para = parsed.ok ? parsed.doc.firstChild : null;
-    if (para && parsed.ok && parsed.doc.childCount === 1 && para.type.name === 'paragraph') {
-      this.caption.append(DOMSerializer.fromSchema(fwmdSchema).serializeFragment(para.content));
-    } else {
-      this.caption.textContent = alt;
-    }
-  }
-
-  private onFocus(): void {
-    this.editing = true;
-    const shown = altToCaption(String(this.node.attrs.alt || ''));
-    if ((this.caption.textContent ?? '') === shown) return; // keep the click caret
-    const sel = this.caption.ownerDocument.defaultView?.getSelection();
-    const offset = sel && sel.rangeCount && this.caption.contains(sel.anchorNode) ? sel.anchorOffset : shown.length;
-    this.caption.textContent = shown;
-    const text = this.caption.firstChild;
-    if (sel && text) {
-      const r = this.caption.ownerDocument.createRange();
-      r.setStart(text, Math.min(offset, shown.length));
-      r.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(r);
-    }
-  }
-
-  private onBlur(): void {
-    if (this.composing) {
-      this.composing = false;
-    }
-    this.commit();
-    this.editing = false;
-    this.syncCaption();
-  }
-
-  private commit(): void {
+  private onCaptionTransaction(tr: Transaction): void {
+    const inner = this.captionView;
+    if (tr.docChanged && (tr.doc.childCount !== 1 || tr.doc.firstChild!.type.name !== 'paragraph')) return;
+    inner.updateState(inner.state.apply(tr));
+    if (!tr.docChanged) return;
     const pos = this.getPos();
     if (pos === undefined) return;
-    const typed = (this.caption.textContent ?? '').replace(/\s*[\r\n]+\s*/g, ' ');
-    if (typed === altToCaption(String(this.node.attrs.alt || ''))) return;
-    const alt = captionToAlt(typed);
+    const alt = docToAlt(inner.state.doc);
+    if (alt === this.shownAlt) return;
+    this.shownAlt = alt;
     this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, alt }));
   }
 
   private leave(): void {
-    this.commit();
     const pos = this.getPos();
     this.view.focus();
     if (pos !== undefined) {
@@ -244,26 +214,27 @@ export class ImageNodeView implements NodeView {
     }
   }
 
-  private onKeyDown(e: KeyboardEvent): void {
+  private onKeyDown(e: KeyboardEvent): boolean {
     // Mid-composition, Enter picks an IME candidate and Ctrl+Z belongs to the IME.
-    if (e.isComposing || e.keyCode === 229 || this.composing) return;
+    if (e.isComposing || e.keyCode === 229 || this.captionView.composing) return false;
     if (e.key === 'Enter' || e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       this.leave();
-      return;
+      return true;
     }
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === 'z' || k === 'y') {
-        // Undo and redo belong to the editor history, not the browser's field history.
+        // Undo and redo belong to the editor history, not the caption's own.
         e.preventDefault();
         e.stopPropagation();
-        this.commit();
         const run = k === 'y' || e.shiftKey ? redo : undo;
         run(this.view.state, this.view.dispatch);
+        return true;
       }
     }
+    return false;
   }
 
   update(node: PmNode): boolean {
@@ -275,11 +246,14 @@ export class ImageNodeView implements NodeView {
 
   stopEvent(event: Event): boolean {
     const t = event.target as globalThis.Node | null;
-    if (!t || !this.caption.contains(t)) return false;
-    return true;
+    return !!t && this.caption.contains(t);
   }
 
   ignoreMutation(): boolean {
     return true;
+  }
+
+  destroy(): void {
+    this.captionView.destroy();
   }
 }
