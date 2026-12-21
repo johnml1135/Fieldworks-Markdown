@@ -44,3 +44,10 @@ test('buildWebviewHtml escapes attribute special characters in URIs and nonce', 
   assert.ok(html.includes('?x=&lt;1&gt;'));
   assert.ok(html.includes('nonce="n&quot;o&lt;n&gt;c&amp;e"'));
 });
+
+test('buildWebviewHtml adds a base href only when given, so relative picture paths resolve', () => {
+  const opts = { cspSource: 'x', scriptUri: 's.js', styleUri: 's.css', nonce: 'n' };
+  assert.doesNotMatch(buildWebviewHtml(opts), /<base /);
+  const html = buildWebviewHtml({ ...opts, baseUri: 'https://file+.vscode-resource.vscode-cdn.net/doc/dir/' });
+  assert.match(html, /<base href="https:\/\/file\+\.vscode-resource\.vscode-cdn\.net\/doc\/dir\/">/);
+});

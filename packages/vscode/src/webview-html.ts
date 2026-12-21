@@ -3,6 +3,8 @@ export interface WebviewHtmlOptions {
   scriptUri: string;
   styleUri: string;
   nonce: string;
+  /** Webview URI of the document's folder (with trailing slash); lets relative picture paths resolve. */
+  baseUri?: string;
 }
 
 function escapeHtmlAttr(value: string): string {
@@ -18,6 +20,7 @@ export function buildWebviewHtml({
   scriptUri,
   styleUri,
   nonce,
+  baseUri,
 }: WebviewHtmlOptions): string {
   const csp = [
     "default-src 'none'",
@@ -34,6 +37,7 @@ export function buildWebviewHtml({
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
     `<meta http-equiv="Content-Security-Policy" content="${escapeHtmlAttr(csp)}">`,
+    ...(baseUri ? [`<base href="${escapeHtmlAttr(baseUri)}">`] : []),
     `<link rel="stylesheet" href="${escapeHtmlAttr(styleUri)}">`,
     '<title>FieldWorks Markdown Editor</title>',
     '</head>',
