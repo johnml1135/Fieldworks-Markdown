@@ -77,7 +77,7 @@ Licence: MIT, see [`LICENSE`](LICENSE).
 
 ## Run the tests
 
-Needs Node 24+ (or 22+ for `markdown-it-fwmd` standalone), plus Pandoc 3.14 and Python 3 for the cross-implementation conformance suite.  CI (`.github/workflows/ci.yml`) runs all of this on every pull request.
+Needs Node 24+ (or 22+ for `markdown-it-fwmd` standalone), plus Pandoc 3.14 and Python 3 for the cross-implementation conformance suite. CI (`.github/workflows/ci.yml`) runs all of this on every pull request.
 
 ```sh
 npm install

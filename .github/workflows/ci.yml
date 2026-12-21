@@ -7,13 +7,14 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 env:
   PANDOC_VERSION: "3.14"
+  PANDOC_SHA256: dedb81f20345b76d7168ba551d90abceb707977fece789a79874094fe3833915
 
 jobs:
   test:
@@ -38,6 +39,7 @@ jobs:
         run: |
           curl -fsSL -o "$RUNNER_TEMP/pandoc.deb" \
             "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-amd64.deb"
+          echo "${PANDOC_SHA256}  $RUNNER_TEMP/pandoc.deb" | sha256sum -c -
           sudo dpkg -i "$RUNNER_TEMP/pandoc.deb"
           pandoc --version | head -1
       - run: pip install -r requirements-test.txt
