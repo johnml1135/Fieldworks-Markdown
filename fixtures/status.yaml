@@ -48,6 +48,10 @@ l1-fm-font:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l1-fm-font-hostile:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l1-resolution-front-matter-wins:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass

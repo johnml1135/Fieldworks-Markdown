@@ -33,7 +33,7 @@ function runPluginSuite(label, load) {
     assert.match(html, /<span lang="ar" dir="ltr" style="font-family: 'Scheherazade New'">override<\/span>/);
   });
 
-  test(`${label}: escapes backslash and single-quote in font-family for spans and glosses`, async () => {
+  test(`${label}: strips quotes, backslashes, semicolons, angle brackets and controls from font names (spans and glosses)`, async () => {
     const src = [
       '---',
       'fwmd: 1',
@@ -56,9 +56,27 @@ function runPluginSuite(label, load) {
       '',
     ].join('\n');
     const html = await render(src);
-    assert.match(html, /style="font-family: 'O\\'Reilly\\\\Serif'; color: red"/);
-    assert.match(html, /<td lang="seh" dir="ltr" style="font-family: 'O\\'Reilly\\\\Serif'">palit<\/td>/);
-    assert.match(html, /<td lang="en" dir="ltr" style="font-family: 'A&amp;B&lt;C&gt;\\'D\\\\E'">buy<\/td>/);
+    assert.match(html, /style="font-family: 'OReillySerif'; color: red"/);
+    assert.match(html, /<td lang="seh" dir="ltr" style="font-family: 'OReillySerif'">palit<\/td>/);
+    assert.match(html, /<td lang="en" dir="ltr" style="font-family: 'ABCDE'">buy<\/td>/);
+  });
+
+  test(`${label}: a hostile font name can only set font-family`, async () => {
+    const src = [
+      '---',
+      'fwmd: 1',
+      'vernacular: seh',
+      'writing-systems:',
+      '  seh:',
+      '    font: "x\'; background: url(y); color: red; \\\\ <b>"',
+      '---',
+      '',
+      '[w]{lang=seh}',
+      '',
+    ].join('\n');
+    const html = await render(src);
+    assert.match(html, /style="font-family: 'x background: url\(y\) color: red  b'"/);
+    assert.doesNotMatch(html, /style="[^"]*[;<>\\]/);
   });
 
   test(`${label}: renders full gloss table with tx/mb/ge/ps/lt/ft/nt, ext attrs, and invalid tier tag`, async () => {
