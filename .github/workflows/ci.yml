@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # release.yml reuses this file, so the checks have one definition.
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}

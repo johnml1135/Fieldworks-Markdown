@@ -53,6 +53,7 @@
     "dist",
     "README.md",
     "LICENSE",
+    "CHANGELOG.md",
     "THIRD-PARTY-LICENSES.md"
   ],
   "bin": {
@@ -75,7 +76,10 @@
     "linguistics",
     "interlinear",
     "bcp47",
-    "fieldworks"
+    "fieldworks",
+    "fieldworks-markdown",
+    "fwmd",
+    "writing-system"
   ],
   "license": "MIT",
   "dependencies": {
@@ -90,5 +94,11 @@
   },
   "peerDependencies": {
     "markdown-it": "^14.1.0"
+  },
+  "bugs": {
+    "url": "https://github.com/johnml1135/Fieldworks-Markdown/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

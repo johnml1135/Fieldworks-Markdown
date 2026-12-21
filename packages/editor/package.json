@@ -3,6 +3,24 @@
   "version": "0.1.4",
   "description": "Host-agnostic ProseMirror WYSIWYG editor for FieldWorks Markdown (FWMD)",
   "license": "MIT",
+  "homepage": "https://github.com/johnml1135/Fieldworks-Markdown/tree/main/packages/editor#readme",
+  "bugs": {
+    "url": "https://github.com/johnml1135/Fieldworks-Markdown/issues"
+  },
+  "keywords": [
+    "prosemirror",
+    "markdown",
+    "linguistics",
+    "interlinear",
+    "fieldworks",
+    "editor",
+    "wysiwyg",
+    "fwmd",
+    "gloss"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -24,7 +42,9 @@
   "files": [
     "dist",
     "style",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

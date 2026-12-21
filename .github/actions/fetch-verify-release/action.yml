@@ -1,0 +1,36 @@
+name: Fetch and verify the release assets
+description: >-
+  Downloads the vsix and the two npm tarballs of a GitHub release (a draft too, if the token can see drafts)
+  into <tag-dir>/out, then checks names, versions, licences and notices with scripts/check-release-assets.mjs.
+  The checker is the workflow ref's own script, run against the tag's package.json files. Publishes nothing.
+  Shared by the verify and publish jobs of publish.yaml so the two cannot drift.
+inputs:
+  tag:
+    description: "Release tag, e.g. v0.2.0"
+    required: true
+  token:
+    description: "GitHub token that can read the release (contents: write to see a draft)"
+    required: true
+  tag-dir:
+    description: "Checkout of the tag; the assets go to <tag-dir>/out"
+    default: tag
+  ci-dir:
+    description: "Checkout of the workflow's own ref (holds scripts/check-release-assets.mjs)"
+    default: ci
+runs:
+  using: composite
+  steps:
+    - name: Download the release assets
+      shell: bash
+      working-directory: ${{ inputs.tag-dir }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TAG: ${{ inputs.tag }}
+      run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.vsix' --pattern '*.tgz' --dir out
+    - name: Verify names, versions, licences and notices against the tag
+      shell: bash
+      working-directory: ${{ inputs.tag-dir }}
+      env:
+        TAG: ${{ inputs.tag }}
+        CHECKER: ${{ github.workspace }}/${{ inputs.ci-dir }}/scripts/check-release-assets.mjs
+      run: node "$CHECKER" out "${TAG#v}"

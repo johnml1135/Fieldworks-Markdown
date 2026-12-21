@@ -5,6 +5,27 @@
   "description": "Multi-language preview, WYSIWYG live editor, diagnostics, and syntax highlighting for FieldWorks Markdown",
   "version": "0.1.4",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "homepage": "https://github.com/johnml1135/Fieldworks-Markdown#readme",
+  "bugs": {
+    "url": "https://github.com/johnml1135/Fieldworks-Markdown/issues"
+  },
+  "preview": true,
+  "galleryBanner": {
+    "color": "#1f3a5f",
+    "theme": "dark"
+  },
+  "keywords": [
+    "fieldworks",
+    "flex",
+    "linguistics",
+    "interlinear",
+    "gloss",
+    "markdown",
+    "wysiwyg",
+    "bcp47",
+    "fw.md"
+  ],
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -14,9 +35,10 @@
     "directory": "packages/vscode"
   },
   "categories": [
-    "Formatters",
+    "Programming Languages",
     "Linters",
-    "Programming Languages"
+    "Formatters",
+    "Other"
   ],
   "activationEvents": [
     "onLanguage:markdown",
@@ -162,7 +184,7 @@
     "test:browser": "npm run build && node --test test/geometry.test.mjs",
     "test:electron": "npm run build:tests && vscode-test",
     "test:smoke": "npm run test:browser && npm run test:electron",
-    "package": "npm run build && vsce package --no-dependencies"
+    "package": "npm run build && node scripts/third-party-notices.mjs && vsce package --no-dependencies"
   },
   "dependencies": {
     "@fwmd/editor": "0.1.4",
