@@ -804,6 +804,16 @@ export function createFwmdEditor(
       return ctx ? readViewState(ctx) : null;
     },
 
+    setCaretAtPoint(clientX: number, clientY: number): void {
+      if (destroyed || !view || mode !== 'rich') return;
+      const hit = view.posAtCoords({ left: clientX, top: clientY });
+      if (!hit) return;
+      const { from, to, empty } = view.state.selection;
+      if (!empty && hit.pos >= from && hit.pos <= to) return;
+      view.focus();
+      view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(hit.pos))));
+    },
+
     revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void {
       if (destroyed || !view || !prevSerialize) return;
       if (mode === 'source') {

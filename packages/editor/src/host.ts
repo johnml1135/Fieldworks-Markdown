@@ -153,6 +153,8 @@ export interface FwmdEditor {
   revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void;
   /** Null while the caret has no position in `getText()` (uncommitted source typing). */
   getViewState(): EditorViewState | null;
+  /** Moves the caret to a screen point, unless the point is inside the current selection. */
+  setCaretAtPoint(clientX: number, clientY: number): void;
   /** False when the edits could not be applied. */
   applyEdits(edits: TextChange[]): boolean;
   getActiveWritingSystem(): ActiveSpanInfo | null;

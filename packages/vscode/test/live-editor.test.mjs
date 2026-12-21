@@ -279,3 +279,28 @@ test('a failing command shows its error', async () => {
   await settle();
   assert.deepEqual(h.log.errors, ['Show details: no analysis']);
 });
+
+test("a picker provider's error is shown and the picker is answered", async () => {
+  const h = setup({
+    pickers: {
+      resolve: async () => {
+        throw new Error('lexicon is closed');
+      },
+    },
+  });
+  const panel = h.openPanel(h.open('/a.fw.md', 'x\n'));
+  panel.send({ type: 'ready' });
+  panel.send({ type: 'pickerRequest', id: 7, request: { kind: 'gloss' } });
+  await settle();
+  assert.deepEqual(h.log.errors, ['lexicon is closed']);
+  assert.deepEqual(panel.posted.at(-1), { type: 'pickerReply', id: 7, result: null });
+});
+
+test('a right click publishes the caret without waiting for the typing debounce', async () => {
+  const { doc, panel, take } = await loaded();
+  panel.send({ type: 'change', text: 'hello!\nworld\n', changes: [{ from: 5, to: 5, insert: '!' }], version: 1 });
+  panel.send({ ...report(1, 6), flush: true });
+  await settle();
+  assert.equal(doc.getText(), 'hello!\nworld\n');
+  assert.deepEqual(pos(take().find((e) => e[0] === 'selection')[1].selection.active), [0, 6]);
+});

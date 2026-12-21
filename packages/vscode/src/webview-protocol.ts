@@ -83,4 +83,5 @@ export type WebviewToHost =
 export type TestDriveStep =
   | { caretAfter: string }
   | { type: string }
-  | { quickFix: string };
+  | { quickFix: string }
+  | { contextMenuOn: string };

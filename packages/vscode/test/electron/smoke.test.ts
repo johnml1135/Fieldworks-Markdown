@@ -254,6 +254,10 @@ suite('FWMD VS Code Electron smoke', () => {
       );
       assert.strictEqual(api.getActiveLiveEditor()!.documentVersion, doc.version);
 
+      // Right click keeps the caret where it was clicked.
+      await drive({ contextMenuOn: 'here' });
+      await waitFor(() => caretAt()?.isEqual(at('here')));
+
       // Focus in the side bar or the panel keeps the Rich editor active.
       await vscode.commands.executeCommand('workbench.view.explorer');
       await vscode.commands.executeCommand('workbench.files.action.focusFilesExplorer');

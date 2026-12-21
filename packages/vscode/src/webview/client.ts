@@ -58,6 +58,11 @@ export function mountWebviewClient(
 
   const bannerSlot = doc.createElement('div');
   const editorSlot = doc.createElement('div');
+  // Lets other extensions contribute to `webview/context`; VS Code's own cut, copy and paste stay.
+  editorSlot.setAttribute(
+    'data-vscode-context',
+    JSON.stringify({ webviewSection: 'fwmdEditor', preventDefaultContextMenuItems: false }),
+  );
   root.appendChild(bannerSlot);
   root.appendChild(editorSlot);
 
@@ -93,10 +98,21 @@ export function mountWebviewClient(
     if (viewStateTimer === null) viewStateTimer = setTimeout(() => postViewState(), VIEW_STATE_THROTTLE_MS);
   }
 
+  function onContextMenu(event: Event): void {
+    const e = event as MouseEvent;
+    const target = e.target as Element | null;
+    // In a cell, caption or textarea the browser has already put the caret under the pointer.
+    if (!target?.closest?.('[data-fwmd-gloss], [data-fwmd-front-matter], .fwmd-caption, textarea')) {
+      editor?.setCaretAtPoint?.(e.clientX, e.clientY);
+    }
+    postViewState(true);
+  }
+
   const viewEvents = ['selectionchange', 'focusin', 'keyup', 'mouseup'] as const;
   for (const name of viewEvents) doc.addEventListener(name, scheduleViewState);
   doc.addEventListener('scroll', scheduleViewState, true);
   doc.defaultView?.addEventListener('resize', scheduleViewState);
+  editorSlot.addEventListener('contextmenu', onContextMenu);
 
   function sendRequest<T>(
     buildMessage: (id: number) => WebviewToHost,
@@ -485,6 +501,7 @@ export function mountWebviewClient(
       for (const name of viewEvents) doc.removeEventListener(name, scheduleViewState);
       doc.removeEventListener('scroll', scheduleViewState, true);
       doc.defaultView?.removeEventListener('resize', scheduleViewState);
+      editorSlot.removeEventListener('contextmenu', onContextMenu);
       for (const entry of pendingRequests.values()) {
         clearTimeout(entry.timer);
         entry.resolve(entry.fallback);

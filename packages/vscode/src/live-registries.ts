@@ -53,12 +53,9 @@ export class PickerRegistry {
     const list = this.#entries.get(request.kind);
     if (!list || list.length === 0) return null;
     const provider = list[list.length - 1];
-    try {
-      const result = await provider(request, context);
-      return result ?? null;
-    } catch {
-      return null;
-    }
+    // A failed lookup is not a cancelled one: the caller shows the provider's error.
+    const result = await provider(request, context);
+    return result ?? null;
   }
 
   dispose(): void {

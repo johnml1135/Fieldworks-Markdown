@@ -4,6 +4,7 @@ import type {
   EditorCodeAction,
   EditorDiagnostic,
   EditorHover,
+  PickerResult,
   TextChange,
   WritingSystemOverride,
 } from '@fwmd/editor';
@@ -419,11 +420,11 @@ class LiveSession {
       }
 
       case 'pickerRequest': {
-        let result = null;
+        let result: PickerResult | null = null;
         try {
           result = await this.deps.pickerRegistry.resolve(msg.request, { documentUri: this.uriKey });
-        } catch {
-          result = null;
+        } catch (error) {
+          void vscode.window.showErrorMessage(errorMessage(error));
         }
         this.post({ type: 'pickerReply', id: msg.id, result });
         break;

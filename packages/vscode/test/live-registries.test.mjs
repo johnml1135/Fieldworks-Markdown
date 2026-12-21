@@ -42,7 +42,7 @@ function loadWebviewClient() {
 
 const { mountWebviewClient } = loadWebviewClient();
 
-test('PickerRegistry register, resolve, dispose, and throwing provider isolation', async () => {
+test('PickerRegistry register, resolve, dispose, and a throwing provider', async () => {
   const reg = new PickerRegistry();
   assert.equal(reg.has('link'), false);
   assert.equal(await reg.resolve({ kind: 'link' }, { documentUri: 'file:///a.fw.md' }), null);
@@ -61,7 +61,7 @@ test('PickerRegistry register, resolve, dispose, and throwing provider isolation
   const sub2 = reg.register('link', async () => {
     throw new Error('companion picker failed');
   });
-  assert.equal(await reg.resolve({ kind: 'link' }, { documentUri: 'file:///a.fw.md' }), null);
+  await assert.rejects(reg.resolve({ kind: 'link' }, { documentUri: 'file:///a.fw.md' }), /companion picker failed/);
 
   sub2.dispose();
   // Idempotent dispose
@@ -71,13 +71,13 @@ test('PickerRegistry register, resolve, dispose, and throwing provider isolation
     { href: 'entry:tree', text: 'Entry' },
   );
 
-  // Synchronous throw is also isolated
+  // A synchronous throw rejects too
   const sub3 = reg.register('morpheme', () => {
     throw new Error('sync boom');
   });
-  assert.equal(
-    await reg.resolve({ kind: 'morpheme', word: 'abc' }, { documentUri: 'file:///a.fw.md' }),
-    null,
+  await assert.rejects(
+    reg.resolve({ kind: 'morpheme', word: 'abc' }, { documentUri: 'file:///a.fw.md' }),
+    /sync boom/,
   );
   sub3.dispose();
   sub1.dispose();
@@ -860,7 +860,7 @@ test('mountWebviewClient resolves request replies, times out cleanly, and cleans
   h.handle.dispose(); // idempotent
 });
 
-test('mountWebviewClient reports the view state on its text version', async () => {
+test('mountWebviewClient reports the view state on its text version and marks the context menu', async () => {
   const h = createWebviewHarness();
   h.send({
     type: 'init',
@@ -873,10 +873,18 @@ test('mountWebviewClient reports the view state on its text version', async () =
   const ed = h.latestEditor();
   const view = { anchor: 1, head: 2, visible: [{ from: 0, to: 4 }] };
   ed.getViewState = () => view;
+  assert.deepEqual(JSON.parse(h.root.querySelector('[data-vscode-context]').dataset.vscodeContext), {
+    webviewSection: 'fwmdEditor',
+    preventDefaultContextMenuItems: false,
+  });
+
   ed.opts.onChange({ text: 'helos', changes: [{ from: 4, to: 4, insert: 's' }], version: 3 });
   ed.opts.onViewStateChange();
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.deepEqual(h.posted.at(-1), { type: 'viewState', version: 3, ...view });
+
+  h.root.querySelector('[data-vscode-context]').dispatchEvent(new h.dom.window.Event('contextmenu', { bubbles: true }));
+  assert.deepEqual(h.posted.at(-1), { type: 'viewState', version: 3, ...view, flush: true });
 
   ed.opts.runCodeAction('4');
   assert.deepEqual(h.posted.at(-1), { type: 'runCodeAction', id: '4' });

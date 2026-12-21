@@ -90,6 +90,22 @@ await api.revealRange(uri, range, { preserveFocus: true }); // selects and scrol
 
 **Code actions.** The Rich editor's quick fixes (`Ctrl+.`) show every enabled action your `CodeActionProvider` returns that has an edit, a command or both. An edit reaches the document before the command runs, and a failing command shows its error.
 
+**Context menu.** Contribute to `webview/context`. The right-clicked position is published as the selection before your command runs:
+
+```json
+"contributes": {
+  "menus": {
+    "webview/context": [
+      {
+        "command": "vern.showAnalysis",
+        "when": "webviewId =~ /^fwmd\\.liveEditor/ && webviewSection == 'fwmdEditor'"
+      }
+    ]
+  }
+}
+```
+
+The command reads the word from `api.getActiveLiveEditor()`. A picker provider that throws has its message shown to the Writer; return `null` for a cancelled pick.
 
 ## Install from VSIX
 

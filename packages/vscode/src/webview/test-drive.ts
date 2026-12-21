@@ -26,6 +26,17 @@ export async function testDrive(root: Element, step: TestDriveStep): Promise<voi
     placeCaretAfter(root, step.caretAfter);
   } else if ('type' in step) {
     doc.execCommand('insertText', false, step.type);
+  } else if ('contextMenuOn' in step) {
+    const target = placeCaretAfter(root, step.contextMenuOn);
+    const rect = doc.getSelection()!.getRangeAt(0).getBoundingClientRect();
+    target.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left,
+        clientY: rect.top + rect.height / 2,
+      }),
+    );
   } else {
     root
       .querySelector('.ProseMirror')
