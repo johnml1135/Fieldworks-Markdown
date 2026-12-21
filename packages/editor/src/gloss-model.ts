@@ -160,6 +160,31 @@ export function editMorphCell(
   morph[field] = value;
 }
 
+const GUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/** True for a full `8-4-4-4-12` hex GUID with no braces (R-L2-12). */
+export function isSenseGuid(value: string): boolean {
+  return GUID_RE.test(value);
+}
+
+/**
+ * Records the sense a morpheme was picked from. A well-formed GUID becomes the morpheme's `\sn` token
+ * (creating the tier, `*` for the other morphemes, when the gloss had none); anything else writes `*`, never an
+ * invalid token. Call it after the pick's `mb`/`ge` edits, which reset the token to `*`.
+ */
+export function setMorphSense(model: GlossModel, wordIdx: number, morphIdx: number, guid: string | undefined): void {
+  const morph = model.words[wordIdx]?.morphs[morphIdx];
+  if (!morph) return;
+  const token = guid !== undefined && isSenseGuid(guid) ? guid : '*';
+  if (token === '*' && !model.hasSn) return;
+  if (!model.hasSn) {
+    model.hasSn = true;
+    for (const w of model.words) for (const m of w.morphs) m.sn = '*';
+    if (model.tierOrder.length > 0 && !model.tierOrder.includes('sn')) model.tierOrder.push('sn');
+  }
+  morph.sn = token;
+}
+
 function tierPrefix(marker: TierMarker, tag: string | null): string {
   return tag !== null ? `\\${marker}-${tag}` : `\\${marker}`;
 }
