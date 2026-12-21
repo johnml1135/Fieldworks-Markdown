@@ -295,3 +295,62 @@ test('an edit that leaves the cell value unchanged keeps sn', () => {
   editMorphCell(m, 0, 0, 'mb', 'nda-');
   assert.deepEqual(sns(m), [SN_A, SN_B, SN_A, SN_B]);
 });
+
+// --- picked sense (#12, R-L2-12) ---
+import { check } from 'markdown-it-fwmd';
+import { setMorphSense } from '@fwmd/editor';
+
+const G1 = '7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d';
+const G2 = 'AAAAAAAA-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const pickRaw = [
+  '\\tx-seh  ndapalita bukhu',
+  '\\mb-seh  nda-pa-lit-a bukhu',
+  '\\ge-en   1SG-PST-buy-FV book',
+  "\\ft-en   'I bought a book.'",
+].join('\n');
+const diags = (raw) => check('```{.gloss}\n' + raw + '\n```\n').filter((d) => d.severity !== 'info');
+const snLine = (raw) => raw.split('\n').find((l) => l.startsWith('\\sn'));
+
+test('pick with guid creates an aligned \\sn tier, * elsewhere, and check() is clean', () => {
+  const m = parseGlossTiers(pickRaw);
+  assert.equal(m.ok, true);
+  editMorphCell(m, 1, 0, 'ge', 'volume');
+  setMorphSense(m, 1, 0, G1);
+  const out = serializeGlossTiers(m);
+  assert.deepEqual(snLine(out).split(/\s+/).slice(1), ['*', '*', '*', '*', G1]);
+  assert.deepEqual(diags(out), []);
+  const re = parseGlossTiers(out);
+  assert.equal(re.ok, true);
+  assert.deepEqual(re.words, m.words);
+});
+
+test('pick with guid replaces only that token of an existing \\sn', () => {
+  const raw = pickRaw.replace('\\ft', `\\sn ${G2} * * * ${G2}\n\\ft`);
+  const m = parseGlossTiers(raw);
+  editMorphCell(m, 0, 2, 'ge', 'buy2');
+  setMorphSense(m, 0, 2, G1);
+  const out = serializeGlossTiers(m);
+  assert.deepEqual(snLine(out).split(/\s+/).slice(1), [G2, '*', G1, '*', G2]);
+  assert.deepEqual(diags(out), []);
+});
+
+test('pick without guid or with a malformed guid writes *', () => {
+  for (const bad of [undefined, '', 'not-a-guid', `{${G1}}`, G1 + '0']) {
+    const m = parseGlossTiers(pickRaw);
+    setMorphSense(m, 0, 1, bad);
+    assert.equal(serializeGlossTiers(m).includes('\\sn'), false, `no tier for ${bad}`);
+    const raw = pickRaw.replace('\\ft', `\\sn ${G2} ${G2} ${G2} ${G2} ${G2}\n\\ft`);
+    const m2 = parseGlossTiers(raw);
+    setMorphSense(m2, 0, 1, bad);
+    const out = serializeGlossTiers(m2);
+    assert.deepEqual(snLine(out).split(/\s+/).slice(1), [G2, '*', G2, G2, G2]);
+    assert.deepEqual(diags(out), []);
+  }
+});
+
+test('a later hand edit resets the picked sense to *', () => {
+  const m = parseGlossTiers(pickRaw);
+  setMorphSense(m, 0, 0, G1);
+  editMorphCell(m, 0, 0, 'ge', 'other');
+  assert.equal(snLine(serializeGlossTiers(m)).split(/\s+/)[1], '*');
+});

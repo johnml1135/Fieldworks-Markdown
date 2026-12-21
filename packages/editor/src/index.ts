@@ -35,6 +35,8 @@ export {
   type GlossWord,
   type SingleTierMarker,
   type TierMarker,
+  isSenseGuid,
+  setMorphSense,
 } from './gloss-model.js';
 export {
   createWsResolver,

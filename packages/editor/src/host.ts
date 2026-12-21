@@ -50,6 +50,10 @@ export interface PickerResult {
   gloss?: string;
   pos?: string;
   href?: string;
+  /**
+   * For `link` and `picture`: the target object's GUID. For `gloss` and `morpheme`: the picked sense's GUID, which
+   * the editor writes to that morpheme's `\sn` tier. A missing or malformed GUID writes `*` (no sense).
+   */
   guid?: string;
   alt?: string;
   title?: string;

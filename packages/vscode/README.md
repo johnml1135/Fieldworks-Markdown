@@ -64,7 +64,7 @@ Activate `johnml1135.fwmd` via `vscode.extensions.getExtension<FwmdApi>('johnml1
 
 - **Preview & detection:** `extendMarkdownIt(md)`, `hasFwmdMarker(text)`
 - **Writing systems:** `registerWritingSystems(provider)`, `onDidChangeWritingSystems`
-- **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`
+- **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`. For `'gloss'` and `'morpheme'` providers, return the picked sense's GUID as `guid` (`8-4-4-4-12` hex) and the editor records it in the gloss's `\sn` tier; without a valid `guid` it writes `*`.
 - **Live editor state:** `getActiveWritingSystem()`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments()`, `onDidChangeVisibleLiveDocuments`
 
 ## Install from VSIX

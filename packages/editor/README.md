@@ -47,7 +47,7 @@ const editor = createFwmdEditor(containerElement, markdownText, {
 - **Document & mode lifecycle:** `onChange(event)`, `onModeChange(mode)`, `onReady(editor)`, `onError(err)`, and `onRequestNativeSource()` (optional hook called when the user picks `Source` mode, allowing a host like VS Code to hand off to its native text editor).
 - **Writing systems:** `writingSystems` (`Record<string, WritingSystemOverride>`) and `onActiveWritingSystemChange(info)`.
 - **Diagnostics, hover & quick fixes:** `getHover(mdOffset)`, `onHoverCommand(commandUri)`, `getCodeActions(mdFrom, mdTo)`, and `ignoreDiagnosticSourcesInVernacular`.
-- **Host pickers & custom blocks:** `openPicker(req)` (`'link' | 'morpheme' | 'gloss' | 'picture'`) and `renderCustomBlock(ctx)` (for custom fenced code blocks).
+- **Host pickers & custom blocks:** `openPicker(req)` (`'link' | 'morpheme' | 'gloss' | 'picture'`) and `renderCustomBlock(ctx)` (for custom fenced code blocks). A `PickerResult` from a `'gloss'` or `'morpheme'` pick may carry `guid`, the picked sense's GUID (`8-4-4-4-12` hex); the editor writes it to that morpheme's optional `\sn` tier (creating the tier, `*` for the others, if the gloss had none). A missing or malformed `guid` writes `*`.
 
 The returned `FwmdEditor` handle exposes:
 
