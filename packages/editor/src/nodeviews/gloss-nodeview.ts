@@ -614,6 +614,8 @@ export class GlossNodeView implements NodeView {
       if (result.text !== undefined) editMorphCell(this.model, wordIdx, morphIdx, 'mb', result.text);
       if (result.gloss !== undefined) editMorphCell(this.model, wordIdx, morphIdx, 'ge', result.gloss);
       if (result.pos !== undefined && this.model.hasPs) editMorphCell(this.model, wordIdx, morphIdx, 'ps', result.pos);
+      // A pick that returns only a guid, with no gloss or text, is ignored: the sense would then disagree with
+      // the visible morpheme and gloss.
       if (result.gloss !== undefined || result.text !== undefined) {
         setMorphSense(this.model, wordIdx, morphIdx, result.guid);
       }
