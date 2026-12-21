@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  editMorphCell,
   isValidBcp47Tag,
+  mergeMorphWithNext,
+  splitMorph,
   morphsOfToken,
   parseGlossTiers,
   serializeGlossTiers,
@@ -256,4 +259,49 @@ test('\\sn misalignment, bad GUID and a language suffix are rejected', () => {
   assert.equal(bad(`\\sn      ${SN_A} not-a-guid`).reason, 'bad-guid');
   assert.equal(bad(`\\sn-en   ${SN_A} *`).reason, 'bad-line');
   assert.equal(parseGlossTiers(['\\tx-seh  ab', `\\sn      ${SN_A}`].join('\n')).reason, 'missing-tier');
+});
+
+function snModel() {
+  const parsed = parseGlossTiers(
+    [
+      '\\tx-seh  ndapalita',
+      '\\mb-seh  nda- pa- lit -a',
+      '\\ge-en   1SG- PST- buy -FV',
+      '\\ps-en   PRO- TAM- V   -SFX',
+      `\\sn      ${SN_A} ${SN_B} ${SN_A} ${SN_B}`,
+      "\\ft-en   'I bought.'",
+    ].join('\n'),
+  );
+  assert.equal(parsed.ok, true);
+  return parsed;
+}
+const sns = (m) => m.words[0].morphs.map((x) => x.sn);
+
+test('editing mb or ge sets that morpheme sn to *; ps and ft leave sn alone', () => {
+  let m = snModel();
+  editMorphCell(m, 0, 2, 'ge', 'purchase');
+  assert.deepEqual(sns(m), [SN_A, SN_B, '*', SN_B]);
+  m = snModel();
+  editMorphCell(m, 0, 0, 'mb', 'ndi-');
+  assert.deepEqual(sns(m), ['*', SN_B, SN_A, SN_B]);
+  m = snModel();
+  editMorphCell(m, 0, 1, 'ps', 'TNS-');
+  m.freeTiers[0].text = 'changed';
+  assert.deepEqual(sns(m), [SN_A, SN_B, SN_A, SN_B]);
+  assert.equal(parseGlossTiers(serializeGlossTiers(m)).ok, true);
+});
+
+test('splitting and merging morphemes give the new morpheme sn *, and tiers stay aligned', () => {
+  let m = snModel();
+  splitMorph(m, 0, 1, ['p-', 'a-']);
+  assert.deepEqual(sns(m), [SN_A, '*', '*', SN_A, SN_B]);
+  let again = parseGlossTiers(serializeGlossTiers(m));
+  assert.equal(again.ok, true);
+  assert.deepEqual(sns(again), [SN_A, '*', '*', SN_A, SN_B]);
+  m = snModel();
+  mergeMorphWithNext(m, 0, 0);
+  assert.deepEqual(sns(m), ['*', SN_A, SN_B]);
+  again = parseGlossTiers(serializeGlossTiers(m));
+  assert.equal(again.ok, true);
+  assert.deepEqual(sns(again), ['*', SN_A, SN_B]);
 });

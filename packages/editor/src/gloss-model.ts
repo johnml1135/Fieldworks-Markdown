@@ -137,6 +137,67 @@ export function parseGlossTiers(
   };
 }
 
+/**
+ * Applies a hand edit to one morpheme cell. Editing `mb` or `ge` makes the morpheme a typed gloss, so its
+ * `\sn` token becomes `*`; a kept GUID would claim a sense the text no longer shows. Editing `ps` leaves `sn`
+ * alone. */
+export function editMorphCell(
+  model: GlossModel,
+  wordIdx: number,
+  morphIdx: number,
+  field: 'mb' | 'ge' | 'ps',
+  value: string,
+): void {
+  const word = model.words[wordIdx];
+  const morph = word?.morphs[morphIdx];
+  if (!word || !morph) return;
+  if (field === 'ps') {
+    morph.ps = value;
+    return;
+  }
+  morph.sn = '*';
+  if (field === 'ge') {
+    morph.ge = value;
+    return;
+  }
+  morph.mb = value;
+}
+
+/**
+ * Splits morpheme `morphIdx` into `parts` (its `mb` texts, in order). The first part keeps the morpheme's other
+ * tiers; the rest get `?` and `sn` `*`, so every tier stays aligned. The split morpheme is a typed gloss.
+ */
+export function splitMorph(model: GlossModel, wordIdx: number, morphIdx: number, parts: readonly string[]): void {
+  const word = model.words[wordIdx];
+  const morph = word?.morphs[morphIdx];
+  if (!word || !morph || parts.length < 2) return;
+  morph.mb = parts[0];
+  morph.sn = '*';
+  const extra: GlossMorpheme[] = parts.slice(1).map((mb) => ({
+    mb,
+    ge: '?',
+    ...(model.hasPs ? { ps: '?' } : {}),
+    sn: '*',
+  }));
+  word.morphs.splice(morphIdx + 1, 0, ...extra);
+}
+
+const stripSep = (t: string, end: boolean): string => t.replace(end ? /[-=]+$/ : /^[-=]+/, '');
+
+/** Merges morpheme `morphIdx` with the next one in its word; the merged morpheme is a typed gloss (`sn` `*`). */
+export function mergeMorphWithNext(model: GlossModel, wordIdx: number, morphIdx: number): void {
+  const word = model.words[wordIdx];
+  const a = word?.morphs[morphIdx];
+  const b = word?.morphs[morphIdx + 1];
+  if (!word || !a || !b) return;
+  const join = (x: string, y: string): string => stripSep(x, true) + stripSep(y, false);
+  a.mb = join(a.mb, b.mb);
+  a.ge = join(a.ge, b.ge);
+  if (model.hasPs) a.ps = join(a.ps ?? '?', b.ps ?? '?');
+  a.sn = '*';
+  word.morphs.splice(morphIdx + 1, 1);
+}
+
 function tierPrefix(marker: TierMarker, tag: string | null): string {
   return tag !== null ? `\\${marker}-${tag}` : `\\${marker}`;
 }
