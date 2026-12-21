@@ -29,18 +29,17 @@ The flow is two workflows with a person between them:
 
 The file name `publish.yaml` must not change: every policy below names it.
 
-**Marketplace** (publisher `johnml1135`, the same publisher as Vern). Add a trusted publishing policy for the extension: repository owner `johnml1135`, repository `Fieldworks-Markdown`, workflow file `publish.yaml`. The extension id is `johnml1135.fwmd`. Status: a policy for `johnml1135/Fieldworks-Markdown`, workflow `publish.yaml`, is already registered (provider GitHub Actions, never used); which of Marketplace or npm it belongs to still has to be confirmed with the owner.
+**Marketplace** (publisher `johnml1135`, the same publisher as Vern): DONE. The owner registered the trusted publishing policy for repository `johnml1135/Fieldworks-Markdown`, workflow file `publish.yaml`; the extension id is `johnml1135.fwmd`. It is first used by the first release.
 
 **npm, `markdown-it-fwmd`** (already on npm at 0.2.0). In the package settings on npmjs.com, add a trusted publisher: GitHub Actions, owner `johnml1135`, repository `Fieldworks-Markdown`, workflow filename `publish.yaml`. The CLI equivalent is `npm trust github`. Allow direct `npm publish`. Per docs.npmjs.com/trusted-publishers (checked 2026-12-21): `npm stage publish` is always allowed, and configurations created after 2026-09-03 are set to allow it automatically; you also choose whether direct `npm publish` is permitted, and this pipeline needs it, otherwise a release would wait for staged approval. The `npm trust github` command is listed in the npm CLI index but not described on that page; per npm docs, check on the npm page or `npm trust --help` before relying on it, or use the package settings on npmjs.com.
 
-**npm, `@fwmd/editor`**:
-1. Create the `@fwmd` organisation on npm (the scope must exist and you must own it).
-2. Publish the first version by hand, once: `npm publish --access public` from a tarball made by `npm pack --workspace=@fwmd/editor` (a trusted publisher can only be configured on an existing package). Use the version in `packages/editor/package.json` at that time, then let the pipeline skip that version.
-3. Add the same trusted publisher as above to `@fwmd/editor`, with direct publish allowed.
-4. Per docs.npmjs.com (checked 2026-12-21): a new trusted-publisher config must complete a successful publish within 2 days or it expires and must be recreated, so do step 3 right before the first release that publishes through it.
+**npm, `@fwmd/editor`** (the `@fwmd` organisation now exists; the rest is owner steps). A trusted publisher can only be configured on a package that exists, so reserve the name first with a placeholder:
+1. In an empty temporary folder (not in the repository) create `package.json` with `{"name": "@fwmd/editor", "version": "0.0.1", "description": "Placeholder; the real package follows", "license": "MIT"}` and run `npm publish --access public` there, logged in as an owner of the `@fwmd` org (`npm login`). The real releases are then 0.1.4 or later and publish normally.
+2. On npmjs.com open `@fwmd/editor` > Settings > Trusted publishers and add the same GitHub Actions publisher as above (owner `johnml1135`, repository `Fieldworks-Markdown`, workflow `publish.yaml`), with direct publish allowed.
+3. Per docs.npmjs.com (checked 2026-12-21): a new trusted-publisher config must complete a successful publish within 2 days or it expires and must be recreated, so do step 2 right before the first release that publishes through it.
 
 Trusted publishing needs npm 11.5.1 or newer and Node 22.14 or newer (docs.npmjs.com). npm generates provenance by itself for GitHub Actions; the pipeline also passes `--provenance`. The publish job installs `npm@11`. The vsce version is pinned in `publish.yaml` (`VSCE_VERSION`, `--oidc` with `--packagePath` is supported in 4.1.1); bump it deliberately.
 
 ## What was not verified before the first run
 
-The OIDC publishes themselves (Marketplace and npm) cannot be exercised until the policies exist; the first release is their test. Everything before that point (build, asset checks, dry runs) runs without them.
+The OIDC publishes themselves (Marketplace and npm) cannot be exercised before the first release, and the npm policies are not yet registered; the first release is their test. Everything before that point (build, asset checks, dry runs) runs without them.
