@@ -4,12 +4,13 @@
  * steady typist still sees results. Free of `vscode` imports so it can be unit tested.
  */
 export class MaxWaitDebouncer {
-  readonly #run: () => void;
+  readonly #run: (forced: boolean) => void;
   readonly #maxWaitMs: number;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #firstPendingAt: number | undefined;
 
-  constructor(run: () => void, maxWaitMs: number) {
+  /** `run` gets `forced = true` when the max wait, not the quiet period, triggered it. */
+  constructor(run: (forced: boolean) => void, maxWaitMs: number) {
     this.#run = run;
     this.#maxWaitMs = maxWaitMs;
   }
@@ -19,12 +20,13 @@ export class MaxWaitDebouncer {
     const now = Date.now();
     this.#firstPendingAt ??= now;
     const untilMax = Math.max(0, this.#firstPendingAt + this.#maxWaitMs - now);
+    const forced = untilMax < quietMs;
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
       this.#firstPendingAt = undefined;
-      this.#run();
-    }, Math.min(quietMs, untilMax));
+      this.#run(forced);
+    }, forced ? untilMax : quietMs);
   }
 
   /** Drop any pending run. */
