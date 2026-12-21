@@ -1,0 +1,120 @@
+name: publish
+# Publishes the vsix of a published GitHub release to the Visual Studio Marketplace (publisher johnml1135) and
+# the two npm tarballs (markdown-it-fwmd, @fwmd/editor) to npm, all by trusted publishing (OIDC, no token).
+# release.yml builds the draft release on a v* tag; a person publishes that draft, which triggers this workflow.
+# The Marketplace and npm trusted-publisher policies name this file (publish.yaml) and the repository, so
+# renaming it breaks publishing until the policies are changed. Open VSX is not published.
+#
+# Two jobs, split by privilege. Both download and verify through .github/actions/fetch-verify-release, so the
+# checks cannot drift between them.
+#   verify  (workflow_dispatch with dry_run on, the default): Actions > publish > Run workflow, give a
+#           release tag and leave dry_run on. It has contents: write, because a token with only
+#           contents: read cannot see a DRAFT release, and the dry run exists to check a draft before a
+#           person publishes it. It has no id-token permission and no publish call, so it cannot publish.
+#   publish (release: published, or workflow_dispatch from main with dry_run off to retry after a failure;
+#           a dispatch from any other branch publishes nothing):
+#           contents: read and id-token: write. Downloads, verifies, publishes the npm tarballs (a version
+#           already on the registry is skipped) and then the vsix (--skip-duplicate skips a version already on
+#           the Marketplace; any other error fails the job). It never runs in dry-run mode, and a published
+#           release is visible to a read-only token.
+# The workflow's own ref supplies the action and the scripts (ci/); the tag supplies the package.json files (tag/).
+# A change to this file takes effect for workflow_dispatch only once it is on the default branch.
+# The last step polls the Marketplace until the version downloads: a log saying Published is not proof.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose assets to use, e.g. v0.2.0 (a draft is fine for a dry run)"
+        required: true
+      dry_run:
+        description: "Download and verify only; publish nothing"
+        type: boolean
+        default: true
+
+permissions: {}
+
+env:
+  # Pinned: --oidc together with --packagePath is confirmed in this version's out/publish.js.
+  VSCE_VERSION: "4.1.1"
+  TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # read draft releases; no id-token, so no publishing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ci
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          path: tag
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: ./ci/.github/actions/fetch-verify-release
+        with:
+          tag: ${{ env.TAG }}
+          token: ${{ github.token }}
+      - name: Dry run, nothing published (npm shows what it would skip)
+        working-directory: tag
+        env:
+          PUBLISHER: ${{ github.workspace }}/ci/scripts/publish-npm.mjs
+        run: |
+          ls -l out/
+          node "$PUBLISHER" out --dry-run
+          echo "dry run: would publish fwmd-${TAG#v}.vsix for $TAG"
+
+  publish:
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ci
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          path: tag
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm 11.5.1 or newer (trusted publishing needs it)
+        run: |
+          npm install -g "npm@>=11.5.1 <12"
+          npm --version
+      - uses: ./ci/.github/actions/fetch-verify-release
+        with:
+          tag: ${{ env.TAG }}
+          token: ${{ github.token }}
+      - name: Publish the npm packages (a version already on the registry is skipped)
+        working-directory: tag
+        env:
+          PUBLISHER: ${{ github.workspace }}/ci/scripts/publish-npm.mjs
+        run: node "$PUBLISHER" out
+      - name: Publish the extension
+        working-directory: tag
+        run: npx --yes "@vscode/vsce@${VSCE_VERSION}" publish --oidc --skip-duplicate --packagePath "out/fwmd-${TAG#v}.vsix"
+      - name: The extension is downloadable (the log saying Published is not proof)
+        working-directory: tag
+        env:
+          CHECKER: ${{ github.workspace }}/ci/scripts/check-marketplace.mjs
+        run: node "$CHECKER" "${TAG#v}" 60 15

@@ -1,0 +1,80 @@
+name: release
+# Builds the universal vsix (no native binaries, so no platform targets) and the two npm tarballs, checks
+# them, and attaches all three to a DRAFT GitHub release on a v* tag. A person publishes that draft, which
+# triggers publish.yaml; nothing here publishes to the Marketplace or npm.
+# Dry run: Actions > release > Run workflow. It builds and checks the same files and uploads them as workflow
+# artifacts; it creates no release (the release job runs on tags only).
+# See RELEASING.md.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The same test and smoke jobs as on a PR (ci.yml, one definition). A tag is attached only if they pass.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Package the vsix
+        run: npm run package --workspace=fwmd
+      - name: Pack the npm tarballs
+        run: mkdir -p out && npm pack --workspace=markdown-it-fwmd --workspace=@fwmd/editor --pack-destination out
+      - name: Collect the assets
+        run: mv packages/vscode/*.vsix out/
+      - name: Check names, versions, licences and notices (on a tag, the extension version must equal the tag)
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          if [ -z "$version" ]; then
+            version="$(node -p 'require("./packages/vscode/package.json").version')"
+            node scripts/check-release-assets.mjs out "$version"
+          else
+            node scripts/check-release-assets.mjs out "$version" --release
+          fi
+      - name: List the vsix and the tarballs
+        run: |
+          ls -l out/
+          unzip -l out/fwmd-*.vsix
+          for f in out/*.tgz; do echo "== $f"; tar -tzf "$f"; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-assets
+          path: out
+      - name: Attach to a draft GitHub release (publish it by hand)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" --generate-notes --draft
