@@ -203,7 +203,9 @@ const SAFE_NAME = /^[^\s{}="'<>\/]+$/;
 /** `toDOM` attributes that survive the clipboard: the visible ones plus the whole set as JSON. */
 export function elementDomAttrs(attrs: Record<string, unknown>, baseClass?: string): Record<string, string> {
   const a = pickElementAttrs(attrs);
-  const out = toDomFwmdAttrs(a, baseClass);
+  // A ws mark or div keeps `.v`/`.a` as `via`: it renders as `fwmd-v`/`fwmd-a`, which styles and tools select on.
+  const via = (attrs.via as 'v' | 'a' | null | undefined) ?? null;
+  const out = toDomFwmdAttrs(via ? { ...a, classes: a.classes.filter((c) => c !== via), via } : a, baseClass);
   if (hasElementAttrs(a)) out[DOM_ATTR] = JSON.stringify(a);
   return out;
 }

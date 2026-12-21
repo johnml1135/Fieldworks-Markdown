@@ -299,3 +299,16 @@ describe('the editor shows the language', () => {
     });
   }
 });
+
+test('a .v or .a span and section render with the classes styles select on', () => {
+  for (const via of ['v', 'a']) {
+    const { doc } = parse(`[x]{.${via} .k}\n\n::: {.${via}}\n\ny\n\n:::\n`);
+    const span = doc.firstChild.firstChild.marks[0];
+    const section = doc.child(1);
+    for (const dom of [span.type.spec.toDOM(span, true), section.type.spec.toDOM(section)]) {
+      const classes = dom[1].class.split(' ');
+      assert.ok(classes.includes(`fwmd-${via}`) && !classes.includes(via), dom[1].class);
+      assert.equal(dom[1]['data-via'], via);
+    }
+  }
+});
