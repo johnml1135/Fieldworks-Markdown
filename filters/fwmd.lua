@@ -1011,7 +1011,7 @@ local function on_link(el, line, loc)
 end
 
 -- L3: checked only for shape
-local function on_link_l3(el, loc)
+local function on_link_l3(el, loc, is_image)
   local g = el.attributes.guid
   if g and not g:match('^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$') then
     local at
@@ -1022,6 +1022,7 @@ local function on_link_l3(el, loc)
     end
     report('error', 'fwmd.link.bad-guid', pos_of(el) or 1, 'guid= is not a GUID: ' .. g, at)
   end
+  if is_image then return end
   local oid = el.target:match('^/objects/(.*)$')
   if oid and not oid:match('^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$') then
     local at
@@ -1074,6 +1075,10 @@ function Pandoc(doc)
       local r = on_codeblock(cb)
       quiet = false
       return r
+    end,
+    Image = function(el)
+      on_link_l3(el, link_loc(el), true)
+      return nil
     end,
     Link = function(el)
       local line = pos_of(el) or 1

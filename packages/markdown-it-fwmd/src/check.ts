@@ -217,13 +217,13 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
 
   // Spans and links of a paragraph are matched to its source text by order. A table row is one region for
   // all its cells, so the counters live with the region.
-  const scans = new Map<string, { region: Region; spans: ReturnType<typeof scanInline>['spans']; links: ReturnType<typeof scanInline>['links']; s: number; l: number }>();
+  const scans = new Map<string, { region: Region; spans: ReturnType<typeof scanInline>['spans']; links: ReturnType<typeof scanInline>['links']; images: ReturnType<typeof scanInline>['images']; s: number; l: number; im: number }>();
   const scanOf = (first: number, end: number) => {
     const key = first + ':' + end;
     let sc = scans.get(key);
     if (!sc) {
       const region = new Region(srcLines, first, end);
-      sc = { region, ...scanInline(region.text), s: 0, l: 0 };
+      sc = { region, ...scanInline(region.text), s: 0, l: 0, im: 0 };
       scans.set(key, sc);
     }
     return sc;
@@ -250,6 +250,15 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
         const e = sc.spans[sc.s++];
         const loc: Located = e ? { block: e.block, region: sc.region } : {};
         resolve(c, line, loc);
+      } else if (c.type === 'image') {
+        const e = sc.images[sc.im++];
+        const f = mk({ region: sc.region });
+        const guid = c.attrGet('guid');
+        if (guid !== null && !GUID.test(guid)) {
+          const k = e?.block?.toks.find((x) => x.kind === 'kv' && x.name === 'guid' && x.value === guid);
+          report('error', 'fwmd.link.bad-guid', line, `guid= is not a GUID: ${guid}`, undefined,
+            k && k.vStart !== undefined ? f.at(k.vStart, k.vEnd!) : undefined);
+        }
       } else if (c.type === 'link_open') {
         const e = sc.links[sc.l++];
         const f = mk({ region: sc.region });

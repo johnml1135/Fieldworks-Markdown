@@ -84,9 +84,10 @@ function destOf(text: string, open: number, close: number): [number, number] {
 }
 
 /** Spans (`[..]{..}`) and inline links (`[..](..)`, with an optional block) of a text, each in order of its `[`. */
-export function scanInline(text: string): { spans: SpanEntry[]; links: LinkEntry[] } {
+export function scanInline(text: string): { spans: SpanEntry[]; links: LinkEntry[]; images: LinkEntry[] } {
   const spans: SpanEntry[] = [];
   const links: LinkEntry[] = [];
+  const images: LinkEntry[] = [];
   const stack: { at: number; image: boolean }[] = [];
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -100,7 +101,17 @@ export function scanInline(text: string): { spans: SpanEntry[]; links: LinkEntry
       stack.push({ at: i, image: i > 0 && text[i - 1] === '!' });
     } else if (c === ']') {
       const o = stack.pop();
-      if (!o || o.image) continue;
+      if (!o) continue;
+      if (o.image) {
+        if (text[i + 1] === '(') {
+          const close = closeParen(text, i + 1);
+          if (close > 0) {
+            const [destStart, destEnd] = destOf(text, i + 1, close);
+            images.push({ open: o.at, destStart, destEnd, block: blockAt(text, close + 1) });
+          }
+        }
+        continue;
+      }
       if (text[i + 1] === '{') {
         const block = blockAt(text, i + 1);
         if (block) spans.push({ open: o.at, block });
@@ -118,7 +129,8 @@ export function scanInline(text: string): { spans: SpanEntry[]; links: LinkEntry
   }
   spans.sort((a, b) => a.open - b.open);
   links.sort((a, b) => a.open - b.open);
-  return { spans, links };
+  images.sort((a, b) => a.open - b.open);
+  return { spans, links, images };
 }
 
 /** A run of source lines as one text, with a map from an index in it back to a file line and column. */

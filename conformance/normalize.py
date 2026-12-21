@@ -34,6 +34,10 @@ class _N(HTMLParser):
                     continue
             if k == "style":
                 v = re.sub(r"\s+", " ", v.strip().rstrip(";"))
+            if tag == "img" and k == "width" and v.endswith("%"):
+                # a percentage width: Pandoc writes style="width:50.0%", markdown-it a width attribute
+                d["style"] = f"width:{float(v[:-1])}%"
+                continue
             d[k] = v
         attr = "".join(f' {k}="{escape(v, quote=True)}"' for k, v in sorted(d.items()))
         self.out.append(f"<{tag}{attr}>")

@@ -97,4 +97,4 @@ Vern tested `markdown-it-fwmd` 0.1.0 and asked for four changes; each is decided
 
 ## Owner decisions, 2026-12-15
 
-33. A picture with no GUID is a new picture: valid FWMD, and readers and the canonical form keep its path, caption and attributes. FieldWorks assigns the GUID on import. Spec R-L3-5; fixtures `l3-picture-guid`, `l3-picture-new`; issue #1.
+33. A picture with no GUID is a new picture: valid FWMD, and readers and the canonical form keep its path, caption and attributes. FieldWorks assigns the GUID when the Guide goes back into FieldWorks. Spec R-L3-5; fixtures `l3-picture-guid`, `l3-picture-new`; issue #1.
