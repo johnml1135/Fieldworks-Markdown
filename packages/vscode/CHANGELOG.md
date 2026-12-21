@@ -1,6 +1,6 @@
 # Changelog: FieldWorks Markdown (VS Code extension)
 
-All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; the first Marketplace release is the next one.
+All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
 ## 0.2.0 - 2026-12-21
 
