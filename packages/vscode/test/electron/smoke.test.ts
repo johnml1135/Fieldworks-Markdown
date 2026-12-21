@@ -248,9 +248,10 @@ suite('FWMD VS Code Electron smoke', () => {
       await drive({ type: ' short' });
       await waitFor(() => doc.getText().includes('First short line.'));
       await waitFor(() => caretAt()?.isEqual(at('First short')));
+      // A minimal insert may sit on either side of the neighbouring space.
       assert.deepStrictEqual(
-        changes.map((batch) => batch.map((c) => [c.rangeLength, c.text])),
-        [[[0, ' short']]],
+        changes.map((batch) => batch.map((c) => [c.rangeLength, c.text.length, c.text.trim()])),
+        [[[0, 6, 'short']]],
       );
       assert.strictEqual(api.getActiveLiveEditor()!.documentVersion, doc.version);
 
