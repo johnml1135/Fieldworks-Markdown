@@ -6,7 +6,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 - Diagnostics run at least every 10 s while typing: a max-wait debouncer forces a check after the first unchecked edit, and a forced result is published even if the document has moved on a few keystrokes (#27).
 - The Rich Text Editor draws pictures with captions and custom-style labels; the webview resolves relative picture paths through a base URI (#31).
-- Optional `\sn` sense tier in gloss fences, with the new `fwmd.gloss.bad-guid` diagnostic (#30).
+- Optional `\sn` sense tier in gloss fences, with the new `fwmd.gloss.bad-guid` diagnostic (#30); a gloss or morpheme picked with a sense GUID fills it (#32).
 - A picture with no GUID is a new picture, with a bad-GUID check for malformed ones (#28).
 - Font names can only set `font-family` (#25).
 - CI builds, typechecks and tests every PR (#26).

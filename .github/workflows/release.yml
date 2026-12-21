@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -42,8 +44,12 @@ jobs:
         run: |
           set -euo pipefail
           version="${VERSION#v}"
-          if [ -z "$version" ]; then version="$(node -p 'require("./packages/vscode/package.json").version')"; fi
-          node scripts/check-release-assets.mjs out "$version"
+          if [ -z "$version" ]; then
+            version="$(node -p 'require("./packages/vscode/package.json").version')"
+            node scripts/check-release-assets.mjs out "$version"
+          else
+            node scripts/check-release-assets.mjs out "$version" --release
+          fi
       - name: List the vsix and the tarballs
         run: |
           ls -l out/

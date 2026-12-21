@@ -33,4 +33,4 @@ runs:
       env:
         TAG: ${{ inputs.tag }}
         CHECKER: ${{ github.workspace }}/${{ inputs.ci-dir }}/scripts/check-release-assets.mjs
-      run: node "$CHECKER" out "${TAG#v}"
+      run: node "$CHECKER" out "${TAG#v}" --release

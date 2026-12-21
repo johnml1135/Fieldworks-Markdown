@@ -11,7 +11,8 @@ name: publish
 #           release tag and leave dry_run on. It has contents: write, because a token with only
 #           contents: read cannot see a DRAFT release, and the dry run exists to check a draft before a
 #           person publishes it. It has no id-token permission and no publish call, so it cannot publish.
-#   publish (release: published, or workflow_dispatch with dry_run off to retry after a failure):
+#   publish (release: published, or workflow_dispatch from main with dry_run off to retry after a failure;
+#           a dispatch from any other branch publishes nothing):
 #           contents: read and id-token: write. Downloads, verifies, publishes the npm tarballs (a version
 #           already on the registry is skipped) and then the vsix (--skip-duplicate skips a version already on
 #           the Marketplace; any other error fails the job). It never runs in dry-run mode, and a published
@@ -73,7 +74,7 @@ jobs:
           echo "dry run: would publish fwmd-${TAG#v}.vsix for $TAG"
 
   publish:
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
