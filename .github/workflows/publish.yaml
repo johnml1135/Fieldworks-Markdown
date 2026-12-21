@@ -105,7 +105,7 @@ jobs:
         with:
           tag: ${{ env.TAG }}
           token: ${{ github.token }}
-      - name: Publish the npm packages (a version already on the registry is skipped)
+      - name: Stage the npm packages for approval (a version already on the registry is skipped)
         working-directory: tag
         env:
           PUBLISHER: ${{ github.workspace }}/ci/scripts/publish-npm.mjs
