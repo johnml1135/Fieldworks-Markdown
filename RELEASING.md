@@ -21,8 +21,8 @@ The flow is two workflows with a person between them:
 5. Review the draft: three assets (`fwmd-X.Y.Z.vsix`, `markdown-it-fwmd-<v>.tgz`, `fwmd-editor-<v>.tgz`), generated notes edited to match the changelogs.
 6. Optional dry run of publishing: Actions > publish > Run workflow, tag `vX.Y.Z`, leave `dry_run` on. The `verify` job (`contents: write`, no `id-token`) downloads the draft, checks it, and prints which npm versions it would skip. It publishes nothing.
 7. Publish the draft release. `publish.yaml` runs; its last step fails if the Marketplace does not serve the version within 15 minutes.
-7a. Approve the staged npm versions, `markdown-it-fwmd` first (the editor depends on it): on npmjs.com, or `npm stage list` then `npm stage approve <stage-id> --otp=<code>` as a maintainer. Check with `npm view <name>@<version>`.
-8. If a step failed, fix the cause and run Actions > publish > Run workflow on `main` (a dispatch with `dry_run` off from any other branch publishes nothing) with the tag and `dry_run` off. Already published versions are skipped (`npm view`, `vsce --skip-duplicate`), and a version already staged is skipped with a warning.
+8. Approve the staged npm versions, `markdown-it-fwmd` first (the editor depends on it): on npmjs.com, or `npm stage list` then `npm stage approve <stage-id> --otp=<code>` as a maintainer. Check with `npm view <name>@<version>`.
+9. If a step failed, fix the cause and run Actions > publish > Run workflow on `main` (a dispatch with `dry_run` off from any other branch publishes nothing) with the tag and `dry_run` off. Already published versions are skipped (`npm view`, `vsce --skip-duplicate`), and a version already staged is skipped with a warning. If a rerun stages a second copy of a version that is still waiting, approve one and reject the other (`npm stage reject <stage-id>`).
 
 `publish.yaml` reads `publish.yaml` and the scripts from the workflow's own ref and the `package.json` files from the tag, so a change to the workflow takes effect for a manual run only after it is on `main`.
 

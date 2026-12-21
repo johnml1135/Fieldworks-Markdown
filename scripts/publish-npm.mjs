@@ -52,7 +52,7 @@ for (const p of pkgs) {
   console.log("::endgroup::");
   if (r.status !== 0) {
     // A rerun after a partial failure meets a version it already staged: staged versions share the version index.
-    if (/already (been )?staged|E409|cannot publish over/i.test(r.stderr)) {
+    if (/already (been )?staged|cannot publish over/i.test(r.stderr)) {
       console.log(`::warning::${p.name}@${p.version} is already staged or published; skipped`);
       continue;
     }
