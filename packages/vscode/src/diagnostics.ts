@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import * as vscode from 'vscode';
 import { FwmdCheckClient } from './check-client.js';
+import { MaxWaitDebouncer } from './debounce-max-wait.js';
 import type { Diagnostic } from './check-protocol.js';
 import { toDiagnosticRange, toSeverityCode } from './diagnostics-map.js';
 import { hasFwmdMarker, stripBom } from './marker.js';
@@ -9,10 +10,12 @@ import { hasFwmdMarker, stripBom } from './marker.js';
 const QUIET_MS = 400;
 const LARGE_QUIET_MS = 1_500;
 const LARGE_LINE_THRESHOLD = 5_000;
+/** While edits keep arriving, check at least this often (measured from the first unchecked edit). */
+const MAX_WAIT_MS = 10_000;
 
 interface DocumentState {
   document: vscode.TextDocument;
-  timer: ReturnType<typeof setTimeout> | undefined;
+  debouncer: MaxWaitDebouncer;
   abort: AbortController | undefined;
 }
 
@@ -76,17 +79,21 @@ export class FwmdDiagnostics implements vscode.Disposable {
     const key = document.uri.toString();
     let state = this.#states.get(key);
     if (!state) {
-      state = { document, timer: undefined, abort: undefined };
+      const created: DocumentState = {
+        document,
+        debouncer: new MaxWaitDebouncer(() => void this.#run(created), MAX_WAIT_MS),
+        abort: undefined,
+      };
+      state = created;
       this.#states.set(key, state);
     } else {
       state.document = document;
     }
 
-    clearTimeout(state.timer);
     state.abort?.abort();
     const wait =
       delayMs ?? (document.lineCount > LARGE_LINE_THRESHOLD ? LARGE_QUIET_MS : QUIET_MS);
-    state.timer = setTimeout(() => void this.#run(state), wait);
+    state.debouncer.schedule(wait);
   }
 
   async #run(state: DocumentState): Promise<void> {
@@ -133,7 +140,7 @@ export class FwmdDiagnostics implements vscode.Disposable {
     const key = document.uri.toString();
     const state = this.#states.get(key);
     if (state) {
-      clearTimeout(state.timer);
+      state.debouncer.cancel();
       state.abort?.abort();
       this.#states.delete(key);
     }
@@ -143,7 +150,7 @@ export class FwmdDiagnostics implements vscode.Disposable {
 
   dispose(): void {
     for (const state of this.#states.values()) {
-      clearTimeout(state.timer);
+      state.debouncer.cancel();
       state.abort?.abort();
     }
     this.#states.clear();
