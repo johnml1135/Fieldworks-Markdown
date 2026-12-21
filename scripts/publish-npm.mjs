@@ -4,7 +4,7 @@
 // dry run, a GitHub Actions job with id-token: write whose workflow is registered as the package's trusted publisher.
 import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 const [dir, flag] = process.argv.slice(2);
 if (!dir) {
@@ -33,18 +33,23 @@ for (const p of pkgs) {
     console.log(`skip ${p.name}@${p.version}: already on the registry`);
     continue;
   }
+  // An absolute path: npm reads a relative "out/x.tgz" as the GitHub repository "out/x.tgz" (v0.2.0's first run).
+  const tarball = resolve(dir, p.file);
   if (dry) {
+    // npm's own dry run resolves the tarball the way the real publish does, so a bad spec fails here first.
     console.log(`dry run: would publish ${p.name}@${p.version} from ${p.file}`);
+    execFileSync("npm", ["publish", tarball, "--access", "public", "--dry-run"], { stdio: "inherit" });
     continue;
   }
   console.log(`::group::publish ${p.name}@${p.version}`);
-  execFileSync("npm", ["publish", join(dir, p.file), "--access", "public", "--provenance"], { stdio: "inherit" });
+  execFileSync("npm", ["publish", tarball, "--access", "public", "--provenance"], { stdio: "inherit" });
   console.log("::endgroup::");
-  // The registry can lag a few seconds behind a publish.
+  // A new package can take minutes to show on the registry ("being processed"); npm publish already succeeded, so
+  // a slow registry is a warning, not a failure.
   let seen = false;
   for (let i = 0; i < 10 && !seen; i++) {
     seen = onRegistry(p.name, p.version);
     if (!seen) await new Promise((r) => setTimeout(r, 6000));
   }
-  if (!seen) throw new Error(`${p.name}@${p.version} is not on the registry after publishing`);
+  if (!seen) console.log(`::warning::${p.name}@${p.version} was published but is not on the registry yet`);
 }
