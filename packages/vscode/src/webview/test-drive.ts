@@ -44,7 +44,8 @@ export async function testDrive(root: Element, step: TestDriveStep): Promise<voi
     const deadline = Date.now() + WAIT_MS;
     while (Date.now() < deadline) {
       const item = [...doc.querySelectorAll<HTMLElement>('.fwmd-quickfix-item')].find(
-        (el) => el.textContent === step.quickFix,
+        // A closed popover keeps its old items, hidden.
+        (el) => el.textContent === step.quickFix && !el.closest('[hidden]'),
       );
       if (item) {
         item.click();
