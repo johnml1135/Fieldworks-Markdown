@@ -181,8 +181,18 @@ class CdpClient {
   }
 }
 
-async function launchChrome(chromePath, homeDir) {
+// Chrome sometimes stays alive but never opens the DevTools port on a cold shared
+// runner (issue #39: dbus noise on stderr, no "DevTools listening" line for 15 s).
+// Waiting longer on that process does not help, so each attempt gets a fresh profile
+// and a bounded wait, and a launch that went silent is killed and retried once.
+const LAUNCH_ATTEMPT_MS = 20_000;
+const LAUNCH_ATTEMPTS = 2;
+
+function launchChromeOnce(chromePath, homeDir, attempt) {
   return new Promise((resolvePromise, reject) => {
+    const started = Date.now();
+    const profileDir = join(homeDir, `profile-${attempt}`);
+    mkdirSync(profileDir, { recursive: true });
     const proc = spawn(
       chromePath,
       [
@@ -191,29 +201,53 @@ async function launchChrome(chromePath, homeDir) {
         '--disable-gpu',
         '--disable-dev-shm-usage',
         '--disable-crash-reporter',
+        `--user-data-dir=${profileDir}`,
         '--remote-debugging-port=0',
         'about:blank',
       ],
       { env: { ...process.env, HOME: homeDir }, stdio: ['ignore', 'ignore', 'pipe'] },
     );
     let stderr = '';
+    let settled = false;
     const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
       proc.kill('SIGKILL');
-      reject(new Error(`Timed out waiting for Chrome DevTools:\n${stderr.slice(-500)}`));
-    }, 15_000);
+      reject(
+        Object.assign(
+          new Error(`Timed out waiting for Chrome DevTools after ${Date.now() - started} ms:\n${stderr.slice(-500)}`),
+          { retryable: true },
+        ),
+      );
+    }, LAUNCH_ATTEMPT_MS);
     proc.stderr.on('data', (chunk) => {
       stderr += chunk.toString('utf8');
       const m = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (m) {
+      if (m && !settled) {
+        settled = true;
         clearTimeout(timer);
+        console.log(`Chrome DevTools ready in ${Date.now() - started} ms (attempt ${attempt})`);
         resolvePromise({ proc, browserWsUrl: m[1] });
       }
     });
     proc.on('exit', (code) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       reject(new Error(`Chrome exited early (${code}):\n${stderr.slice(-500)}`));
     });
   });
+}
+
+async function launchChrome(chromePath, homeDir) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await launchChromeOnce(chromePath, homeDir, attempt);
+    } catch (err) {
+      if (!err.retryable || attempt >= LAUNCH_ATTEMPTS) throw err;
+      console.log(`Chrome launch attempt ${attempt} went silent, retrying once: ${err.message.split('\n')[0]}`);
+    }
+  }
 }
 
 async function openPage(browserWsUrl, htmlUrl, width, height) {
