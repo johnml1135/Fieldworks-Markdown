@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import * as vscode from 'vscode';
 import { FwmdCheckClient } from './check-client.js';
+import { MaxWaitDebouncer } from './debounce-max-wait.js';
 import type { Diagnostic } from './check-protocol.js';
 import { toDiagnosticRange, toSeverityCode } from './diagnostics-map.js';
 import { hasFwmdMarker, stripBom } from './marker.js';
@@ -9,11 +10,19 @@ import { hasFwmdMarker, stripBom } from './marker.js';
 const QUIET_MS = 400;
 const LARGE_QUIET_MS = 1_500;
 const LARGE_LINE_THRESHOLD = 5_000;
+/** While edits keep arriving, check at least this often (measured from the first unchecked edit). */
+const MAX_WAIT_MS = 10_000;
 
 interface DocumentState {
   document: vscode.TextDocument;
-  timer: ReturnType<typeof setTimeout> | undefined;
+  debouncer: MaxWaitDebouncer;
   abort: AbortController | undefined;
+  /** Version of the check in flight when that check was forced by the max wait (edits must not abort it). */
+  forcedInFlight: number | undefined;
+  /** A run was requested while a forced check was in flight; run again for the latest version when it ends. */
+  rerun: boolean;
+  /** Newest document version whose diagnostics are published. */
+  publishedVersion: number;
 }
 
 export function toVsCodeDiagnostic(
@@ -76,22 +85,35 @@ export class FwmdDiagnostics implements vscode.Disposable {
     const key = document.uri.toString();
     let state = this.#states.get(key);
     if (!state) {
-      state = { document, timer: undefined, abort: undefined };
+      const created: DocumentState = {
+        document,
+        debouncer: new MaxWaitDebouncer((forced) => void this.#run(created, forced), MAX_WAIT_MS),
+        abort: undefined,
+        forcedInFlight: undefined,
+        rerun: false,
+        publishedVersion: -1,
+      };
+      state = created;
       this.#states.set(key, state);
     } else {
       state.document = document;
     }
 
-    clearTimeout(state.timer);
-    state.abort?.abort();
+    // A forced check must be allowed to finish, or continuous typing would starve Problems.
+    if (state.forcedInFlight === undefined) state.abort?.abort();
     const wait =
       delayMs ?? (document.lineCount > LARGE_LINE_THRESHOLD ? LARGE_QUIET_MS : QUIET_MS);
-    state.timer = setTimeout(() => void this.#run(state), wait);
+    state.debouncer.schedule(wait);
   }
 
-  async #run(state: DocumentState): Promise<void> {
+  async #run(state: DocumentState, forced: boolean): Promise<void> {
     const doc = state.document;
     const key = doc.uri.toString();
+    if (state.forcedInFlight !== undefined) {
+      // One check per document: let the forced one finish, then check the latest version.
+      state.rerun = true;
+      return;
+    }
     const version = doc.version;
     const text = doc.getText();
     if (!hasFwmdMarker(text)) {
@@ -101,26 +123,38 @@ export class FwmdDiagnostics implements vscode.Disposable {
 
     const abort = new AbortController();
     state.abort = abort;
+    if (forced) state.forcedInFlight = version;
     let diagnostics: Diagnostic[] | undefined;
     try {
       diagnostics = await this.#client.check(stripBom(text), abort.signal, key);
     } catch (err) {
       this.#notifyFailure(err instanceof Error ? err.message : String(err));
-      return;
     }
+    if (state.abort === abort) state.forcedInFlight = undefined;
 
     const failure = this.#client.failures.at(-1);
     if (!diagnostics && failure !== undefined) {
       this.#notifyFailure(failure);
     }
 
-    if (!diagnostics || abort.signal.aborted || doc.version !== version) return;
-    if (this.#states.get(key) !== state) return;
+    if (diagnostics && !abort.signal.aborted && this.#states.get(key) === state) {
+      // A normal run must match the current version exactly. A forced run may be a few
+      // keystrokes behind; it still beats the older diagnostics already shown, and the
+      // next quiet-period run replaces it with exact ranges. Never replace newer with older.
+      const current = doc.version === version;
+      if ((current || forced) && version > state.publishedVersion) {
+        state.publishedVersion = version;
+        this.#collection.set(
+          doc.uri,
+          diagnostics.map((d) => toVsCodeDiagnostic(d, doc)),
+        );
+      }
+    }
 
-    this.#collection.set(
-      doc.uri,
-      diagnostics.map((d) => toVsCodeDiagnostic(d, doc)),
-    );
+    if (state.rerun && this.#states.get(key) === state) {
+      state.rerun = false;
+      void this.#run(state, false);
+    }
   }
 
   #notifyFailure(message: string): void {
@@ -133,7 +167,7 @@ export class FwmdDiagnostics implements vscode.Disposable {
     const key = document.uri.toString();
     const state = this.#states.get(key);
     if (state) {
-      clearTimeout(state.timer);
+      state.debouncer.cancel();
       state.abort?.abort();
       this.#states.delete(key);
     }
@@ -143,7 +177,7 @@ export class FwmdDiagnostics implements vscode.Disposable {
 
   dispose(): void {
     for (const state of this.#states.values()) {
-      clearTimeout(state.timer);
+      state.debouncer.cancel();
       state.abort?.abort();
     }
     this.#states.clear();

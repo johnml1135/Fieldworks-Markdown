@@ -489,3 +489,112 @@ test('FwmdDiagnostics debounces 400ms for normal documents and 1500ms for >5000-
 
   mgr.dispose();
 });
+
+function slowChecker(checkMs) {
+  const state = { pending: 0, maxPending: 0, starts: 0 };
+  class SlowWorker extends EventEmitter {
+    terminated = false;
+    postMessage(msg) {
+      state.starts++;
+      state.pending++;
+      state.maxPending = Math.max(state.maxPending, state.pending);
+      const version = msg.text.split('\n').at(-1);
+      setTimeout(() => {
+        state.pending--;
+        if (this.terminated) return;
+        this.emit('message', {
+          id: msg.id,
+          ok: true,
+          diagnostics: [{ code: version, severity: 'error', message: version, line: 1 }],
+        });
+      }, checkMs);
+    }
+    terminate() {
+      if (!this.terminated) {
+        this.terminated = true;
+        state.pending--;
+      }
+    }
+  }
+  return { state, SlowWorker };
+}
+
+const flush = () => new Promise((r) => setImmediate(r));
+
+async function typeFor(t, doc, harness, ms, startVersion, onStep) {
+  let v = startVersion;
+  for (let elapsed = 0; elapsed < ms; elapsed += 100) {
+    v++;
+    doc.setText(`---\nfwmd: 1\n---\nv${v}`, v);
+    harness.emitChange(doc);
+    t.mock.timers.tick(100);
+    await flush();
+    onStep?.(elapsed + 100, v);
+  }
+  return v;
+}
+
+test('FwmdDiagnostics publishes during continuous typing even when a check outlasts the keystroke gap', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { state, SlowWorker } = slowChecker(600);
+  const harness = createVscodeHarness();
+  const { FwmdDiagnostics } = loadDiagnosticsWithMocks(harness.vscodeMock, SlowWorker);
+  const mgr = new FwmdDiagnostics('/ext');
+  const col = harness.collections[0];
+  const doc = makeFakeDoc({ uri: 'file:///type.fw.md', text: '---\nfwmd: 1\n---\nv0', version: 0 });
+
+  let firstPublishMs;
+  let publishedAtFirst;
+  let typedAtFirst;
+  const last = await typeFor(t, doc, harness, 12_000, 0, (ms, v) => {
+    const entry = col.entries.get('file:///type.fw.md');
+    if (entry && firstPublishMs === undefined) {
+      firstPublishMs = ms;
+      publishedAtFirst = Number(entry[0].code.slice(1));
+      typedAtFirst = v;
+    }
+  });
+  assert.ok(firstPublishMs !== undefined && firstPublishMs <= 10_700, `first publish at ${firstPublishMs}`);
+  assert.ok(publishedAtFirst < typedAtFirst, 'forced result is a few keystrokes behind the document');
+  assert.equal(state.maxPending, 1, 'at most one check in flight');
+
+  // Typing stops: the quiet-period run publishes the latest version.
+  t.mock.timers.tick(400);
+  await flush();
+  t.mock.timers.tick(600);
+  await flush();
+  assert.equal(col.entries.get('file:///type.fw.md')[0].code, `v${last}`);
+
+  // A newer published result is never replaced by an older one.
+  const before = state.starts;
+  t.mock.timers.tick(30_000);
+  await flush();
+  assert.equal(state.starts, before);
+  assert.equal(col.entries.get('file:///type.fw.md')[0].code, `v${last}`);
+  mgr.dispose();
+});
+
+test('FwmdDiagnostics lets a forced check finish, then checks the latest version once typing pauses', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const { state, SlowWorker } = slowChecker(2_000);
+  const harness = createVscodeHarness();
+  const { FwmdDiagnostics } = loadDiagnosticsWithMocks(harness.vscodeMock, SlowWorker);
+  const mgr = new FwmdDiagnostics('/ext');
+  const col = harness.collections[0];
+  const doc = makeFakeDoc({ uri: 'file:///slow.fw.md', text: '---\nfwmd: 1\n---\nv0', version: 0 });
+
+  const last = await typeFor(t, doc, harness, 10_100, 0);
+  // Forced check started at 10 s and is still running; typing pauses and the quiet period elapses.
+  t.mock.timers.tick(500);
+  await flush();
+  assert.equal(state.maxPending, 1);
+  t.mock.timers.tick(1_600); // forced check completes, deferred check starts
+  await flush();
+  const mid = Number(col.entries.get('file:///slow.fw.md')[0].code.slice(1));
+  assert.ok(mid < last);
+  t.mock.timers.tick(2_000);
+  await flush();
+  assert.equal(col.entries.get('file:///slow.fw.md')[0].code, `v${last}`);
+  assert.equal(state.maxPending, 1);
+  mgr.dispose();
+});
