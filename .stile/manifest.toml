@@ -1,0 +1,6 @@
+# Read by stile, the machine kit that manages this repo's worktrees (docs/worktree-state.md in stile).
+# Each package compiles into dist/ beside its package.json; a worktree may drop it on removal.
+schema = 1
+
+[build]
+outputs = ["dist"]
