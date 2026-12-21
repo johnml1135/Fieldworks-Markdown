@@ -1,5 +1,7 @@
 import type { TestDriveStep } from '../webview-protocol.js';
 
+const WAIT_MS = 5_000;
+
 function textNodeWith(root: Element, needle: string): Text {
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* SHOW_TEXT */);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -24,5 +26,21 @@ export async function testDrive(root: Element, step: TestDriveStep): Promise<voi
     placeCaretAfter(root, step.caretAfter);
   } else if ('type' in step) {
     doc.execCommand('insertText', false, step.type);
+  } else {
+    root
+      .querySelector('.ProseMirror')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true, bubbles: true, cancelable: true }));
+    const deadline = Date.now() + WAIT_MS;
+    while (Date.now() < deadline) {
+      const item = [...doc.querySelectorAll<HTMLElement>('.fwmd-quickfix-item')].find(
+        (el) => el.textContent === step.quickFix,
+      );
+      if (item) {
+        item.click();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error(`No quick fix "${step.quickFix}"`);
   }
 }

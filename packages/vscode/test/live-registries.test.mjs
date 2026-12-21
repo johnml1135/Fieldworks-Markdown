@@ -878,5 +878,7 @@ test('mountWebviewClient reports the view state on its text version', async () =
   await new Promise((resolve) => setTimeout(resolve, 80));
   assert.deepEqual(h.posted.at(-1), { type: 'viewState', version: 3, ...view });
 
+  ed.opts.runCodeAction('4');
+  assert.deepEqual(h.posted.at(-1), { type: 'runCodeAction', id: '4' });
   h.handle.dispose();
 });

@@ -144,3 +144,23 @@ test('typing one word gives the host one minimal change per keystroke', () => {
   );
   h.destroy();
 });
+
+test('a quick fix with an id applies its edit, then asks the host to run the rest', async () => {
+  const order = [];
+  const h = open('helo world\n', {
+    getCodeActions: async () => [
+      { title: 'Fix', edits: [{ from: 0, to: 4, insert: 'hello' }], id: '7' },
+    ],
+    onChange: (e) => order.push(['change', e.text]),
+    runCodeAction: (id) => order.push(['run', id]),
+  });
+  h.editor.revealRange(2);
+  h.pmEl().dispatchEvent(new h.window.KeyboardEvent('keydown', { key: '.', ctrlKey: true, bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  h.clickButton(h.document.querySelector('.fwmd-quickfix-item'));
+  assert.deepEqual(order, [
+    ['change', 'hello world\n'],
+    ['run', '7'],
+  ]);
+  h.destroy();
+});

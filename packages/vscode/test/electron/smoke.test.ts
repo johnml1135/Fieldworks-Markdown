@@ -178,7 +178,7 @@ suite('FWMD VS Code Electron smoke', () => {
     assert.strictEqual(plainLiveTab.uri.fsPath, plainUri.fsPath);
   });
 
-  test('a companion follows the caret in the live editor and reveals a range', async () => {
+  test('a companion follows the caret in the live editor, reveals a range and runs a command quick fix', async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
     const uri = vscode.Uri.file(path.join(workspaceRoot, 'live-api.tmp.fw.md'));
@@ -192,12 +192,33 @@ suite('FWMD VS Code Electron smoke', () => {
     const selections: LiveEditor[] = [];
     const actives: (LiveEditor | undefined)[] = [];
     const changes: vscode.TextDocumentContentChangeEvent[][] = [];
+    const ran: { args: unknown[]; text: string }[] = [];
+    const provided: vscode.CodeAction = new vscode.CodeAction('Fix and remember', vscode.CodeActionKind.QuickFix);
     const disposables = [
       api.onDidChangeLiveEditorSelection((e) => selections.push(e)),
       api.onDidChangeActiveLiveEditor((e) => actives.push(e)),
       vscode.workspace.onDidChangeTextDocument((e) => {
         if (e.document === doc && e.contentChanges.length) changes.push([...e.contentChanges]);
       }),
+      vscode.commands.registerCommand('fwmdSmoke.remember', (...args: unknown[]) => {
+        ran.push({ args, text: doc.getText() });
+      }),
+      vscode.languages.registerCodeActionsProvider(
+        { pattern: '**/live-api.tmp.fw.md' },
+        {
+          provideCodeActions: () => {
+            const at = doc.getText().indexOf('helo');
+            if (at < 0) return [];
+            const range = new vscode.Range(doc.positionAt(at), doc.positionAt(at + 4));
+            provided.edit = new vscode.WorkspaceEdit();
+            provided.edit.replace(uri, range, 'hello');
+            provided.command = { title: 'Remember', command: 'fwmdSmoke.remember', arguments: ['helo', 2] };
+            const command = new vscode.CodeAction('Add word', vscode.CodeActionKind.QuickFix);
+            command.command = { title: 'Add', command: 'fwmdSmoke.remember', arguments: ['add'] };
+            return [provided, command];
+          },
+        },
+      ),
     ];
     const drive = (step: object) => vscode.commands.executeCommand('fwmd._drive', uri, step);
     const caretAt = () => api.getActiveLiveEditor()?.selection.active;
@@ -240,6 +261,17 @@ suite('FWMD VS Code Electron smoke', () => {
       await new Promise((r) => setTimeout(r, 500));
       assert.ok(api.getActiveLiveEditor(), 'still active with focus outside the editor area');
       await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+
+      // A command quick fix, then one with an edit and a command.
+      await drive({ caretAfter: 'A he' });
+      await drive({ quickFix: 'Add word' });
+      await waitFor(() => ran.length === 1);
+      assert.deepStrictEqual(ran[0]!.args, ['add']);
+      await drive({ caretAfter: 'A he' });
+      await drive({ quickFix: 'Fix and remember' });
+      await waitFor(() => ran.length === 2);
+      assert.deepStrictEqual(ran[1]!.args, ['helo', 2]);
+      assert.ok(ran[1]!.text.includes('A hello word'), 'the edit is in the document before the command runs');
 
       // Another editor tab takes over.
       const plain = await vscode.workspace.openTextDocument(path.join(workspaceRoot, 'plain.md'));

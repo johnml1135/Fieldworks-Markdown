@@ -295,6 +295,9 @@ export function mountWebviewClient(
         });
       },
       onViewStateChange: scheduleViewState,
+      runCodeAction(id) {
+        host.postMessage({ type: 'runCodeAction', id });
+      },
       onActiveWritingSystemChange(info) {
         host.postMessage({ type: 'activeWs', info });
       },

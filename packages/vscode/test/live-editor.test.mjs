@@ -210,3 +210,72 @@ test('revealRange waits for a panel that is still loading', async () => {
   assert.equal(await done, true);
   assert.deepEqual(panel.posted.map((m) => m.type), ['init', 'revealRange']);
 });
+
+async function quickFixes(build) {
+  const h = await loaded('helo world\n');
+  h.commands.set('vscode.executeCodeActionProvider', () => build(h));
+  h.panel.send({ type: 'codeActionsRequest', id: 1, from: 0, to: 4 });
+  await settle();
+  const reply = h.panel.posted.find((m) => m.type === 'codeActionsReply');
+  return { ...h, actions: reply.actions };
+}
+
+const textEdit = ({ vscode }, uri, from, to, newText, edit = new vscode.WorkspaceEdit()) => {
+  const { Position, Range } = vscode;
+  edit.replace(uri, new Range(new Position(0, from), new Position(0, to)), newText);
+  return edit;
+};
+
+test('quick fixes: edit, command, both and plain Command are listed; disabled ones are not', async () => {
+  const { actions } = await quickFixes((h) => [
+    { title: 'Fix', edit: textEdit(h, h.vscode.Uri.file('/a.fw.md'), 0, 4, 'hello') },
+    { title: 'Add word', command: { title: 'Add word', command: 'vern.add', arguments: ['helo'] } },
+    { title: 'Ignore', command: 'vern.ignore' },
+    { title: 'Off', command: 'vern.off', disabled: { reason: 'no' } },
+    { title: 'Nothing' },
+  ]);
+  assert.deepEqual(actions.map((a) => [a.title, a.edits.length, a.id !== undefined]), [
+    ['Fix', 1, false],
+    ['Add word', 0, true],
+    ['Ignore', 0, true],
+  ]);
+});
+
+test('a command quick fix runs with its arguments; an unknown id runs nothing', async () => {
+  const seen = [];
+  const h = await quickFixes(() => [{ title: 'Add', command: { title: 'Add', command: 'vern.add', arguments: ['helo', 2] } }]);
+  h.commands.set('vern.add', (...args) => seen.push(args));
+  h.panel.send({ type: 'runCodeAction', id: 'nope' });
+  h.panel.send({ type: 'runCodeAction', id: h.actions[0].id });
+  await settle();
+  assert.deepEqual(seen, [['helo', 2]]);
+});
+
+test('an edit-plus-command fix reaches the document and other files before the command runs', async () => {
+  let other;
+  const h = await quickFixes((h) => {
+    other = h.open('/words.txt', 'a\n');
+    const edit = textEdit(h, h.vscode.Uri.file('/a.fw.md'), 0, 4, 'hello');
+    textEdit(h, other.uri, 0, 1, 'b', edit);
+    return [{ title: 'Both', edit, command: { title: 'Both', command: 'vern.after' } }];
+  });
+  const seen = [];
+  h.commands.set('vern.after', () => seen.push([h.doc.getText(), other.getText()]));
+  const [action] = h.actions;
+  assert.equal(action.edits.length, 1);
+  h.panel.send({ type: 'change', text: 'hello world\n', changes: action.edits, version: 1 });
+  h.panel.send({ type: 'runCodeAction', id: action.id });
+  await settle();
+  assert.deepEqual(seen, [['hello world\n', 'b\n']]);
+  assert.deepEqual(h.log.applied.map((a) => a.path), ['/a.fw.md', '/words.txt']);
+});
+
+test('a failing command shows its error', async () => {
+  const h = await quickFixes(() => [{ title: 'Show details', command: 'vern.details' }]);
+  h.commands.set('vern.details', () => {
+    throw new Error('no analysis');
+  });
+  h.panel.send({ type: 'runCodeAction', id: h.actions[0].id });
+  await settle();
+  assert.deepEqual(h.log.errors, ['Show details: no analysis']);
+});

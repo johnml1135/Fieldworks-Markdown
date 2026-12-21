@@ -241,6 +241,7 @@ export interface EditorStateOptions {
   onHoverCommand?: FwmdEditorHost['onHoverCommand'];
   getCodeActions?: FwmdEditorHost['getCodeActions'];
   applyEdits?: (edits: TextChange[]) => boolean;
+  runCodeAction?: FwmdEditorHost['runCodeAction'];
 }
 
 export function createFwmdEditorState(
@@ -290,6 +291,7 @@ export function createFwmdEditorState(
       onHoverCommand: options.onHoverCommand,
       getCodeActions: options.getCodeActions,
       applyEdits: options.applyEdits,
+      runCodeAction: options.runCodeAction,
     }),
     ...(options.withUiPlugins
       ? [
@@ -451,6 +453,7 @@ export function createFwmdEditor(
       onHoverCommand: host.onHoverCommand,
       getCodeActions: host.getCodeActions,
       applyEdits: (edits) => editor.applyEdits(edits),
+      runCodeAction: host.runCodeAction,
     });
 
   const syncFullSourceDom = () => {

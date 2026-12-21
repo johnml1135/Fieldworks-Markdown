@@ -345,7 +345,8 @@ export interface DiagnosticsPluginOptions {
     mdFrom: number,
     mdTo: number,
   ) => Promise<EditorCodeAction[]> | EditorCodeAction[];
-  applyEdits?: (edits: TextChange[]) => void;
+  applyEdits?: (edits: TextChange[]) => boolean | void;
+  runCodeAction?: (id: string) => void;
 }
 
 export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugin<DiagnosticsState> {
@@ -562,7 +563,8 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
               e.stopPropagation();
               hidePopover();
               hideTooltip();
-              options.applyEdits?.(action.edits);
+              const applied = options.applyEdits?.(action.edits);
+              if (action.id !== undefined && applied !== false) options.runCodeAction?.(action.id);
               editorView.focus();
             });
             pop.appendChild(btn);

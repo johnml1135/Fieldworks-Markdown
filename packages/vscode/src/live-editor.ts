@@ -30,6 +30,7 @@ export { FWMD_LIVE_MARKDOWN_VIEW_TYPE, FWMD_LIVE_VIEW_TYPE, isFwmdCustomViewType
 const DEBOUNCE_MS = 250;
 const SAVE_FLUSH_TIMEOUT_MS = 1_000;
 const REVEAL_READY_TIMEOUT_MS = 5_000;
+const CODE_ACTION_RESOLVE_COUNT = 50;
 
 function toEditorSeverity(severity: vscode.DiagnosticSeverity): EditorDiagnostic['severity'] {
   switch (severity) {
@@ -63,27 +64,51 @@ function extractHoverText(
   return extractHoverInfo(hovers, (pos) => document.offsetAt(pos as vscode.Position));
 }
 
+/** What the host still has to do for a quick fix after the webview applied its edits to this document. */
+interface PendingCodeAction {
+  title: string;
+  edit?: vscode.WorkspaceEdit;
+  command?: vscode.Command;
+}
+
+let nextCodeActionId = 1;
+
 function extractCodeActions(
-  actions: readonly (vscode.CodeAction | vscode.Command)[],
+  items: readonly (vscode.CodeAction | vscode.Command)[],
   document: vscode.TextDocument,
-): EditorCodeAction[] {
-  const out: EditorCodeAction[] = [];
-  for (const item of actions) {
-    if (!('edit' in item) || !item.edit) continue;
-    const textEdits = item.edit.get(document.uri);
-    if (!textEdits || textEdits.length === 0) continue;
+): { actions: EditorCodeAction[]; pending: Map<string, PendingCodeAction> } {
+  const actions: EditorCodeAction[] = [];
+  const pending = new Map<string, PendingCodeAction>();
+  for (const item of items) {
+    const plain = typeof item.command === 'string';
+    const action = plain ? undefined : (item as vscode.CodeAction);
+    if ((item as vscode.CodeAction).disabled) continue;
+    const command = plain ? (item as vscode.Command) : action?.command;
+    const edit = action?.edit;
+    const textEdits = edit?.get(document.uri) ?? [];
     const edits: TextChange[] = textEdits.map((te) => ({
       from: document.offsetAt(te.range.start),
       to: document.offsetAt(te.range.end),
       insert: te.newText,
     }));
-    out.push({
+    // Leave only what the webview does not apply. `undefined` removes this document's text edits.
+    if (textEdits.length > 0) edit?.set(document.uri, undefined as unknown as vscode.TextEdit[]);
+    const rest = edit && edit.size > 0 ? edit : undefined;
+    if (edits.length === 0 && !rest && !command) continue;
+    const id = rest || command ? String(nextCodeActionId++) : undefined;
+    if (id) pending.set(id, { title: item.title, edit: rest, command });
+    actions.push({
       title: item.title,
-      ...(item.kind ? { kind: item.kind.value } : {}),
+      ...(action?.kind ? { kind: action.kind.value } : {}),
       edits,
+      ...(id ? { id } : {}),
     });
   }
-  return out;
+  return { actions, pending };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** Moves an offset across one document change, the way an editor moves its caret. */
@@ -168,6 +193,7 @@ class LiveSession {
   readonly #sync: LiveSessionSync;
   #debounceTimer: ReturnType<typeof setTimeout> | undefined;
   #applyQueue: Promise<void> = Promise.resolve();
+  #codeActions = new Map<string, PendingCodeAction>();
   #readyWaiters: (() => void)[] = [];
   #reported: (ViewOffsets & { version: number }) | undefined;
   #offsets: ViewOffsets | undefined;
@@ -354,7 +380,10 @@ class LiveSession {
 
       case 'codeActionsRequest': {
         let actions: EditorCodeAction[] = [];
+        this.#codeActions = new Map();
         try {
+          // The providers read the document, so it must hold the text the offsets were measured on.
+          await this.#applyPendingEdits();
           const range = new vscode.Range(
             this.document.positionAt(msg.from),
             this.document.positionAt(msg.to),
@@ -364,12 +393,21 @@ class LiveSession {
               'vscode.executeCodeActionProvider',
               this.document.uri,
               range,
+              undefined,
+              CODE_ACTION_RESOLVE_COUNT,
             )) ?? [];
-          actions = extractCodeActions(raw, this.document);
+          const extracted = extractCodeActions(raw, this.document);
+          actions = extracted.actions;
+          this.#codeActions = extracted.pending;
         } catch {
           actions = [];
         }
         this.post({ type: 'codeActionsReply', id: msg.id, actions });
+        break;
+      }
+
+      case 'runCodeAction': {
+        await this.#runCodeAction(msg.id);
         break;
       }
 
@@ -496,6 +534,29 @@ class LiveSession {
     const valid = this.document.validateRange(range);
     this.revealRange(this.document.offsetAt(valid.start), this.document.offsetAt(valid.end), preserveFocus);
     return true;
+  }
+
+  async #runCodeAction(id: string): Promise<void> {
+    const action = this.#codeActions.get(id);
+    if (!action) return;
+    const fail = (why: string) => void vscode.window.showErrorMessage(`${action.title}: ${why}`);
+    try {
+      const expected = this.#sync.webviewText;
+      await this.#applyPendingEdits();
+      if (this.document.getText() !== expected) {
+        fail('the edit did not reach the document.');
+        return;
+      }
+      if (action.edit && !(await vscode.workspace.applyEdit(action.edit))) {
+        fail('the edit could not be applied.');
+        return;
+      }
+      if (action.command) {
+        await vscode.commands.executeCommand(action.command.command, ...(action.command.arguments ?? []));
+      }
+    } catch (error) {
+      fail(errorMessage(error));
+    }
   }
 
   runCommand(command: LiveEditorCommand): void {

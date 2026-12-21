@@ -77,8 +77,10 @@ export type WebviewToHost =
       head: number;
       visible: { from: number; to: number }[];
       flush?: boolean;
-    };
+    }
+  | { type: 'runCodeAction'; id: string };
 
 export type TestDriveStep =
   | { caretAfter: string }
-  | { type: string };
+  | { type: string }
+  | { quickFix: string };

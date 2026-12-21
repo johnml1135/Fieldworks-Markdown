@@ -88,6 +88,8 @@ await api.revealRange(uri, range, { preserveFocus: true }); // selects and scrol
 - A panel appears once its editor has loaded. `visibleRanges` covers whole blocks. While the block source has uncommitted typing (Current mode), the caret is not reported.
 - To narrow or widen the API at run time, test for the member (`'revealRange' in api`); `apiVersion` stays 1.
 
+**Code actions.** The Rich editor's quick fixes (`Ctrl+.`) show every enabled action your `CodeActionProvider` returns that has an edit, a command or both. An edit reaches the document before the command runs, and a failing command shows its error.
+
 
 ## Install from VSIX
 
