@@ -114,6 +114,44 @@ body.vscode-dark,
   padding-inline-start: 1.6em;
 }
 
+.fwmd-pm ul {
+  list-style: disc outside;
+}
+
+.fwmd-pm ol {
+  list-style: decimal outside;
+}
+
+.fwmd-pm ul ul {
+  list-style-type: circle;
+}
+
+.fwmd-pm .fwmd-figure {
+  display: inline-block;
+  max-width: 100%;
+  text-align: center;
+  vertical-align: top;
+}
+
+.fwmd-pm .fwmd-figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.fwmd-pm .fwmd-figure-broken img {
+  min-width: 3em;
+  min-height: 1.5em;
+}
+
+.fwmd-pm .fwmd-caption {
+  display: block;
+  font-size: 0.85em;
+  color: var(--fwmd-muted);
+  margin-top: 2px;
+}
+
 .fwmd-pm hr {
   border: 0;
   border-top: 1px solid var(--fwmd-border);

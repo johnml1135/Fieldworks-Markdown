@@ -103,6 +103,25 @@ suite('FWMD VS Code Electron smoke', () => {
     d3.dispose();
   });
 
+  test('draws a relative picture in the live editor and refuses one outside the local resource roots', async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'pictures.fw.md'));
+    await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor');
+
+    type Status = Record<string, { loaded: boolean; naturalWidth: number }>;
+    const status = await waitFor(async () => {
+      const s = await vscode.commands.executeCommand<Status>('fwmd._pictureStatus', uri);
+      return s && s['pictures/hut.png'] && s['../../../../docs/images/editor-rich-light.png'] ? s : undefined;
+    });
+    assert.strictEqual(status['pictures/hut.png'].loaded, true);
+    assert.ok(status['pictures/hut.png'].naturalWidth > 0, 'relative picture should load');
+    assert.strictEqual(
+      status['../../../../docs/images/editor-rich-light.png'].loaded,
+      false,
+      'a picture outside localResourceRoots must not load',
+    );
+  });
+
   test('auto-opens *.fw.md in Rich Text Editor, leaves plain *.md in text editor, and opens plain *.md via fwmd.openLive', async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 

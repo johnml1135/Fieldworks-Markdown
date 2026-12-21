@@ -108,9 +108,14 @@ function isDocumentWritable(document: vscode.TextDocument): boolean {
   return vscode.workspace.fs.isWritableFileSystem(document.uri.scheme) !== false;
 }
 
+/** Untitled documents have no folder; every other scheme (file, vscode-remote, ...) does. */
+function hasFolder(document: vscode.TextDocument): boolean {
+  return document.uri.scheme !== 'untitled';
+}
+
 function localRootsFor(extensionUri: vscode.Uri, document: vscode.TextDocument): vscode.Uri[] {
   const roots = [vscode.Uri.joinPath(extensionUri, 'dist')];
-  if (document.uri.scheme === 'file') {
+  if (hasFolder(document)) {
     roots.push(vscode.Uri.joinPath(document.uri, '..'));
   }
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
@@ -119,9 +124,19 @@ function localRootsFor(extensionUri: vscode.Uri, document: vscode.TextDocument):
   return roots;
 }
 
+/** Webview URI of the document's folder; undefined for untitled documents. Works for WSL and Remote too. */
+function documentBaseUri(webview: vscode.Webview, document: vscode.TextDocument): string | undefined {
+  if (!hasFolder(document)) return undefined;
+  const folder = vscode.Uri.joinPath(document.uri, '..');
+  const uri = webview.asWebviewUri(folder).toString();
+  return uri.endsWith('/') ? uri : `${uri}/`;
+}
+
 class LiveSession {
   readonly uriKey: string;
   activeWs: ActiveSpanInfo | null = null;
+  /** Latest load result per picture path as written in the text. */
+  readonly pictureStatus = new Map<string, { loaded: boolean; naturalWidth: number }>();
 
   readonly #sync: LiveSessionSync;
   #debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -263,6 +278,11 @@ class LiveSession {
           documentUri: this.uriKey,
         });
         this.post({ type: 'customBlockReply', id: msg.id, rendered });
+        break;
+      }
+
+      case 'pictureStatus': {
+        this.pictureStatus.set(msg.src, { loaded: msg.loaded, naturalWidth: msg.naturalWidth });
         break;
       }
 
@@ -530,6 +550,7 @@ export class FwmdCustomEditorProvider
       scriptUri,
       styleUri,
       nonce,
+      baseUri: documentBaseUri(panel.webview, document),
     });
 
     const session = new LiveSession(document, panel, {
@@ -594,6 +615,15 @@ export class FwmdCustomEditorProvider
 
   getActiveWritingSystem(): ActiveSpanInfo | null {
     return this.#currentActiveWs;
+  }
+
+  /** Picture load results the live editor for this document reported, keyed by the path in the text. */
+  getPictureStatus(uri: vscode.Uri): Record<string, { loaded: boolean; naturalWidth: number }> {
+    const out: Record<string, { loaded: boolean; naturalWidth: number }> = {};
+    for (const session of this.#sessions.get(uri.toString()) ?? []) {
+      for (const [src, status] of session.pictureStatus) out[src] = status;
+    }
+    return out;
   }
 
   getVisibleLiveDocuments(): readonly vscode.TextDocument[] {

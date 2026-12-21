@@ -44,3 +44,25 @@ test('buildWebviewHtml escapes attribute special characters in URIs and nonce', 
   assert.ok(html.includes('?x=&lt;1&gt;'));
   assert.ok(html.includes('nonce="n&quot;o&lt;n&gt;c&amp;e"'));
 });
+
+test('buildWebviewHtml carries the document folder URI as a meta tag, never a base href', () => {
+  const opts = { cspSource: 'x', scriptUri: 's.js', styleUri: 's.css', nonce: 'n' };
+  assert.doesNotMatch(buildWebviewHtml(opts), /fwmd-image-base/);
+  const html = buildWebviewHtml({ ...opts, baseUri: 'https://file+.vscode-resource.vscode-cdn.net/doc/dir/' });
+  assert.match(html, /<meta name="fwmd-image-base" content="https:\/\/file\+\.vscode-resource\.vscode-cdn\.net\/doc\/dir\/">/);
+  assert.doesNotMatch(html, /<base /);
+});
+
+test('resolveImageSrc puts relative pictures under the document folder and leaves other URLs alone', () => {
+  const { resolveImageSrc } = loadTs('src/webview/image-base.ts');
+  const base = 'https://file+.vscode-resource.vscode-cdn.net/w/doc/';
+  assert.equal(resolveImageSrc('pictures/hut.jpg', base), base + 'pictures/hut.jpg');
+  assert.equal(resolveImageSrc('../shared/a.png', base), 'https://file+.vscode-resource.vscode-cdn.net/w/shared/a.png');
+  assert.equal(resolveImageSrc('https://x.test/a.png', base), 'https://x.test/a.png');
+  assert.equal(resolveImageSrc('data:image/png;base64,AA==', base), 'data:image/png;base64,AA==');
+  assert.equal(resolveImageSrc('pictures/hut.jpg', null), 'pictures/hut.jpg');
+  assert.equal(resolveImageSrc('pictures\\hut.jpg', base), base + 'pictures/hut.jpg');
+  for (const abs of ['C:\\pics\\hut.jpg', 'C:/pics/hut.jpg', 'd:\\a.png', '\\\\server\\share\\a.png']) {
+    assert.equal(resolveImageSrc(abs, base), abs, abs);
+  }
+});

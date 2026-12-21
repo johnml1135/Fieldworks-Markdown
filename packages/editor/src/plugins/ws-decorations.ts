@@ -115,6 +115,14 @@ function buildFencedDivAttrs(
     return domAttrs;
   }
 
+  const customStyle = extraAttrs.find(([k]) => k === 'custom-style');
+  if (customStyle && customStyle[1].trim()) {
+    return {
+      class: 'fwmd-div-generic fwmd-div-custom-style',
+      'data-fwmd-label': customStyle[1].trim(),
+    };
+  }
+
   const firstClass = classes.find((c) => c.length > 0);
   const firstExtra = extraAttrs[0];
   const genericLabel =

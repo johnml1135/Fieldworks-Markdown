@@ -123,6 +123,10 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
       await vscode.commands.executeCommand('vscode.openWith', target, pickLiveViewType(target));
     }),
     vscode.commands.registerCommand('fwmd.openText', openAsText),
+    // Internal: lets the smoke test read picture load results; not in package.json.
+    vscode.commands.registerCommand('fwmd._pictureStatus', (uri: vscode.Uri) =>
+      liveEditor.getPictureStatus(uri),
+    ),
     vscode.commands.registerCommand('fwmd.toggleVernacular', () => {
       if (!liveEditor.runCommand('toggleVernacular')) {
         void vscode.window.showInformationMessage(

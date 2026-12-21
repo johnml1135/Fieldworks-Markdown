@@ -12,6 +12,7 @@ import {
   type WritingSystemOverride,
 } from '@fwmd/editor';
 import { hasFwmdMarker } from '../marker.js';
+import { resolveImageSrc } from './image-base.js';
 import type {
   CustomBlockRenderResult,
   HostToWebview,
@@ -57,6 +58,8 @@ export function mountWebviewClient(
   root.appendChild(bannerSlot);
   root.appendChild(editorSlot);
 
+  const imageBase =
+    doc.head?.querySelector('meta[name="fwmd-image-base"]')?.getAttribute('content') || null;
   let disposed = false;
   let editor: FwmdEditor | null = null;
   let infoBannerDismissed = false;
@@ -249,6 +252,8 @@ export function mountWebviewClient(
     updateNonFwmdNotice(msg.text);
 
     editor = createEditor(editorSlot, msg.text, {
+      resolveImageSrc: (src) => resolveImageSrc(src, imageBase),
+      onImageLoad: (info) => host.postMessage({ type: 'pictureStatus', ...info }),
       writingSystems: msg.writingSystems,
       editable: msg.editable,
       ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,

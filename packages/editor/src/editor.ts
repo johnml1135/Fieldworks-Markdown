@@ -46,6 +46,7 @@ import type {
 } from './host.js';
 import { CustomBlockNodeView } from './nodeviews/custom-block-nodeview.js';
 import { FrontMatterNodeView } from './nodeviews/front-matter-nodeview.js';
+import { ImageNodeView } from './nodeviews/image-nodeview.js';
 import { GlossNodeView, getFocusedGlossPosOnView } from './nodeviews/gloss-nodeview.js';
 import { highlightFwmd } from './highlight.js';
 import {
@@ -535,6 +536,7 @@ export function createFwmdEditor(
         spellcheck: host.spellcheck ? 'true' : 'false',
       },
       nodeViews: {
+        image: (node, editorView) => new ImageNodeView(node, editorView, host),
         gloss_block: (node, editorView, getPos, decorations) =>
           new GlossNodeView(
             node,

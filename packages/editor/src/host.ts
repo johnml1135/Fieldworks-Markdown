@@ -117,6 +117,10 @@ export interface FwmdEditorHost {
   getCodeActions?(mdFrom: number, mdTo: number): Promise<EditorCodeAction[]> | EditorCodeAction[];
   openPicker?(req: PickerRequest): Promise<PickerResult | null>;
   renderCustomBlock?: CustomBlockRenderer;
+  /** Maps a picture path in the text to the URL the host can load (for example a webview URI). */
+  resolveImageSrc?(src: string): string;
+  /** Reports whether a drawn picture loaded (for hosts that want to know, and for tests). */
+  onImageLoad?(info: { src: string; loaded: boolean; naturalWidth: number }): void;
   ignoreDiagnosticSourcesInVernacular?: readonly string[];
   onError?(error: { reason: string; message: string; line?: number }): void;
   onReady?(editor: FwmdEditor): void;
