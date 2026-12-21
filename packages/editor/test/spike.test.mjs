@@ -569,3 +569,46 @@ test('7. Large-document performance benchmark (full 1 MB with FWMD_BENCH=1)', ()
     },
   );
 });
+
+test('8. A picture with no guid and a picture with a guid both keep path, caption and attributes through parse and serialise', () => {
+  const sources = [
+    '![A hut](pictures/hut.jpg)\n',
+    '![A hut](pictures/hut.jpg){guid=7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d}\n',
+    'Inline ![A well](pictures/well.png "Well"){.wide} here.\n',
+  ];
+  for (const src of sources) {
+    const parsed = parseFwmd(src);
+    assert.equal(parsed.ok, true);
+    let img = null;
+    parsed.doc.descendants((n) => {
+      if (n.type.name === 'image') img = n;
+    });
+    assert.ok(img, `image node kept: ${src}`);
+    assert.ok(img.attrs.src.startsWith('pictures/'));
+    assert.ok(img.attrs.alt);
+    // untouched: source reused
+    assert.equal(serializeFwmd(parsed.doc, parsed).markdown, src);
+    // rebuilt blocks carry no source origin, so the image serialiser itself must reproduce the text
+    const rebuilt = parsed.doc.type.create(
+      parsed.doc.attrs,
+      parsed.doc.content.content.map((b) => b.type.create(b.attrs, b.content, b.marks)),
+    );
+    assert.equal(serializeFwmd(rebuilt, parsed).markdown, src);
+  }
+});
+
+test('8b. Editing a neighbouring paragraph leaves picture lines byte-identical', () => {
+  const pics = '![A *small* hut](pictures/hut.jpg){.wide width=50%}\n\n![A hut](pictures/hut.jpg){guid=7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d}\n';
+  const parsed = parseFwmd(`First paragraph.\n\n${pics}`);
+  assert.equal(parsed.ok, true);
+  const kids = parsed.doc.content.content.slice();
+  kids[0] = kids[0].type.create(kids[0].attrs, fwmdSchema.text('Changed.'));
+  const edited = parsed.doc.type.create(parsed.doc.attrs, kids);
+  assert.equal(serializeFwmd(edited, parsed).markdown, `Changed.\n\n${pics}`);
+  // and with the picture paragraphs rebuilt too, the image serialiser gives the same text
+  const rebuilt = parsed.doc.type.create(
+    parsed.doc.attrs,
+    kids.map((b) => b.type.create(b.attrs, b.content, b.marks)),
+  );
+  assert.equal(serializeFwmd(rebuilt, parsed).markdown, `Changed.\n\n${pics}`);
+});
