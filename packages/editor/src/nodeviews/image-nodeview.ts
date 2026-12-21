@@ -1,10 +1,12 @@
 import { Fragment, Slice, type Node as PmNode } from 'prosemirror-model';
+import { keymap } from 'prosemirror-keymap';
 import { redo, undo } from 'prosemirror-history';
 import { EditorState, Plugin, TextSelection, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView, type NodeView } from 'prosemirror-view';
 import { toDomFwmdAttrs } from '../attrs.js';
 import type { FwmdEditorHost } from '../host.js';
 import { parseFwmd } from '../parse.js';
+import { markKeyBindings } from '../commands.js';
 import { fwmdSchema } from '../schema.js';
 import { serializeBlock } from '../serialize.js';
 
@@ -32,7 +34,11 @@ export function docToAlt(doc: PmNode): string {
   const mapText = (frag: Fragment): Fragment => {
     const out: PmNode[] = [];
     frag.forEach((n) => {
-      if (n.isText) out.push(fwmdSchema.text((n.text as string).replace(/\{/g, BRACE), n.marks));
+      // In a code span a backslash is literal, so a `{` there needs no escape.
+      if (n.isText) {
+        const code = n.marks.some((m) => m.type.name === 'code');
+        out.push(code ? n : fwmdSchema.text((n.text as string).replace(/\{/g, BRACE), n.marks));
+      }
       else out.push(n.copy(mapText(n.content)));
     });
     return Fragment.from(out);
@@ -128,6 +134,7 @@ export class ImageNodeView implements NodeView {
     return EditorState.create({
       doc: captionDoc(alt),
       plugins: [
+        keymap(markKeyBindings()),
         new Plugin({
           props: {
             decorations: (state) =>

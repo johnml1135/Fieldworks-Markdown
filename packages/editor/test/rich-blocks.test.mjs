@@ -199,6 +199,55 @@ test('rich caption: undo restores the old caption, formatting included; an empty
   f.destroy();
 });
 
+test('rich caption: Ctrl-B and Ctrl-I apply and remove strong and emphasis, and the result round-trips', async () => {
+  const { parseFwmd } = await import('../dist/index.js');
+  const h = mount('![A hut here](pictures/hut.jpg){guid=' + GUID + '}\n');
+  const cap = h.pmEl().querySelector('.fwmd-caption');
+  const v = captionView(h);
+  const { TextSelection } = await import('prosemirror-state');
+  const select = (a, b) => v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, a, b)));
+  v.focus();
+  select(3, 6); // "hut"
+  h.pressKey(cap, 'b', { ctrlKey: true });
+  assert.equal(h.editor.getText(), '![A **hut** here](pictures/hut.jpg){guid=' + GUID + '}\n');
+  assert.ok(cap.querySelector('strong'), 'strong drawn');
+  select(3, 6);
+  h.pressKey(cap, 'i', { ctrlKey: true });
+  assert.ok(cap.querySelector('em strong, strong em'), 'both drawn');
+  const both = h.editor.getText();
+  const para = parseFwmd(both).doc.firstChild;
+  assert.equal(para.childCount, 1);
+  assert.equal(para.firstChild.attrs.guid, GUID);
+  const h2 = mount(both);
+  assert.ok(h2.pmEl().querySelector('.fwmd-caption em') && h2.pmEl().querySelector('.fwmd-caption strong'), 'reload keeps both');
+  h2.destroy();
+  select(3, 6);
+  h.pressKey(cap, 'b', { ctrlKey: true });
+  select(3, 6);
+  h.pressKey(cap, 'i', { ctrlKey: true });
+  assert.equal(h.editor.getText(), '![A hut here](pictures/hut.jpg){guid=' + GUID + '}\n');
+  assert.ok(!cap.querySelector('em, strong'));
+  h.destroy();
+});
+
+test('rich caption: a { typed in a code span stays a plain { in the code, and in plain text it is escaped', async () => {
+  const h = mount('![a `x` b](pictures/hut.jpg){guid=' + GUID + '}\n');
+  const v = captionView(h);
+  typeAt(h, 4, '{'); // after x, inside the code mark
+  assert.equal(h.editor.getText(), '![a `x{` b](pictures/hut.jpg){guid=' + GUID + '}\n');
+  assert.equal(v.dom.querySelector('code').textContent, 'x{');
+  const h2 = mount(h.editor.getText());
+  assert.equal(h2.pmEl().querySelector('.fwmd-caption code').textContent, 'x{');
+  assert.equal(h2.pmEl().querySelector('.fwmd-caption').textContent, 'a x{ b');
+  typeAt(h, 1, '{'); // plain text before the code
+  assert.equal(h.editor.getText(), '![\\{a `x{` b](pictures/hut.jpg){guid=' + GUID + '}\n');
+  const h3 = mount(h.editor.getText());
+  assert.equal(h3.pmEl().querySelector('.fwmd-caption').textContent, '{a x{ b');
+  h.destroy();
+  h2.destroy();
+  h3.destroy();
+});
+
 test('rich caption: an empty caption shows its placeholder', () => {
   const h = mount('![](pictures/hut.jpg)\n');
   const p = h.pmEl().querySelector('.fwmd-caption p');
