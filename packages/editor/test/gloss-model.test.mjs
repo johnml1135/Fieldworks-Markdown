@@ -4,8 +4,6 @@ import test from 'node:test';
 import {
   editMorphCell,
   isValidBcp47Tag,
-  mergeMorphWithNext,
-  splitMorph,
   morphsOfToken,
   parseGlossTiers,
   serializeGlossTiers,
@@ -291,17 +289,9 @@ test('editing mb or ge sets that morpheme sn to *; ps and ft leave sn alone', ()
   assert.equal(parseGlossTiers(serializeGlossTiers(m)).ok, true);
 });
 
-test('splitting and merging morphemes give the new morpheme sn *, and tiers stay aligned', () => {
-  let m = snModel();
-  splitMorph(m, 0, 1, ['p-', 'a-']);
-  assert.deepEqual(sns(m), [SN_A, '*', '*', SN_A, SN_B]);
-  let again = parseGlossTiers(serializeGlossTiers(m));
-  assert.equal(again.ok, true);
-  assert.deepEqual(sns(again), [SN_A, '*', '*', SN_A, SN_B]);
-  m = snModel();
-  mergeMorphWithNext(m, 0, 0);
-  assert.deepEqual(sns(m), ['*', SN_A, SN_B]);
-  again = parseGlossTiers(serializeGlossTiers(m));
-  assert.equal(again.ok, true);
-  assert.deepEqual(sns(again), ['*', SN_A, SN_B]);
+test('an edit that leaves the cell value unchanged keeps sn', () => {
+  const m = snModel();
+  editMorphCell(m, 0, 1, 'ge', 'PST-');
+  editMorphCell(m, 0, 0, 'mb', 'nda-');
+  assert.deepEqual(sns(m), [SN_A, SN_B, SN_A, SN_B]);
 });

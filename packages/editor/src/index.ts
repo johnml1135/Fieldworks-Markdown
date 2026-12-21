@@ -23,8 +23,6 @@ export {
   morphsOfToken,
   parseGlossTiers,
   editMorphCell,
-  mergeMorphWithNext,
-  splitMorph,
   serializeGlossTiers,
   wordsOfLine,
   type FreeTier,
