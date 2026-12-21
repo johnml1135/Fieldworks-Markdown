@@ -173,6 +173,21 @@ export class LiveSessionSync {
     return hasPendingLocal ? this.#appliedWebviewVersion : this.#editorVersion;
   }
 
+  /**
+   * Whether offsets measured on webview text `version` fit the document now: `wait` until that text has been
+   * applied, `stale` once the document has moved past it.
+   */
+  viewVersionState(version: number, documentText: string): 'current' | 'wait' | 'stale' {
+    if (version < this.#appliedWebviewVersion) return 'stale';
+    const pending = this.#applyingEdit || this.#queuedSteps.length > 0 || version > this.#appliedWebviewVersion;
+    return !pending && documentText === this.#lastAppliedText ? 'current' : 'wait';
+  }
+
+  /** The newest text the webview sent. */
+  get webviewText(): string {
+    return this.#latestWebviewText;
+  }
+
   markReady(currentDocText: string): void {
     this.#ready = true;
     this.#bumpFlushEpoch();

@@ -8,6 +8,7 @@ import type {
   WritingSystemOverride,
 } from '@fwmd/editor';
 import * as vscode from 'vscode';
+import type { LiveEditor, RevealRangeOptions } from './api.js';
 import {
   FWMD_LIVE_MARKDOWN_VIEW_TYPE,
   FWMD_LIVE_VIEW_TYPE,
@@ -21,12 +22,14 @@ import {
 import { LiveSessionSync } from './live-session-sync.js';
 import { buildWebviewHtml } from './webview-html.js';
 import { extractHoverInfo } from './hover-extract.js';
-import type { HostToWebview, LiveEditorCommand, WebviewToHost } from './webview-protocol.js';
+import type {
+  TestDriveStep, HostToWebview, LiveEditorCommand, WebviewToHost } from './webview-protocol.js';
 
 export { FWMD_LIVE_MARKDOWN_VIEW_TYPE, FWMD_LIVE_VIEW_TYPE, isFwmdCustomViewType, pickLiveViewType };
 
 const DEBOUNCE_MS = 250;
 const SAVE_FLUSH_TIMEOUT_MS = 1_000;
+const REVEAL_READY_TIMEOUT_MS = 5_000;
 
 function toEditorSeverity(severity: vscode.DiagnosticSeverity): EditorDiagnostic['severity'] {
   switch (severity) {
@@ -81,6 +84,27 @@ function extractCodeActions(
     });
   }
   return out;
+}
+
+/** Moves an offset across one document change, the way an editor moves its caret. */
+function mapOffset(offset: number, changes: readonly vscode.TextDocumentContentChangeEvent[]): number {
+  let out = offset;
+  for (const c of [...changes].sort((a, b) => b.rangeOffset - a.rangeOffset)) {
+    if (offset <= c.rangeOffset) continue;
+    if (offset >= c.rangeOffset + c.rangeLength) out += c.text.length - c.rangeLength;
+    else out += c.rangeOffset + c.text.length - offset;
+  }
+  return out;
+}
+
+interface ViewOffsets {
+  anchor: number;
+  head: number;
+  visible: { from: number; to: number }[];
+}
+
+function sameRanges(a: readonly vscode.Range[], b: readonly vscode.Range[]): boolean {
+  return a.length === b.length && a.every((r, i) => r.isEqual(b[i]));
 }
 
 function sameActiveWs(a: ActiveSpanInfo | null, b: ActiveSpanInfo | null): boolean {
@@ -138,9 +162,18 @@ class LiveSession {
   /** Latest load result per picture path as written in the text. */
   readonly pictureStatus = new Map<string, { loaded: boolean; naturalWidth: number }>();
 
+  /** When this panel last became active; 0 if it never was. */
+  activatedAt = 0;
+
   readonly #sync: LiveSessionSync;
   #debounceTimer: ReturnType<typeof setTimeout> | undefined;
-  #inFlightApply: Promise<void> | null = null;
+  #applyQueue: Promise<void> = Promise.resolve();
+  #readyWaiters: (() => void)[] = [];
+  #reported: (ViewOffsets & { version: number }) | undefined;
+  #offsets: ViewOffsets | undefined;
+  #snapshot: LiveEditor | undefined;
+  /** The snapshot the last events told about. */
+  #announced: LiveEditor | undefined;
 
   constructor(
     readonly document: vscode.TextDocument,
@@ -152,6 +185,9 @@ class LiveSession {
       customBlockRegistry: CustomBlockRegistry;
       onActiveWsUpdate: (session: LiveSession) => void;
       onVisibilityUpdate: () => void;
+      onLiveEditorUpdate: () => void;
+      onSelectionChange: (editor: LiveEditor) => void;
+      onVisibleRangesChange: (editor: LiveEditor) => void;
       onOpenAsText: (uri: vscode.Uri) => void;
     },
   ) {
@@ -165,6 +201,81 @@ class LiveSession {
 
   get disposed(): boolean {
     return this.#sync.disposed;
+  }
+
+  /** Positions of the last report, moved along with later edits; undefined before the first one. */
+  get liveEditor(): LiveEditor | undefined {
+    const offsets = this.#offsets;
+    if (!offsets || this.disposed) return undefined;
+    const visible = this.panel.visible ? offsets.visible : [];
+    const cached = this.#snapshot;
+    if (
+      cached &&
+      cached.documentVersion === this.document.version &&
+      cached.viewColumn === this.panel.viewColumn &&
+      cached.visibleRanges.length === visible.length
+    ) {
+      return cached;
+    }
+    const at = (offset: number) => this.document.positionAt(offset);
+    this.#snapshot = Object.freeze({
+      document: this.document,
+      documentVersion: this.document.version,
+      selection: new vscode.Selection(at(offsets.anchor), at(offsets.head)),
+      visibleRanges: Object.freeze(visible.map((r) => new vscode.Range(at(r.from), at(r.to)))),
+      viewColumn: this.panel.viewColumn,
+    });
+    return this.#snapshot;
+  }
+
+  /** Fires the selection and visible-range events for whatever differs from what was last told. */
+  announce(): void {
+    const next = this.liveEditor;
+    this.deps.onLiveEditorUpdate();
+    if (!next || !this.panel.visible) return;
+    const last = this.#announced;
+    this.#announced = next;
+    if (!last || last.documentVersion !== next.documentVersion || !last.selection.isEqual(next.selection)) {
+      this.deps.onSelectionChange(next);
+    }
+    if (!sameRanges(last?.visibleRanges ?? [], next.visibleRanges)) {
+      this.deps.onVisibleRangesChange(next);
+    }
+  }
+
+  moveWithEdits(changes: readonly vscode.TextDocumentContentChangeEvent[]): void {
+    if (!this.#offsets) return;
+    const map = (offset: number) => mapOffset(offset, changes);
+    this.#offsets = {
+      anchor: map(this.#offsets.anchor),
+      head: map(this.#offsets.head),
+      visible: this.#offsets.visible.map((r) => ({ from: map(r.from), to: map(r.to) })),
+    };
+    this.#snapshot = undefined;
+  }
+
+  whenReady(timeoutMs: number): Promise<boolean> {
+    if (this.ready) return Promise.resolve(!this.disposed);
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        resolve(this.ready && !this.disposed);
+      };
+      const timer = setTimeout(done, timeoutMs);
+      this.#readyWaiters.push(done);
+    });
+  }
+
+  #publishView(): void {
+    const reported = this.#reported;
+    if (!reported || this.disposed) return;
+    const state = this.#sync.viewVersionState(reported.version, this.document.getText());
+    if (state === 'wait') return;
+    this.#reported = undefined;
+    if (state === 'stale') return;
+    this.#offsets = { anchor: reported.anchor, head: reported.head, visible: reported.visible };
+    this.#snapshot = undefined;
+    this.announce();
   }
 
   post(msg: HostToWebview): void {
@@ -192,6 +303,7 @@ class LiveSession {
             this.deps.getIgnoreDiagnosticSourcesInVernacular?.() ?? ['cSpell'],
         });
         this.deps.onVisibilityUpdate();
+        for (const waiter of this.#readyWaiters.splice(0)) waiter();
         break;
       }
 
@@ -261,10 +373,20 @@ class LiveSession {
         break;
       }
 
+      case 'viewState': {
+        this.#reported = msg;
+        if (msg.flush) await this.#applyPendingEdits();
+        this.#publishView();
+        break;
+      }
+
       case 'pickerRequest': {
-        const result = await this.deps.pickerRegistry.resolve(msg.request, {
-          documentUri: this.uriKey,
-        });
+        let result = null;
+        try {
+          result = await this.deps.pickerRegistry.resolve(msg.request, { documentUri: this.uriKey });
+        } catch {
+          result = null;
+        }
         this.post({ type: 'pickerReply', id: msg.id, result });
         break;
       }
@@ -305,6 +427,7 @@ class LiveSession {
       case 'versionSync': {
         this.#sync.syncWebviewVersion(msg.version);
         this.sendDiagnostics();
+        this.#publishView();
         break;
       }
     }
@@ -358,10 +481,21 @@ class LiveSession {
     });
   }
 
-  revealRange(from: number, to: number): void {
+  revealRange(from: number, to: number, preserveFocus = false): void {
     if (!this.ready || this.disposed) return;
-    this.panel.reveal(this.panel.viewColumn, false);
-    this.post({ type: 'revealRange', from, to });
+    this.panel.reveal(this.panel.viewColumn, preserveFocus);
+    this.post({ type: 'revealRange', from, to, focus: !preserveFocus });
+  }
+
+  async revealDocumentRange(range: vscode.Range, preserveFocus: boolean): Promise<boolean> {
+    if (this.disposed) return false;
+    // A panel that was never shown only loads once it is.
+    this.panel.reveal(this.panel.viewColumn, preserveFocus);
+    if (!(await this.whenReady(REVEAL_READY_TIMEOUT_MS))) return false;
+    await this.#applyPendingEdits();
+    const valid = this.document.validateRange(range);
+    this.revealRange(this.document.offsetAt(valid.start), this.document.offsetAt(valid.end), preserveFocus);
+    return true;
   }
 
   runCommand(command: LiveEditorCommand): void {
@@ -376,9 +510,6 @@ class LiveSession {
     const work = async () => {
       if (this.#sync.shouldRequestFlush(requestFromWebview, this.panel.active)) {
         await this.#requestWebviewText(Math.min(400, timeoutMs));
-      }
-      if (this.#inFlightApply) {
-        await this.#inFlightApply;
       }
       await this.#applyPendingEdits();
     };
@@ -423,14 +554,15 @@ class LiveSession {
     });
   }
 
-  async #applyPendingEdits(): Promise<void> {
-    if (this.#sync.isApplying) {
-      await this.#inFlightApply;
-      if (!this.#sync.hasPendingChanges) {
-        return;
-      }
-    }
+  /** Applies what the webview sent; calls queue, so only one apply is ever in flight. */
+  #applyPendingEdits(): Promise<void> {
+    this.#applyQueue = this.#applyQueue
+      .then(() => this.#drainPendingEdits())
+      .catch(() => undefined);
+    return this.#applyQueue;
+  }
 
+  async #drainPendingEdits(): Promise<void> {
     while (this.#sync.hasPendingChanges) {
       const plan = this.#sync.beginApply(this.document.getText());
       if (plan.kind === 'noop') {
@@ -447,16 +579,11 @@ class LiveSession {
       }
 
       let applied = false;
-      const applyPromise = (async () => {
-        try {
-          applied = await vscode.workspace.applyEdit(edit);
-        } catch {
-          applied = false;
-        }
-      })();
-      this.#inFlightApply = applyPromise;
-      await applyPromise;
-      this.#inFlightApply = null;
+      try {
+        applied = await vscode.workspace.applyEdit(edit);
+      } catch {
+        applied = false;
+      }
 
       const settlement = this.#sync.finishApply(
         applied,
@@ -470,6 +597,7 @@ class LiveSession {
         break;
       }
     }
+    this.#publishView();
   }
 }
 
@@ -492,6 +620,13 @@ export class FwmdCustomEditorProvider
   readonly #visibleDocsChanged = new vscode.EventEmitter<readonly vscode.TextDocument[]>();
   readonly #subs: vscode.Disposable[] = [];
   readonly #textAllowed = new Map<string, number>();
+  readonly #activeLiveChanged = new vscode.EventEmitter<LiveEditor | undefined>();
+  readonly #visibleLiveChanged = new vscode.EventEmitter<readonly LiveEditor[]>();
+  readonly #selectionChanged = new vscode.EventEmitter<LiveEditor>();
+  readonly #visibleRangesChanged = new vscode.EventEmitter<LiveEditor>();
+  #activations = 0;
+  #activeLive: LiveSession | undefined;
+  #visibleLive: LiveSession[] = [];
 
   #knownTextEditors = new Set<vscode.TextEditor>(vscode.window.visibleTextEditors);
   #currentActiveWs: ActiveSpanInfo | null = null;
@@ -499,12 +634,27 @@ export class FwmdCustomEditorProvider
 
   readonly onDidChangeActiveWritingSystem = this.#activeWsChanged.event;
   readonly onDidChangeVisibleLiveDocuments = this.#visibleDocsChanged.event;
+  readonly onDidChangeActiveLiveEditor = this.#activeLiveChanged.event;
+  readonly onDidChangeVisibleLiveEditors = this.#visibleLiveChanged.event;
+  readonly onDidChangeLiveEditorSelection = this.#selectionChanged.event;
+  readonly onDidChangeLiveEditorVisibleRanges = this.#visibleRangesChanged.event;
 
   constructor(deps: FwmdLiveEditorDeps) {
     this.#deps = deps;
     this.#subs.push(
       this.#activeWsChanged,
       this.#visibleDocsChanged,
+      this.#activeLiveChanged,
+      this.#visibleLiveChanged,
+      this.#selectionChanged,
+      this.#visibleRangesChanged,
+      // Subscribed at activation, so positions have moved before a dependent extension hears of an edit.
+      vscode.workspace.onDidChangeTextDocument((e) => {
+        if (e.contentChanges.length === 0) return;
+        for (const session of this.#sessions.get(e.document.uri.toString()) ?? []) {
+          session.moveWithEdits(e.contentChanges);
+        }
+      }),
       vscode.languages.onDidChangeDiagnostics((e) => {
         for (const uri of e.uris) {
           const list = this.#sessions.get(uri.toString());
@@ -567,10 +717,14 @@ export class FwmdCustomEditorProvider
         this.#updateVisibleDocs();
         this.#updateStatusBarAndActiveWs();
       },
+      onLiveEditorUpdate: () => this.#updateLiveEditors(),
+      onSelectionChange: (editor) => this.#selectionChanged.fire(editor),
+      onVisibleRangesChange: (editor) => this.#visibleRangesChanged.fire(editor),
       onOpenAsText: (uri) => {
         void this.#deps.onOpenAsText(uri);
       },
     });
+    if (panel.active) session.activatedAt = ++this.#activations;
 
     const key = session.uriKey;
     this.#sessions.set(key, [...(this.#sessions.get(key) ?? []), session]);
@@ -589,6 +743,7 @@ export class FwmdCustomEditorProvider
       }),
       panel.onDidChangeViewState((e) => {
         if (e.webviewPanel.active) {
+          session.activatedAt = ++this.#activations;
           const list = this.#sessions.get(key) ?? [];
           this.#sessions.set(key, [...list.filter((s) => s !== session), session]);
         } else {
@@ -596,6 +751,7 @@ export class FwmdCustomEditorProvider
         }
         this.#updateVisibleDocs();
         this.#updateStatusBarAndActiveWs();
+        session.announce();
       }),
     ];
 
@@ -607,14 +763,68 @@ export class FwmdCustomEditorProvider
       else this.#sessions.delete(key);
       this.#updateVisibleDocs();
       this.#updateStatusBarAndActiveWs();
+      this.#updateLiveEditors();
     });
 
     this.#updateVisibleDocs();
     this.#updateStatusBarAndActiveWs();
   }
 
+  getActiveLiveEditor(): LiveEditor | undefined {
+    return this.#findActiveLive()?.liveEditor;
+  }
+
+  getVisibleLiveEditors(): readonly LiveEditor[] {
+    return this.#allSessions()
+      .filter((s) => s.panel.visible)
+      .flatMap((s) => s.liveEditor ?? []);
+  }
+
+  async revealRange(uri: vscode.Uri, range: vscode.Range, options?: RevealRangeOptions): Promise<boolean> {
+    // The active panel, else the most recently active one.
+    const rank = (s: LiveSession) => (s.panel.active ? Infinity : s.activatedAt);
+    let target: LiveSession | undefined;
+    for (const session of this.#sessions.get(uri.toString()) ?? []) {
+      if (!target || rank(session) >= rank(target)) target = session;
+    }
+    return target ? target.revealDocumentRange(range, options?.preserveFocus ?? false) : false;
+  }
+
+  #allSessions(): LiveSession[] {
+    return [...this.#sessions.values()].flat();
+  }
+
+  #findActiveLive(): LiveSession | undefined {
+    // `panel.active` stays true while the sidebar or bottom panel has focus, like `activeTextEditor`.
+    let active: LiveSession | undefined;
+    for (const session of this.#allSessions()) {
+      if (session.panel.active && (!active || session.activatedAt > active.activatedAt)) active = session;
+    }
+    return active;
+  }
+
+  #updateLiveEditors(): void {
+    const visible = this.#allSessions().filter((s) => s.panel.visible && s.liveEditor);
+    const before = this.#visibleLive;
+    if (visible.length !== before.length || visible.some((s) => !before.includes(s))) {
+      this.#visibleLive = visible;
+      this.#visibleLiveChanged.fire(this.getVisibleLiveEditors());
+    }
+    const found = this.#findActiveLive();
+    const active = found?.liveEditor ? found : undefined;
+    if (active !== this.#activeLive) {
+      this.#activeLive = active;
+      this.#activeLiveChanged.fire(active?.liveEditor);
+    }
+  }
+
   getActiveWritingSystem(): ActiveSpanInfo | null {
     return this.#currentActiveWs;
+  }
+
+  /** Smoke test only: performs a gesture inside the visible live editor of a document. */
+  testDrive(uri: vscode.Uri, step: TestDriveStep): void {
+    this.#sessions.get(uri.toString())?.find((s) => s.panel.visible)?.post({ type: 'testDrive', step });
   }
 
   /** Picture load results the live editor for this document reported, keyed by the path in the text. */

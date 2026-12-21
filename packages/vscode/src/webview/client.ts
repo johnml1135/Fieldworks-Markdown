@@ -19,6 +19,9 @@ import type {
   WebviewToHost,
 } from '../webview-protocol.js';
 import { hasMatchingCodeBlockFence } from './custom-block-match.js';
+import { testDrive } from './test-drive.js';
+
+const VIEW_STATE_THROTTLE_MS = 50;
 
 export interface WebviewClientHost {
   postMessage(message: WebviewToHost): void;
@@ -74,6 +77,26 @@ export function mountWebviewClient(
   let nextRequestId = 1;
 
   const pendingRequests = new Map<number, PendingRequest>();
+  let viewStateTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function postViewState(flush = false): void {
+    if (viewStateTimer !== null) clearTimeout(viewStateTimer);
+    viewStateTimer = null;
+    if (disposed) return;
+    const state = editor?.getViewState?.();
+    if (!state) return;
+    host.postMessage({ type: 'viewState', version: localEditorVersion, ...state, ...(flush ? { flush } : {}) });
+  }
+
+  // Throttled: the first move starts the clock and the report reads where things stand when it ends.
+  function scheduleViewState(): void {
+    if (viewStateTimer === null) viewStateTimer = setTimeout(() => postViewState(), VIEW_STATE_THROTTLE_MS);
+  }
+
+  const viewEvents = ['selectionchange', 'focusin', 'keyup', 'mouseup'] as const;
+  for (const name of viewEvents) doc.addEventListener(name, scheduleViewState);
+  doc.addEventListener('scroll', scheduleViewState, true);
+  doc.defaultView?.addEventListener('resize', scheduleViewState);
 
   function sendRequest<T>(
     buildMessage: (id: number) => WebviewToHost,
@@ -271,6 +294,7 @@ export function mountWebviewClient(
           version: event.version,
         });
       },
+      onViewStateChange: scheduleViewState,
       onActiveWritingSystemChange(info) {
         host.postMessage({ type: 'activeWs', info });
       },
@@ -319,6 +343,7 @@ export function mountWebviewClient(
       editor.setDiagnostics(msg.diagnostics, msg.diagnosticsVersion);
     }
     host.postMessage({ type: 'activeWs', info: editor.getActiveWritingSystem() });
+    scheduleViewState();
   }
 
   function handleMessage(msg: HostToWebview): void {
@@ -345,6 +370,7 @@ export function mountWebviewClient(
         }
         updateNonFwmdNotice(msg.text);
         host.postMessage({ type: 'versionSync', version: localEditorVersion });
+        scheduleViewState();
         break;
       }
       case 'setEditable':
@@ -368,8 +394,14 @@ export function mountWebviewClient(
         }
         editor?.setDiagnostics(msg.diagnostics, msg.version);
         break;
+      case 'testDrive':
+        void testDrive(editorSlot, msg.step).catch((error) =>
+          host.postMessage({ type: 'error', reason: 'testDrive', message: String(error) }),
+        );
+        break;
       case 'revealRange':
-        editor?.revealRange(msg.from, msg.to);
+        editor?.revealRange(msg.from, msg.to, { focus: msg.focus !== false });
+        scheduleViewState();
         break;
       case 'command':
         if (!editor) break;
@@ -446,6 +478,10 @@ export function mountWebviewClient(
       if (disposed) return;
       disposed = true;
       unsubscribe();
+      if (viewStateTimer !== null) clearTimeout(viewStateTimer);
+      for (const name of viewEvents) doc.removeEventListener(name, scheduleViewState);
+      doc.removeEventListener('scroll', scheduleViewState, true);
+      doc.defaultView?.removeEventListener('resize', scheduleViewState);
       for (const entry of pendingRequests.values()) {
         clearTimeout(entry.timer);
         entry.resolve(entry.fallback);

@@ -1,7 +1,7 @@
 import * as assert from 'node:assert';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import type { FwmdApi } from '../../src/api.js';
+import type { FwmdApi, LiveEditor } from '../../src/api.js';
 
 const workspaceRoot = path.resolve(__dirname, '../../test/workspace');
 
@@ -176,5 +176,82 @@ suite('FWMD VS Code Electron smoke', () => {
       return undefined;
     });
     assert.strictEqual(plainLiveTab.uri.fsPath, plainUri.fsPath);
+  });
+
+  test('a companion follows the caret in the live editor and reveals a range', async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'live-api.tmp.fw.md'));
+    const eol = '\r\n';
+    await vscode.workspace.fs.writeFile(
+      uri,
+      Buffer.from(['---', 'fwmd: 1', '---', '', 'First line.', '', 'A helo word here.', ''].join(eol)),
+    );
+    const doc = await vscode.workspace.openTextDocument(uri);
+
+    const selections: LiveEditor[] = [];
+    const actives: (LiveEditor | undefined)[] = [];
+    const changes: vscode.TextDocumentContentChangeEvent[][] = [];
+    const disposables = [
+      api.onDidChangeLiveEditorSelection((e) => selections.push(e)),
+      api.onDidChangeActiveLiveEditor((e) => actives.push(e)),
+      vscode.workspace.onDidChangeTextDocument((e) => {
+        if (e.document === doc && e.contentChanges.length) changes.push([...e.contentChanges]);
+      }),
+    ];
+    const drive = (step: object) => vscode.commands.executeCommand('fwmd._drive', uri, step);
+    const caretAt = () => api.getActiveLiveEditor()?.selection.active;
+    const at = (needle: string) => doc.positionAt(doc.getText().indexOf(needle) + needle.length);
+
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor');
+      await waitFor(() => api.getActiveLiveEditor());
+      assert.strictEqual(vscode.window.activeTextEditor, undefined);
+      assert.strictEqual(api.visibleLiveEditors.length, 1);
+      await waitFor(() => actives.length && selections.length);
+
+      // revealRange selects.
+      const target = new vscode.Range(at('A '), at('A helo'));
+      assert.strictEqual(await api.revealRange(uri, target), true);
+      await waitFor(() => api.getActiveLiveEditor()?.selection.isEqual(new vscode.Selection(target.start, target.end)));
+      assert.ok(api.getActiveLiveEditor()!.visibleRanges.length > 0);
+
+      // A caret move made in the webview.
+      selections.length = 0;
+      await drive({ caretAfter: 'First' });
+      await waitFor(() => caretAt()?.isEqual(at('First')));
+      assert.ok(selections.length > 0, 'the selection event should fire');
+
+      // Typing arrives as minimal changes, and the caret fits the text once it does.
+      changes.length = 0;
+      await drive({ type: ' short' });
+      await waitFor(() => doc.getText().includes('First short line.'));
+      await waitFor(() => caretAt()?.isEqual(at('First short')));
+      assert.deepStrictEqual(
+        changes.map((batch) => batch.map((c) => [c.rangeLength, c.text])),
+        [[[0, ' short']]],
+      );
+      assert.strictEqual(api.getActiveLiveEditor()!.documentVersion, doc.version);
+
+      // Focus in the side bar or the panel keeps the Rich editor active.
+      await vscode.commands.executeCommand('workbench.view.explorer');
+      await vscode.commands.executeCommand('workbench.files.action.focusFilesExplorer');
+      await vscode.commands.executeCommand('workbench.panel.markers.view.focus');
+      await new Promise((r) => setTimeout(r, 500));
+      assert.ok(api.getActiveLiveEditor(), 'still active with focus outside the editor area');
+      await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+
+      // Another editor tab takes over.
+      const plain = await vscode.workspace.openTextDocument(path.join(workspaceRoot, 'plain.md'));
+      await vscode.window.showTextDocument(plain);
+      await waitFor(() => api.getActiveLiveEditor() === undefined);
+      assert.strictEqual(actives.at(-1), undefined);
+      assert.strictEqual(api.visibleLiveEditors.length, 0);
+    } finally {
+      for (const d of disposables) d.dispose();
+      await doc.save();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(uri);
+    }
   });
 });

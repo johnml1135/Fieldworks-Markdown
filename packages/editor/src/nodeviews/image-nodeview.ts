@@ -103,6 +103,7 @@ export class ImageNodeView implements NodeView {
     const doc = view.dom.ownerDocument;
     this.dom = doc.createElement('span');
     this.dom.className = 'fwmd-figure';
+    Object.assign(this.dom, { fwmdGetPos: getPos });
     this.img = doc.createElement('img');
     this.caption = doc.createElement('span');
     this.shownAlt = String(node.attrs.alt || '');

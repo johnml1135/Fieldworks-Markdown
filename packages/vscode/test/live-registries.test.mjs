@@ -859,3 +859,24 @@ test('mountWebviewClient resolves request replies, times out cleanly, and cleans
   assert.equal(h.posted.length, countBefore);
   h.handle.dispose(); // idempotent
 });
+
+test('mountWebviewClient reports the view state on its text version', async () => {
+  const h = createWebviewHarness();
+  h.send({
+    type: 'init',
+    text: 'helo',
+    editable: true,
+    writingSystems: {},
+    diagnostics: [],
+    diagnosticsVersion: 0,
+  });
+  const ed = h.latestEditor();
+  const view = { anchor: 1, head: 2, visible: [{ from: 0, to: 4 }] };
+  ed.getViewState = () => view;
+  ed.opts.onChange({ text: 'helos', changes: [{ from: 4, to: 4, insert: 's' }], version: 3 });
+  ed.opts.onViewStateChange();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual(h.posted.at(-1), { type: 'viewState', version: 3, ...view });
+
+  h.handle.dispose();
+});

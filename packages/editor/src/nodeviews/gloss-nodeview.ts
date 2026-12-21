@@ -145,6 +145,7 @@ export class GlossNodeView implements NodeView {
     this.dom = doc.createElement('div');
     this.dom.className = 'fwmd-gloss';
     this.dom.setAttribute('data-fwmd-gloss', 'true');
+    Object.assign(this.dom, { fwmdGetPos: getPos });
     this.dom.addEventListener('focusin', this.onDomFocusIn);
     this.view.dom?.addEventListener?.('focusin', this.onViewFocusIn);
 
@@ -642,6 +643,10 @@ export class GlossNodeView implements NodeView {
     span.contentEditable = editable ? 'true' : 'false';
     span.spellcheck = false;
     span.textContent = value;
+    span.setAttribute('data-fwmd-cell', kind);
+    span.setAttribute('data-word', String(wordIdx));
+    span.setAttribute('data-morph', String(morphIdx));
+    span.setAttribute('data-free', String(freeIdx));
 
     const entry: CellEntry = {
       el: span,

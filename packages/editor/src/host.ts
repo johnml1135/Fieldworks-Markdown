@@ -1,3 +1,4 @@
+import type { EditorViewState } from './view-state.js';
 import type { TextChange } from './serialize.js';
 
 export interface WritingSystemOverride {
@@ -119,6 +120,8 @@ export interface FwmdEditorHost {
   getHover?(mdOffset: number): Promise<EditorHover | null> | EditorHover | null;
   onHoverCommand?(commandUri: string): void;
   getCodeActions?(mdFrom: number, mdTo: number): Promise<EditorCodeAction[]> | EditorCodeAction[];
+  /** The caret or selection may have moved; read it with `FwmdEditor.getViewState()`. */
+  onViewStateChange?(): void;
   openPicker?(req: PickerRequest): Promise<PickerResult | null>;
   renderCustomBlock?: CustomBlockRenderer;
   /** Maps a picture path in the text to the URL the host can load (for example a webview URI). */
@@ -142,8 +145,12 @@ export interface FwmdEditor {
   setWritingSystems(ws: Record<string, WritingSystemOverride>): void;
   setIgnoreDiagnosticSourcesInVernacular?(sources: readonly string[]): void;
   setDiagnostics(diagnostics: EditorDiagnostic[], version?: number): void;
-  revealRange(mdFrom: number, mdTo?: number): void;
-  applyEdits(edits: TextChange[]): void;
+  /** Selects and scrolls to the range; `focus: false` leaves the keyboard focus where it is. */
+  revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void;
+  /** Null while the caret has no position in `getText()` (uncommitted source typing). */
+  getViewState(): EditorViewState | null;
+  /** False when the edits could not be applied. */
+  applyEdits(edits: TextChange[]): boolean;
   getActiveWritingSystem(): ActiveSpanInfo | null;
   toggleWritingSystem(opts: ToggleWritingSystemOptions): boolean;
   exitWritingSystem(): boolean;

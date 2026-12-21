@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mountTestEditor } from './_dom-harness.mjs';
+
+const DOC = [
+  '---',
+  'fwmd: 1',
+  'vernacular: seh',
+  '---',
+  '',
+  'Say [mbuzi]{.v} now.',
+  '',
+  '```{.gloss}',
+  '\\tx  adamuona   mbuzi',
+  '\\mb  a- da- muon -a  mbuzi',
+  '\\ge  3S- PST- see -FV goat',
+  '\\ft  He saw a goat.',
+  '```',
+  '',
+  '![A *red* hut](hut.png)',
+  '',
+].join('\n');
+
+function open(text, overrides = {}) {
+  const h = mountTestEditor(text, { freshDom: true, ...overrides });
+  const source = () => h.editor.getText();
+  const caret = () => h.editor.getViewState().head;
+  // jsdom does not treat contenteditable as focusable, as browsers do.
+  for (const cell of h.container.querySelectorAll('[data-fwmd-cell]')) cell.tabIndex = -1;
+  return { ...h, source, caret };
+}
+
+/** Puts the DOM caret `offset` characters into a gloss cell. */
+function caretInCell(h, selector, offset) {
+  const cell = h.container.querySelector(selector);
+  cell.focus();
+  h.document.getSelection().setBaseAndExtent(cell.firstChild, offset, cell.firstChild, offset);
+  return cell;
+}
+
+test('a caret in prose maps to the source, inside the span it touches', () => {
+  const h = open(DOC);
+  const end = DOC.indexOf('mbuzi') + 'mbuzi'.length;
+  h.editor.revealRange(end);
+  assert.equal(h.caret(), end);
+  h.destroy();
+});
+
+test('revealRange selects the range, not only scrolls to it', () => {
+  const h = open(DOC);
+  const from = DOC.indexOf('now');
+  h.editor.revealRange(from, from + 3);
+  const { anchor, head } = h.editor.getViewState();
+  assert.deepEqual([anchor, head], [from, from + 3]);
+  h.editor.revealRange(from, from + 3, { focus: false });
+  assert.deepEqual(h.editor.getViewState().head, from + 3);
+  h.destroy();
+});
+
+for (const eol of ['\n', '\r\n']) {
+  const name = eol === '\n' ? 'LF' : 'CRLF';
+  const text = DOC.replaceAll('\n', eol);
+
+  test(`a caret in a gloss cell maps to its token (${name})`, () => {
+    const h = open(text);
+    caretInCell(h, '[data-fwmd-cell="mb"][data-word="0"][data-morph="2"]', 2);
+    assert.equal(h.caret(), text.indexOf('muon', text.indexOf('\\mb')) + 2);
+    caretInCell(h, '[data-fwmd-cell="ge"][data-word="1"][data-morph="0"]', 4);
+    assert.equal(h.caret(), text.indexOf('goat') + 4);
+    caretInCell(h, '[data-fwmd-cell="tx"][data-word="1"]', 0);
+    assert.equal(h.caret(), text.indexOf('mbuzi', text.indexOf('adamuona')));
+    caretInCell(h, '[data-fwmd-cell="free"]', 3);
+    assert.equal(h.caret(), text.indexOf('He saw') + 3);
+    h.destroy();
+  });
+
+  test(`revealRange reaches into a gloss cell and reports the range back (${name})`, () => {
+    const h = open(text);
+    const from = text.indexOf('muon', text.indexOf('\\mb'));
+    h.editor.revealRange(from, from + 4);
+    assert.equal(h.document.activeElement.textContent, 'muon');
+    const { anchor, head } = h.editor.getViewState();
+    assert.deepEqual([anchor, head], [from, from + 4]);
+    h.destroy();
+  });
+
+  test(`a caret in a picture caption maps into the alt text (${name})`, () => {
+    const h = open(text);
+    const from = text.indexOf('hut]');
+    h.editor.revealRange(from, from + 3);
+    assert.ok(h.document.activeElement.classList.contains('fwmd-caption'));
+    const { anchor, head } = h.editor.getViewState();
+    assert.deepEqual([anchor, head], [from, from + 3]);
+    h.destroy();
+  });
+}
+
+test('a gloss inside a quote still maps past the line prefixes', () => {
+  const text = '> ```{.gloss}\n> \\tx-seh mbuzi\n> ```\n';
+  const h = open(text);
+  caretInCell(h, '[data-fwmd-cell="tx"]', 1);
+  assert.equal(h.caret(), text.indexOf('mbuzi') + 1);
+  h.destroy();
+});
+
+test('Current mode maps the source card and holds back while it has uncommitted typing', () => {
+  const h = open('one\n\ntwo words\n');
+  h.editor.revealRange(5);
+  h.editor.setMode('current');
+  const area = h.container.querySelector('.fwmd-current-source-input');
+  area.focus();
+  area.setSelectionRange(4, 4);
+  assert.equal(h.caret(), 'one\n\ntwo '.length);
+  area.value = 'two new words';
+  assert.equal(h.editor.getViewState(), null);
+  h.destroy();
+});
+
+test('Source mode maps the textarea onto the CRLF text', () => {
+  const text = 'one\r\ntwo\r\n';
+  const h = open(text);
+  h.editor.setMode('source');
+  const area = h.container.querySelector('.fwmd-full-source');
+  area.setSelectionRange(5, 5);
+  assert.equal(h.caret(), 6);
+  h.destroy();
+});
+
+test('typing one word gives the host one minimal change per keystroke', () => {
+  const h = open('Say now.\n\nAnother paragraph.\n');
+  h.editor.revealRange(3);
+  for (const ch of ' it') {
+    const view = h.editor.getViewState();
+    h.editor.applyEdits([{ from: view.head, to: view.head, insert: ch }]);
+    h.editor.revealRange(view.head + 1);
+  }
+  assert.deepEqual(
+    h.changes.map((c) => c.changes),
+    [
+      [{ from: 3, to: 3, insert: ' ' }],
+      [{ from: 4, to: 4, insert: 'i' }],
+      [{ from: 5, to: 5, insert: 't' }],
+    ],
+  );
+  h.destroy();
+});

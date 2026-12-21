@@ -37,7 +37,9 @@ export type HostToWebview =
   | { type: 'setWritingSystems'; writingSystems: Record<string, WritingSystemOverride> }
   | { type: 'setIgnoreDiagnosticSources'; sources: string[] }
   | { type: 'setDiagnostics'; diagnostics: EditorDiagnostic[]; version: number }
-  | { type: 'revealRange'; from: number; to: number }
+  | { type: 'revealRange'; from: number; to: number; focus?: boolean }
+  /** One user gesture for the smoke test, which cannot reach into the webview. */
+  | { type: 'testDrive'; step: TestDriveStep }
   | { type: 'command'; command: LiveEditorCommand }
   | { type: 'hoverReply'; id: number; hover: EditorHover | null }
   | { type: 'codeActionsReply'; id: number; actions: EditorCodeAction[] }
@@ -66,4 +68,17 @@ export type WebviewToHost =
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }
   | { type: 'error'; reason: string; message: string; line?: number }
   | { type: 'flushDone'; id: number; text: string }
-  | { type: 'versionSync'; version: number };
+  | { type: 'versionSync'; version: number }
+  /** Offsets measured on the webview text of `version`; `flush` asks to apply that text at once. */
+  | {
+      type: 'viewState';
+      version: number;
+      anchor: number;
+      head: number;
+      visible: { from: number; to: number }[];
+      flush?: boolean;
+    };
+
+export type TestDriveStep =
+  | { caretAfter: string }
+  | { type: string };

@@ -1,0 +1,335 @@
+/**
+ * Where the caret is and what is on screen, in UTF-16 offsets of the Markdown text, for hosts that show a
+ * Rich editor to other tools. The caret may sit in ProseMirror or in one of the nested surfaces (gloss cell,
+ * picture caption, raw textarea); each is mapped back to the source, and reverse mapping puts a revealed
+ * range into the same surface.
+ */
+import type { Node as PmNode } from 'prosemirror-model';
+import { TextSelection } from 'prosemirror-state';
+import type { EditorView } from 'prosemirror-view';
+import { morphsOfToken } from './gloss-model.js';
+import { LineIndex } from './lines.js';
+import { parseFwmd } from './parse.js';
+import { currentSourcePluginKey } from './plugins/current-source.js';
+import { serializeBlock, type SerializePrev } from './serialize.js';
+
+export interface EditorViewState {
+  /** Offsets in the text `getText()` returns; `head` is the caret. */
+  anchor: number;
+  head: number;
+  /** The source of the blocks on screen. */
+  visible: { from: number; to: number }[];
+}
+
+interface Offsets {
+  anchor: number;
+  head: number;
+}
+
+/** A surface element that knows where its node is. */
+type PosElement = Element & { fwmdGetPos?: () => number | undefined };
+type CaptionElement = PosElement & { fwmdCaptionView?: EditorView };
+
+/** The stretch of a gloss body that one editable cell shows. */
+export interface GlossSpan {
+  kind: 'tx' | 'mb' | 'ge' | 'ps' | 'free';
+  word: number;
+  morph: number;
+  free: number;
+  line: number;
+  from: number;
+  to: number;
+}
+
+const cellSelector = (s: GlossSpan): string =>
+  `[data-fwmd-cell="${s.kind}"][data-word="${s.word}"][data-morph="${s.morph}"][data-free="${s.free}"]`;
+
+const isSep = (c: string): boolean => c === '-' || c === '=';
+
+export function glossSpans(raw: string): GlossSpan[] {
+  const spans: GlossSpan[] = [];
+  let free = 0;
+  raw.split('\n').forEach((text, line) => {
+    const m = /^\\([A-Za-z]{2})(?:-\S*)?(?:\s+|$)/.exec(text);
+    if (!m) return;
+    const marker = m[1];
+    const start = m[0].length;
+    if (marker === 'lt' || marker === 'ft' || marker === 'nt') {
+      const to = Math.max(start, text.replace(/\s+$/, '').length);
+      spans.push({ kind: 'free', word: -1, morph: -1, free: free++, line, from: start, to });
+      return;
+    }
+    if (marker !== 'tx' && marker !== 'mb' && marker !== 'ge' && marker !== 'ps') return;
+    const tokens = /\S+/g;
+    tokens.lastIndex = start;
+    let word = -1;
+    let morph = 0;
+    let joins = false;
+    for (let t = tokens.exec(text); t; t = tokens.exec(text)) {
+      const tok = t[0];
+      if (marker === 'tx') {
+        spans.push({ kind: 'tx', word: ++word, morph: -1, free: -1, line, from: t.index, to: t.index + tok.length });
+        continue;
+      }
+      // Same grouping as `wordsOfLine`: a separator on either side joins two tokens into one word.
+      if (word < 0 || !(joins || isSep(tok[0]))) {
+        word++;
+        morph = 0;
+      }
+      let cursor = 0;
+      for (const piece of morphsOfToken(tok)) {
+        const at = Math.max(0, tok.indexOf(piece, cursor));
+        cursor = at + 1;
+        const from = t.index + at;
+        spans.push({ kind: marker, word, morph: morph++, free: -1, line, from, to: from + piece.length });
+      }
+      joins = isSep(tok[tok.length - 1]);
+    }
+  });
+  return spans;
+}
+
+/** LF offsets in `norm` of the start of each body line of the gloss fence that opens at `blockStart`. */
+function glossLineStarts(norm: string, blockStart: number, raw: string): number[] {
+  const starts: number[] = [];
+  let lineStart = norm.indexOf('\n', blockStart) + 1;
+  for (const rawLine of raw.split('\n')) {
+    const end = norm.indexOf('\n', lineStart);
+    const docLine = norm.slice(lineStart, end < 0 ? norm.length : end);
+    // Lists and quotes prefix each line; the node's raw text has no prefix.
+    starts.push(lineStart + Math.max(0, docLine.lastIndexOf(rawLine)));
+    lineStart = end < 0 ? norm.length : end + 1;
+  }
+  return starts;
+}
+
+function textOffset(el: Element, node: Node | null, offset: number): number {
+  if (!node || !el.contains(node)) return (el.textContent ?? '').length;
+  const range = el.ownerDocument.createRange();
+  range.selectNodeContents(el);
+  range.setEnd(node, offset);
+  return range.toString().length;
+}
+
+function textareaOffsets(el: HTMLTextAreaElement): Offsets {
+  const start = el.selectionStart ?? 0;
+  const end = el.selectionEnd ?? start;
+  return el.selectionDirection === 'backward' ? { anchor: end, head: start } : { anchor: start, head: end };
+}
+
+const captionPositions = (alt: string) => {
+  const parsed = alt ? parseFwmd(alt) : null;
+  return parsed?.ok && parsed.doc.childCount === 1 && parsed.doc.firstChild?.type.name === 'paragraph'
+    ? parsed.sourceMap
+    : null;
+};
+
+export interface ViewStateContext {
+  view: EditorView;
+  serialized: SerializePrev;
+  mode: 'rich' | 'current' | 'source';
+  text: string;
+  sourceTextarea: HTMLTextAreaElement | null;
+}
+
+function normStart(sm: SerializePrev, pos: number): number {
+  return sm.lineIndex.origToNorm(sm.sourceMap.pmToMd(pos, 1));
+}
+
+/** The caret in a nested surface that has focus, or `undefined` when ProseMirror's own selection holds. */
+function surfaceSelection(ctx: ViewStateContext): Offsets | null | undefined {
+  const { view, serialized } = ctx;
+  const active = view.dom.ownerDocument.activeElement as HTMLElement | null;
+  if (!active || active === view.dom || !view.dom.contains(active)) return undefined;
+  const { lineIndex } = serialized;
+  const toMd = (offsets: Offsets, base: number): Offsets => ({
+    anchor: lineIndex.normToOrig(base + offsets.anchor),
+    head: lineIndex.normToOrig(base + offsets.head),
+  });
+
+  const gloss = active.closest('[data-fwmd-gloss]') as PosElement | null;
+  if (gloss) {
+    const pos = gloss.fwmdGetPos?.();
+    const node = pos === undefined ? null : view.state.doc.nodeAt(pos);
+    if (pos === undefined || !node) return undefined;
+    const raw = String(node.attrs.raw || '');
+    const starts = glossLineStarts(lineIndex.norm, normStart(serialized, pos), raw);
+    if (active.classList.contains('fwmd-gloss-raw')) {
+      const at = (offset: number) => {
+        const lines = raw.slice(0, offset).split('\n');
+        return (starts[lines.length - 1] ?? 0) + lines[lines.length - 1].length;
+      };
+      const sel = textareaOffsets(active as HTMLTextAreaElement);
+      return toMd({ anchor: at(sel.anchor), head: at(sel.head) }, 0);
+    }
+    const cell = active.closest('[data-fwmd-cell]') as HTMLElement | null;
+    if (!cell) return undefined;
+    const span = glossSpans(raw).find((s) => cell.matches(cellSelector(s)));
+    if (!span) return undefined;
+    const domSel = view.dom.ownerDocument.getSelection();
+    const at = (n: Node | null, o: number) => Math.min(textOffset(cell, n, o), span.to - span.from);
+    const base = starts[span.line] + span.from;
+    return toMd(
+      {
+        anchor: at(domSel?.anchorNode ?? null, domSel?.anchorOffset ?? 0),
+        head: at(domSel?.focusNode ?? null, domSel?.focusOffset ?? 0),
+      },
+      base,
+    );
+  }
+
+  const caption = active.closest('.fwmd-caption') as CaptionElement | null;
+  if (caption?.fwmdCaptionView) {
+    const pos = (caption.parentElement as PosElement | null)?.fwmdGetPos?.();
+    const node = pos === undefined ? null : view.state.doc.nodeAt(pos);
+    if (pos === undefined || !node) return undefined;
+    const alt = String(node.attrs.alt || '');
+    const map = captionPositions(alt);
+    const at = (p: number) => Math.min(alt.length, map ? map.pmToMd(p, -1) : Math.max(0, p - 1));
+    const { anchor, head } = caption.fwmdCaptionView.state.selection;
+    // The picture's source starts `![`, then the caption as stored.
+    return toMd({ anchor: at(anchor), head: at(head) }, normStart(serialized, pos) + 2);
+  }
+
+  if (active.tagName !== 'TEXTAREA') return undefined;
+  const textarea = active as HTMLTextAreaElement;
+  if (active.classList.contains('fwmd-current-source-input')) {
+    const block = currentSourcePluginKey.getState(view.state)?.activeBlock;
+    if (!block) return undefined;
+    const origin = serialized.origins.get(block.node);
+    const committed = origin ? (origin.syntheticEmpty ? '' : origin.raw) : serializeBlock(block.node);
+    // Uncommitted typing is not in the document yet, so it has no position there.
+    if (textarea.value !== committed) return null;
+    return toMd(textareaOffsets(textarea), normStart(serialized, block.pos));
+  }
+  const first = view.state.doc.firstChild;
+  if (first?.type.name === 'front_matter' && textarea.value === String(first.attrs.raw || '')) {
+    return toMd(textareaOffsets(textarea), 0);
+  }
+  return undefined;
+}
+
+function richSelection(ctx: ViewStateContext): Offsets {
+  const { view, serialized } = ctx;
+  const { sourceMap } = serialized;
+  const { anchor, head, from, to, empty, $head } = view.state.selection;
+  if (empty) {
+    // Stay on the side of the text the caret touches, so a word's end is not reported past its `]{.v}`.
+    const before = $head.parent.isTextblock ? $head.nodeBefore : null;
+    const touchesWord = before?.isText && /\S$/.test(before.text ?? '');
+    const at = sourceMap.pmToMd(head, touchesWord ? -1 : 1);
+    return { anchor: at, head: at };
+  }
+  const range = sourceMap.pmRangeToMd(from, to);
+  return anchor <= head ? { anchor: range.from, head: range.to } : { anchor: range.to, head: range.from };
+}
+
+function sourceViewState(textarea: HTMLTextAreaElement, text: string): EditorViewState | null {
+  // A textarea holds LF only. Until the typed text is flushed it has no position in `text`.
+  const index = LineIndex.fromOriginal(text);
+  if (textarea.value.replace(/\r\n/g, '\n') !== index.norm) return null;
+  const sel = textareaOffsets(textarea);
+  const view = textarea.ownerDocument.defaultView;
+  const lineHeight = parseFloat(view?.getComputedStyle(textarea).lineHeight ?? '');
+  let from = 0;
+  let to = index.norm.length;
+  if (lineHeight > 0 && textarea.clientHeight > 0) {
+    const lines = index.norm.split('\n');
+    const first = Math.min(lines.length - 1, Math.floor(textarea.scrollTop / lineHeight));
+    const last = Math.min(lines.length, first + Math.ceil(textarea.clientHeight / lineHeight) + 1);
+    from = lines.slice(0, first).join('\n').length + (first > 0 ? 1 : 0);
+    to = lines.slice(0, last).join('\n').length;
+  }
+  return {
+    anchor: index.normToOrig(sel.anchor),
+    head: index.normToOrig(sel.head),
+    visible: [{ from: index.normToOrig(from), to: index.normToOrig(to) }],
+  };
+}
+
+function visibleBlocks(ctx: ViewStateContext): { from: number; to: number }[] {
+  const { view, serialized } = ctx;
+  const height = view.dom.ownerDocument.defaultView?.innerHeight ?? 0;
+  const card = view.dom.querySelector('.fwmd-current-source-card');
+  const active = currentSourcePluginKey.getState(view.state)?.activeBlock;
+  let from = -1;
+  let to = -1;
+  view.state.doc.forEach((_node, pos) => {
+    // In Current mode the block being edited is hidden behind its source card.
+    const dom = active?.pos === pos && card ? card : (view.nodeDOM(pos) as Element | null);
+    const rect = dom?.getBoundingClientRect?.();
+    const entry = serialized.blockEntries.find((e) => e.pmFrom === pos);
+    if (!rect || !entry || rect.height <= 0 || rect.bottom <= 0 || rect.top >= height) return;
+    if (from < 0) from = entry.mdNormFrom;
+    to = entry.mdNormTo;
+  });
+  if (from < 0) return [];
+  const { lineIndex } = serialized;
+  return [{ from: lineIndex.normToOrig(from), to: lineIndex.normToOrig(to) }];
+}
+
+export function readViewState(ctx: ViewStateContext): EditorViewState | null {
+  if (ctx.mode === 'source' && ctx.sourceTextarea) return sourceViewState(ctx.sourceTextarea, ctx.text);
+  const nested = surfaceSelection(ctx);
+  if (nested === null) return null;
+  return { ...(nested ?? richSelection(ctx)), visible: visibleBlocks(ctx) };
+}
+
+/**
+ * Puts a revealed range that lies inside a gloss cell or a picture caption into that surface, so the caret
+ * the editor reports back is the one asked for. Returns false when the range is not inside one.
+ */
+export function selectInSurface(ctx: ViewStateContext, mdFrom: number, mdTo: number): boolean {
+  const { view, serialized } = ctx;
+  const { lineIndex } = serialized;
+  const from = lineIndex.origToNorm(mdFrom);
+  const to = lineIndex.origToNorm(mdTo);
+  let done = false;
+  view.state.doc.descendants((node: PmNode, pos: number) => {
+    if (done) return false;
+    if (node.type.name === 'image') {
+      const start = normStart(serialized, pos) + 2;
+      const alt = String(node.attrs.alt || '');
+      const figure = view.nodeDOM(pos) as Element | null;
+      const caption = figure?.querySelector('.fwmd-caption') as CaptionElement | null;
+      const inner = caption?.fwmdCaptionView;
+      if (!inner || !alt || from < start || to > start + alt.length) return true;
+      const map = captionPositions(alt);
+      const at = (o: number) => (map ? map.mdToPm(o) : o + 1);
+      inner.focus();
+      inner.dispatch(
+        inner.state.tr.setSelection(TextSelection.create(inner.state.doc, at(from - start), at(to - start))),
+      );
+      done = true;
+      return false;
+    }
+    if (node.type.name === 'gloss_block') {
+      const raw = String(node.attrs.raw || '');
+      const starts = glossLineStarts(lineIndex.norm, normStart(serialized, pos), raw);
+      const span = glossSpans(raw).find(
+        (s) => from >= starts[s.line] + s.from && to <= starts[s.line] + s.to,
+      );
+      const cell = span
+        ? ((view.nodeDOM(pos) as Element | null)?.querySelector(cellSelector(span)) as HTMLElement | null)
+        : null;
+      if (!span || !cell) return false;
+      cell.focus();
+      const text = cell.firstChild;
+      const sel = cell.ownerDocument.getSelection();
+      if (text && sel) {
+        const base = starts[span.line] + span.from;
+        const max = (text.textContent ?? '').length;
+        const range = cell.ownerDocument.createRange();
+        range.setStart(text, Math.min(max, from - base));
+        range.setEnd(text, Math.min(max, to - base));
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      cell.scrollIntoView?.({ block: 'nearest' });
+      done = true;
+      return false;
+    }
+    return true;
+  });
+  return done;
+}
