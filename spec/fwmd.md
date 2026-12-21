@@ -147,6 +147,7 @@ See [palit](/lexicon/palit(2)){.name guid=7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d}.
 - R-L3-2: `/objects/<guid>` addresses any object by identity. `.name` says the link text follows the target's name. A glossed example elsewhere is a link to a text segment with class `.example` and `guid=`. (`l3-link-object-alias`)
 - R-L3-3: A `guid=` value, and the tail of an `/objects/` path, must be a GUID, else `fwmd.link.bad-guid`. (`l3-check-bad-guid`, `l3-check-bad-guid-objects`)
 - R-L3-4: In HTML, attributes that are not HTML5 are written with a `data-` prefix (`guid` becomes `data-guid`), as Pandoc does. (`l3-link-path`)
+- R-L3-5: A picture is an image link to its file path, `![caption](pictures/hut.jpg)`. The GUID is present for a picture FieldWorks already has, `{guid=...}`, and absent for a new one: a picture with no GUID is a new picture and is valid FWMD. Readers and any canonical or serialised form keep its path, caption and attributes; FieldWorks gives it a GUID when the file is imported. (`l3-picture-guid`, `l3-picture-new`)
 - Not specified here: the five link forms (root path, file-relative, `silfw://`, `motif://`, alias), stored `url=`, tools, fragments, and queries. They stay in Motif's spec until a second consumer needs them.
 
 ## Check mode
