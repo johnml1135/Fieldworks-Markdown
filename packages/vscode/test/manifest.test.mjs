@@ -12,7 +12,8 @@ test('package.json declares Phase 1 and Phase 2 extension metadata with zero ext
   assert.equal(pkg.extensionDependencies, undefined);
   const editorPkg = JSON.parse(readFileSync(resolve(pkgDir, '../editor/package.json'), 'utf8'));
   assert.equal(pkg.dependencies['@fwmd/editor'], editorPkg.version);
-  assert.equal(pkg.dependencies['markdown-it-fwmd'], '0.2.0');
+  const libPkg = JSON.parse(readFileSync(resolve(pkgDir, '../markdown-it-fwmd/package.json'), 'utf8'));
+  assert.equal(pkg.dependencies['markdown-it-fwmd'], libPkg.version);
   assert.ok(pkg.activationEvents.includes('onLanguage:markdown'));
   assert.ok(pkg.activationEvents.includes('onCustomEditor:fwmd.liveEditor'));
   assert.ok(pkg.activationEvents.includes('onCustomEditor:fwmd.liveEditorMarkdown'));

@@ -1,4 +1,4 @@
-# markdown-it-fwmd (`0.2.0`)
+# markdown-it-fwmd (`0.3.0`)
 
 A [markdown-it](https://github.com/markdown-it/markdown-it) plugin for FieldWorks Markdown (FWMD): interlinear glosses, writing-system spans and divs, and front matter, on top of `markdown-it-attrs` and `markdown-it-bracketed-spans`.
 

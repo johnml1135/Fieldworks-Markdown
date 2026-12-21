@@ -72,7 +72,7 @@ Activate `johnml1135.fwmd` via `vscode.extensions.getExtension<FwmdApi>('johnml1
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.1.4.vsix
+code --install-extension fwmd-0.2.0.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -81,5 +81,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.1.4.vsix
+code --install-extension packages/vscode/fwmd-0.2.0.vsix
 ```

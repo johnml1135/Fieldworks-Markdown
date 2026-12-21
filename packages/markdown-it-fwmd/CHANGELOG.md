@@ -2,7 +2,7 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
-## Unreleased
+## 0.3.0 - 2026-12-21
 
 - Adds the optional `\sn` sense tier to gloss fences (spec R-L2-12): one sense GUID per morpheme of `\mb`, or `*`. A wrong count is `fwmd.gloss.misaligned`, `\sn` without `\mb` is `fwmd.gloss.missing-tier`, a token that is neither GUID nor `*` is the new `fwmd.gloss.bad-guid`. Renderers do not display it (#30).
 - A picture with no GUID is a new picture and is valid FWMD (spec R-L3-5); a picture with a malformed GUID reports `fwmd.*` bad-guid (#28).

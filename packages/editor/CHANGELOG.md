@@ -1,8 +1,8 @@
 # Changelog: @fwmd/editor
 
-All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; the package was not on npm before the first npm publish).
+All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
-## Unreleased
+## 0.2.0 - 2026-12-21
 
 - A picture caption can be edited in Rich mode: it is a plain-text field on the image node view that changes only the caption; the stored text always re-parses to the same picture (#35).
 - A gloss or morpheme picked with a sense GUID (`PickerResult.guid`) records it in that morpheme's `\sn` token; with no or a malformed GUID it writes `*` (#32).
