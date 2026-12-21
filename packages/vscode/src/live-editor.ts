@@ -18,6 +18,8 @@ import {
   isFwmdCustomViewType,
   pickLiveViewType,
 } from './live-registries.js';
+import { ActiveWsTracker } from './active-ws-tracker.js';
+import type { ActiveWritingSystemChange } from './api.js';
 import { LiveSessionSync } from './live-session-sync.js';
 import { buildWebviewHtml } from './webview-html.js';
 import { extractHoverInfo } from './hover-extract.js';
@@ -81,19 +83,6 @@ function extractCodeActions(
     });
   }
   return out;
-}
-
-function sameActiveWs(a: ActiveSpanInfo | null, b: ActiveSpanInfo | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.lang === b.lang &&
-    a.via === b.via &&
-    a.dir === b.dir &&
-    a.name === b.name &&
-    a.font === b.font &&
-    a.keyboard === b.keyboard
-  );
 }
 
 function replacesDirtyTextTab(version: string): boolean {
@@ -469,21 +458,24 @@ export class FwmdCustomEditorProvider
   readonly #deps: FwmdLiveEditorDeps;
   readonly #sessions = new Map<string, LiveSession[]>();
   readonly #activeWsChanged = new vscode.EventEmitter<ActiveSpanInfo | null>();
+  readonly #activeWsInDocChanged = new vscode.EventEmitter<ActiveWritingSystemChange>();
   readonly #visibleDocsChanged = new vscode.EventEmitter<readonly vscode.TextDocument[]>();
   readonly #subs: vscode.Disposable[] = [];
   readonly #textAllowed = new Map<string, number>();
 
   #knownTextEditors = new Set<vscode.TextEditor>(vscode.window.visibleTextEditors);
-  #currentActiveWs: ActiveSpanInfo | null = null;
+  readonly #activeWsTracker = new ActiveWsTracker();
   #visibleUrisKey = '';
 
   readonly onDidChangeActiveWritingSystem = this.#activeWsChanged.event;
+  readonly onDidChangeActiveWritingSystemInDocument = this.#activeWsInDocChanged.event;
   readonly onDidChangeVisibleLiveDocuments = this.#visibleDocsChanged.event;
 
   constructor(deps: FwmdLiveEditorDeps) {
     this.#deps = deps;
     this.#subs.push(
       this.#activeWsChanged,
+      this.#activeWsInDocChanged,
       this.#visibleDocsChanged,
       vscode.languages.onDidChangeDiagnostics((e) => {
         for (const uri of e.uris) {
@@ -593,7 +585,7 @@ export class FwmdCustomEditorProvider
   }
 
   getActiveWritingSystem(): ActiveSpanInfo | null {
-    return this.#currentActiveWs;
+    return this.#activeWsTracker.current.writingSystem;
   }
 
   getVisibleLiveDocuments(): readonly vscode.TextDocument[] {
@@ -698,9 +690,16 @@ export class FwmdCustomEditorProvider
     }
 
     const nextWs = activeSession ? activeSession.activeWs : null;
-    if (!sameActiveWs(this.#currentActiveWs, nextWs)) {
-      this.#currentActiveWs = nextWs;
-      this.#activeWsChanged.fire(nextWs);
+    const update = this.#activeWsTracker.update(
+      activeSession ? activeSession.document.uri.toString() : undefined,
+      nextWs,
+    );
+    if (update) {
+      this.#activeWsInDocChanged.fire({
+        uri: activeSession ? activeSession.document.uri : undefined,
+        writingSystem: update.state.writingSystem,
+      });
+      if (update.writingSystemChanged) this.#activeWsChanged.fire(nextWs);
     }
 
     const bar = this.#deps.statusBarItem;

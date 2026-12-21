@@ -65,7 +65,18 @@ Activate `johnml1135.fwmd` via `vscode.extensions.getExtension<FwmdApi>('johnml1
 - **Preview & detection:** `extendMarkdownIt(md)`, `hasFwmdMarker(text)`
 - **Writing systems:** `registerWritingSystems(provider)`, `onDidChangeWritingSystems`
 - **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`
-- **Live editor state:** `getActiveWritingSystem()`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments()`, `onDidChangeVisibleLiveDocuments`
+- **Live editor state:** `getActiveWritingSystem()`, `onDidChangeActiveWritingSystem`, `onDidChangeActiveWritingSystemInDocument`, `getVisibleLiveDocuments()`, `onDidChangeVisibleLiveDocuments`
+
+### Following the caret's writing system (keyboard switching)
+
+VS Code cannot switch the OS keyboard, so FWMD only reports the caret's writing system. `onDidChangeActiveWritingSystemInDocument` fires with `{ uri, writingSystem }` when the resolved writing system changes or another live editor becomes active, and not on caret moves within the same writing system. `writingSystem` is `{ lang, via, dir, name?, font?, keyboard? }` (`keyboard` is the keyboardRef) or `null`. It covers the rich-text live editor only; the plain text editor is not tracked. It is additive to API v1.
+
+```ts
+const fwmd = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')?.activate();
+fwmd?.onDidChangeActiveWritingSystemInDocument(({ uri, writingSystem }) => {
+  if (writingSystem?.keyboard) void switchKeyboard(writingSystem.keyboard); // your Keyman helper
+});
+```
 
 ## Install from VSIX
 

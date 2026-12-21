@@ -34,6 +34,14 @@ export type {
   WritingSystemProvider,
 };
 
+/** Payload of `onDidChangeActiveWritingSystemInDocument`. */
+export interface ActiveWritingSystemChange {
+  /** The live document holding the caret; undefined when no live editor is active. */
+  readonly uri: vscode.Uri | undefined;
+  /** Resolved tag, direction, font and keyboard (`keyboard` is the keyboardRef), or null. */
+  readonly writingSystem: ActiveSpanInfo | null;
+}
+
 export interface FwmdApi {
   readonly apiVersion: 1;
   extendMarkdownIt(md: MarkdownIt): MarkdownIt;
@@ -44,6 +52,11 @@ export interface FwmdApi {
   registerCustomBlockRenderer(language: string, renderer: CustomBlockRenderer): vscode.Disposable;
   getActiveWritingSystem(): ActiveSpanInfo | null;
   readonly onDidChangeActiveWritingSystem: vscode.Event<ActiveSpanInfo | null>;
+  /**
+   * Fires when the caret's resolved writing system changes or the active live document
+   * changes, never on same-writing-system caret moves. Additive to API v1.
+   */
+  readonly onDidChangeActiveWritingSystemInDocument: vscode.Event<ActiveWritingSystemChange>;
   getVisibleLiveDocuments(): readonly vscode.TextDocument[];
   readonly onDidChangeVisibleLiveDocuments: vscode.Event<readonly vscode.TextDocument[]>;
 }

@@ -186,6 +186,7 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     },
     getActiveWritingSystem: () => liveEditor.getActiveWritingSystem(),
     onDidChangeActiveWritingSystem: liveEditor.onDidChangeActiveWritingSystem,
+    onDidChangeActiveWritingSystemInDocument: liveEditor.onDidChangeActiveWritingSystemInDocument,
     getVisibleLiveDocuments: () => liveEditor.getVisibleLiveDocuments(),
     onDidChangeVisibleLiveDocuments: liveEditor.onDidChangeVisibleLiveDocuments,
   };
