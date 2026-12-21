@@ -1,7 +1,10 @@
-// Publishes the npm tarballs in <dir> with trusted publishing (OIDC), skipping any version already on the registry.
+// Stages the npm tarballs in <dir> with trusted publishing (OIDC), skipping any version already on the registry.
 // Usage: node scripts/publish-npm.mjs <dir> [--dry-run]
-// Order matters: markdown-it-fwmd first, because @fwmd/editor depends on it. Needs npm >= 11.5.1 and, when not a
-// dry run, a GitHub Actions job with id-token: write whose workflow is registered as the package's trusted publisher.
+// `npm stage publish` uploads each version as staged: not installable until a maintainer approves it with 2FA on
+// npmjs.com or `npm stage approve <id>`. The trusted publishers allow staging only (the npm default since 2026-09-03;
+// a direct `npm publish` got E403 "OIDC permission denied" on v0.2.0). Order: markdown-it-fwmd first, because
+// @fwmd/editor depends on it; approve it first too. Needs npm >= 11.5.1 and, when not a dry run, a GitHub Actions
+// job with id-token: write whose workflow is registered as the package's trusted publisher.
 import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -28,6 +31,7 @@ function onRegistry(name, version) {
   throw new Error(`npm view ${name}@${version} failed: ${r.stderr || r.stdout}`);
 }
 
+const staged = [];
 for (const p of pkgs) {
   if (onRegistry(p.name, p.version)) {
     console.log(`skip ${p.name}@${p.version}: already on the registry`);
@@ -36,20 +40,26 @@ for (const p of pkgs) {
   // An absolute path: npm reads a relative "out/x.tgz" as the GitHub repository "out/x.tgz" (v0.2.0's first run).
   const tarball = resolve(dir, p.file);
   if (dry) {
-    // npm's own dry run resolves the tarball the way the real publish does, so a bad spec fails here first.
-    console.log(`dry run: would publish ${p.name}@${p.version} from ${p.file}`);
-    execFileSync("npm", ["publish", tarball, "--access", "public", "--dry-run"], { stdio: "inherit" });
+    // npm's own dry run resolves the tarball the way the real one does, so a bad spec fails here first.
+    console.log(`dry run: would stage ${p.name}@${p.version} from ${p.file}`);
+    execFileSync("npm", ["stage", "publish", tarball, "--access", "public", "--dry-run"], { stdio: "inherit" });
     continue;
   }
-  console.log(`::group::publish ${p.name}@${p.version}`);
-  execFileSync("npm", ["publish", tarball, "--access", "public", "--provenance"], { stdio: "inherit" });
+  console.log(`::group::stage ${p.name}@${p.version}`);
+  const r = spawnSync("npm", ["stage", "publish", tarball, "--access", "public", "--provenance"], { encoding: "utf8" });
+  process.stdout.write(r.stdout);
+  process.stderr.write(r.stderr);
   console.log("::endgroup::");
-  // A new package can take minutes to show on the registry ("being processed"); npm publish already succeeded, so
-  // a slow registry is a warning, not a failure.
-  let seen = false;
-  for (let i = 0; i < 10 && !seen; i++) {
-    seen = onRegistry(p.name, p.version);
-    if (!seen) await new Promise((r) => setTimeout(r, 6000));
+  if (r.status !== 0) {
+    // A rerun after a partial failure meets a version it already staged: staged versions share the version index.
+    if (/already (been )?staged|cannot publish over/i.test(r.stderr)) {
+      console.log(`::warning::${p.name}@${p.version} is already staged or published; skipped`);
+      continue;
+    }
+    throw new Error(`npm stage publish ${p.name}@${p.version} failed (exit ${r.status})`);
   }
-  if (!seen) console.log(`::warning::${p.name}@${p.version} was published but is not on the registry yet`);
+  staged.push(`${p.name}@${p.version}`);
+}
+if (staged.length) {
+  console.log(`::notice::Staged ${staged.join(", ")}. Approve each (markdown-it-fwmd first) on npmjs.com or with \`npm stage list\` then \`npm stage approve <id>\`; until then they are not installable.`);
 }
