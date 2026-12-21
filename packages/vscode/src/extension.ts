@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { TestDriveStep } from './webview-protocol.js';
 import type { FwmdApi } from './api.js';
 import { FwmdDiagnostics } from './diagnostics.js';
 import {
@@ -18,11 +19,13 @@ export type {
   CustomBlockRenderResult,
   CustomBlockRenderer,
   FwmdApi,
+  LiveEditor,
   PickerContext,
   PickerKind,
   PickerProvider,
   PickerRequest,
   PickerResult,
+  RevealRangeOptions,
   WritingSystemMap,
   WritingSystemOverride,
   WritingSystemProvider,
@@ -127,6 +130,14 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     vscode.commands.registerCommand('fwmd._pictureStatus', (uri: vscode.Uri) =>
       liveEditor.getPictureStatus(uri),
     ),
+    // Internal: drives the webview for the smoke test; registered only under the test runner.
+    ...(context.extensionMode === vscode.ExtensionMode.Test
+      ? [
+          vscode.commands.registerCommand('fwmd._drive', (uri: vscode.Uri, step: TestDriveStep) =>
+            liveEditor.testDrive(uri, step),
+          ),
+        ]
+      : []),
     vscode.commands.registerCommand('fwmd.toggleVernacular', () => {
       if (!liveEditor.runCommand('toggleVernacular')) {
         void vscode.window.showInformationMessage(
@@ -192,6 +203,15 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     onDidChangeActiveWritingSystem: liveEditor.onDidChangeActiveWritingSystem,
     getVisibleLiveDocuments: () => liveEditor.getVisibleLiveDocuments(),
     onDidChangeVisibleLiveDocuments: liveEditor.onDidChangeVisibleLiveDocuments,
+    get visibleLiveEditors() {
+      return liveEditor.getVisibleLiveEditors();
+    },
+    onDidChangeVisibleLiveEditors: liveEditor.onDidChangeVisibleLiveEditors,
+    getActiveLiveEditor: () => liveEditor.getActiveLiveEditor(),
+    onDidChangeActiveLiveEditor: liveEditor.onDidChangeActiveLiveEditor,
+    onDidChangeLiveEditorSelection: liveEditor.onDidChangeLiveEditorSelection,
+    onDidChangeLiveEditorVisibleRanges: liveEditor.onDidChangeLiveEditorVisibleRanges,
+    revealRange: (uri, range, options) => liveEditor.revealRange(uri, range, options),
   };
 }
 

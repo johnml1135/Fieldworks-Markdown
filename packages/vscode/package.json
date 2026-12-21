@@ -180,7 +180,7 @@
     "build": "node build.mjs",
     "build:tests": "node build.mjs --tests",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.webview.json --noEmit",
-    "test": "npm run build && node --test test/check.test.mjs test/debounce-max-wait.test.mjs test/hover-extract.test.mjs test/live-registries.test.mjs test/manifest.test.mjs test/marker.test.mjs test/preview.test.mjs test/webview-html.test.mjs test/ws-registry.test.mjs",
+    "test": "npm run build && node --test test/check.test.mjs test/debounce-max-wait.test.mjs test/hover-extract.test.mjs test/live-editor.test.mjs test/live-registries.test.mjs test/manifest.test.mjs test/marker.test.mjs test/preview.test.mjs test/webview-html.test.mjs test/ws-registry.test.mjs",
     "test:browser": "npm run build && node --test test/geometry.test.mjs",
     "test:electron": "npm run build:tests && vscode-test",
     "test:smoke": "npm run test:browser && npm run test:electron",

@@ -2,6 +2,12 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
+## Unreleased
+
+- `FwmdApi` tells other extensions which Rich Text Editor is active and which are visible, with the caret, selection and visible ranges, and can select a range in one (`revealRange`) (#46).
+- Quick fixes that are commands appear in the Rich Text Editor and run, after their edit if they have one; edits to other files are applied too (#45).
+- Other extensions can add commands to the Rich Text Editor's context menu, and a picker provider's error is shown instead of looking like a cancelled pick (#47).
+
 ## 0.2.0 - 2026-12-21
 
 - Picture captions can be edited in the Rich Text Editor (#35).

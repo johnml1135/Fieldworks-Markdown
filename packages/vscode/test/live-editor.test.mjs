@@ -1,0 +1,306 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import * as fwmdEditor from '@fwmd/editor';
+import { buildSync } from 'esbuild';
+import { fakeVscode } from './_fake-vscode.mjs';
+import { pkgDir } from './_load.mjs';
+
+const absPath = resolve(pkgDir, 'src/live-editor.ts');
+const bundle = buildSync({
+  entryPoints: [absPath],
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+  packages: 'external',
+  write: false,
+}).outputFiles[0].text;
+
+/** A provider over a fresh fake VS Code, plus a log of every LiveEditor event. */
+function setup({ pickers } = {}) {
+  const fake = fakeVscode();
+  const req = createRequire(absPath);
+  const mod = { exports: {} };
+  new Function('exports', 'require', 'module', bundle)(
+    mod.exports,
+    (id) => (id === 'vscode' ? fake.vscode : id === '@fwmd/editor' ? fwmdEditor : req(id)),
+    mod,
+  );
+  const provider = new mod.exports.FwmdCustomEditorProvider({
+    extensionUri: fake.vscode.Uri.file('/ext'),
+    getWritingSystems: () => ({}),
+    pickerRegistry: pickers ?? { resolve: async () => null },
+    customBlockRegistry: { onDidChange: () => ({ dispose() {} }), languages: () => [] },
+    statusBarItem: { show() {}, hide() {} },
+    onOpenAsText: () => {},
+  });
+  const events = [];
+  provider.onDidChangeActiveLiveEditor((e) => events.push(['active', e]));
+  provider.onDidChangeVisibleLiveEditors((e) => events.push(['visibleEditors', e]));
+  provider.onDidChangeLiveEditorSelection((e) => events.push(['selection', e]));
+  provider.onDidChangeLiveEditorVisibleRanges((e) => events.push(['ranges', e]));
+  const openPanel = (doc, options) => {
+    const panel = fake.panel(options);
+    provider.resolveCustomTextEditor(doc, panel);
+    return panel;
+  };
+  const take = () => events.splice(0);
+  return { ...fake, provider, openPanel, take };
+}
+
+const settle = () => sleep(10);
+const report = (version, anchor, head = anchor, visible = [{ from: 0, to: 5 }]) => ({
+  type: 'viewState',
+  version,
+  anchor,
+  head,
+  visible,
+});
+const pos = (p) => [p.line, p.character];
+
+async function loaded(text = 'hello\nworld\n', options) {
+  const h = setup();
+  const doc = h.open('/a.fw.md', text);
+  const panel = h.openPanel(doc, options);
+  panel.send({ type: 'ready' });
+  panel.send(report(0, 0));
+  await settle();
+  h.take();
+  return { ...h, doc, panel };
+}
+
+test('a caret reported after typing is held until the document has that text', async () => {
+  const { doc, panel, take, provider } = await loaded();
+  panel.send({ type: 'change', text: 'hello there\nworld\n', changes: [{ from: 5, to: 5, insert: ' there' }], version: 1 });
+  panel.send(report(1, 11));
+  await settle();
+  assert.deepEqual(take(), [], 'nothing is published while the text is still on its way');
+  assert.deepEqual(pos(provider.getActiveLiveEditor().selection.active), [0, 0]);
+
+  await sleep(300);
+  const events = take();
+  assert.deepEqual(events.map((e) => e[0]), ['selection']);
+  const editor = events[0][1];
+  assert.deepEqual(pos(editor.selection.active), [0, 11]);
+  assert.equal(editor.documentVersion, doc.version);
+  assert.equal(doc.getText(), 'hello there\nworld\n');
+});
+
+test('typing one word reaches the document as one minimal content change per batch', async () => {
+  const { panel, log } = await loaded();
+  const word = ' there';
+  for (let i = 1; i <= word.length; i++) {
+    const text = `hello${word.slice(0, i)}\nworld\n`;
+    panel.send({ type: 'change', text, changes: [{ from: 4 + i, to: 4 + i, insert: word[i - 1] }], version: i });
+  }
+  await sleep(300);
+  assert.deepEqual(log.contentChanges, [[{ rangeOffset: 5, rangeLength: 0, text: word }]]);
+});
+
+test('an outside edit in the middle drops the older report and keeps positions fitting', async () => {
+  const { doc, panel, take, provider } = await loaded();
+  panel.send(report(0, 7));
+  await settle();
+  take();
+  panel.send({ type: 'change', text: 'hello!\nworld\n', changes: [{ from: 5, to: 5, insert: '!' }], version: 1 });
+  panel.send(report(1, 6));
+  doc.edit([{ from: 0, to: 0, insert: 'new\n' }]);
+  assert.deepEqual(pos(provider.getActiveLiveEditor().selection.active), [2, 1], 'moved with the edit');
+  assert.equal(provider.getActiveLiveEditor().documentVersion, doc.version);
+  await sleep(300);
+  assert.deepEqual(take(), [], 'the report measured on the replaced text is never published');
+
+  panel.send({ type: 'versionSync', version: 2 });
+  panel.send(report(2, 4));
+  await settle();
+  const selection = take().find((e) => e[0] === 'selection');
+  assert.deepEqual(pos(selection[1].selection.active), [1, 0]);
+});
+
+test('offsets in a CRLF document become the right positions', async () => {
+  const { panel, take } = await loaded('one\r\ntwo\r\nthree\r\n');
+  panel.send(report(0, 5, 13, [{ from: 5, to: 8 }]));
+  await settle();
+  const events = take();
+  const editor = events.find((e) => e[0] === 'selection')[1];
+  assert.deepEqual(pos(editor.selection.anchor), [1, 0]);
+  assert.deepEqual(pos(editor.selection.active), [2, 3]);
+  assert.deepEqual([pos(editor.visibleRanges[0].start), pos(editor.visibleRanges[0].end)], [[1, 0], [1, 3]]);
+});
+
+test('an unchanged report fires nothing; a scroll fires only the ranges event', async () => {
+  const { panel, take } = await loaded();
+  panel.send(report(0, 0));
+  await settle();
+  assert.deepEqual(take(), []);
+  panel.send(report(0, 0, 0, [{ from: 6, to: 11 }]));
+  await settle();
+  assert.deepEqual(take().map((e) => e[0]), ['ranges']);
+});
+
+test('two panels: two visible editors, the focused one is active, and both report', async () => {
+  const h = setup();
+  const doc = h.open('/a.fw.md', 'hello\nworld\n');
+  const first = h.openPanel(doc, { column: 1 });
+  first.send({ type: 'ready' });
+  first.send(report(0, 1));
+  await settle();
+  assert.deepEqual(h.take().map((e) => e[0]), ['visibleEditors', 'active', 'selection', 'ranges']);
+
+  first.setState({ active: false });
+  const second = h.openPanel(doc, { column: 2 });
+  second.send({ type: 'ready' });
+  second.send(report(0, 2));
+  await settle();
+  assert.equal(h.provider.getVisibleLiveEditors().length, 2);
+  assert.equal(h.provider.getActiveLiveEditor().viewColumn, 2);
+  h.take();
+
+  first.send(report(0, 3));
+  await settle();
+  const events = h.take();
+  assert.deepEqual(events.map((e) => e[0]), ['selection'], 'an inactive visible editor reports too');
+  assert.equal(events[0][1].viewColumn, 1);
+
+  second.setState({ active: false, visible: false });
+  assert.deepEqual(h.take().map((e) => e[0]), ['visibleEditors', 'active']);
+  assert.equal(h.provider.getActiveLiveEditor(), undefined, 'another editor tab took over');
+  assert.equal(h.provider.getVisibleLiveEditors().length, 1);
+
+  first.close();
+  assert.deepEqual(h.take().map((e) => [e[0], e[1].length]), [['visibleEditors', 0]]);
+});
+
+test('revealRange uses the active panel, else the most recently active one', async () => {
+  const h = setup();
+  const { Range, Position, Uri } = h.vscode;
+  const doc = h.open('/a.fw.md', 'hello\nworld\n');
+  const range = new Range(new Position(1, 0), new Position(1, 5));
+  assert.equal(await h.provider.revealRange(doc.uri, range), false);
+  const first = h.openPanel(doc, { column: 1 });
+  first.send({ type: 'ready' });
+  first.setState({ active: false });
+  const second = h.openPanel(doc, { column: 2, active: false });
+  second.send({ type: 'ready' });
+  const reveals = (p) => p.posted.filter((m) => m.type === 'revealRange');
+
+  assert.equal(await h.provider.revealRange(doc.uri, range), true);
+  assert.deepEqual(reveals(first), [{ type: 'revealRange', from: 6, to: 11, focus: true }]);
+  assert.equal(reveals(second).length, 0, 'never active, so not chosen');
+
+  second.setState({ active: true });
+  assert.equal(await h.provider.revealRange(doc.uri, range, { preserveFocus: true }), true);
+  assert.deepEqual(reveals(second), [{ type: 'revealRange', from: 6, to: 11, focus: false }]);
+  assert.equal(second.reveals.at(-1), true);
+  assert.equal(await h.provider.revealRange(Uri.file('/other.fw.md'), range), false);
+});
+
+test('revealRange waits for a panel that is still loading', async () => {
+  const h = setup();
+  const { Range, Position } = h.vscode;
+  const doc = h.open('/a.fw.md', 'hello\n');
+  const panel = h.openPanel(doc);
+  const done = h.provider.revealRange(doc.uri, new Range(new Position(0, 0), new Position(0, 5)));
+  await settle();
+  assert.equal(panel.posted.length, 0);
+  panel.send({ type: 'ready' });
+  assert.equal(await done, true);
+  assert.deepEqual(panel.posted.map((m) => m.type), ['init', 'revealRange']);
+});
+
+async function quickFixes(build) {
+  const h = await loaded('helo world\n');
+  h.commands.set('vscode.executeCodeActionProvider', () => build(h));
+  h.panel.send({ type: 'codeActionsRequest', id: 1, from: 0, to: 4 });
+  await settle();
+  const reply = h.panel.posted.find((m) => m.type === 'codeActionsReply');
+  return { ...h, actions: reply.actions };
+}
+
+const textEdit = ({ vscode }, uri, from, to, newText, edit = new vscode.WorkspaceEdit()) => {
+  const { Position, Range } = vscode;
+  edit.replace(uri, new Range(new Position(0, from), new Position(0, to)), newText);
+  return edit;
+};
+
+test('quick fixes: edit, command, both and plain Command are listed; disabled ones are not', async () => {
+  const { actions } = await quickFixes((h) => [
+    { title: 'Fix', edit: textEdit(h, h.vscode.Uri.file('/a.fw.md'), 0, 4, 'hello') },
+    { title: 'Add word', command: { title: 'Add word', command: 'vern.add', arguments: ['helo'] } },
+    { title: 'Ignore', command: 'vern.ignore' },
+    { title: 'Off', command: 'vern.off', disabled: { reason: 'no' } },
+    { title: 'Nothing' },
+  ]);
+  assert.deepEqual(actions.map((a) => [a.title, a.edits.length, a.id !== undefined]), [
+    ['Fix', 1, false],
+    ['Add word', 0, true],
+    ['Ignore', 0, true],
+  ]);
+});
+
+test('a command quick fix runs with its arguments; an unknown id runs nothing', async () => {
+  const seen = [];
+  const h = await quickFixes(() => [{ title: 'Add', command: { title: 'Add', command: 'vern.add', arguments: ['helo', 2] } }]);
+  h.commands.set('vern.add', (...args) => seen.push(args));
+  h.panel.send({ type: 'runCodeAction', id: 'nope' });
+  h.panel.send({ type: 'runCodeAction', id: h.actions[0].id });
+  await settle();
+  assert.deepEqual(seen, [['helo', 2]]);
+});
+
+test('an edit-plus-command fix reaches the document and other files before the command runs', async () => {
+  let other;
+  const h = await quickFixes((h) => {
+    other = h.open('/words.txt', 'a\n');
+    const edit = textEdit(h, h.vscode.Uri.file('/a.fw.md'), 0, 4, 'hello');
+    textEdit(h, other.uri, 0, 1, 'b', edit);
+    return [{ title: 'Both', edit, command: { title: 'Both', command: 'vern.after' } }];
+  });
+  const seen = [];
+  h.commands.set('vern.after', () => seen.push([h.doc.getText(), other.getText()]));
+  const [action] = h.actions;
+  assert.equal(action.edits.length, 1);
+  h.panel.send({ type: 'change', text: 'hello world\n', changes: action.edits, version: 1 });
+  h.panel.send({ type: 'runCodeAction', id: action.id });
+  await settle();
+  assert.deepEqual(seen, [['hello world\n', 'b\n']]);
+  assert.deepEqual(h.log.applied.map((a) => a.path), ['/a.fw.md', '/words.txt']);
+});
+
+test('a failing command shows its error', async () => {
+  const h = await quickFixes(() => [{ title: 'Show details', command: 'vern.details' }]);
+  h.commands.set('vern.details', () => {
+    throw new Error('no analysis');
+  });
+  h.panel.send({ type: 'runCodeAction', id: h.actions[0].id });
+  await settle();
+  assert.deepEqual(h.log.errors, ['Show details: no analysis']);
+});
+
+test("a picker provider's error is shown and the picker is answered", async () => {
+  const h = setup({
+    pickers: {
+      resolve: async () => {
+        throw new Error('lexicon is closed');
+      },
+    },
+  });
+  const panel = h.openPanel(h.open('/a.fw.md', 'x\n'));
+  panel.send({ type: 'ready' });
+  panel.send({ type: 'pickerRequest', id: 7, request: { kind: 'gloss' } });
+  await settle();
+  assert.deepEqual(h.log.errors, ['lexicon is closed']);
+  assert.deepEqual(panel.posted.at(-1), { type: 'pickerReply', id: 7, result: null });
+});
+
+test('a right click publishes the caret without waiting for the typing debounce', async () => {
+  const { doc, panel, take } = await loaded();
+  panel.send({ type: 'change', text: 'hello!\nworld\n', changes: [{ from: 5, to: 5, insert: '!' }], version: 1 });
+  panel.send({ ...report(1, 6), flush: true });
+  await settle();
+  assert.equal(doc.getText(), 'hello!\nworld\n');
+  assert.deepEqual(pos(take().find((e) => e[0] === 'selection')[1].selection.active), [0, 6]);
+});

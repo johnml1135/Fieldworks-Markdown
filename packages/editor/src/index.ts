@@ -1,4 +1,5 @@
 export * from './core.js';
+export { glossSpans, type EditorViewState, type GlossSpan } from './view-state.js';
 export { createFwmdEditor, createFwmdEditorState, type EditorStateOptions } from './editor.js';
 export {
   highlightFwmd,

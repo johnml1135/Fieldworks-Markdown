@@ -66,6 +66,46 @@ Activate `johnml1135.fwmd` via `vscode.extensions.getExtension<FwmdApi>('johnml1
 - **Writing systems:** `registerWritingSystems(provider)`, `onDidChangeWritingSystems`
 - **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`. For `'gloss'` and `'morpheme'` providers, return the picked sense's GUID as `guid` (`8-4-4-4-12` hex) and the editor records it in the gloss's `\sn` tier; without a valid `guid` it writes `*`.
 - **Live editor state:** `getActiveWritingSystem()`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments()`, `onDidChangeVisibleLiveDocuments`
+- **Live editors:** `getActiveLiveEditor()`, `visibleLiveEditors`, `revealRange(uri, range, options?)` and their change events (below)
+
+### Following the Rich Text Editor
+
+In the Rich Text Editor `vscode.window.activeTextEditor` is undefined. `FwmdApi` gives the same facts as a `LiveEditor`, an immutable snapshot with `document`, `documentVersion`, `selection` (`active` is the caret), `visibleRanges` and `viewColumn`:
+
+```ts
+const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
+context.subscriptions.push(
+  api.onDidChangeActiveLiveEditor((editor) => check(editor)),
+  api.onDidChangeLiveEditorSelection((editor) => markAtCaret(editor)),
+  api.onDidChangeLiveEditorVisibleRanges((editor) => checkFirst(editor.document, editor.visibleRanges)),
+);
+await api.revealRange(uri, range, { preserveFocus: true }); // selects and scrolls; false if no Rich editor shows the file
+```
+
+- Positions fit the text of `document` at `documentVersion`. Typing reaches the document about 250 ms late, so a caret on newer text is sent once that text is there. After another edit, `getActiveLiveEditor()` returns positions moved along with it.
+- The active editor follows `vscode.window.activeTextEditor`: it stays active while focus is in the Side Bar or Panel, and is `undefined` once another editor tab takes over.
+- `visibleLiveEditors` has one entry per visible panel, so a document shown twice appears twice. Selection and visible-range events also fire for visible editors that are not active. `onDidChangeVisibleLiveEditors` fires only when the set of editors changes.
+- A panel appears once its editor has loaded. `visibleRanges` covers whole blocks. While the block source has uncommitted typing (Current mode), the caret is not reported.
+- To narrow or widen the API at run time, test for the member (`'revealRange' in api`); `apiVersion` stays 1.
+
+**Code actions.** The Rich editor's quick fixes (`Ctrl+.`) show every enabled action your `CodeActionProvider` returns that has an edit, a command or both. An edit reaches the document before the command runs, and a failing command shows its error.
+
+**Context menu.** Contribute to `webview/context`. The right-clicked position is published as the selection before your command runs:
+
+```json
+"contributes": {
+  "menus": {
+    "webview/context": [
+      {
+        "command": "vern.showAnalysis",
+        "when": "webviewId =~ /^fwmd\\.liveEditor/ && webviewSection == 'fwmdEditor'"
+      }
+    ]
+  }
+}
+```
+
+The command reads the word from `api.getActiveLiveEditor()`. A picker provider that throws has its message shown to the Writer; return `null` for a cancelled pick.
 
 ## Install from VSIX
 

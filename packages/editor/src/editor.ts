@@ -77,6 +77,7 @@ import {
   setWritingSystemsMeta,
   wsDecorationsPlugin,
 } from './plugins/ws-decorations.js';
+import { readViewState, selectInSurface, type ViewStateContext } from './view-state.js';
 import { fwmdSchema } from './schema.js';
 import { serializeFwmd, type SerializePrev, type TextChange } from './serialize.js';
 
@@ -239,7 +240,8 @@ export interface EditorStateOptions {
   getHover?: FwmdEditorHost['getHover'];
   onHoverCommand?: FwmdEditorHost['onHoverCommand'];
   getCodeActions?: FwmdEditorHost['getCodeActions'];
-  applyEdits?: (edits: TextChange[]) => void;
+  applyEdits?: (edits: TextChange[]) => boolean;
+  runCodeAction?: FwmdEditorHost['runCodeAction'];
 }
 
 export function createFwmdEditorState(
@@ -289,6 +291,7 @@ export function createFwmdEditorState(
       onHoverCommand: options.onHoverCommand,
       getCodeActions: options.getCodeActions,
       applyEdits: options.applyEdits,
+      runCodeAction: options.runCodeAction,
     }),
     ...(options.withUiPlugins
       ? [
@@ -450,6 +453,7 @@ export function createFwmdEditor(
       onHoverCommand: host.onHoverCommand,
       getCodeActions: host.getCodeActions,
       applyEdits: (edits) => editor.applyEdits(edits),
+      runCodeAction: host.runCodeAction,
     });
 
   const syncFullSourceDom = () => {
@@ -588,6 +592,7 @@ export function createFwmdEditor(
             });
           }
         }
+        if (tr.selectionSet || tr.docChanged) host.onViewStateChange?.();
       },
     });
 
@@ -602,6 +607,17 @@ export function createFwmdEditor(
   } else {
     mountView(initialParsed);
   }
+
+  const viewStateContext = (): ViewStateContext | null =>
+    !destroyed && view && prevSerialize
+      ? {
+          view,
+          serialized: prevSerialize,
+          mode,
+          text: currentText,
+          sourceTextarea: fullSourceHandle?.textarea ?? null,
+        }
+      : null;
 
   const editor: FwmdEditor = {
     getText(): string {
@@ -783,7 +799,22 @@ export function createFwmdEditor(
       );
     },
 
-    revealRange(mdFrom: number, mdTo?: number): void {
+    getViewState() {
+      const ctx = viewStateContext();
+      return ctx ? readViewState(ctx) : null;
+    },
+
+    setCaretAtPoint(clientX: number, clientY: number): void {
+      if (destroyed || !view || mode !== 'rich') return;
+      const hit = view.posAtCoords({ left: clientX, top: clientY });
+      if (!hit) return;
+      const { from, to, empty } = view.state.selection;
+      if (!empty && hit.pos >= from && hit.pos <= to) return;
+      view.focus();
+      view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(hit.pos))));
+    },
+
+    revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void {
       if (destroyed || !view || !prevSerialize) return;
       if (mode === 'source') {
         this.setMode('rich');
@@ -820,13 +851,26 @@ export function createFwmdEditor(
         sel = Selection.near($from);
       }
       view.dispatch(view.state.tr.setSelection(sel).scrollIntoView());
+      if (options?.focus === false) {
+        // A cell or textarea left focused would go on being reported as the caret.
+        const focused = doc.activeElement as HTMLElement | null;
+        if (focused && focused !== view.dom && view.dom.contains(focused)) focused.blur();
+        // ProseMirror only scrolls to a selection the DOM already holds, which needs focus.
+        const at = view.domAtPos(sel.from).node;
+        const el = (at.nodeType === 1 ? at : at.parentElement) as Element | null;
+        el?.scrollIntoView?.({ block: 'nearest' });
+        return;
+      }
       view.focus();
+      const ctx = viewStateContext();
+      if (ctx) selectInSurface(ctx, mdFrom, mdTo ?? mdFrom);
     },
 
-    applyEdits(edits: TextChange[]): void {
-      if (destroyed || !isEditable || edits.length === 0) return;
+    applyEdits(edits: TextChange[]): boolean {
+      if (destroyed || !isEditable) return false;
+      if (edits.length === 0) return true;
       const nextText = applyTextChanges(currentText, edits);
-      if (nextText === currentText) return;
+      if (nextText === currentText) return true;
       const parsed = parseFwmd(nextText);
       if (!parsed.ok) {
         host.onError?.({
@@ -834,7 +878,7 @@ export function createFwmdEditor(
           message: parsed.message,
           line: parsed.line,
         });
-        return;
+        return false;
       }
 
       if (!view) {
@@ -843,7 +887,7 @@ export function createFwmdEditor(
         mountView(parsed);
         version++;
         host.onChange?.({ text: nextText, changes: edits, version });
-        return;
+        return true;
       }
 
       if (mode === 'source' && fullSourceHandle) {
@@ -855,13 +899,14 @@ export function createFwmdEditor(
         prevSerialize = parsed;
         version++;
         host.onChange?.({ text: nextText, changes: edits, version });
-        return;
+        return true;
       }
 
       const tr = view.state.tr
         .replaceWith(0, view.state.doc.content.size, parsed.doc.content)
         .setMeta(APPLY_EDITS_META, { parsed, text: nextText, changes: edits });
       view.dispatch(tr);
+      return true;
     },
 
     getActiveWritingSystem(): ActiveSpanInfo | null {
