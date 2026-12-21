@@ -4,6 +4,7 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- A picture caption can be edited in Rich mode: it is a plain-text field on the image node view that changes only the caption; the stored text always re-parses to the same picture (#35).
 - A gloss or morpheme picked with a sense GUID (`PickerResult.guid`) records it in that morpheme's `\sn` token; with no or a malformed GUID it writes `*` (#32).
 - Rich mode draws pictures (with or without a GUID) as an image plus its caption through a new image node view (#31).
 - A div with `custom-style="Name"` shows `Name` as its quiet label instead of `custom-style=Name` (#31).

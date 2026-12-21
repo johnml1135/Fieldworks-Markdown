@@ -8,27 +8,76 @@ import { parseFwmd } from '../parse.js';
 import { fwmdSchema } from '../schema.js';
 
 /**
- * Escapes a `[` or `]` that has no partner, and turns line breaks into spaces,
- * so a typed caption can never break the `![caption](path)` line it lives in.
- * Balanced pairs and already-escaped brackets are left alone.
+ * Turns what the Writer typed into the stored caption (the Markdown alt text) so the
+ * picture line always parses back to the same picture. Line breaks become spaces. A
+ * backslash typed before a bracket or at the end of the caption is a literal
+ * backslash, so each such run is doubled; a bracket with no partner then gets one
+ * more backslash. {@link altToCaption} undoes exactly this, so the field reads back
+ * as typed. Backslashes before other characters (`\*`) are left alone.
  */
-export function sanitizeCaption(raw: string): string {
-  const text = raw.replace(/\s*[\r\n]+\s*/g, ' ');
+export function captionToAlt(typed: string): string {
+  const text = typed.replace(/\s*[\r\n]+\s*/g, ' ');
+  const unbalanced = new Set<number>();
   const open: number[] = [];
-  const bad = new Set<number>();
   for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '\\') i++;
-    else if (ch === '[') open.push(i);
-    else if (ch === ']') {
+    if (text[i] === '[') open.push(i);
+    else if (text[i] === ']') {
       if (open.length) open.pop();
-      else bad.add(i);
+      else unbalanced.add(i);
     }
   }
-  for (const i of open) bad.add(i);
-  if (!bad.size) return text;
+  for (const i of open) unbalanced.add(i);
   let out = '';
-  for (let i = 0; i < text.length; i++) out += bad.has(i) ? `\\${text[i]}` : text[i];
+  for (let i = 0; i < text.length; ) {
+    if (text[i] === '\\') {
+      let j = i;
+      while (text[j] === '\\') j++;
+      const n = j - i;
+      const next = text[j];
+      if (next === undefined || next === '[' || next === ']') {
+        out += '\\'.repeat(2 * n);
+        if (next !== undefined && unbalanced.has(j)) out += '\\';
+        if (next !== undefined) out += next;
+        i = j + 1;
+      } else {
+        out += text.slice(i, j);
+        i = j;
+      }
+    } else if (unbalanced.has(i)) {
+      out += '\\' + text[i];
+      i++;
+    } else {
+      out += text[i];
+      i++;
+    }
+  }
+  return out;
+}
+
+/** The inverse of {@link captionToAlt}: what the field shows for a stored caption. */
+export function altToCaption(alt: string): string {
+  let out = '';
+  for (let i = 0; i < alt.length; ) {
+    if (alt[i] === '\\') {
+      let j = i;
+      while (alt[j] === '\\') j++;
+      const n = j - i;
+      const next = alt[j];
+      if (next === undefined) {
+        out += '\\'.repeat(Math.floor(n / 2));
+        i = j;
+      } else if (next === '[' || next === ']') {
+        out += '\\'.repeat(Math.floor(n / 2)) + next;
+        i = j + 1;
+      } else {
+        out += alt.slice(i, j);
+        i = j;
+      }
+    } else {
+      out += alt[i];
+      i++;
+    }
+  }
   return out;
 }
 
@@ -70,6 +119,7 @@ export class ImageNodeView implements NodeView {
     this.caption.setAttribute('contenteditable', 'plaintext-only');
     this.caption.setAttribute('role', 'textbox');
     this.caption.setAttribute('aria-label', 'Caption');
+    this.caption.setAttribute('aria-multiline', 'false');
     this.caption.setAttribute('data-placeholder', 'Add a caption');
     this.caption.spellcheck = true;
     this.caption.addEventListener('focus', () => this.onFocus());
@@ -129,8 +179,9 @@ export class ImageNodeView implements NodeView {
   private syncCaption(): void {
     const alt = String(this.node.attrs.alt || '');
     if (this.editing) {
-      // Leave the field alone when it already holds this text (the Writer's own keystrokes).
-      if ((this.caption.textContent ?? '') !== alt) this.caption.textContent = alt;
+      // Leave the field alone when it already shows this caption (the Writer's own keystrokes).
+      const shown = altToCaption(alt);
+      if ((this.caption.textContent ?? '') !== shown) this.caption.textContent = shown;
     } else {
       this.renderFormatted(alt);
     }
@@ -150,7 +201,19 @@ export class ImageNodeView implements NodeView {
 
   private onFocus(): void {
     this.editing = true;
-    this.caption.textContent = String(this.node.attrs.alt || '');
+    const shown = altToCaption(String(this.node.attrs.alt || ''));
+    if ((this.caption.textContent ?? '') === shown) return; // keep the click caret
+    const sel = this.caption.ownerDocument.defaultView?.getSelection();
+    const offset = sel && sel.rangeCount && this.caption.contains(sel.anchorNode) ? sel.anchorOffset : shown.length;
+    this.caption.textContent = shown;
+    const text = this.caption.firstChild;
+    if (sel && text) {
+      const r = this.caption.ownerDocument.createRange();
+      r.setStart(text, Math.min(offset, shown.length));
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+    }
   }
 
   private onBlur(): void {
@@ -165,8 +228,9 @@ export class ImageNodeView implements NodeView {
   private commit(): void {
     const pos = this.getPos();
     if (pos === undefined) return;
-    const alt = sanitizeCaption(this.caption.textContent ?? '');
-    if (alt === String(this.node.attrs.alt || '')) return;
+    const typed = (this.caption.textContent ?? '').replace(/\s*[\r\n]+\s*/g, ' ');
+    if (typed === altToCaption(String(this.node.attrs.alt || ''))) return;
+    const alt = captionToAlt(typed);
     this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, alt }));
   }
 
@@ -181,6 +245,8 @@ export class ImageNodeView implements NodeView {
   }
 
   private onKeyDown(e: KeyboardEvent): void {
+    // Mid-composition, Enter picks an IME candidate and Ctrl+Z belongs to the IME.
+    if (e.isComposing || e.keyCode === 229 || this.composing) return;
     if (e.key === 'Enter' || e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

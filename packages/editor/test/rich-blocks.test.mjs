@@ -169,3 +169,72 @@ test('rich caption: Backspace in an empty caption keeps the picture; Enter leave
   assert.equal(h.editor.getText(), '![a \\] b](pictures/hut.jpg)\n');
   h.destroy();
 });
+
+// ---- caption safety: whatever is typed, the picture line re-parses to the same picture ----
+
+const HOSTILE = [
+  'a\\', 'a\\\\\\', '\\', '[', ']', ']]', '[[', '][', 'a [', 'a ]', '[hut]{lang=sw}', '\\]', '\\[x]', 'x\\\\]',
+  '![x](y)', 'x](http://e){guid=zz} [y', '{guid=}', '{.c guid=1}', 'a\nb', '\\*em\\*', '*em*', '`c`', '<b>', '"q"', 'a\\ b',
+  '[a\\]', 'a\\[', '[]', '((', '))', '\\\\', '\\\\[',
+];
+
+test('rich caption: for any typed caption the stored text re-parses to the same picture and reads back as typed', async () => {
+  const { parseFwmd } = await import('../dist/index.js');
+  const src = `![A hut](pictures/hut.jpg "Hut"){.wide guid=${GUID} width=50%}\n`;
+  for (const typed of HOSTILE) {
+    const h = mount(src);
+    const cap = editCaption(h, typed);
+    const text = h.editor.getText();
+    const parsed = parseFwmd(text);
+    assert.ok(parsed.ok, typed);
+    const para = parsed.doc.firstChild;
+    assert.equal(parsed.doc.childCount, 1, `one block for ${JSON.stringify(typed)}: ${text}`);
+    const img = para.firstChild;
+    assert.equal(img?.type.name, 'image', `picture survives ${JSON.stringify(typed)}: ${text}`);
+    assert.equal(para.childCount, 1, JSON.stringify(typed));
+    assert.equal(img.attrs.src, 'pictures/hut.jpg');
+    assert.equal(img.attrs.title, 'Hut');
+    assert.equal(img.attrs.guid, GUID);
+    assert.deepEqual(img.attrs.classes, ['wide']);
+    assert.ok(text.endsWith(`{.wide guid=${GUID} width=50%}\n`), text);
+    // the field keeps exactly what was typed, and a fresh view of the stored text shows it again
+    const expected = typed.replace(/\s*[\r\n]+\s*/g, ' ');
+    assert.equal(cap.textContent, expected, 'field untouched while typing');
+    const h2 = mount(text);
+    const cap2 = h2.pmEl().querySelector('.fwmd-caption');
+    cap2.focus();
+    assert.equal(cap2.textContent, expected, `reads back as typed: ${JSON.stringify(typed)}`);
+    h.destroy();
+    h2.destroy();
+  }
+});
+
+test('rich caption: a trailing backslash keeps the picture and its guid', () => {
+  const h = mount(`![A hut](pictures/hut.jpg){guid=${GUID}}\n`);
+  editCaption(h, 'a\\');
+  assert.equal(h.editor.getText(), `![a\\\\](pictures/hut.jpg){guid=${GUID}}\n`);
+  h.destroy();
+});
+
+test('rich caption: IME composition guards Enter and Escape; Escape outside composition leaves the field', () => {
+  const h = mount('![A hut](pictures/hut.jpg)\n');
+  const cap = h.pmEl().querySelector('.fwmd-caption');
+  cap.focus();
+  const key = (k, init) => {
+    const ev = new h.window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+    cap.dispatchEvent(ev);
+    return ev;
+  };
+  assert.equal(key('Enter', { isComposing: true }).defaultPrevented, false, 'isComposing');
+  assert.equal(key('Escape', { keyCode: 229 }).defaultPrevented, false, 'keyCode 229');
+  assert.equal(key('Escape').defaultPrevented, true, 'plain Escape leaves');
+  h.destroy();
+});
+
+test('rich caption: the field is a single-line textbox', () => {
+  const h = mount('![A hut](pictures/hut.jpg)\n');
+  const cap = h.pmEl().querySelector('.fwmd-caption');
+  assert.equal(cap.getAttribute('aria-multiline'), 'false');
+  assert.equal(cap.getAttribute('role'), 'textbox');
+  h.destroy();
+});
