@@ -24,6 +24,8 @@ interface Piece {
   from: number;
   to: number;
   /** The line's attributes without its id. */
+  line: ElementAttrs;
+  /** What of them this text takes. */
   attrs: ElementAttrs;
 }
 
@@ -157,6 +159,7 @@ function keepPieces(tr: Transaction, pieces: readonly Piece[], addSpan: AddSpan)
   const lined = new Map(markedBlocks(doc).map((m) => [m.pos, m.attrs]));
   /** Whether the text at `pos` already has what `attrs` says. */
   const has = (pos: number, attrs: ElementAttrs): boolean => {
+    if (!hasElementAttrs(attrs)) return true;
     const lang = languageOf({ ...attrs });
     if (lang) return JSON.stringify(languageAt(doc, pos, lined)) === JSON.stringify(lang);
     const $pos = doc.resolve(pos + 1);
@@ -172,14 +175,16 @@ function keepPieces(tr: Transaction, pieces: readonly Piece[], addSpan: AddSpan)
     const covers = (t: (typeof held)[number]) =>
       pieces.find((p) => p.from <= t.pos + 1 && p.to >= t.pos + t.node.nodeSize - 1);
     const first = held[0] && covers(held[0]);
-    const raw = first && formatAttrBlock(first.attrs);
+    const raw = first && formatAttrBlock(first.line);
     if (
       raw &&
       !NO_LINES.test(parent.type.name) &&
+      // A line above the block overrides no language set inside it.
       held.every((t) => {
         const p = covers(t);
-        return !!p && formatAttrBlock(p.attrs) === raw && !has(t.pos, p.attrs);
-      })
+        return !!p && formatAttrBlock(p.line) === raw;
+      }) &&
+      held.some((t) => !has(t.pos, covers(t)!.attrs))
     ) {
       lines.push({ pos, raw });
       return;
@@ -228,7 +233,7 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
     for (const t of textblocks(o.node, o.block)) {
       const from = mapping.map(t.pos + 1, 1);
       const to = mapping.map(t.pos + t.node.nodeSize - 1, -1);
-      if (from < to) found.push({ from, to, attrs: saidOf(before, t.pos, o) });
+      if (from < to) found.push({ from, to, line: withoutId(o.attrs), attrs: saidOf(before, t.pos, o) });
     }
     // A paragraph with nothing left writes nothing. One emptied a character at a time is still being
     // written; text typed over it is its new text.
