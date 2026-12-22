@@ -33,6 +33,9 @@ function meaning(doc) {
       if (children[0]?.text !== undefined) children[0].text = children[0].text.replace(/^[ \t]+/, '');
       const last = children[children.length - 1];
       if (last?.text !== undefined) last.text = last.text.replace(/[ \t]+$/, '');
+      // Nor is a line break at either end of a block.
+      while (children[0]?.type === 'hard_break') children.shift();
+      while (children[children.length - 1]?.type === 'hard_break') children.pop();
     }
     return { type: node.type.name, attrs: node.attrs, marks, children: children.filter((c) => c.text !== '') };
   };

@@ -163,3 +163,30 @@ test('undo takes away the closer added to an unclosed div', () => {
   assert.equal(undone(h), source);
   h.destroy();
 });
+
+test('a text that cannot say what is shown is reported', () => {
+  const source = '**~~g~~** word\n';
+  const h = open(source);
+  h.view.dispatch(h.view.state.tr.delete(at(h.view, ' word'), at(h.view, ' word', 1)));
+  assert.equal(h.text(), '**~~g~~**word\n');
+  assert.deepEqual(h.rewrites.map((w) => w.inexact), [true]);
+  assert.match(describeRewrite(h.rewrites[0]), /could not be written exactly as shown/);
+  assert.equal(undone(h), source);
+  h.destroy();
+});
+
+test('removing the first block leaves the definitions at both ends where they are', () => {
+  for (const [source, blocks, expected] of [
+    ['[d]: /u\n\none\n\n## two\n\nthree\n\n[^1]: Ibid.\n', 1, '[d]: /u\n\n## two\n\nthree\n\n[^1]: Ibid.\n'],
+    ['[d]: /u\n\none\n\n## two\n\n- c\n\n[e]: /e\n', 1, '[d]: /u\n\n## two\n\n- c\n\n[e]: /e\n'],
+    ['[d]: /u\n\none\n\n[m]: /m\n\ntwo\n\nthree\n\nfour\n\n[e]: /e\n', 2, '[d]: /u\n\n[m]: /m\n\nthree\n\nfour\n\n[e]: /e\n'],
+  ]) {
+    const h = open(source);
+    let to = 0;
+    for (let i = 0; i < blocks; i++) to += h.view.state.doc.child(i).nodeSize;
+    h.view.dispatch(h.view.state.tr.delete(0, to));
+    assert.equal(h.text(), expected);
+    assert.equal(undone(h), source);
+    h.destroy();
+  }
+});

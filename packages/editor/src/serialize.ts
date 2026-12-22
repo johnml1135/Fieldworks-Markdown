@@ -850,6 +850,13 @@ export interface TextState {
 }
 
 export function textStateOf(prev: SerializePrev): TextState {
+  return states.get(prev) ?? readState(prev);
+}
+
+/** The state each assembled document was built from, so a keystroke does not collect it again. */
+const states = new WeakMap<SerializePrev, TextState>();
+
+function readState(prev: SerializePrev): TextState {
   const blocks: BlockOrigin[] = [];
   prev.doc.forEach((node) => blocks.push(prev.origins.get(node) ?? { raw: serializeBlock(node), sepBefore: '\n\n' }));
   return {
@@ -892,7 +899,7 @@ export function assembleDoc(doc: PmNode, state: TextState, prev: SerializePrev):
   const blockChanges = computeBlockChanges(prev, prev.norm, norm, entries, seps, trailingSep, eol);
 
   let cachedSourceMap: SourceMap | undefined;
-  return {
+  const assembled: SerializedDoc = {
     doc,
     markdown,
     norm,
@@ -910,6 +917,8 @@ export function assembleDoc(doc: PmNode, state: TextState, prev: SerializePrev):
       return cachedSourceMap;
     },
   };
+  states.set(assembled, state);
+  return assembled;
 }
 
 /** A node as the text can say it: without nesting depth, edge spaces or empty paragraphs. */
@@ -954,6 +963,31 @@ const isBlank = (node: PmNode): boolean => {
 };
 
 const meaningOf = (nodes: readonly PmNode[]): string => JSON.stringify(nodes.filter((n) => !isBlank(n)).map(meaning));
+
+interface Meaning {
+  type?: string;
+  text?: string;
+  children?: Meaning[];
+}
+
+/** The meaning of a block without the spaces and breaks that a writer may drop beside a line break. */
+function said(node: PmNode): string {
+  const trim = (value: Meaning): Meaning => {
+    if (!value.children) return value;
+    const children = value.children.map(trim);
+    const isBreak = (i: number) => children[i]?.type === 'hard_break';
+    children.forEach((child, i) => {
+      if (child.text === undefined) return;
+      if (isBreak(i - 1)) child.text = child.text.replace(/^[ \t]+/, '');
+      if (isBreak(i + 1)) child.text = child.text.replace(/[ \t]+$/, '');
+    });
+    const kept = children.filter((child) => child.text !== '');
+    while (kept[0]?.type === 'hard_break') kept.shift();
+    while (kept[kept.length - 1]?.type === 'hard_break') kept.pop();
+    return { ...value, children: kept };
+  };
+  return JSON.stringify(trim(meaning(node) as Meaning));
+}
 
 interface Candidate {
   blocks: ParsedDoc['blockEntries'];
@@ -1001,35 +1035,45 @@ function rewrite(
   const stays = new Set(next.nodes);
   // An empty paragraph is not written, so it has no separator: that of the next block spans it.
   const firstSolid = next.nodes.findIndex((n) => !isBlank(n));
-  const firstSep = old.origins[old.nodes.findIndex((n) => !isBlank(n))]?.sepBefore ?? '';
+  const firstOld = old.nodes.findIndex((n) => !isBlank(n));
+  const firstSep = old.origins[firstOld]?.sepBefore ?? '';
 
   // Changed blocks of the two sides, paired in order, so a rewritten block keeps its separator.
   // Empty paragraphs write nothing, so none takes a block's place or its separator.
   const replaced = old.nodes.map((n, i) => (stays.has(n) || isBlank(n) ? -1 : i)).filter((i) => i >= 0);
   const added = next.nodes.map((n, i) => (unchanged.has(n) || isBlank(n) ? -1 : i)).filter((i) => i >= 0);
   const partner = new Map<number, number>(added.slice(0, replaced.length).map((n, i) => [n, replaced[i]]));
+  // What preceded each block that goes without a replacement, such as link definitions.
   let kept = replaced
     .slice(added.length)
-    .map((i) => old.origins[i]!.sepBefore.trim())
-    .filter(Boolean)
-    .join('\n\n');
+    // What precedes the first block of the document stays with whichever block is first.
+    .filter((i) => !head || i !== firstOld)
+    .map((i) => ({ i, text: old.origins[i]!.sepBefore.trim() }))
+    .filter(({ text }) => text);
+  const together = (all: typeof kept) => all.map(({ text }) => text).join('\n\n');
 
   const seps = next.nodes.map((node, j) => {
     const same = unchanged.get(node);
     const from = partner.get(j);
     let sep = same ? same.sepBefore : from !== undefined ? old.origins[from]!.sepBefore : '\n\n';
     if (isBlank(node)) return '';
-    // The first block keeps what its own separator says, such as a link definition.
-    if (j === firstSolid && head) return sep.trim() && sep !== firstSep ? carry(sep.trim(), firstSep) : firstSep;
+    // The first block keeps what its own separator says, after that of the blocks removed above it.
+    if (j === firstSolid && head) {
+      const at = same ? old.nodes.indexOf(node) : (from ?? -1);
+      const above = together(kept.filter(({ i }) => i < at));
+      kept = kept.filter(({ i }) => i >= at);
+      const more = [above, sep === firstSep ? '' : sep.trim()].filter(Boolean).join('\n\n');
+      return more ? carry(more, firstSep) : firstSep;
+    }
     if (j === 0) return sep;
-    if (kept) {
-      sep = carry(kept, sep);
-      kept = '';
+    if (kept.length) {
+      sep = carry(together(kept), sep);
+      kept = [];
     }
     return sep.includes('\n') ? sep : '\n\n';
   });
   let end = tail;
-  if (kept) end = carry(kept, end ?? '');
+  if (kept.length) end = carry(together(kept), end ?? '');
 
   const oldTexts = old.nodes.map((n, i) => (stays.has(n) ? old.origins[i]!.raw : serializeBlock(n)));
   const newTexts = next.nodes.map((n) => unchanged.get(n)?.raw ?? hints?.get(n)?.raw ?? serializeBlock(n));
@@ -1120,6 +1164,19 @@ function rewrite(
       .filter(({ raw, held }) => raw !== held);
   }
 
+  // A block that reads only as our own writing of it would, not as it is shown, is reported too.
+  if (chosen && used >= 0) {
+    const read = chosen.blocks;
+    next.nodes
+      .map((node, j) => ({ node, j }))
+      .filter(({ node }) => !isBlank(node))
+      .forEach(({ node, j }, k) => {
+        // Only for what this edit changed: a block left as it was has been reported already.
+        if (!added.includes(j) || said(node) === said(read[k].node)) return;
+        rewritten = [...rewritten.filter((r) => r.node !== node), { ...lossy(j), inexact: true }];
+      });
+  }
+
   let k = 0;
   const blocks = next.nodes.map((node, j): BlockOrigin => {
     if (isBlank(node)) return { raw: '', sepBefore: '' };
@@ -1186,6 +1243,7 @@ function splice(
  * top-level div can reach past its own block: a quote or list item ends what is open inside it.
  */
 function closeFollowed(nodes: readonly PmNode[], blocks: readonly BlockOrigin[]): BlockOrigin[] {
+  if (!nodes.some((node) => node.type.name === 'fenced_div')) return [...blocks];
   let last = nodes.length - 1;
   while (last > 0 && isBlank(nodes[last])) last--;
   return blocks.map((block, i) => {
