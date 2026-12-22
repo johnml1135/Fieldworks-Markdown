@@ -585,10 +585,11 @@ test('after a typed hyphen and leaving the cell, a jump selects the cell of the 
     const line = text.indexOf('\\mb');
     const from = text.indexOf('umba', line);
     h.editor.revealRange(from, from + 4);
-    assert.equal(h.document.activeElement, cell('mb', 0, 1));
+    // not assert.equal, which takes a minute to print two elements
+    assert.ok(h.document.activeElement === cell('mb', 0, 1), h.document.activeElement.textContent);
     const next = text.indexOf('yangu', from);
     h.editor.revealRange(next, next + 'yangu'.length);
-    assert.equal(h.document.activeElement, cell('mb', 1, 0));
+    assert.ok(h.document.activeElement === cell('mb', 1, 0), h.document.activeElement.textContent);
   } finally {
     h.destroy();
   }
