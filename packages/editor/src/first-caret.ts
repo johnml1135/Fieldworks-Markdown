@@ -9,5 +9,10 @@ import { GapCursor } from 'prosemirror-gapcursor';
  */
 export function offLine(doc: PmNode, selection: Selection): Selection | null {
   if (!(selection instanceof NodeSelection) || selection.node.type.name !== 'attr_line') return null;
+  return afterNode(doc, selection);
+}
+
+/** A caret after a selected node: in the first text there, or in the gap at the end. */
+export function afterNode(doc: PmNode, selection: NodeSelection): Selection {
   return Selection.findFrom(doc.resolve(selection.to), 1, true) ?? new GapCursor(doc.resolve(doc.content.size));
 }

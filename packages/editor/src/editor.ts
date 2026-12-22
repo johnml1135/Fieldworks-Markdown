@@ -62,6 +62,7 @@ import {
   getActiveTopLevelBlock,
   getFirstBodyBlock,
   setCurrentSourceModeMeta,
+  focusCurrentSource,
 } from './plugins/current-source.js';
 import {
   diagnosticsPlugin,
@@ -82,7 +83,10 @@ import {
   setWritingSystemsMeta,
   wsDecorationsPlugin,
 } from './plugins/ws-decorations.js';
-import { readViewState, selectInSurface, type ViewStateContext } from './view-state.js';
+import { readViewState, selectInSurface, type ViewStateContext,
+  currentSourceOffset,
+  focusedBlockPos,
+} from './view-state.js';
 import { fwmdSchema } from './schema.js';
 import {
   assembleDoc,
@@ -93,7 +97,7 @@ import {
 } from './serialize.js';
 import { SourceStep } from './history-source.js';
 import { APPLY_EDITS_META, loadCountPlugin, SOURCE_HINTS_META } from './meta.js';
-import { offLine } from './first-caret.js';
+import { afterNode, offLine } from './first-caret.js';
 import { replaceDocument } from './replace-document.js';
 
 function isHighSurrogate(code: number): boolean {
@@ -745,11 +749,20 @@ export function createFwmdEditor(
   const switchMode = (nextMode: EditorMode, focus: boolean): void => {
     if (destroyed || mode === nextMode) return;
     const dispatchModeSwitch = (editorView: EditorView, targetMode: EditorMode) => {
+      // Read where the caret is before the focus moves.
+      const toSource = targetMode === 'current';
+      const ctx = toSource && focus ? viewStateContext() : null;
+      const state = ctx ? readViewState(ctx) : null;
+      const focusedGlossPos = toSource ? getFocusedGlossPosOnView(editorView) : null;
+      const surfacePos = toSource ? focusedBlockPos(editorView) : null;
+      // Leaving a cell or caption writes it, so the transaction is made after that.
+      if (focus) editorView.focus();
       let tr = editorView.state.tr.setMeta(setCurrentSourceModeMeta, targetMode);
-      if (targetMode === 'current') {
-        const focusedGlossPos = getFocusedGlossPosOnView(editorView);
+      if (toSource) {
         if (focusedGlossPos !== null) {
           tr = tr.setSelection(NodeSelection.create(editorView.state.doc, focusedGlossPos));
+        } else if (surfacePos !== null) {
+          tr = tr.setSelection(Selection.near(editorView.state.doc.resolve(surfacePos + 1)));
         } else if (!getActiveTopLevelBlock(editorView.state)) {
           const firstBody = getFirstBodyBlock(editorView.state.doc);
           if (firstBody) {
@@ -765,7 +778,13 @@ export function createFwmdEditor(
         }
       }
       editorView.dispatch(tr);
-      if (focus) editorView.focus();
+      if (toSource && focus) {
+        const after = viewStateContext();
+        focusCurrentSource(
+          editorView,
+          after && state ? currentSourceOffset(after, Math.min(state.anchor, state.head)) : 0,
+        );
+      }
     };
     if (nextMode === 'source' && host.onRequestNativeSource) {
       if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
@@ -774,8 +793,14 @@ export function createFwmdEditor(
       host.onRequestNativeSource();
       return;
     }
-    if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
-      return;
+    // Back to Rich from the source box: keep the place, and leave no block selected for typing to replace.
+    const fromBox =
+      focus && mode === 'current' && !!doc.activeElement?.classList.contains('fwmd-current-source-input');
+    let back: number | undefined;
+    if (mode === 'current' && view) {
+      if (!commitCurrentSourceOnView(view, { preserveFocus: fromBox })) return;
+      const ctx = fromBox ? viewStateContext() : null;
+      back = ctx ? readViewState(ctx)?.head : undefined;
     }
     if (mode === 'source' && fullSourceHandle) {
       const nextText = fullSourceHandle.getValue();
@@ -820,6 +845,13 @@ export function createFwmdEditor(
         dispatchModeSwitch(view, nextMode);
       }
       syncToolbarOnView(view);
+      if (prevMode === 'current' && nextMode === 'rich' && focus) {
+        if (back !== undefined) editor.revealRange(back, back);
+        const { selection } = view.state;
+        if (view.hasFocus() && selection instanceof NodeSelection) {
+          view.dispatch(view.state.tr.setSelection(afterNode(view.state.doc, selection)));
+        }
+      }
     }
     host.onModeChange?.(mode);
   };
