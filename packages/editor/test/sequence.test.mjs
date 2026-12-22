@@ -59,7 +59,9 @@ const solidOf = (doc) => {
   return out;
 };
 
-const blankRuns = (text) => (text.replace(/\r\n/g, '\n').match(/\n\n\n/g) ?? []).length;
+// those in fenced code are its text
+const blankRuns = (text) =>
+  (text.replace(/\r\n/g, '\n').replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1.*$/gm, '$1').match(/\n\n\n/g) ?? []).length;
 
 /** The document written afresh, as far as Markdown can say it. */
 const canonical = (doc) => meaning(parseFwmd(serializeFwmd(doc, parseFwmd('')).markdown).doc);
@@ -173,7 +175,8 @@ function sequence(seed, sources) {
           const was = had.get(word).langs;
           for (const lang of now.langs) {
             // What the removed block's lines said may go with them, or show on what they now sit above.
-            if (name === 'removeBlock' && (along.has(lang) || (!lang && [...was].every((l) => along.has(l))))) continue;
+            // A word that stands in several places was in several languages, only one of which the line said.
+            if (name === 'removeBlock' && (along.has(lang) || (!lang && [...was].some((l) => along.has(l))))) continue;
             // text joined to a marked block takes its language: it cannot say that it has none
             const joined = was.has('') && (name === 'join' || name === 'delete');
             assert.ok(was.has(lang) || joined, `the language of ${word} stays: ${[...was]} became ${lang}`);
@@ -217,10 +220,7 @@ function sequence(seed, sources) {
 
 // Old editing faults, by the seed that reaches them: https://github.com/johnml1135/Fieldworks-Markdown/issues/98.
 // Each also has a test of its own below, since seeds move whenever the generator or the list of edits changes.
-const KNOWN = {
-  29: 'the text says what is shown',
-  94: 'no blank lines appear',
-};
+const KNOWN = {};
 
 test('long runs of edits keep the text true to the document, and untouched blocks as they were', () => {
   const sources = repoMarkdown().filter((f) => f.text.length < 4000);

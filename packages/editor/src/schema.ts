@@ -98,6 +98,12 @@ function storedWithGuid(dom: unknown) {
 const OWN_ATTR = 'data-fwmd-own';
 const OWN = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
 const isOwn = (dom: unknown) => (dom as DomAttrReader).getAttribute?.(OWN_ATTR) === OWN;
+/**
+ * A link or picture address from elsewhere, such as another editor window. A FieldWorks address opens
+ * FieldWorks and is part of this format; the rest are filtered as in any HTML.
+ */
+const pastedUrl = (url: string, kind: 'href' | 'src') =>
+  /^silfw:[^\u0000-\u001f\u007f]*$/i.test(url.trim()) ? url.trim() : sanitizeUrl(url, kind, CUSTOM_BLOCK_HTML_POLICY);
 
 /** A code or gloss block's fence and info line; from elsewhere only ones that cannot mean markup. */
 function fenceAttrs(dom: unknown) {
@@ -493,7 +499,7 @@ const nodes: Record<string, NodeSpec> = {
         getAttrs(dom) {
           const el = dom as DomAttrReader;
           const src = el.getAttribute?.('src') ?? '';
-          const safeSrc = isOwn(dom) ? src : sanitizeUrl(src, 'src', CUSTOM_BLOCK_HTML_POLICY);
+          const safeSrc = isOwn(dom) ? src : pastedUrl(src, 'src');
           if (!safeSrc) return false;
           return {
             src: safeSrc,
@@ -577,7 +583,7 @@ const marks: Record<string, MarkSpec> = {
         getAttrs(dom) {
           const el = dom as DomAttrReader;
           const href = el.getAttribute?.('href') ?? '';
-          const safeHref = isOwn(dom) ? href : sanitizeUrl(href, 'href', CUSTOM_BLOCK_HTML_POLICY);
+          const safeHref = isOwn(dom) ? href : pastedUrl(href, 'href');
           if (!safeHref) return false;
           return {
             href: safeHref,

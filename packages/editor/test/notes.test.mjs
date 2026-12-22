@@ -199,3 +199,16 @@ test('a definition is not made a heading or code, which would end it as a defini
     assert.ok(out.text.startsWith(expected.slice(0, 3)), JSON.stringify(out.text));
   }
 });
+
+test('a selection across a definition\'s edge, deleted or typed over, joins nothing to the definition', () => {
+  const source = 'one two[^a]\n\n[^a]: note here\n\nfin end\n';
+  const across = (from, to, act) => inside(source, (h) => {
+    h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, at(h, from), at(h, to))));
+    act(h);
+  }).text;
+  const gone = (h) => h.view.dispatch(h.view.state.tr.deleteSelection());
+  const type = (h) => h.view.dispatch(h.view.state.tr.insertText('Q'));
+  assert.equal(across('two', 'here', gone), 'one \n\nhere\n\nfin end\n');
+  assert.equal(across('two', 'here', type), 'one Q\n\nhere\n\nfin end\n');
+  assert.equal(across('here', 'end', gone), source.replace('note here\n\nfin end', 'note \n\nend'));
+});

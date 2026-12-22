@@ -70,6 +70,8 @@ import {
   setDiagnosticsMeta,
   setIgnoreDiagnosticSourcesMeta,
 } from './plugins/diagnostics.js';
+import { cellsHoldText } from './plugins/cells.js';
+import { noteJoinsPlugin } from './plugins/note-joins.js';
 import { keepAttrsPlugin } from './plugins/keep-attrs.js';
 import { exampleNumbersPlugin } from './plugins/example-numbers.js';
 import { slashMenuPlugin } from './plugins/slash-menu.js';
@@ -253,7 +255,9 @@ function buildFwmdKeymap() {
   // A `#` heading is one line, so there Shift+Enter does what Enter does.
   const inHeading: Command = (state, dispatch, view) =>
     state.selection.$from.parent.type.name === 'heading' && enter(state, dispatch, view);
-  const hardBreakCmd = chainCommands(exitCode, inHeading, (state, dispatch) => {
+  // So is a table cell, where Enter would make a second paragraph: nothing to do.
+  const inCell: Command = (state) => /^table_(cell|header)$/.test(state.selection.$from.node(-1)?.type.name ?? '');
+  const hardBreakCmd = chainCommands(exitCode, inHeading, inCell, (state, dispatch) => {
     const hb = fwmdSchema.nodes.hard_break;
     if (!hb) return false;
     if (dispatch) {
@@ -347,8 +351,10 @@ export function createFwmdEditorState(
     dropCursor(),
     gapCursor(),
     tableEditing(),
+    noteJoinsPlugin(),
     headingsOnOneLine(),
     keepAttrsPlugin(),
+    cellsHoldText(),
     wsDecorationsPlugin({
       initialHostWs: options.hostWs,
       onActiveWritingSystemChange: options.onActiveWritingSystemChange,

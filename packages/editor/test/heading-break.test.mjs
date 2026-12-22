@@ -36,3 +36,12 @@ test('a line break joined into a heading is shown as the space that is written',
   assert.equal(out.breaks, 0);
   assert.equal(out.text, '# Hone two\n');
 });
+
+test('a table cell is one line too: Shift+Enter does nothing there, and a pasted break is a space', () => {
+  const source = '| one two | b |\n| --- | --- |\n';
+  const out = edited(source, 8, shiftEnter);
+  assert.deepEqual(out, { text: source, breaks: 0 });
+  const pasted = edited(source, 8, (h) => h.view.pasteHTML('<p>x<br>y</p>', new h.view.dom.ownerDocument.defaultView.Event('paste')));
+  assert.equal(pasted.breaks, 0);
+  assert.match(pasted.text, /^\| one x ?ytwo \| b \|\n/);
+});
