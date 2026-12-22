@@ -518,7 +518,9 @@ function unusedNote(src) {
 function inPieces(src, cuts, choose, fwmdOn = true) {
   const context = readContext(src, { fwmd: fwmdOn });
   const env = {};
-  new MarkdownIt({ html: true }).use(fwmd).parse(src.slice(context.bodyStart), env);
+  const md = new MarkdownIt({ html: true }).use(fwmd);
+  md.core.ruler.disable('fwmd_front_matter'); // the body may start with `---`, which is not front matter there
+  md.parse(src.slice(context.bodyStart), env);
   const definitions = Object.keys(env.references || {}).concat(Object.keys(env.fwmdNotes || {}));
   const out = { runs: [], diagnostics: [] };
   let at = 0;
@@ -602,5 +604,16 @@ for (const [name, before] of [
     assert.strictEqual(from(0), 'fr');
     assert.strictEqual(from(src.indexOf(before)), 'fr');
     assert.notStrictEqual(from(src.indexOf('para')), 'fr');
+  });
+}
+
+// The whole read drops a line's attributes when a definition stands between it and the block, and so must a piece.
+for (const [name, between] of [['a link definition', '[r]: /u\n\n'], ['a footnote definition', '[^n]:\n\n']]) {
+  test(`a {...} line, ${name} and a div: the div of a later piece takes no attributes either`, () => {
+    const src = `---\nvernacular: seh\n---\n{lang=de}\n${between}::: note\n\ny\n`;
+    const context = readContext(src, { fwmd: true });
+    const got = inPieces(src, [src.length - 2], () => true);
+    assert.deepStrictEqual(got.runs, readBlock(src, { context, offset: 0 }).runs);
+    assert.strictEqual(got.runs[0].lang, undefined);
   });
 }
