@@ -7,6 +7,7 @@ import { toDomFwmdAttrs } from '../attrs.js';
 import type { FwmdEditorHost } from '../host.js';
 import { parseFwmd } from '../parse.js';
 import { markKeyBindings } from '../commands.js';
+import { keepAttrsPlugin } from '../plugins/keep-attrs.js';
 import { fwmdSchema } from '../schema.js';
 import { serializeBlock } from '../serialize.js';
 
@@ -136,6 +137,7 @@ export class ImageNodeView implements NodeView {
       doc: captionDoc(alt),
       plugins: [
         keymap(markKeyBindings()),
+        keepAttrsPlugin(),
         new Plugin({
           props: {
             decorations: (state) =>
@@ -169,6 +171,8 @@ export class ImageNodeView implements NodeView {
       toDomFwmdAttrs({
         id: attrs.id,
         classes: attrs.classes,
+        lang: attrs.lang,
+        dir: attrs.dir,
         guid: attrs.guid,
         extraAttrs: attrs.extraAttrs,
       }),

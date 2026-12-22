@@ -1,5 +1,11 @@
 import type { Fragment, Mark, Node as PmNode } from 'prosemirror-model';
-import { formatAttrBlock } from './attrs.js';
+import {
+  type ElementAttrs,
+  formatAttrBlock,
+  hasElementAttrs,
+  mergeElementAttrs,
+  pickElementAttrs,
+} from './attrs.js';
 import { LineIndex } from './lines.js';
 import { getParser, type BlockOrigin, type InitialBlockEntry, type ParsedDoc } from './parse.js';
 import { SourceMap } from './source-map.js';
@@ -102,20 +108,15 @@ function serializeMarkClose(mark: Mark): string {
     case 'link': {
       const href = String(mark.attrs.href || '');
       const title = mark.attrs.title ? ` "${String(mark.attrs.title).replace(/"/g, '\\"')}"` : '';
-      const attrs = formatAttrBlock({
-        id: mark.attrs.id,
-        classes: mark.attrs.classes,
-        guid: mark.attrs.guid,
-        extraAttrs: mark.attrs.extraAttrs,
-      });
+      const attrs = formatElement(mark.attrs);
       return `](${href}${title})${attrs}`;
     }
     case 'em':
-      return '*';
+      return `*${formatElement(mark.attrs)}`;
     case 'strong':
-      return '**';
+      return `**${formatElement(mark.attrs)}`;
     case 'strike':
-      return '~~';
+      return `~~${formatElement(mark.attrs)}`;
     case 'code':
       return '';
     default:
@@ -123,11 +124,24 @@ function serializeMarkClose(mark: Mark): string {
   }
 }
 
+/** The `{...}` block of a construct, or `''` when it has no attributes. */
+function formatElement(attrs: Record<string, unknown>): string {
+  return formatAttrBlock({
+    id: attrs.id as string | null,
+    classes: attrs.classes as string[],
+    lang: attrs.lang as string | null,
+    dir: attrs.dir as string | null,
+    guid: attrs.guid as string | null | undefined,
+    extraAttrs: attrs.extraAttrs as [string, string][],
+  });
+}
+
 const DELIM_MARK_NAMES = new Set(['em', 'strong', 'strike']);
 
 interface InlineLeaf {
   text?: string;
   isCode?: boolean;
+  codeAttrs?: string;
   node?: PmNode;
 }
 
@@ -140,10 +154,15 @@ function isSpanGroup(node: SpanGroup | InlineLeaf): node is SpanGroup {
   return 'mark' in node;
 }
 
+/** Whether the set has the mark, however deep it was nested where it was parsed. */
+function hasMark(set: readonly Mark[], mark: Mark): boolean {
+  return set.some((m) => m.type === mark.type && m.type.create({ ...m.attrs, nest: mark.attrs.nest }).eq(mark));
+}
+
 function markRunLength(children: readonly PmNode[], startIdx: number, mark: Mark): number {
   let len = 0;
   for (let j = startIdx; j < children.length; j++) {
-    if (!mark.isInSet(children[j].marks)) break;
+    if (!hasMark(children[j].marks, mark)) break;
     len++;
   }
   return len;
@@ -162,9 +181,18 @@ function buildSpanTree(fragment: Fragment): SpanGroup {
     const child = children[i];
     const nextMarks = child.marks;
 
+    // Among ws marks the order of the set is the order of nesting, so one that must open
+    // outside an open one closes it first.
+    const inSet = (m: Mark) => nextMarks.findIndex((x) => hasMark([x], m));
     let popTo = -1;
     for (let s = 1; s < stack.length; s++) {
-      if (!stack[s].mark!.isInSet(nextMarks)) {
+      const open = stack[s].mark!;
+      const inverted =
+        open.type.name === 'ws' &&
+        nextMarks
+          .slice(0, Math.max(0, inSet(open)))
+          .some((m) => m.type === open.type && !stack.slice(1, s).some((g) => hasMark([g.mark!], m)));
+      if (!hasMark(nextMarks, open) || inverted) {
         popTo = s;
         break;
       }
@@ -176,11 +204,16 @@ function buildSpanTree(fragment: Fragment): SpanGroup {
     const activeMarks = stack.slice(1).map((s) => s.mark!);
     const opening = nextMarks
       .map((m, origIdx) => ({ m, origIdx }))
-      .filter(({ m }) => !m.isInSet(activeMarks))
+      .filter(({ m }) => !hasMark(activeMarks, m))
       .sort((a, b) => {
         const lenDiff = markRunLength(children, i, b.m) - markRunLength(children, i, a.m);
-        return lenDiff !== 0 ? lenDiff : a.origIdx - b.origIdx;
+        return lenDiff || (a.m.attrs.nest ?? 0) - (b.m.attrs.nest ?? 0) || a.origIdx - b.origIdx;
       });
+    const wsInOrder = opening.filter(({ m }) => m.type.name === 'ws').sort((a, b) => a.origIdx - b.origIdx);
+    let nextWs = 0;
+    for (let k = 0; k < opening.length; k++) {
+      if (opening[k].m.type.name === 'ws') opening[k] = wsInOrder[nextWs++];
+    }
 
     for (const { m } of opening) {
       const grp: SpanGroup = { mark: m, children: [] };
@@ -188,10 +221,14 @@ function buildSpanTree(fragment: Fragment): SpanGroup {
       stack.push(grp);
     }
 
-    const isCode = nextMarks.some((m) => m.type.name === 'code');
+    const code = nextMarks.find((m) => m.type.name === 'code');
     if (child.isText) {
       if (child.text) {
-        stack[stack.length - 1].children.push({ text: child.text, isCode });
+        stack[stack.length - 1].children.push({
+          text: child.text,
+          isCode: !!code,
+          ...(code ? { codeAttrs: formatElement(code.attrs) } : {}),
+        });
       }
     } else {
       stack[stack.length - 1].children.push({ node: child });
@@ -268,11 +305,18 @@ function serializeSpanNodes(
   isAtBlockStart: { value: boolean },
 ): string {
   let out = '';
-  for (const item of nodes) {
+  const isCode = (n: SpanGroup | InlineLeaf | undefined): boolean =>
+    !!n && isSpanGroup(n) && n.mark?.type.name === 'code';
+  for (const [index, item] of nodes.entries()) {
     if (isSpanGroup(item)) {
       const open = item.mark ? serializeMarkOpen(item.mark) : '';
       if (open) isAtBlockStart.value = false;
-      const inner = serializeSpanNodes(item.children, escapeBlockStart, isAtBlockStart);
+      let inner = serializeSpanNodes(item.children, escapeBlockStart, isAtBlockStart);
+      // Against another code span the backticks would run together: brackets keep them apart.
+      const attrs = isCode(item) ? formatElement(item.mark!.attrs) : '';
+      if (attrs && (isCode(nodes[index - 1]) || isCode(nodes[index + 1]))) {
+        inner = `[${inner.slice(0, -attrs.length)}]${attrs}`;
+      }
       const close = item.mark ? serializeMarkClose(item.mark) : '';
       if (close) isAtBlockStart.value = false;
       out += `${open}${inner}${close}`;
@@ -281,7 +325,7 @@ function serializeSpanNodes(
 
     if (item.text !== undefined) {
       if (item.isCode) {
-        out += escapeCodeSpan(item.text);
+        out += escapeCodeSpan(item.text) + (item.codeAttrs ?? '');
       } else {
         out += escapeInlineText(item.text, escapeBlockStart && isAtBlockStart.value);
       }
@@ -296,12 +340,7 @@ function serializeSpanNodes(
         const src = String(child.attrs.src || '');
         const alt = String(child.attrs.alt || '');
         const title = child.attrs.title ? ` "${String(child.attrs.title).replace(/"/g, '\\"')}"` : '';
-        const attrs = formatAttrBlock({
-          id: child.attrs.id,
-          classes: child.attrs.classes,
-          guid: child.attrs.guid,
-          extraAttrs: child.attrs.extraAttrs,
-        });
+        const attrs = formatElement(child.attrs);
         out += `![${alt}](${src}${title})${attrs}`;
       }
       isAtBlockStart.value = false;
@@ -326,15 +365,58 @@ function serializeBlockList(fragment: Fragment): string {
 
 function serializeTableCell(cell: PmNode): string {
   const parts: string[] = [];
+  let attrs: ElementAttrs = pickElementAttrs(cell.attrs);
   for (let i = 0; i < cell.childCount; i++) {
     const child = cell.child(i);
     if (child.type.name === 'paragraph') {
+      attrs = mergeElementAttrs(attrs, pickElementAttrs(child.attrs));
       parts.push(serializeInline(child.content, false).replace(/\|/g, '\\|'));
     } else {
       parts.push(serializeBlock(child).replace(/\n+/g, ' ').replace(/\|/g, '\\|'));
     }
   }
-  return parts.join(' ');
+  return withAttrs(parts.join(' '), attrs);
+}
+
+/** Only spaces and hard breaks: nothing an attribute block could follow. */
+const BLANK_RE = /^[ \t\r\n]*$/;
+
+/** `text {attrs}`: the space keeps the block's attributes off the construct that ends the text. */
+function withAttrs(text: string, attrs: Record<string, unknown> | ElementAttrs): string {
+  const block = formatElement(attrs as Record<string, unknown>);
+  if (!block) return text;
+  // A space left at the end of the text would become part of it before an attribute block.
+  const body = text.replace(/[ \t]+$/, '');
+  return BLANK_RE.test(body) ? block : `${body} ${block}`;
+}
+
+/** An item's attributes are written at the end of its first paragraph or heading. */
+function serializeListItem(item: PmNode, tight: boolean): string {
+  let attrs = pickElementAttrs(item.attrs);
+  const parts: string[] = [];
+  for (let i = 0; i < item.childCount; i++) {
+    const child = item.child(i);
+    const name = child.type.name;
+    let text: string;
+    if (i === 0 && (name === 'paragraph' || name === 'heading')) {
+      attrs = mergeElementAttrs(attrs, pickElementAttrs(child.attrs));
+      const bare = child.type.create(name === 'heading' ? { level: child.attrs.level } : null, child.content);
+      text = withAttrs(serializeBlock(bare), attrs);
+    } else {
+      if (i === 0 && hasElementAttrs(attrs)) parts.push(formatElement({ ...attrs }), '\n\n');
+      text = serializeBlock(child);
+    }
+    // A nested list needs no blank line, and one would make a tight list loose.
+    if (i > 0) parts.push(tight && (name === 'bullet_list' || name === 'ordered_list') ? '\n' : '\n\n');
+    parts.push(text);
+  }
+  return parts.join('');
+}
+
+/** A list's or table's attributes go on their own line after a blank one. */
+function withListAttrs(text: string, node: PmNode): string {
+  const block = formatElement(node.attrs);
+  return block ? `${text}\n\n${block}` : text;
 }
 
 export function serializeBlock(node: PmNode): string {
@@ -342,33 +424,27 @@ export function serializeBlock(node: PmNode): string {
     case 'front_matter':
       return String(node.attrs.raw || '');
 
-    case 'paragraph':
-      return serializeInline(node.content, true);
+    case 'paragraph': {
+      // An attribute block on a line of its own would bind to the list or table above.
+      const text = serializeInline(node.content, true);
+      return BLANK_RE.test(text) ? '' : withAttrs(text, node.attrs);
+    }
 
     case 'heading': {
       const level = Math.max(1, Math.min(6, Number(node.attrs.level) || 1));
       const text = serializeInline(node.content, false);
-      const attrs = formatAttrBlock({
-        id: node.attrs.id,
-        classes: node.attrs.classes,
-        extraAttrs: node.attrs.extraAttrs,
-      });
-      return attrs ? `${'#'.repeat(level)} ${text} ${attrs}` : `${'#'.repeat(level)} ${text}`;
+      return withAttrs(`${'#'.repeat(level)} ${text}`, node.attrs);
     }
 
     case 'horizontal_rule':
-      return '---';
+      return withAttrs('---', node.attrs);
 
     case 'raw_html_block':
       return String(node.attrs.raw || '');
 
     case 'gloss_block': {
       const fence = String(node.attrs.fence || '```');
-      const attrs = formatAttrBlock({
-        id: node.attrs.id,
-        classes: node.attrs.classes,
-        extraAttrs: node.attrs.extraAttrs,
-      });
+      const attrs = formatElement(node.attrs);
       const open = attrs ? `${fence}${attrs}` : `${fence}${String(node.attrs.info || '')}`;
       const raw = String(node.attrs.raw || '');
       return raw.length > 0 ? `${open}\n${raw}\n${fence}` : `${open}\n${fence}`;
@@ -378,11 +454,7 @@ export function serializeBlock(node: PmNode): string {
       const text = node.textContent;
       let fence = String(node.attrs.fence || '');
       const info = String(node.attrs.info || '');
-      const attrs = formatAttrBlock({
-        id: node.attrs.id,
-        classes: node.attrs.classes,
-        extraAttrs: node.attrs.extraAttrs,
-      });
+      const attrs = formatElement(node.attrs);
       if (!fence && !info && !attrs) {
         return text
           .split('\n')
@@ -426,13 +498,13 @@ export function serializeBlock(node: PmNode): string {
       const items: string[] = [];
       for (let i = 0; i < node.childCount; i++) {
         const item = node.child(i);
-        const itemText = serializeBlockList(item.content);
+        const itemText = serializeListItem(item, tight);
         const lines = itemText.split('\n');
         items.push(
           lines.map((l, idx) => (idx === 0 ? `${bullet} ${l}` : l.length > 0 ? `  ${l}` : '')).join('\n'),
         );
       }
-      return items.join(sep);
+      return withListAttrs(items.join(sep), node);
     }
 
     case 'ordered_list': {
@@ -444,13 +516,13 @@ export function serializeBlock(node: PmNode): string {
         const item = node.child(i);
         const prefix = `${order + i}. `;
         const pad = ' '.repeat(prefix.length);
-        const itemText = serializeBlockList(item.content);
+        const itemText = serializeListItem(item, tight);
         const lines = itemText.split('\n');
         items.push(
           lines.map((l, idx) => (idx === 0 ? `${prefix}${l}` : l.length > 0 ? `${pad}${l}` : '')).join('\n'),
         );
       }
-      return items.join(sep);
+      return withListAttrs(items.join(sep), node);
     }
 
     case 'table': {
@@ -477,7 +549,7 @@ export function serializeBlock(node: PmNode): string {
           rows.push(`| ${seps.join(' | ')} |`);
         }
       }
-      return rows.join('\n');
+      return withListAttrs(rows.join('\n'), node);
     }
 
     default:
