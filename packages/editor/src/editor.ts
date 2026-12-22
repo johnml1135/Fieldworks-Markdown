@@ -10,6 +10,7 @@ import {
 import { keymap } from 'prosemirror-keymap';
 import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list';
 import {
+  type Command,
   EditorState,
   NodeSelection,
   Selection,
@@ -53,7 +54,7 @@ import {
 import { pickElementAttrs } from './attrs.js';
 import { parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal } from './reveal.js';
-import { keepLines } from './plugins/keep-lines.js';
+import { headingsOnOneLine, keepLines } from './plugins/keep-lines.js';
 import { attrSpacePlugin } from './plugins/attr-space.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
 import {
@@ -217,7 +218,11 @@ function buildFwmdInputRules() {
 }
 
 function buildFwmdKeymap() {
-  const hardBreakCmd = chainCommands(exitCode, (state, dispatch) => {
+  const enter = chainCommands(splitListItem(fwmdSchema.nodes.list_item), baseKeymap.Enter);
+  // A `#` heading is one line, so there Shift+Enter does what Enter does.
+  const inHeading: Command = (state, dispatch, view) =>
+    state.selection.$from.parent.type.name === 'heading' && enter(state, dispatch, view);
+  const hardBreakCmd = chainCommands(exitCode, inHeading, (state, dispatch) => {
     const hb = fwmdSchema.nodes.hard_break;
     if (!hb) return false;
     if (dispatch) {
@@ -310,6 +315,7 @@ export function createFwmdEditorState(
     dropCursor(),
     gapCursor(),
     tableEditing(),
+    headingsOnOneLine(),
     keepAttrsPlugin(),
     wsDecorationsPlugin({
       initialHostWs: options.hostWs,
