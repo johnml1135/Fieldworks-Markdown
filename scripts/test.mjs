@@ -7,7 +7,7 @@
 // CPU. In CI (CI is set) every file has its own process, so a test that only passes beside another one is found there.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
@@ -29,13 +29,15 @@ const named = names.filter((n) => !(n in PACKAGES));
 for (const name of named) {
   const file = [resolve(name), resolve(process.env.INIT_CWD ?? '.', name)].find((f) => existsSync(f));
   const pkg = file && packageOf(file);
-  if (!(pkg in PACKAGES)) throw new Error(`not a package or a test file: ${name}`);
+  if (!(pkg in PACKAGES && isTest(file))) throw new Error(`not a package or a test file: ${name}`);
   files.push(file);
   packages.add(pkg);
 }
 for (const name of named.length ? [] : names.length ? names : Object.keys(PACKAGES)) {
   const dir = join(root, 'packages', name, 'test');
-  files.push(...readdirSync(dir).filter((f) => isTest(f) && !onlyWhenNamed.includes(f)).map((f) => join(dir, f)));
+  const found = readdirSync(dir).filter((f) => isTest(f) && !onlyWhenNamed.includes(f));
+  if (found.length === 0) throw new Error(`no test files in ${dir}`);
+  files.push(...found.map((f) => join(dir, f)));
   packages.add(name);
 }
 
@@ -44,12 +46,30 @@ if (!worker) {
     spawnSync(process.execPath, [join(root, 'scripts', script), ...rest], { stdio: 'inherit' }).status ?? 1;
   const built = node('build.mjs', ...packages);
   if (built !== 0) process.exit(built);
+  process.env.FWMD_INSTALLED = installed();
   let status = 0;
   for (const name of packages) {
     const what = named.length ? files.filter((f) => packageOf(f) === name) : [name];
     status ||= node('test.mjs', '--worker', ...(changed ? ['--changed'] : []), ...what);
   }
   process.exit(status);
+}
+
+/** What npm installed and any edit to it since: size and times of 12,000 files, whose content would cost far more. */
+function installed() {
+  const hash = createHash('sha256');
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) walk(path);
+      else if (e.isFile()) {
+        const { size, mtimeMs, ctimeMs } = statSync(path);
+        hash.update(`${path} ${size} ${mtimeMs} ${ctimeMs}\n`);
+      }
+    }
+  };
+  walk(join(root, 'node_modules'));
+  return hash.digest('hex');
 }
 
 /** Everything a package's tests can read apart from the test file itself, as one hash. */
@@ -73,7 +93,7 @@ function inputsOf(name) {
     const path = join(root, 'fixtures', id);
     if (/\.\w+$/.test(id)) add(path);
   }
-  for (const f of ['package.json', 'package-lock.json', 'node_modules/.package-lock.json', 'scripts/test.mjs', 'scripts/test-files.mjs']) add(join(root, f));
+  for (const f of ['package.json', 'package-lock.json', 'scripts/test.mjs', 'scripts/test-files.mjs']) add(join(root, f));
   return hash.digest('hex');
 }
 
@@ -94,6 +114,7 @@ if (todo.length === 0) process.exit(0);
 
 const failed = new Set();
 let failures = 0;
+let finished = false; // false if a test ended the process: then nothing says which files ran
 let success = false;
 // An error that belongs to no test, such as a rejected promise nobody awaits: Node 24.24 passes a shared run that has one.
 let strays = 0;
@@ -108,7 +129,7 @@ if (!process.env.CI) {
 process.on('exit', () => {
   if (failures > 0 || strays > 0 || !success) process.exitCode = 1;
   // A failure that names no known file could be in any of them, so then nothing is recorded as passed.
-  const known = strays === 0 && (failures === 0 ? success : [...failed].every((f) => keys.has(f)));
+  const known = finished && strays === 0 && (failures === 0 ? success : [...failed].every((f) => keys.has(f)));
   for (const f of todo) {
     if (known && !failed.has(f)) passed[relative(root, f)] = keys.get(f);
     else delete passed[relative(root, f)];
@@ -123,7 +144,9 @@ run(process.env.CI ? { files: todo, concurrency: true } : { files: [join(root, '
     failed.add(e.file);
   })
   .on('test:summary', (e) => {
-    if (!e.file) success = e.success;
+    if (e.file) return;
+    finished = true;
+    success = e.success;
   })
   .compose(new spec())
   .pipe(process.stdout);

@@ -182,6 +182,18 @@ test('a dependency edited in place rebuilds what reads it', () => {
   assert.match(read('packages/vscode/dist/check-worker.cjs'), /small = 2/);
   write('node_modules/small/index.d.ts', 'export declare const small: string;\n');
   assert.equal(build(['vscode-types']).status, 1);
+  write('node_modules/small/package.json', { ...WORKSPACE['node_modules/small/package.json'], exports: './gone.js' });
+  assert.equal(build(['vscode']).status, 1);
+});
+
+test('an output the bundle no longer has is removed, and the Electron test bundle beside it stays', () => {
+  write('packages/vscode/dist/test/smoke.test.cjs', '');
+  const main = 'packages/vscode/src/webview/main.ts';
+  write(main, WORKSPACE[main].replace("import './main.css';\n", ''));
+  built({ vscode: 'bundled' });
+  assert.ok(!existsSync(at('packages/vscode/dist/webview.css')));
+  assert.ok(existsSync(at('packages/vscode/dist/test/smoke.test.cjs')));
+  rmSync(at('packages/vscode/dist/test'), { recursive: true });
 });
 
 test('--no-check makes the same extension, and a normal build afterwards makes the rest', () => {
@@ -200,13 +212,15 @@ test('--no-check makes the same extension, and a normal build afterwards makes t
   built({}, ['--no-check']); // a normal build has everything it needs
 });
 
-test('the test runner fails when a file fails, even while loading, and skips only what passed unchanged', () => {
+const passing = "import { test } from 'node:test';\ntest('one', () => {});\n";
+function runTests(...args) {
   const { CI, NODE_TEST_CONTEXT, ...env } = process.env;
-  const run = (...args) => {
-    const r = spawnSync(process.execPath, [at('scripts/test.mjs'), ...args, 'markdown-it-fwmd'], { encoding: 'utf8', env });
-    return { status: r.status, ran: Number(/^. tests (\d+)$/m.exec(r.stdout)?.[1] ?? 0) };
-  };
-  const passing = "import { test } from 'node:test';\ntest('one', () => {});\n";
+  const r = spawnSync(process.execPath, [at('scripts/test.mjs'), ...args], { encoding: 'utf8', env });
+  return { status: r.status, ran: Number(/^. tests (\d+)$/m.exec(r.stdout)?.[1] ?? 0) };
+}
+
+test('the test runner fails when a file fails, even while loading, and skips only what passed unchanged', () => {
+  const run = (...args) => runTests(...args, 'markdown-it-fwmd');
   write('fixtures/a/input.md', 'a\n');
   write(`${LIB}/test/a.test.mjs`, passing);
   write(`${LIB}/test/b.test.mjs`, passing);
@@ -225,4 +239,27 @@ test('the test runner fails when a file fails, even while loading, and skips onl
   assert.deepEqual(run('--changed'), { status: 0, ran: 2 });
   write(`${LIB}/src/greet.ts`, WORKSPACE[`${LIB}/src/greet.ts`].replace('hello', 'goodbye'));
   assert.deepEqual(run('--changed'), { status: 0, ran: 2 });
+});
+
+test('--changed runs a file again when a run ended early or an installed package was edited', () => {
+  const run = () => runTests('--changed', 'markdown-it-fwmd');
+  write('fixtures/a/input.md', 'a\n');
+  write(`${LIB}/test/a.test.mjs`, passing.replace('{}', "{ throw new Error('no'); }"));
+  write(`${LIB}/test/b.test.mjs`, passing.replace('{}', 'process.exit(0)'));
+  assert.equal(run().status, 1);
+  write(`${LIB}/test/a.test.mjs`, passing);
+  assert.equal(run().status, 1, 'b never finished, so it has not passed');
+  write(`${LIB}/test/b.test.mjs`, passing);
+  assert.deepEqual(run(), { status: 0, ran: 2 });
+  assert.deepEqual(run(), { status: 0, ran: 0 });
+  write('node_modules/small/index.js', 'exports.small = 2;\n');
+  assert.deepEqual(run(), { status: 0, ran: 2 });
+});
+
+test('a package without test files, or a name that is not a test file, fails', () => {
+  write('fixtures/a/input.md', 'a\n');
+  mkdirSync(at('packages/editor/test'), { recursive: true });
+  assert.equal(runTests('editor').status, 1);
+  write('packages/editor/test/helper.mjs', '');
+  assert.equal(runTests(at('packages/editor/test/helper.mjs')).status, 1);
 });

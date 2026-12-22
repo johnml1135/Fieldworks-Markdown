@@ -6,9 +6,9 @@ Builds do nothing when nothing changed, so there is no reason to skip one. The c
 
 | You want | Run | CPU s |
 |---|---|---|
-| One test file, with the packages it needs built | `npm test -- packages/editor/test/commands.test.mjs` | 1.2 |
-| One package's tests | `npm test -- editor` (or `markdown-it-fwmd`, `vscode`) | 12 (editor) |
-| Every test file your change can affect | `npm run test:changed` | 1.1 if nothing changed |
+| One test file, with the packages it needs built | `npm test -- packages/editor/test/commands.test.mjs` | from 1.4 |
+| One package's tests | `npm test -- editor` (or `markdown-it-fwmd`, `vscode`) | up to about 35 (editor), most of it random tests |
+| Every test file your change can affect | `npm run test:changed` | 1.2 if nothing changed |
 | One package built, with what it depends on | `npm run build -- editor` | about 6 after an edit, 0.4 if nothing changed |
 | The type check | `npm run typecheck` | 0.4 if nothing changed, about 7 the first time |
 
@@ -49,7 +49,7 @@ File times are never consulted, so switching branches is safe. A package is rebu
 
 On your machine all files of a package share one process, so jsdom and the packages load once. In CI each file has a process of its own, which costs about twice the CPU but shows a file that only passes because of another. So keep `before`, `after`, `beforeEach` and `afterEach` inside a `describe` or a test (at the top level of a file they would apply to every file), and put back any global a test changes. To run as CI does: `CI=1 npm test`. CI also runs the reader's scale test at full size.
 
-`npm run test:changed` leaves out a test file only if it passed before with the same content, the same package (sources, outputs, helpers), the same dependencies and the same fixtures. `npm test` always runs everything.
+`npm run test:changed` leaves out a test file only if it passed before with the same content, the same package (sources, outputs, helpers), the same fixtures and an untouched `node_modules`, and only if that run went to its end. `npm test` always runs everything.
 
 The conformance suite keeps Pandoc's answers in `.build/pandoc.json`, by the content of the program, filter, arguments and document. It runs `fwmd-html` for all fixtures in one Node process, and a few times on its own to check that the two agree.
 
