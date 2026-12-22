@@ -134,3 +134,15 @@ test('every character of generated documents maps to where it is written', () =>
   for (let seed = 1; seed <= 5 * SEEDS; seed++) characters += check(generate(seed), `seed ${seed}: `);
   assert.ok(characters > 100 * SEEDS, `${characters} characters`);
 });
+
+// #98, seed 820: the span sorts before the link and strikethrough around it, which do not close and open again.
+test('text after a span inside struck link text maps to where it is written', () => {
+  const src = '| a [~~b [c]{guid=a}~~{.v}](u) **![pic](p.jpg){.v}** word |\n|---|';
+  const { doc, sourceMap } = parseFwmd(src);
+  let at = -1;
+  doc.descendants((node, pos) => {
+    if (node.isText && node.text.includes('word')) at = pos + node.text.indexOf('word');
+  });
+  assert.equal(sourceMap.pmToMd(at), src.indexOf('word'));
+  assert.equal(sourceMap.mdToPm(src.indexOf('word')), at);
+});

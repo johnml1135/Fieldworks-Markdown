@@ -8,6 +8,7 @@ All notable changes to this package. It is versioned with the repository release
 - A range revealed across two gloss cells is reported as asked; before, the whole block was (#64).
 - `revealRange` scrolls only when the word itself is not on screen below the toolbar, and reaches it in a tall block inside a scrolling box of the host page. With `focus: false`, Source text that cannot be read no longer takes the focus (#80).
 - **Quick Fix** in a hover keeps the hover until the menu opens. When the fixes cannot be loaded, the menu says so (`getCodeActions` rejecting); before, nothing showed (#83).
+- Diagnostics, hovers and jumps point at the right text after a span inside struck or emphasised link text (#98).
 - A span whose text is also the label of a link or footnote definition is written with its first letter as a character reference (`[&#100;]{lang=fr}`), so that it is not read as that link or note (#89).
 - Text dragged out of a div, list or heading with a language, or copied out of one, keeps its language; a drag within it no longer nests a second div. Text dropped from another window is read where it lands, not where the caret is (#79).
 - Typing `**`, `*` or `~~` around a word that has a language keeps the language, and bold across the edge of a span with an id no longer writes the id twice (#79).

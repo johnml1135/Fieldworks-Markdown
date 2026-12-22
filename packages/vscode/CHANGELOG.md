@@ -11,6 +11,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - Rich Text Editor: after a quick fix or any edit that changes a length, the underlines on later words stay on their words until new diagnostics arrive (#87).
 - Rich Text Editor: `revealRange` without `preserveFocus` resolves once the editor has the keyboard, so a letter typed at once is no longer lost, for example after File > Revert File. A second reveal no longer resolves on the report of the first (#90, #64).
 - Rich Text Editor: a file just opened takes what you type, with no click first. An editor opened in the background leaves the keyboard where it is (#93).
+- Diagnostics, hovers and jumps point at the right text after a span inside struck or emphasised link text (#98).
 - A span whose text is also the label of a link or footnote definition is written with its first letter as a character reference (`[&#100;]{lang=fr}`), so that it is not read as that link or note (#89).
 - Text dragged out of a div, list or heading with a language, or copied out of one, keeps its language; a drag within it no longer nests a second div. Text dropped from another window is read where it lands, not where the caret is (#79).
 - Typing `**`, `*` or `~~` around a word that has a language keeps the language, and bold across the edge of a span with an id no longer writes the id twice (#79).
