@@ -312,6 +312,7 @@ export interface EditorStateOptions {
   getEditorMode?: () => EditorMode;
   setEditorMode?: (mode: EditorMode) => void;
   onExitCurrentToRich?: () => void;
+  openSourceBox?: (blockPos?: number | null) => void;
   withUiPlugins?: boolean;
   ignoreDiagnosticSourcesInVernacular?: readonly string[];
   getHover?: FwmdEditorHost['getHover'];
@@ -361,6 +362,7 @@ export function createFwmdEditorState(
             subscribeEditable: options.subscribeEditable,
             getSerialized: options.getSerialized ?? (() => null),
             onExitToRich: options.onExitCurrentToRich,
+            openSourceBox: options.openSourceBox,
           }),
         ]
       : []),
@@ -600,6 +602,9 @@ export function createFwmdEditor(
       getEditorMode: () => mode,
       setEditorMode: (next) => editor.setMode(next),
       onExitCurrentToRich: () => editor.setMode('rich'),
+      openSourceBox: (blockPos) => {
+        if (view && mode === 'current') dispatchModeSwitch(view, 'current', true, blockPos);
+      },
       withUiPlugins: true,
       ignoreDiagnosticSourcesInVernacular: ignoreDiagSources,
       getHover: host.getHover,
@@ -782,47 +787,62 @@ export function createFwmdEditor(
         }
       : null;
 
+  /**
+   * Tells the view its mode. In Current, the block of the caret, the focused cell or caption, or else the one
+   * at `blockPos`, shows its source, with the keyboard in it unless `focus` is false.
+   */
+  const dispatchModeSwitch = (
+    editorView: EditorView,
+    targetMode: EditorMode,
+    focus: boolean,
+    blockPos: number | null = null,
+  ): void => {
+    // Read where the caret is before the focus moves.
+    const toSource = targetMode === 'current';
+    const ctx = toSource && focus ? viewStateContext() : null;
+    let state = ctx ? readViewState(ctx) : null;
+    const focusedGlossPos = toSource ? getFocusedGlossPosOnView(editorView) : null;
+    const surfacePos = toSource ? focusedBlockPos(editorView) : null;
+    // Leaving a cell or caption writes it, so the transaction is made after that.
+    if (focus) editorView.focus();
+    let tr = editorView.state.tr.setMeta(setCurrentSourceModeMeta, targetMode);
+    if (toSource) {
+      const activePos = getActiveTopLevelBlock(editorView.state)?.pos;
+      // A block with no caret of its own, such as a gloss, is selected whole.
+      const selectionAt = (pos: number): Selection =>
+        editorView.state.doc.nodeAt(pos)!.isAtom
+          ? NodeSelection.create(editorView.state.doc, pos)
+          : Selection.near(editorView.state.doc.resolve(pos + 1));
+      if (focusedGlossPos !== null) {
+        tr = tr.setSelection(selectionAt(focusedGlossPos));
+      } else if (surfacePos !== null) {
+        tr = tr.setSelection(selectionAt(surfacePos));
+      } else if (blockPos !== null && blockPos !== activePos && editorView.state.doc.nodeAt(blockPos)) {
+        // A click on a part of a block that takes no caret, such as a gloss's labels.
+        tr = tr.setSelection(selectionAt(blockPos));
+        state = null;
+      } else if (activePos === undefined) {
+        const firstBody = getFirstBodyBlock(editorView.state.doc);
+        if (firstBody) tr = tr.setSelection(selectionAt(firstBody.pos));
+      }
+    }
+    const wholeNode = tr.selection instanceof NodeSelection;
+    editorView.dispatch(tr);
+    if (toSource && focus) {
+      const after = viewStateContext();
+      if (!after || !state) {
+        focusCurrentSource(editorView);
+        return;
+      }
+      const from = currentSourceOffset(after, Math.min(state.anchor, state.head));
+      const to = wholeNode ? from : currentSourceOffset(after, Math.max(state.anchor, state.head));
+      focusCurrentSource(editorView, from, Math.max(from, to));
+    }
+  };
+
   /** `focus: false` changes the mode and leaves the keyboard focus alone. */
   const switchMode = (nextMode: EditorMode, focus: boolean): void => {
     if (destroyed || mode === nextMode) return;
-    const dispatchModeSwitch = (editorView: EditorView, targetMode: EditorMode) => {
-      // Read where the caret is before the focus moves.
-      const toSource = targetMode === 'current';
-      const ctx = toSource && focus ? viewStateContext() : null;
-      const state = ctx ? readViewState(ctx) : null;
-      const focusedGlossPos = toSource ? getFocusedGlossPosOnView(editorView) : null;
-      const surfacePos = toSource ? focusedBlockPos(editorView) : null;
-      // Leaving a cell or caption writes it, so the transaction is made after that.
-      if (focus) editorView.focus();
-      let tr = editorView.state.tr.setMeta(setCurrentSourceModeMeta, targetMode);
-      if (toSource) {
-        if (focusedGlossPos !== null) {
-          tr = tr.setSelection(NodeSelection.create(editorView.state.doc, focusedGlossPos));
-        } else if (surfacePos !== null) {
-          tr = tr.setSelection(Selection.near(editorView.state.doc.resolve(surfacePos + 1)));
-        } else if (!getActiveTopLevelBlock(editorView.state)) {
-          const firstBody = getFirstBodyBlock(editorView.state.doc);
-          if (firstBody) {
-            const nextSel = firstBody.node.isAtom
-              ? NodeSelection.create(editorView.state.doc, firstBody.pos)
-              : Selection.near(
-                  editorView.state.doc.resolve(
-                    Math.min(firstBody.pos + 1, editorView.state.doc.content.size),
-                  ),
-                );
-            tr = tr.setSelection(nextSel);
-          }
-        }
-      }
-      editorView.dispatch(tr);
-      if (toSource && focus) {
-        const after = viewStateContext();
-        focusCurrentSource(
-          editorView,
-          after && state ? currentSourceOffset(after, Math.min(state.anchor, state.head)) : 0,
-        );
-      }
-    };
     if (nextMode === 'source' && host.onRequestNativeSource) {
       if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
         return;
@@ -864,7 +884,7 @@ export function createFwmdEditor(
           prevSerialize = parsed;
           pmText = nextText;
           view.updateState(createEditorState(parsed.doc));
-          dispatchModeSwitch(view, nextMode);
+          dispatchModeSwitch(view, nextMode, focus);
           syncToolbarOnView(view);
         }
         host.onModeChange?.(mode);
@@ -879,7 +899,7 @@ export function createFwmdEditor(
         syncFullSourceDom();
       }
       if (nextMode !== 'source') {
-        dispatchModeSwitch(view, nextMode);
+        dispatchModeSwitch(view, nextMode, focus);
       }
       syncToolbarOnView(view);
       if (prevMode === 'current' && nextMode === 'rich' && focus) {

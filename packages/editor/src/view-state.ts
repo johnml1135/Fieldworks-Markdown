@@ -10,7 +10,7 @@ import type { EditorView } from 'prosemirror-view';
 import { glossCellText, glossMorphPieces, morphsOfToken } from './gloss-model.js';
 import { LineIndex } from './lines.js';
 import { parseFwmd } from './parse.js';
-import { currentSourcePluginKey } from './plugins/current-source.js';
+import { blockPosOf, currentSourcePluginKey } from './plugins/current-source.js';
 import { scrollToReveal } from './reveal.js';
 import { serializeBlock, type SerializePrev } from './serialize.js';
 
@@ -350,12 +350,7 @@ export function currentSourceOffset(ctx: ViewStateContext, md: number): number {
 /** The position of the block that holds the focused cell, caption or box. */
 export function focusedBlockPos(view: EditorView): number | null {
   const active = view.dom.ownerDocument.activeElement;
-  if (!active || active === view.dom || !view.dom.contains(active)) return null;
-  let found: number | null = null;
-  view.state.doc.forEach((node, pos) => {
-    if (node.type.name !== 'front_matter' && view.nodeDOM(pos)?.contains(active)) found = pos;
-  });
-  return found;
+  return active && active !== view.dom && view.dom.contains(active) ? blockPosOf(view, active) : null;
 }
 
 export function readViewState(ctx: ViewStateContext): EditorViewState | null {

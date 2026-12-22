@@ -1351,6 +1351,57 @@ test('a gloss cell keeps its caret through a window switch and a redraw, and typ
   }
 });
 
+/** A page with the editor, and real clicks and keys for it. */
+async function withEditor(url, body) {
+  const { page, close } = await openPage(browserWsUrl, url, 1120, 820);
+  const tools = {
+    page,
+    wait: () => new Promise((r) => setTimeout(r, 120)),
+    // A real click, on the middle or the left edge of an element.
+    async click(selector, at = 'middle') {
+      const { x, y } = await page.eval(`
+        const el = document.querySelector(${JSON.stringify(selector)});
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return { x: ${at === 'start'} ? r.x + 1 : r.x + r.width / 2, y: r.y + r.height / 2 };
+      `);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      }
+      await tools.wait();
+    },
+    async mode(name) {
+      await page.eval(`
+        [...document.querySelectorAll('.fwmd-mode-btn')].find((b) => b.textContent.startsWith('${name}')).setAttribute('data-pick', '');
+      `);
+      await tools.click('.fwmd-mode-btn[data-pick]');
+      await page.eval(`document.querySelector('[data-pick]').removeAttribute('data-pick');`);
+    },
+    async type(text) {
+      for (const ch of text) {
+        await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch });
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
+      }
+      await tools.wait();
+    },
+    focused: () => page.eval('return document.activeElement.className;'),
+    async text() {
+      return page.eval(`
+        window.__sent = window.__sent.filter((m) => m.type !== 'flushDone');
+        window.postMessage({ type: 'flushRequest', id: 1 }, '*');
+        await new Promise((r) => setTimeout(r, 50));
+        return window.__sent.find((m) => m.type === 'flushDone').text;
+      `);
+    },
+  };
+  try {
+    await body(tools);
+    assert.deepEqual(await page.eval('return window.__errors;'), []);
+  } finally {
+    await close();
+  }
+}
+
 const UNIT_DOC = [
   '---',
   'fwmd: 1',
@@ -1381,55 +1432,7 @@ test('Current mode takes the keyboard, so typing never replaces a block; a leadi
   const file = join(tmpDir, 'units.html');
   writeFileSync(file, buildHarnessHtml({ text: UNIT_DOC }));
   const url = pathToFileURL(file).href;
-  const run = async (body) => {
-    const { page, close } = await openPage(browserWsUrl, url, 1120, 820);
-    const tools = {
-      page,
-      wait: () => new Promise((r) => setTimeout(r, 120)),
-      // A real click, on the middle or the left edge of an element.
-      async click(selector, at = 'middle') {
-        const { x, y } = await page.eval(`
-          const el = document.querySelector(${JSON.stringify(selector)});
-          el.scrollIntoView({ block: 'center' });
-          const r = el.getBoundingClientRect();
-          return { x: ${at === 'start'} ? r.x + 1 : r.x + r.width / 2, y: r.y + r.height / 2 };
-        `);
-        for (const type of ['mousePressed', 'mouseReleased']) {
-          await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
-        }
-        await tools.wait();
-      },
-      async mode(name) {
-        await page.eval(`
-          [...document.querySelectorAll('.fwmd-mode-btn')].find((b) => b.textContent.startsWith('${name}')).setAttribute('data-pick', '');
-        `);
-        await tools.click('.fwmd-mode-btn[data-pick]');
-        await page.eval(`document.querySelector('[data-pick]').removeAttribute('data-pick');`);
-      },
-      async type(text) {
-        for (const ch of text) {
-          await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch });
-          await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
-        }
-        await tools.wait();
-      },
-      focused: () => page.eval('return document.activeElement.className;'),
-      async text() {
-        return page.eval(`
-          window.__sent = window.__sent.filter((m) => m.type !== 'flushDone');
-          window.postMessage({ type: 'flushRequest', id: 1 }, '*');
-          await new Promise((r) => setTimeout(r, 50));
-          return window.__sent.find((m) => m.type === 'flushDone').text;
-        `);
-      },
-    };
-    try {
-      await body(tools);
-      assert.deepEqual(await page.eval('return window.__errors;'), []);
-    } finally {
-      await close();
-    }
-  };
+  const run = (body) => withEditor(url, body);
   const cell = (tier, morph = 0) => `[data-fwmd-cell="${tier}"][data-word="0"][data-morph="${morph}"]`;
 
   // From each place: Current, type, Rich, type. Nothing that was there goes away.
@@ -1542,4 +1545,183 @@ test('a copied footnote reference is in the plain text, and pastes into a code b
   } finally {
     await close();
   }
+});
+
+const CLICK_DOC = [
+  '---', 'fwmd: 1', 'vernacular: swh', 'analysis: en', '---', '',
+  'Intro para.', '',
+  '```{.gloss}', '\\tx ab cd', '\\mb ab cd', '\\ge house dog', '```', '',
+  '![Cap tion](x.png)', '',
+  '- one', '- two', '',
+  '```', 'code', '```', '',
+  '| a | b |', '|---|---|', '| c | d |', '',
+  '> quoted text', '',
+  '::: note', 'inside', '', 'second inside', '::::', '',
+  'start ' + 'wrapped words go on '.repeat(14) + 'finish', '',
+  'End para.', '',
+].join('\n');
+
+test('Current mode: a click opens the clicked block, arrows go between boxes, and a drag still selects', { skip: skipReason }, async () => {
+  // Each target, and the text of the source line the caret must be on.
+  const targets = [
+    [`byText('.ProseMirror li p', 'two')`, '- two'],
+    [`byText('.ProseMirror pre', 'code')`, 'code'],
+    [`byText('.ProseMirror td', 'd')`, '| c | d |'],
+    [`byText('.ProseMirror blockquote p', 'quoted text')`, '> quoted text'],
+    [`byText('.ProseMirror p', 'second inside')`, 'second inside'],
+    [`document.querySelector('[data-fwmd-cell="ge"]')`, '\\ge house dog'],
+    [`document.querySelector('.fwmd-caption')`, '![Cap tion](x.png)'],
+    [`byText('.ProseMirror p', 'End para.')`, 'End para.'],
+    [`byText('.ProseMirror p', 'Intro para.')`, 'Intro para.'],
+  ];
+  const find = (target) => `
+    const byText = (s, t) => [...document.querySelectorAll(s)].find(
+      (e) => e.textContent === t && !e.closest('.fwmd-current-source-card'));
+    const el = ${target};
+  `;
+  const pointIn = (page, target) =>
+    page.eval(`${find(target)}
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return { x: r.x + Math.min(r.width, 60) / 2, y: r.y + r.height / 2 };
+    `);
+  const boxLine = (page) =>
+    page.eval(`
+      const a = document.activeElement;
+      if (!a.classList.contains('fwmd-current-source-input')) return 'not in a box: ' + a.className;
+      const from = a.value.lastIndexOf('\\n', a.selectionStart - 1) + 1;
+      return a.value.slice(from).split('\\n')[0];
+    `);
+  const mouse = (page, type, at) =>
+    page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+  const press = async (page, key, windowsVirtualKeyCode = { ArrowUp: 38, ArrowDown: 40, Enter: 13, End: 35 }[key]) => {
+    // Enter puts a line break in the box only as a key with text.
+    const down = key === 'Enter' ? { type: 'keyDown', text: '\r' } : { type: 'rawKeyDown' };
+    await page.send('Input.dispatchKeyEvent', { ...down, key, code: key, windowsVirtualKeyCode });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode });
+  };
+
+  // On a short page, and on one long enough to scroll.
+  const filler = Array.from({ length: 30 }, (_, i) => `Filler ${i}.\n\n`).join('');
+  for (const [name, source] of [
+    ['short', CLICK_DOC],
+    ['scrolled', CLICK_DOC.replace('Intro para.', filler + 'Intro para.') + '\n' + filler],
+  ]) {
+    const file = join(tmpDir, `clicks-${name}.html`);
+    writeFileSync(file, buildHarnessHtml({ text: source }));
+    await withEditor(pathToFileURL(file).href, async ({ page, wait, click, mode, type, text }) => {
+      const clickOn = async (target) => {
+        const at = await pointIn(page, target);
+        await mouse(page, 'mousePressed', at);
+        await mouse(page, 'mouseReleased', at);
+        await wait();
+      };
+      await click('.fwmd-pm p');
+      await mode('Cur');
+      // Down the page and back, each click from another block's open box.
+      for (const [target, line] of [...targets, ...targets.slice(0, -1).reverse()]) {
+        await clickOn(target);
+        assert.equal(await boxLine(page), line, `${name}: ${target}`);
+      }
+      // What is typed lands in the clicked block.
+      await clickOn(targets.at(-1)[0]);
+      await clickOn(targets[0][0]);
+      await type('W');
+      await clickOn(targets[1][0]);
+      const now = await text();
+      assert.match(now, /- one\n- [a-z]*W[a-z]*\n\n```\ncode\n```/, name);
+    });
+  }
+
+  const file = join(tmpDir, 'arrows.html');
+  writeFileSync(file, buildHarnessHtml({ text: CLICK_DOC }));
+  await withEditor(pathToFileURL(file).href, async ({ page, wait, click, mode, type, text }) => {
+    const box = () =>
+      page.eval(`const a = document.activeElement; return [a.value.split('\\n')[0].slice(0, 9), a.selectionStart, a.value.length];`);
+    const arrow = async (key) => {
+      await press(page, key);
+      await wait();
+      return box();
+    };
+    await click('.fwmd-pm p');
+    await mode('Cur');
+    // The front matter has no box, so the first one stays.
+    assert.equal((await arrow('ArrowUp'))[0], 'Intro par');
+    const seen = [];
+    for (let i = 0; i < 24; i++) {
+      const [first, at] = await arrow('ArrowDown');
+      seen.push(first === 'start wra' ? `wrapped@${at > 0}` : first);
+    }
+    assert.deepEqual(
+      [...new Set(seen)],
+      ['```{.glos', '![Cap tio', '- one', '```', '| a | b |', '> quoted ', '::: note', 'wrapped@false', 'wrapped@true', 'End para.'],
+    );
+    // Up goes into the last line of the box before, and leaves a wrapped line only from its top.
+    const [, at, length] = await arrow('ArrowUp');
+    assert.equal(at, length);
+    const up = [];
+    for (let i = 0; i < 8 && up.at(-1) !== '::: note'; i++) up.push((await arrow('ArrowUp'))[0]);
+    assert.ok(up.length > 1 && up.at(-1) === '::: note', JSON.stringify(up));
+    assert.ok(up.slice(0, -1).every((first) => first === 'start wra'), JSON.stringify(up));
+
+    // While an input method composes, the arrows are its own.
+    const before = await box();
+    await press(page, 'ArrowUp', 229);
+    await wait();
+    assert.deepEqual(await box(), before);
+
+    // A box written as two blocks: Down goes past both.
+    await click('.fwmd-pm p');
+    await press(page, 'End');
+    await press(page, 'Enter');
+    await press(page, 'Enter');
+    await type('New.');
+    assert.equal((await arrow('ArrowDown'))[0], '```{.glos');
+    assert.equal((await arrow('ArrowUp'))[0], 'New.');
+    assert.match(await text(), /Intro para\.\n\nNew\.\n\n```\{\.gloss\}/);
+  });
+
+  // A double click below a tall box: the first press moves the page, and the second must not open what
+  // slid under the pointer.
+  const rows = Array.from({ length: 14 }, (_, i) => `| r${i} | x |`).join('\n');
+  const after = Array.from({ length: 8 }, (_, i) => `Below ${i}.`).join('\n\n');
+  const tall = join(tmpDir, 'double.html');
+  writeFileSync(tall, buildHarnessHtml({ text: `Intro para.\n\n| a | b |\n|---|---|\n${rows}\n\n${after}\n` }));
+  await withEditor(pathToFileURL(tall).href, async ({ page, wait, click, mode }) => {
+    await click('.fwmd-pm p');
+    await mode('Cur');
+    const open = await pointIn(page, `document.querySelector('.ProseMirror td')`);
+    await mouse(page, 'mousePressed', open);
+    await mouse(page, 'mouseReleased', open);
+    await wait();
+    const at = await pointIn(page, `byText('.ProseMirror p', 'Below 2.')`);
+    for (const clickCount of [1, 2]) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount });
+      }
+      await wait();
+    }
+    assert.equal(await boxLine(page), 'Below 2.');
+  });
+
+  // A drag over several blocks selects them, and typing replaces them.
+  await withEditor(pathToFileURL(file).href, async ({ page, wait, click, mode, type, text }) => {
+    await click('.fwmd-pm p');
+    await mode('Cur');
+    const from = await pointIn(page, targets[0][0]);
+    const to = await page.eval(`${find(targets[3][0])}
+      const r = el.getBoundingClientRect();
+      return { x: r.x + 20, y: r.y + r.height / 2 };
+    `);
+    await mouse(page, 'mousePressed', from);
+    await mouse(page, 'mouseMoved', { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
+    await mouse(page, 'mouseMoved', to);
+    await mouse(page, 'mouseReleased', to);
+    await wait();
+    const selected = await page.eval('return getSelection().toString();');
+    assert.ok(selected.includes('code') && selected.includes('qu'), JSON.stringify(selected));
+    await type('Z');
+    const now = await text();
+    assert.ok(now.includes('Z') && !now.includes('| c | d |'), JSON.stringify(now));
+  });
 });

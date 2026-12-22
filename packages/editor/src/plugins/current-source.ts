@@ -5,6 +5,7 @@ import {
   Plugin,
   PluginKey,
   Selection,
+  TextSelection,
 } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { highlightFwmd } from '../highlight.js';
@@ -39,9 +40,10 @@ interface FocusSnapshot {
 
 interface ActiveWidgetController {
   owner: symbol;
-  commit: (preserveFocus?: boolean) => boolean;
+  /** With `checkOnly`, says whether the box could be written, and shows why not. */
+  commit: (preserveFocus?: boolean, checkOnly?: boolean) => boolean;
   restoreFocus: (snapshot: FocusSnapshot) => void;
-  focus: (offset: number) => void;
+  focus: (from: number, to?: number) => void;
   setEditable: (editable: boolean) => void;
   destroy: () => void;
 }
@@ -128,8 +130,54 @@ export function commitCurrentSourceOnView(
  * Puts the caret in the source box. In Current mode the keyboard must not stay in the document: the block is
  * hidden there, and typing over a gloss or another block shown as one unit replaces all of it.
  */
-export function focusCurrentSource(view: EditorView, offset = 0): void {
-  activeWidgets.get(view)?.focus(offset);
+export function focusCurrentSource(view: EditorView, from = 0, to = from): void {
+  activeWidgets.get(view)?.focus(from, to);
+}
+
+/** The position of the top-level block whose element holds `target`; front matter is not one. */
+export function blockPosOf(view: EditorView, target: Node): number | null {
+  let found: number | null = null;
+  view.state.doc.forEach((node, pos) => {
+    if (node.type.name !== 'front_matter' && view.nodeDOM(pos)?.contains(target)) found = pos;
+  });
+  return found;
+}
+
+/**
+ * Whether the caret is on the first (`-1`) or last (`1`) line of the box as drawn, wrapped lines counted.
+ * Without layout, as in jsdom, only the line breaks count.
+ */
+function onEdgeLine(box: HTMLTextAreaElement, delta: 1 | -1): boolean {
+  const { value, selectionStart: caret } = box;
+  if ((delta < 0 ? value.slice(0, caret) : value.slice(caret)).includes('\n')) return false;
+  const start = value.lastIndexOf('\n', caret - 1) + 1;
+  const end = value.indexOf('\n', caret);
+  const line = value.slice(caret === 0 ? 0 : start, end < 0 ? value.length : end);
+  const column = caret - (caret === 0 ? 0 : start);
+  const doc = box.ownerDocument;
+  const style = doc.defaultView?.getComputedStyle(box);
+  if (!line || !style || !box.clientWidth) return true;
+  // A copy of the line, laid out as the box lays it out.
+  const copy = doc.createElement('div');
+  for (const name of [
+    'font', 'letter-spacing', 'word-spacing', 'line-height', 'padding', 'overflow-wrap', 'word-break',
+    'tab-size', 'direction', 'text-indent', 'text-transform', 'box-sizing',
+  ]) {
+    copy.style.setProperty(name, style.getPropertyValue(name));
+  }
+  Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap' });
+  copy.style.width = `${box.clientWidth}px`;
+  box.parentElement!.appendChild(copy);
+  const top = (at: number): number => {
+    const mark = doc.createElement('span');
+    mark.textContent = line[at] ?? '\u200b';
+    copy.replaceChildren(line.slice(0, at), mark, line.slice(at + 1));
+    return mark.offsetTop;
+  };
+  const edge = delta < 0 ? top(0) : top(line.length - 1);
+  const onIt = (delta > 0 && column >= line.length) || top(column) === edge;
+  copy.remove();
+  return onIt;
 }
 
 function getBlockMarkdown(node: PmNode, serialized: SerializePrev | null): string {
@@ -156,12 +204,16 @@ export interface CurrentSourcePluginOptions {
   subscribeEditable?: (cb: () => void) => () => void;
   getSerialized: () => SerializePrev | null;
   onExitToRich?: () => void;
+  /** Opens the box of the block the caret or the focused cell is in, or of the one at `blockPos`. */
+  openSourceBox?: (blockPos?: number | null) => void;
 }
 
 export function currentSourcePlugin(
   options: CurrentSourcePluginOptions,
 ): Plugin<CurrentSourceState> {
   const pluginOwner = Symbol('fwmd-current-source-owner');
+  // The mouse is down in the document. Nothing may move until it is up, or the release lands on another block.
+  let pressing = false;
   return new Plugin<CurrentSourceState>({
     key: currentSourcePluginKey,
     state: {
@@ -186,6 +238,7 @@ export function currentSourcePlugin(
           }
           return prev;
         }
+        if (pressing && !tr.docChanged && nextMode === undefined && nextLock === undefined) return prev;
         if (nextMode !== undefined || tr.docChanged) {
           return {
             mode,
@@ -261,7 +314,7 @@ export function currentSourcePlugin(
               }
             };
 
-            const commit = (preserveFocus = false): boolean => {
+            const commit = (preserveFocus = false, checkOnly = false): boolean => {
               if (committed) {
                 setLocked(false);
                 return true;
@@ -299,6 +352,8 @@ export function currentSourcePlugin(
                 hlHandle.textarea.focus();
                 return false;
               }
+
+              if (checkOnly) return true;
 
               const savedFocus: FocusSnapshot | null =
                 preserveFocus && doc.activeElement === hlHandle.textarea
@@ -358,10 +413,24 @@ export function currentSourcePlugin(
                 errorEl.hidden = true;
               },
               onBlur() {
-                commit(false);
+                // A press on another block writes the box at the release.
+                if (!pressing) commit(false);
               },
               onKeyDown(e) {
-                if (e.key === 'Escape') {
+                const delta = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+                const box = hlHandle.textarea;
+                if (
+                  delta &&
+                  !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) &&
+                  // Arrows belong to the input method while it composes.
+                  !(e.isComposing || e.keyCode === 229) &&
+                  box.selectionStart === box.selectionEnd &&
+                  onEdgeLine(box, delta)
+                ) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  step(delta);
+                } else if (e.key === 'Escape') {
                   e.preventDefault();
                   e.stopPropagation();
                   if (commit(false)) {
@@ -377,6 +446,29 @@ export function currentSourcePlugin(
               },
             });
             hlHandle.setValue(initialRaw);
+
+            /** Writes this box and opens the next block's at its start, or the previous one's at its end. */
+            const step = (delta: 1 | -1) => {
+              const block = currentSourcePluginKey.getState(view.state)?.activeBlock;
+              if (!block) return;
+              const old = view.state.doc;
+              const beside = old.resolve(delta > 0 ? block.pos + block.node.nodeSize : block.pos);
+              const neighbour = delta > 0 ? beside.nodeAfter : beside.nodeBefore;
+              if (!neighbour || neighbour.type.name === 'front_matter') return;
+              if (!commit(false)) return;
+              // The box may have been written as more or fewer blocks; what follows it moved by the difference.
+              const after = view.state.doc;
+              const at = delta > 0 ? beside.pos + after.content.size - old.content.size : beside.pos;
+              const $at = after.resolve(at);
+              const target = delta > 0 ? $at.nodeAfter : $at.nodeBefore;
+              if (!target) return;
+              const pos = delta > 0 ? at : at - target.nodeSize;
+              const selection = target.isAtom
+                ? NodeSelection.create(after, pos)
+                : Selection.near(after.resolve(pos + 1));
+              view.dispatch(view.state.tr.setSelection(selection).setMeta(setCurrentSourceModeMeta, 'current'));
+              focusCurrentSource(view, delta > 0 ? 0 : Number.MAX_SAFE_INTEGER);
+            };
 
             card.appendChild(header);
             card.appendChild(hlHandle.wrapper);
@@ -398,10 +490,10 @@ export function currentSourcePlugin(
                 hlHandle.autoSize();
                 hlHandle.syncScroll();
               },
-              focus(offset) {
-                const at = Math.max(0, Math.min(hlHandle.textarea.value.length, offset));
+              focus(from, to = from) {
+                const within = (at: number) => Math.max(0, Math.min(hlHandle.textarea.value.length, at));
                 hlHandle.textarea.focus();
-                hlHandle.textarea.setSelectionRange(at, at);
+                hlHandle.textarea.setSelectionRange(within(from), within(to));
               },
               setEditable(editable) {
                 hlHandle.setReadOnly(!editable);
@@ -446,18 +538,6 @@ export function currentSourcePlugin(
 
         return DecorationSet.create(state.doc, [hiddenDeco, widgetDeco]);
       },
-      handleDOMEvents: {
-        mousedown(view, event) {
-          const ps = currentSourcePluginKey.getState(view.state);
-          if (!ps || ps.mode !== 'current') return false;
-          const ctrl = activeWidgets.get(view);
-          if (ctrl && ctrl.owner === pluginOwner && !ctrl.commit(false)) {
-            event.preventDefault();
-            return true;
-          }
-          return false;
-        },
-      },
     },
     view(editorView) {
       const unsub = options.subscribeEditable?.(() => {
@@ -466,23 +546,98 @@ export function currentSourcePlugin(
           ctrl.setEditable(options.isEditable());
         }
       });
+      const dom = editorView.dom;
+      const doc = dom.ownerDocument;
+      const inCurrent = () => currentSourcePluginKey.getState(editorView.state)?.mode === 'current';
+      let clicked: number | null = null;
+      const ends = ['mouseup', 'dragend', 'pointercancel'] as const;
+
+      const release = () => {
+        for (const name of ends) doc.removeEventListener(name, release, true);
+        // After ProseMirror and the browser have placed the selection.
+        setTimeout(() => {
+          if (!pressing) return;
+          pressing = false;
+          if (editorView.isDestroyed || !inCurrent()) return;
+          const before = editorView.state;
+          const { selection } = before;
+          const several =
+            !selection.empty &&
+            !(selection instanceof NodeSelection) &&
+            selection.$anchor.index(0) !== selection.$head.index(0);
+          const block = currentSourcePluginKey.getState(before)?.activeBlock;
+          const end = block ? block.pos + block.node.nodeSize : 0;
+          activeWidgets.get(editorView)?.commit(false);
+          const after = editorView.state.doc;
+          if (after !== before.doc) {
+            // Writing the box moved what follows it, and selected the block written.
+            const move = (pos: number) => (pos >= end ? pos + after.content.size - before.doc.content.size : pos);
+            if (clicked !== null) clicked = move(clicked);
+            const moved =
+              selection instanceof NodeSelection
+                ? NodeSelection.create(after, move(selection.from))
+                : TextSelection.between(after.resolve(move(selection.anchor)), after.resolve(move(selection.head)));
+            editorView.dispatch(editorView.state.tr.setSelection(moved));
+          }
+          // A selection over several blocks stays in the document, to be copied or replaced.
+          if (!several) options.openSourceBox?.(clicked);
+        }, 0);
+      };
+
+      const onMouseDown = (event: MouseEvent) => {
+        const target = event.target as Element;
+        // The second press of a double click comes after the first one's box has moved the page under the
+        // pointer, so it keeps to that box. In the box itself it selects a word, as usual.
+        if (event.detail > 1 && inCurrent() && !target.closest('.fwmd-current-source-card')) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        if (event.button !== 0 || !inCurrent() || target.closest('.fwmd-current-source-card')) return;
+        const ctrl = activeWidgets.get(editorView);
+        const onControl = !!target.closest('button, input, select, .fwmd-frontmatter');
+        // A box that cannot be read back keeps the focus, and says why.
+        if (ctrl && ctrl.owner === pluginOwner && !ctrl.commit(false, !onControl)) {
+          event.preventDefault();
+          return;
+        }
+        if (onControl) return;
+        pressing = true;
+        clicked = blockPosOf(editorView, target);
+        for (const name of ends) doc.addEventListener(name, release, true);
+      };
+
+      // Escape from a cell or a caption, or from the document, goes to the block's source box.
+      const onKeyDown = (event: KeyboardEvent) => {
+        const target = event.target as Element;
+        if (event.key !== 'Escape' || event.isComposing || !inCurrent() || !options.openSourceBox) return;
+        const blockPos = target === dom ? null : blockPosOf(editorView, target);
+        if (target !== dom && (blockPos === null || target.closest('.fwmd-current-source-card'))) return;
+        event.preventDefault();
+        event.stopPropagation();
+        options.openSourceBox(blockPos);
+      };
+
+      dom.addEventListener('mousedown', onMouseDown, true);
+      dom.addEventListener('keydown', onKeyDown, true);
+
       return {
         update(current, prevState) {
-          // Clicking or arrowing onto a block shown as one unit selects all of it.
+          // The keyboard does not stay in the document: the caret's block is hidden there.
           const { selection } = current.state;
-          if (!(selection instanceof NodeSelection) || selection.eq(prevState.selection)) return;
-          const block = currentSourcePluginKey.getState(current.state)?.activeBlock?.node;
-          // A click gives the document the focus only after it has selected.
+          if (pressing || selection.eq(prevState.selection)) return;
+          if (!selection.empty && !(selection instanceof NodeSelection)) return;
           setTimeout(() => {
-            // The same click can then move the selection within the block, so compare blocks.
-            const ps = currentSourcePluginKey.getState(current.state);
-            if (ps?.mode === 'current' && ps.activeBlock?.node === block && current.hasFocus()) {
-              focusCurrentSource(current);
+            if (!current.isDestroyed && inCurrent() && current.state.selection.eq(selection) && current.hasFocus()) {
+              options.openSourceBox?.();
             }
           }, 0);
         },
         destroy() {
           unsub?.();
+          dom.removeEventListener('mousedown', onMouseDown, true);
+          dom.removeEventListener('keydown', onKeyDown, true);
+          for (const name of ends) doc.removeEventListener(name, release, true);
           const ctrl = activeWidgets.get(editorView);
           if (ctrl && ctrl.owner === pluginOwner) {
             ctrl.destroy();
