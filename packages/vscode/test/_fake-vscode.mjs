@@ -137,7 +137,7 @@ export class Document {
 export function fakeVscode() {
   const changed = new EventEmitter();
   const documents = new Map();
-  const log = { errors: [], commands: [], applied: [], fileOperations: [], contentChanges: [] };
+  const log = { errors: [], warnings: [], commands: [], applied: [], fileOperations: [], contentChanges: [] };
   /** Set to make `applyEdit` refuse, as VS Code does for a read-only or changed file. */
   const faults = { rejectApply: false };
   const commands = new Map();
@@ -161,6 +161,7 @@ export function fakeVscode() {
       onDidChangeVisibleTextEditors: () => ({ dispose() {} }),
       tabGroups: { all: [], activeTabGroup: {} },
       showErrorMessage: (m) => log.errors.push(m),
+      showWarningMessage: (m) => log.warnings.push(m),
     },
     workspace: {
       fs: { isWritableFileSystem: () => true },

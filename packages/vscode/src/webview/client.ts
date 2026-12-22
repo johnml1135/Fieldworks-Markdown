@@ -313,8 +313,8 @@ export function mountWebviewClient(
       },
       onViewStateChange: scheduleViewState,
       onRewrite(block) {
-        const key = JSON.stringify([block.type, block.line, block.removed]);
-        host.postMessage({ type: 'rewritten', key, message: describeRewrite(block) });
+        const { type, line, removed, before, after } = block;
+        host.postMessage({ type: 'rewritten', block: type, line, removed, before, after, message: describeRewrite(block) });
       },
       runCodeAction(id) {
         host.postMessage({ type: 'runCodeAction', id });
