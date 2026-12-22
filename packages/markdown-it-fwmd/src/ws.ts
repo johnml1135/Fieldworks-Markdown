@@ -43,17 +43,19 @@ const SCRIPT_FONT: { [script: string]: string } = {
 };
 const IPA_FONT = 'Doulos SIL';
 
-// Step 3: the language's likely script from SIL langtags (generated: likely-script.ts), built on first use.
+// Step 3: the likely script of the language (in its region) from SIL langtags (generated: likely-script.ts), built on first use.
 let likely: Map<string, string> | undefined;
-function likelyScript(lang: string): string | undefined {
+function likelyScript(lang: string, region = ''): string | undefined {
   if (!likely) {
     likely = new Map();
     for (const [script, langs] of Object.entries(LIKELY_SCRIPT_DATA)) for (const l of langs.split(' ')) likely.set(l, script);
   }
-  return likely.get(lang.toLowerCase());
+  const l = lang.toLowerCase();
+  // The region is the two letters or three digits directly after the language.
+  return (/^([a-z]{2}|\d{3})$/i.test(region) ? likely.get(`${l}-${region.toUpperCase()}`) : undefined) ?? likely.get(l);
 }
 
-// The script (explicit subtag, else the language's likely script) and whether the tag has the fonipa variant.
+// The script (explicit subtag, else the likely script of language and region, else of language) and whether the tag has the fonipa variant.
 function scriptOf(tag: string): { script?: string; ipa: boolean } {
   const parts = tag.split('-');
   if (parts[0].toLowerCase() === 'x') return { ipa: false }; // private use: nothing is known
@@ -65,7 +67,7 @@ function scriptOf(tag: string): { script?: string; ipa: boolean } {
     if (!script && /^[A-Za-z]{4}$/.test(p) && !/^Qa[a-b][a-x]$/i.test(p)) script = p[0].toUpperCase() + p.slice(1).toLowerCase();
     else if (p.toLowerCase() === 'fonipa') ipa = true;
   }
-  if (!script) script = likelyScript(parts[0]);
+  if (!script) script = likelyScript(parts[0], parts[1]);
   return { script, ipa };
 }
 
