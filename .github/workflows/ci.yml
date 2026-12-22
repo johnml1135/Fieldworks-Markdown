@@ -39,6 +39,8 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm test
+        env:
+          FWMD_FUZZ_SEEDS: "1000" # see docs/building.md
       - name: Install Pandoc ${{ env.PANDOC_VERSION }}
         run: |
           curl -fsSL -o "$RUNNER_TEMP/pandoc.deb" \

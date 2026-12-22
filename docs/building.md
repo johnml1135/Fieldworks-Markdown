@@ -1,0 +1,56 @@
+# Building and testing
+
+Builds do nothing when nothing changed, so there is no reason to skip one. The costs below are CPU seconds (user plus system) on the shared 20-core machine.
+
+## While you work
+
+| You want | Run | CPU s |
+|---|---|---|
+| One test file, with the packages it needs built | `npm test -- packages/editor/test/commands.test.mjs` | 1.2 |
+| One package's tests | `npm test -- editor` (or `markdown-it-fwmd`, `vscode`) | 12 (editor) |
+| Every test file your change can affect | `npm run test:changed` | 1.1 if nothing changed |
+| One package built, with what it depends on | `npm run build -- editor` | about 6 after an edit, 0.4 if nothing changed |
+| The type check | `npm run typecheck` | 0.4 if nothing changed, about 7 the first time |
+
+Before review, once:
+
+```sh
+npm test && npm run typecheck
+PANDOC=/path/to/pandoc .venv/bin/pytest conformance
+```
+
+`npm test` builds first, and the build type checks `markdown-it-fwmd` and the editor; do not run `npm run build` before it. The Chromium and Electron tests (`npm run test:smoke`) run in CI on every pull request; run them locally only when you change what they cover, and never on a real display (`xvfb-run`).
+
+On a machine that runs stile, put every one of these behind it: `stile run --class normal --name fwmd-<what> -- <command>`. One run at a time.
+
+## Random tests
+
+A test that tries random documents or edits takes its number of seeds from `FWMD_FUZZ_SEEDS`, whatever the package, and defaults to at most 200:
+
+```js
+const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
+```
+
+Run the big count once before review, on the file you changed: `FWMD_FUZZ_SEEDS=5000 stile run --class background --name fwmd-fuzz -- npm test -- <file>`. CI runs 1,000 seeds, not the big count. For the editor's structural-edit test 5,000 seeds took 79 CPU seconds, so 1,000 cost CI about a quarter of a minute and 5,000 would cost it more than a minute for each such test.
+
+## How the build decides
+
+`scripts/build.mjs` keeps a record per package in `.build/`: the content hash of everything the last build read (sources, configs, `package.json` files, the lockfile, what npm installed, each dependency file the compiler opened, the script itself, the Node version) and of everything it wrote.
+
+- All the same: nothing runs.
+- Only the content of source files or dependencies changed: `tsc` runs incrementally, or esbuild bundles again.
+- Anything else, including an output that is missing, altered or left over, or a build that was interrupted: that package is built from nothing.
+
+File times are never consulted, so switching branches is safe. A package is rebuilt when a file it reads changes, so a change to `markdown-it-fwmd` that leaves its `.d.ts` files alone does not recompile the editor. `scripts/scripts.test.mjs` (`npm run test:scripts`, in CI when `scripts/` or the lockfile changes) checks each of these rules. Deleting `.build/` is always safe.
+
+`npm run build:extension` builds only what a loadable `packages/vscode` needs, with no type check, for another project that uses a pinned commit after `npm ci`. The extension is byte for byte the one `npm run build` makes.
+
+## How the tests run
+
+On your machine all files of a package share one process, so jsdom and the packages load once. In CI each file has a process of its own, which costs about twice the CPU but shows a file that only passes because of another. So keep `before`, `after`, `beforeEach` and `afterEach` inside a `describe` or a test (at the top level of a file they would apply to every file), and put back any global a test changes. To run as CI does: `CI=1 npm test`. CI also runs the reader's scale test at full size.
+
+`npm run test:changed` leaves out a test file only if it passed before with the same content, the same package (sources, outputs, helpers), the same dependencies and the same fixtures. `npm test` always runs everything.
+
+The conformance suite keeps Pandoc's answers in `.build/pandoc.json`, by the content of the program, filter, arguments and document. It runs `fwmd-html` for all fixtures in one Node process, and a few times on its own to check that the two agree.
+
+In CI every run starts from a clean checkout, so nothing there comes from a record.

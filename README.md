@@ -57,6 +57,7 @@ See example [(1)](#ex-palit).
 | `spec/fwmd.md` | Normative specification by conformance level, linked to fixtures |
 | `GLOSSARY.md` | Domain vocabulary for FWMD documents, writing systems, and editor concepts |
 | `docs/adr/` | Architecture Decision Records (`0001`–`0007`: core, Pandoc/MyST, minimal code, gloss fence, resolution, diagnostic columns, phased VS Code extension) |
+| `docs/building.md` | Building and testing: which command to run, what it costs, how the incremental build works |
 | `docs/fwmd-decisions.md` | Owner design decisions behind the spec |
 | `fixtures/` | Conformance cases (`input.md`, `expected.html`, optional `expected-errors.json`; `status.yaml`) |
 | `filters/fwmd.lua` | Pandoc Lua filter: render and check (Pandoc, Motif CLI) |
@@ -83,14 +84,13 @@ Needs Node 24+ (or 22+ for `markdown-it-fwmd` standalone), plus Pandoc 3.14 and 
 
 ```sh
 npm install
-npm run build
+npm test              # builds what changed, then the unit + real-DOM suite across all 3 packages
 npm run typecheck
-npm test              # fast (~3s) unit + real-DOM suite across all 3 packages
 FWMD_BENCH=1 npm test # includes the full 1 MB editor performance benchmark
 npm run test:smoke    # Chromium CDP geometry check + VS Code Electron E2E smoke suite
 ```
 
-Individual smoke targets are available as `npm run test:browser` and `npm run test:electron`.
+[`docs/building.md`](docs/building.md) has the cheaper commands for everyday work (one file, one package, only what a change affects) and how the incremental build decides. Individual smoke targets are available as `npm run test:browser` and `npm run test:electron`.
 
 To run the Pandoc/Python conformance matrix:
 
