@@ -62,6 +62,18 @@ def test_valid_fixture_is_clean(case, checker):
     assert CHECKERS[checker](FIX / case / "input.md") == []
 
 
+@pytest.mark.parametrize("flag,case", [("--html", "l2-gloss-basic"), ("--check", "l2-gloss-basic"),
+                                       ("--check", "l1-check-bad-tag")])
+def test_cli_process(flag, case):
+    """The other tests run the CLI many times in one process; a process of its own must answer the same."""
+    from impls import MDIT_CLI, mdit, run
+
+    path = FIX / case / "input.md"
+    alone, batched = run(["node", MDIT_CLI, flag, path]), mdit(flag, path)
+    assert (alone.returncode, alone.stdout, alone.stderr) == (batched.returncode, batched.stdout, batched.stderr)
+    assert (alone.returncode == 1) == (case == "l1-check-bad-tag")
+
+
 def _latex(case):
     from impls import DIALECT, FILTER, PANDOC, run
 
