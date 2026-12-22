@@ -1,3 +1,4 @@
+import { loadedSince } from '../meta.js';
 import { redo, undo } from 'prosemirror-history';
 import { type Command, Plugin, PluginKey } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
@@ -944,7 +945,12 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       syncState(editorView);
 
       return {
-        update(view) {
+        update(view, prevState) {
+          if (loadedSince(view.state, prevState)) {
+            closeDropdown();
+            linkPopover?.close();
+            menuSearch?.close();
+          }
           syncState(view);
         },
         destroy() {

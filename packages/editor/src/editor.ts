@@ -1,7 +1,7 @@
 import { baseKeymap, chainCommands, exitCode } from 'prosemirror-commands';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
-import { history, redo, undo } from 'prosemirror-history';
+import { closeHistory, history, isHistoryTransaction, redo, undo } from 'prosemirror-history';
 import {
   InputRule,
   inputRules,
@@ -81,9 +81,16 @@ import {
 } from './plugins/ws-decorations.js';
 import { readViewState, selectInSurface, type ViewStateContext } from './view-state.js';
 import { fwmdSchema } from './schema.js';
-import { serializeFwmd, type SerializePrev, type TextChange } from './serialize.js';
-
-const APPLY_EDITS_META = 'fwmd-apply-edits';
+import {
+  assembleDoc,
+  serializeFwmd,
+  textStateOf,
+  type SerializePrev,
+  type TextChange,
+} from './serialize.js';
+import { SourceStep } from './history-source.js';
+import { APPLY_EDITS_META, loadCountPlugin, SOURCE_HINTS_META } from './meta.js';
+import { replaceDocument } from './replace-document.js';
 
 function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff;
@@ -233,6 +240,12 @@ function buildFwmdKeymap() {
   });
 }
 
+interface Reload {
+  parsed?: ParsedDoc;
+  silent: boolean;
+  changes?: TextChange[];
+}
+
 function applyTextChanges(src: string, changes: readonly TextChange[]): string {
   const sorted = [...changes].sort((a, b) => b.from - a.from);
   let out = src;
@@ -271,6 +284,7 @@ export function createFwmdEditorState(
   const editableFn = options.isEditable ?? (() => true);
   const plugins = [
     history(),
+    loadCountPlugin(),
     ...(options.withUiPlugins
       ? [
           slashMenuPlugin({
@@ -454,6 +468,75 @@ export function createFwmdEditor(
     }
   };
 
+  /**
+   * Replaces the document with `parsed` as one step of the history, touching only the blocks that
+   * differ, so that marks elsewhere and the caret stay. The host is told unless the change is its own.
+   */
+  const load = (parsed: ParsedDoc, silent: boolean, changes?: TextChange[]) => {
+    if (!view || !prevSerialize) return;
+    const tr = replaceDocument(view.state, parsed.doc).setMeta(APPLY_EDITS_META, {
+      parsed,
+      silent,
+      changes,
+    } satisfies Reload);
+    const step = tr.steps.length === 0 ? SourceStep.between(textStateOf(prevSerialize), textStateOf(parsed)) : null;
+    if (step) tr.step(step);
+    if (tr.steps.length === 0) return;
+    view.dispatch(closeHistory(tr));
+    view.dispatch(closeHistory(view.state.tr));
+  };
+
+  /** Gives the source box new text, keeping its caret and selection on the same characters. */
+  const setSourceText = (text: string) => {
+    if (!fullSourceHandle) return;
+    const { textarea } = fullSourceHandle;
+    const { selectionStart, selectionEnd } = textarea;
+    const before = textarea.value;
+    fullSourceHandle.setValue(text);
+    // The box holds LF line endings, so compare what it holds rather than what it was given.
+    const changes = computeMinimalChanges(before, textarea.value);
+    const move = (at: number) => {
+      let shift = 0;
+      for (const c of changes) {
+        if (at <= c.from) break;
+        if (at < c.to) return c.from + shift + c.insert.length;
+        shift += c.insert.length - (c.to - c.from);
+      }
+      return at + shift;
+    };
+    textarea.setSelectionRange(move(selectionStart), move(selectionEnd));
+  };
+
+  /**
+   * What was typed in the source box becomes a step of its own before the text is changed from
+   * outside, so that undoing that change does not also undo the typing.
+   */
+  const takeSourceTyping = (typed: string) => {
+    if (!prevSerialize || typed === pmText) return;
+    const parsed = parseFwmd(typed);
+    if (parsed.ok) load(parsed, true);
+  };
+
+  /** Undoes or redoes one step if that gives exactly `text`. */
+  const followHistory = (text: string): boolean => {
+    if (!view || !prevSerialize) return false;
+    for (const command of [undo, redo]) {
+      let found: Transaction | null = null;
+      command(view.state, (tr) => {
+        found = tr;
+      });
+      const tr = found as Transaction | null;
+      if (!tr) continue;
+      let state = textStateOf(prevSerialize);
+      for (const step of tr.steps) if (step instanceof SourceStep) state = step.applyTo(state);
+      if (assembleDoc(tr.doc, state, prevSerialize).markdown !== text) continue;
+      // `currentText` already holds `text`, so the host is not told of its own change.
+      view.dispatch(tr.setMeta(APPLY_EDITS_META, { silent: true }));
+      return true;
+    }
+    return false;
+  };
+
   const createEditorState = (docNode: PmNode): EditorState =>
     createFwmdEditorState(docNode, {
       hostWs,
@@ -577,40 +660,49 @@ export function createFwmdEditor(
       },
       dispatchTransaction(tr: Transaction) {
         if (!view || destroyed) return;
-        if (!isEditable && tr.docChanged && !tr.getMeta(APPLY_EDITS_META)) {
+        const reload = tr.getMeta(APPLY_EDITS_META) as Reload | undefined;
+        if (!isEditable && tr.docChanged && !reload) {
           return;
         }
-        const nextState = view.state.apply(tr);
+        const applied = view.state.applyTransaction(tr);
+        let nextState = applied.state;
+        const changed = applied.transactions.some((t) => t.docChanged);
+        const prev = prevSerialize;
+        let serialized: ReturnType<typeof assembleDoc> | null = null;
+
+        if (changed && prev) {
+          if (isHistoryTransaction(tr)) {
+            let state = textStateOf(prev);
+            for (const step of tr.steps) if (step instanceof SourceStep) state = step.applyTo(state);
+            if (state.blocks.length === nextState.doc.childCount) {
+              serialized = assembleDoc(nextState.doc, state, prev);
+            }
+          }
+          if (reload?.parsed) {
+            serialized = assembleDoc(nextState.doc, textStateOf(reload.parsed), prev);
+          } else if (!serialized) {
+            const written = serializeFwmd(nextState.doc, prev, tr.getMeta(SOURCE_HINTS_META));
+            serialized = written;
+            for (const block of written.rewritten) host.onRewrite?.(block);
+          }
+          const recorded = isHistoryTransaction(tr) || tr.steps.some((s) => s instanceof SourceStep);
+          const step = recorded ? null : SourceStep.between(textStateOf(prev), textStateOf(serialized));
+          // Part of the same transaction, so that the history keeps it in the same event.
+          if (step) nextState = view.state.applyTransaction(tr.step(step)).state;
+          prevSerialize = serialized;
+        }
+
         view.updateState(nextState);
 
-        if (tr.docChanged && prevSerialize) {
-          const applyEditsData = tr.getMeta(APPLY_EDITS_META) as
-            | { parsed: ParsedDoc; text: string; changes: TextChange[] }
-            | undefined;
-
-          if (applyEditsData) {
-            prevSerialize = applyEditsData.parsed;
-            currentText = applyEditsData.text;
-            lastEmittedText = currentText;
-            pmText = currentText;
+        if (changed && serialized) {
+          const text = serialized.markdown;
+          const changes = isHistoryTransaction(tr) ? computeMinimalChanges(currentText, text) : serialized.blockChanges;
+          currentText = text;
+          lastEmittedText = text;
+          pmText = text;
+          if (!reload?.silent) {
             version++;
-            host.onChange?.({
-              text: currentText,
-              changes: applyEditsData.changes,
-              version,
-            });
-          } else {
-            const serialized = serializeFwmd(nextState.doc, prevSerialize);
-            prevSerialize = serialized;
-            currentText = serialized.markdown;
-            lastEmittedText = currentText;
-            pmText = currentText;
-            version++;
-            host.onChange?.({
-              text: serialized.markdown,
-              changes: serialized.blockChanges,
-              version,
-            });
+            host.onChange?.({ text, changes: reload?.changes ?? changes, version });
           }
         }
         if (tr.selectionSet || tr.docChanged) host.onViewStateChange?.();
@@ -692,14 +784,14 @@ export function createFwmdEditor(
         fullSourceHandle.destroy();
         fullSourceHandle = null;
         fullSourceDirty = false;
-        prevSerialize = parsed;
         currentText = nextText;
         lastEmittedText = nextText;
-        pmText = nextText;
         mode = nextMode;
         syncWrapperClasses();
         if (view) {
           view.dom.style.display = '';
+          prevSerialize = parsed;
+          pmText = nextText;
           view.updateState(createEditorState(parsed.doc));
           dispatchModeSwitch(view, nextMode);
           syncToolbarOnView(view);
@@ -737,6 +829,11 @@ export function createFwmdEditor(
 
     setText(text: string): void {
       if (destroyed || text === currentText) return;
+      if (mode === 'source' && fullSourceHandle) {
+        const box = fullSourceHandle.getValue();
+        // The box holds LF line endings whatever the text has.
+        takeSourceTyping(!fullSourceDirty ? currentText : prevSerialize?.eol === '\r\n' ? box.replace(/\n/g, '\r\n') : box);
+      }
       clearFullSourceTimer();
       fullSourceDirty = false;
       currentText = text;
@@ -755,13 +852,12 @@ export function createFwmdEditor(
         return;
       }
 
-      prevSerialize = parsed;
-      pmText = text;
       version++;
-      view.updateState(createEditorState(parsed.doc));
       if (mode === 'source' && fullSourceHandle) {
-        fullSourceHandle.setValue(text);
+        setSourceText(text);
       }
+      // The host's own undo or redo arrives as new text: move through the history, do not add to it.
+      if (!followHistory(text)) load(parsed, true);
     },
 
     setEditable(editable: boolean): void {
@@ -898,6 +994,11 @@ export function createFwmdEditor(
     applyEdits(edits: TextChange[]): boolean {
       if (destroyed || !isEditable) return false;
       if (edits.length === 0) return true;
+      if (mode === 'source' && fullSourceHandle && view) {
+        if (fullSourceDirty) flushFullSourceChange();
+        fullSourceDirty = false;
+        takeSourceTyping(currentText);
+      }
       const nextText = applyTextChanges(currentText, edits);
       if (nextText === currentText) return true;
       const parsed = parseFwmd(nextText);
@@ -922,19 +1023,10 @@ export function createFwmdEditor(
       if (mode === 'source' && fullSourceHandle) {
         fullSourceDirty = false;
         clearFullSourceTimer();
-        currentText = nextText;
-        lastEmittedText = nextText;
-        fullSourceHandle.setValue(nextText);
-        prevSerialize = parsed;
-        version++;
-        host.onChange?.({ text: nextText, changes: edits, version });
-        return true;
+        setSourceText(nextText);
       }
 
-      const tr = view.state.tr
-        .replaceWith(0, view.state.doc.content.size, parsed.doc.content)
-        .setMeta(APPLY_EDITS_META, { parsed, text: nextText, changes: edits });
-      view.dispatch(tr);
+      load(parsed, false, edits);
       return true;
     },
 

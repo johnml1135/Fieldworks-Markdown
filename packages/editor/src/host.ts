@@ -1,5 +1,6 @@
 import type { EditorViewState } from './view-state.js';
-import type { TextChange } from './serialize.js';
+import type { RewrittenBlock, TextChange } from './serialize.js';
+export type { RewrittenBlock };
 
 export interface WritingSystemOverride {
   name?: string;
@@ -133,6 +134,8 @@ export interface FwmdEditorHost {
   /** Reports whether a drawn picture loaded (for hosts that want to know, and for tests). */
   onImageLoad?(info: { src: string; loaded: boolean; naturalWidth: number }): void;
   ignoreDiagnosticSourcesInVernacular?: readonly string[];
+  /** An edit could only be written by rewriting a block canonically. Undo gives its text back. */
+  onRewrite?(block: RewrittenBlock): void;
   onError?(error: { reason: string; message: string; line?: number }): void;
   onReady?(editor: FwmdEditor): void;
   onRequestNativeSource?(): void;

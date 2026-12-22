@@ -343,7 +343,8 @@ test('5b. Edited table preserves column alignment colons while untouched tables 
   const serialized = serializeFwmd(next.doc, parsed);
 
   assert.ok(serialized.markdown.startsWith('|  untouched  |  right  |\n|:------------|--------:|\n|  a          |  b      |'));
-  assert.ok(serialized.markdown.includes('| L | C | R | N |\n| :--- | :---: | ---: | --- |\n| 1 | two | 3 | 4 |'));
+  // The edited table keeps the delimiter row as its author wrote it.
+  assert.ok(serialized.markdown.includes('| L | C | R | N |\n|:---|:---:|---:|---|\n| 1 | two | 3 | 4 |'));
 });
 
 test('6. SourceMap accuracy across RTL Arabic, Tamil, .v/.a/lang=, guid= links, bold, emoji/surrogates, CRLF + BOM, and post-edit shifting', () => {

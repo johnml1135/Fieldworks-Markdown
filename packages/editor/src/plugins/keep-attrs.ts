@@ -16,6 +16,8 @@ import {
   mergeElementAttrs,
   pickElementAttrs,
 } from '../attrs.js';
+import { SourceStep } from '../history-source.js';
+import { APPLY_EDITS_META } from '../meta.js';
 import { fwmdSchema } from '../schema.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */
@@ -140,7 +142,7 @@ function changedRanges(trs: readonly Transaction[]): { moved: Ranges; split: Ran
   const now: Range[] = [];
   const unmarked: Ranges = { old: [], now: [] };
   steps.forEach(({ step, doc }, i) => {
-    if (markupOnly(step) || withinOneBlock(step, doc)) return;
+    if (step instanceof SourceStep || markupOnly(step) || withinOneBlock(step, doc)) return;
     const back = maps.slice(0, i).invert();
     const forth = maps.slice(i + 1);
     const add = (oldFrom: number, oldTo: number, newFrom: number, newTo: number) => {
@@ -462,7 +464,9 @@ export function keepAttrsPlugin(): Plugin {
   return new Plugin({
     appendTransaction(trs, before, after) {
       if (!trs.some((t) => t.docChanged) || trs.some((t) => isHistoryTransaction(t))) return null;
-      // A whole document loaded from source already says where every attribute is.
+      // A document loaded from source already says where every attribute is, and the history's own
+      // record of the text changes no content.
+      if (trs.some((t) => t.getMeta(APPLY_EDITS_META) || t.steps.every((s) => s instanceof SourceStep))) return null;
       const reload = trs.some((t) =>
         t.steps.some((s, i) => s instanceof ReplaceStep && s.from === 0 && s.to === t.docs[i].content.size),
       );

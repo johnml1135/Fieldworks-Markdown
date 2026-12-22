@@ -11,6 +11,7 @@ export {
 export {
   serializeBlock,
   serializeFwmd,
+  describeRewrite,
   type SerializedDoc,
   type SerializePrev,
   type TextChange,

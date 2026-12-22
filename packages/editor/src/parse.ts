@@ -46,8 +46,14 @@ export interface ParsedDoc {
   hasBom: boolean;
   eol: '\n' | '\r\n';
   norm: string;
+  /** The link reference definitions of the text, as markdown-it holds them. */
+  references: References;
+  /** The text as given. */
+  text: string;
   readonly sourceMap: SourceMap;
 }
+
+export type References = Record<string, unknown>;
 
 export interface MergeConflictError {
   ok: false;
@@ -572,7 +578,8 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
   }
 }
 
-export function parseFwmd(src: string): ParseResult {
+/** `references` are definitions found elsewhere in the document that `src` is a piece of. */
+export function parseFwmd(src: string, references?: References): ParseResult {
   const conflictLine = detectMergeConflict(src);
   if (conflictLine !== null) {
     return {
@@ -603,7 +610,8 @@ export function parseFwmd(src: string): ParseResult {
 
   const body = norm.slice(bodyOffsetInNorm);
   const bodyLineStarts = computeLfLineStarts(body);
-  const tokens = getParser().parse(norm, {});
+  const env: { references?: References } = { references: { ...references } };
+  const tokens = getParser().parse(norm, env);
 
   const origins = new WeakMap<PmNode, BlockOrigin>();
   const blockEntries: InitialBlockEntry[] = [];
@@ -700,6 +708,8 @@ export function parseFwmd(src: string): ParseResult {
     hasBom: lineIndex.hasBom,
     eol: lineIndex.eol,
     norm,
+    references: env.references ?? {},
+    text: src,
     get sourceMap(): SourceMap {
       if (!cachedSourceMap) {
         cachedSourceMap = new SourceMap(blockEntries, lineIndex);
