@@ -218,9 +218,9 @@ function sequence(seed, sources) {
 // Old editing faults, by the seed that reaches them: https://github.com/johnml1135/Fieldworks-Markdown/issues/98.
 // Each also has a test of its own below, since seeds move whenever the generator or the list of edits changes.
 const KNOWN = {
-  // Shift+Enter in a heading writes a space where the editor shows a line break (same with no notes). It fails here
-  // only because the document of fixtures/l0-footnotes cannot be written afresh to compare.
-  8: 'the text says what is shown',
+  // Splitting beside the tab-indented definitions of fixtures/l0-footnotes-tabs, which the editor keeps as code,
+  // adds blank lines. Apart from this, Shift+Enter in any heading writes a space where the editor shows a line break.
+  8: 'no blank lines appear',
   18: 'no blank lines appear',
   29: 'the text says what is shown',
   44: 'the text says what is shown',
