@@ -47,7 +47,7 @@ function ownerOf(parent: PmNode, index: number, pos: number): Owned | null {
   if (!line || !isLine(line) || line.attrs.lost) return null;
   const node = parent.maybeChild(index + 1);
   const attrs = lineAttrs(String(line.attrs.raw));
-  return node && !isLine(node) && attrs ? { line: pos, lineNode: line, block: pos + line.nodeSize, node, attrs } : null;
+  return node && !isLine(node) && node.type.name !== 'note_def' && attrs ? { line: pos, lineNode: line, block: pos + line.nodeSize, node, attrs } : null;
 }
 
 function ownerAt(doc: PmNode, pos: number): Owned | null {

@@ -366,6 +366,22 @@ const nodes: Record<string, NodeSpec> = {
     },
   },
 
+  /** A footnote definition, kept as written and not edited. */
+  note_def: {
+    group: 'block',
+    atom: true,
+    attrs: {
+      raw: { default: '' },
+    },
+    // Above the code block's `pre` rule, which takes it when it is not this window's own.
+    parseDOM: [
+      { tag: 'pre.fwmd-note-def', priority: 60, getAttrs: (dom) => (isOwn(dom) ? { raw: textOf(dom) } : false) },
+    ],
+    toDOM(node) {
+      return ['pre', { class: 'fwmd-note-def', [OWN_ATTR]: OWN }, String(node.attrs.raw || '')];
+    },
+  },
+
   /** A line of only `{...}` that stands apart from any text. It is kept as written. */
   attr_line: {
     group: 'block',
@@ -422,6 +438,22 @@ const nodes: Record<string, NodeSpec> = {
     ],
     toDOM(node) {
       return ['span', { class: 'fwmd-raw-html-inline', [OWN_ATTR]: OWN }, String(node.attrs.raw || '')];
+    },
+  },
+
+  /** A footnote reference, such as `[^a]`, kept as written. */
+  note_ref: {
+    group: 'inline',
+    inline: true,
+    atom: true,
+    attrs: {
+      raw: { default: '' },
+    },
+    parseDOM: [
+      { tag: 'span.fwmd-note-ref', getAttrs: (dom) => (isOwn(dom) ? { raw: textOf(dom) } : false) },
+    ],
+    toDOM(node) {
+      return ['span', { class: 'fwmd-note-ref', [OWN_ATTR]: OWN }, String(node.attrs.raw || '')];
     },
   },
 

@@ -61,7 +61,7 @@ class BlockAligner {
   alignBlock(node: PmNode, pmBase: number): void {
     const type = node.type.name;
 
-    if (type === 'front_matter' || type === 'gloss_block' || type === 'horizontal_rule' || type === 'raw_html_block' || type === 'attr_line') {
+    if (type === 'front_matter' || type === 'gloss_block' || type === 'horizontal_rule' || type === 'raw_html_block' || type === 'note_def' || type === 'attr_line') {
       if (pmBase === 0) {
         this.runs.push({
           pmRelFrom: 0,
@@ -93,8 +93,11 @@ class BlockAligner {
           this.mdPos = this.raw.length;
         }
       } else {
-        const nl = this.raw.indexOf('\n', this.mdPos);
-        this.mdPos = nl >= 0 ? nl + 1 : this.raw.length;
+        const lines = type === 'note_def' ? String(node.attrs.raw).split('\n').length : 1;
+        for (let i = 0; i < lines; i++) {
+          const nl = this.raw.indexOf('\n', this.mdPos);
+          this.mdPos = nl >= 0 ? nl + 1 : this.raw.length;
+        }
       }
       this.runs.push({
         pmRelFrom: pmBase,
@@ -349,7 +352,7 @@ class BlockAligner {
           mdRelFrom: startMd,
           mdRelTo: this.mdPos,
         });
-      } else if (child.type.name === 'raw_html_inline') {
+      } else if (child.type.name === 'raw_html_inline' || child.type.name === 'note_ref') {
         const startMd = this.mdPos;
         const rawHtml = String(child.attrs.raw || '');
         // A tag over two lines has the next line's quote markers inside it in the source.

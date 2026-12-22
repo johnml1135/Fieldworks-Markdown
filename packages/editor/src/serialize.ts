@@ -455,7 +455,7 @@ function serializeSpanNodes(
       const child = item.node;
       if (child.type.name === 'hard_break') {
         out += '  \n';
-      } else if (child.type.name === 'raw_html_inline' || child.type.name === 'attr_space') {
+      } else if (child.type.name === 'raw_html_inline' || child.type.name === 'note_ref' || child.type.name === 'attr_space') {
         out += String(child.attrs.raw || '');
       } else if (child.type.name === 'image') {
         const src = String(child.attrs.src || '');
@@ -628,6 +628,7 @@ export function serializeBlock(node: PmNode): string {
     case 'horizontal_rule':
       return withLineAbove('---', node);
 
+    case 'note_def':
     case 'raw_html_block':
       return String(node.attrs.raw || '');
 

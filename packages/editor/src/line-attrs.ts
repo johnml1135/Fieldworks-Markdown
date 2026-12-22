@@ -49,7 +49,8 @@ export function markedBlocks(doc: PmNode): MarkedBlock[] {
       if (name === 'front_matter' || (name === 'paragraph' && !node.content.size)) return;
       const own = pending;
       pending = null;
-      if (name === 'raw_html_block') return;
+      // A definition takes what a line above it says (R-L1-27).
+      if (name === 'raw_html_block' || name === 'note_def') return;
       if (name === 'list_item') {
         pending = walk(node, pos + 1, null, own, tight);
         return;
