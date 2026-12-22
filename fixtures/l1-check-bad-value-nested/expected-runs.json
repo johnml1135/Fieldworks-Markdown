@@ -1,0 +1,10 @@
+[
+  {"text":"H","from":4,"to":5,"map":[[0,4,1,1]],"kind":"prose","group":4},
+  {"text":"text","from":29,"to":33,"map":[[0,29,4,4]],"kind":"prose","group":29},
+  {"text":"text","from":83,"to":87,"map":[[0,83,4,4]],"kind":"prose","group":83},
+  {"text":"t","from":89,"to":90,"map":[[0,89,1,1]],"kind":"prose","group":89},
+  {"text":" and u","from":94,"to":100,"map":[[0,94,6,6]],"kind":"prose","group":94},
+  {"text":".","from":104,"to":105,"map":[[0,104,1,1]],"kind":"prose","group":104},
+  {"text":"text","from":124,"to":128,"map":[[0,124,4,4]],"kind":"prose","group":124},
+  {"text":"if a<b then w x > y","from":165,"to":203,"map":[[0,165,12,12],[12,178,1,1],[13,197,6,6]],"kind":"prose","group":165}
+]

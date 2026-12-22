@@ -218,6 +218,8 @@ function sequence(seed, sources) {
 // Old editing faults, by the seed that reaches them: https://github.com/johnml1135/Fieldworks-Markdown/issues/98.
 // Each also has a test of its own below, since seeds move whenever the generator or the list of edits changes.
 const KNOWN = {
+  // Reached through fixtures/l0-footnotes; fails the same way with a reader that does not read notes.
+  8: 'the text says what is shown',
   18: 'no blank lines appear',
   29: 'the text says what is shown',
   44: 'the text says what is shown',

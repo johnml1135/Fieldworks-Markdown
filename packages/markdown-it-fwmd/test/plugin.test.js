@@ -255,3 +255,22 @@ test('a } inside a quoted value does not end the block after a link or a span, a
   assert.equal(md.render('[w](u){k="a } b"}{.c}\n'), '<p><a href="u" data-k="a } b" class="c">w</a></p>\n');
   assert.equal(md.render('[w]{k="a } b"} x\n'), '<p><span data-k="a } b">w</span> x</p>\n');
 });
+
+test('footnotes: labels do not reach the HTML, and hostile input takes about linear time', () => {
+  const { default: fwmd, check } = require('markdown-it-fwmd');
+  const md = new MarkdownIt({ html: false }).use(fwmd);
+  const html = md.render('x[^<b>"]\n\n[^<b>"]: <script>\n');
+  assert.ok(!html.includes('<b>') && !html.includes('<script>') && html.includes('href="#fn1"'), html);
+  const n = 20000;
+  for (const src of [
+    '[^'.repeat(n), `${'[^a]: '.repeat(n)}x\n\nz[^a]\n`, `${'> [^a]: - '.repeat(n)}x\n`,
+    Array.from({ length: n / 4 }, (_, i) => `x[^${i}]\n\n[^${i}]: see [^${i + 1}] [^0]\n`).join('\n'),
+    `${'[^a] '.repeat(n)}\n\n[^a]: ${'word '.repeat(n)}\n`,
+  ]) {
+    const start = Date.now();
+    const out = md.render(src);
+    check(src);
+    assert.ok(Date.now() - start < 10000, src.slice(0, 40));
+    assert.ok(out.length < 100 * src.length + 1e6, String(out.length));
+  }
+});

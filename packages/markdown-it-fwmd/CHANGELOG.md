@@ -4,6 +4,10 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- Footnotes are read as Pandoc reads them: `[^a]` and `[^a]: ...` show as numbered notes at the end of the page. Before, a one-word note turned the reference into a link and its word disappeared (#74). `^[...]` is still text.
+- `markdown-it-fwmd/runs` gives each note's text, with its language and position, also a note nothing refers to, and also with FWMD off. `readDefinitions` returns footnote labels too (starting with `^`): pass them all to `readBlock`.
+- `check()` checks a note each time it is referenced, as `filters/fwmd.lua` does, and not one that nothing refers to.
+- Spec: R-L0-5 to R-L0-8, R-L1-26 and R-L1-27 on footnotes.
 - Spec (R-L0-1): an attribute value may be written in double quotes, such as `{custom-style="Emphasized Text"}`; a quoted value that breaks the rule is `fwmd.attr.bad-value`. `filters/fwmd.lua` check mode reports it; this package's `check()` does not report it yet, and its renderer does not read every quoted value yet (#52).
 - Spec (R-L1-18 to R-L1-25): what a `{lang=fr}` line above a block means, as Pandoc reads it. Attributes at the end of a paragraph, list item, table cell or caption mark no block. New fixtures `*-block-attrs*` (#73).
 - A `{lang=fr}` line now means what Pandoc reads, in the renderer, `check()` and `markdown-it-fwmd/runs`. What changes for existing files: a line under a list or table no longer marks it (put the line above); attributes at the end of a paragraph, list item, table cell or caption no longer mark it (write `[text]{lang=fr}`); and `word{lang=fr}` marks that word only. A line above a block now marks a paragraph, list, table, quote, rule, gloss or div, also across blank lines (#73).

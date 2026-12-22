@@ -4,6 +4,7 @@
 import MarkdownIt from 'markdown-it';
 import { Ctx, DivMeta, fwmdSyntax, readMeta, resolvable, resolveToken, tierTag } from './plugin.js';
 import { applyAttrLines } from './attrs.js';
+import { NoteEnv, noteSyntax } from './notes.js';
 import type { Diagnostic } from './check.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
 import { readGlossTiers } from './gloss-tiers.js';
@@ -69,7 +70,7 @@ export interface BlockAt {
   offset: number;
   /** The divs open where the block starts, from advanceDivs(). */
   divs?: DivStack;
-  /** The labels of the link reference definitions of the whole document. */
+  /** The labels of the link reference and footnote definitions of the whole document, from readDefinitions(). */
   definitions?: readonly string[];
   /** 1-based line of the file where the block starts, for the lines of the diagnostics. Default 1. */
   line?: number;
@@ -126,6 +127,7 @@ function makeParser(fwmd: boolean): Parser {
     fwmdSyntax(md);
     md.core.ruler.disable('fwmd_front_matter'); // a piece is body text: its `---` lines are not front matter
   }
+  noteSyntax(md); // footnotes are plain Markdown (spec L0): read also with FWMD off
   noteRows(md);
   trackPositions(md);
   md.core.ruler.at('inline', inlineStep);
@@ -199,18 +201,19 @@ function parseBlocks(block: string, at: PieceStart, fence?: FenceState) {
   if (body && !/[\r\n]$/.test(body)) body += '\n'; // the last line counts, ended or not
   const open = at.context.fwmd ? at.divs || [] : [];
   const src = (reopen(open, fence) + body).replace(/\r\n?/g, '\n').replace(/\0/g, '\uFFFD');
-  const env: { references?: { [label: string]: unknown } } = {};
+  const env: { references?: { [label: string]: unknown } } & NoteEnv = {};
   const tokens: Token[] = [];
   md.block.parse(src, md, env, tokens);
   return { tokens, src, open, env };
 }
 
 /**
- * The labels of the link reference definitions in a piece, normalized: collected from all pieces, they are
- * `definitions` for readBlock().
+ * The labels of the link reference and footnote definitions in a piece, normalized (a footnote's starts with `^`):
+ * collected from all pieces, they are `definitions` for readBlock().
  */
 export function readDefinitions(block: string, at: PieceStart & { fence?: FenceState }): string[] {
-  return Object.keys(parseBlocks(block, at, at.fence).env.references || {});
+  const { env } = parseBlocks(block, at, at.fence);
+  return Object.keys(env.references || {}).concat(Object.keys(env.fwmdNotes || {}));
 }
 
 /**
@@ -231,8 +234,8 @@ export function advanceDivs(
   let nested = 0; // inside a block quote or list item: whatever opens there ends there
   let seen = 0;
   for (const t of tokens) {
-    if (t.type === 'blockquote_open' || t.type === 'list_item_open') nested++;
-    else if (t.type === 'blockquote_close' || t.type === 'list_item_close') nested--;
+    if (t.type === 'blockquote_open' || t.type === 'list_item_open' || t.type === 'fwmd_note_open') nested++;
+    else if (t.type === 'blockquote_close' || t.type === 'list_item_close' || t.type === 'fwmd_note_close') nested--;
     else if (t.type === 'div_open') {
       const meta = t.meta as DivMeta;
       let lang: string | undefined;
@@ -277,7 +280,8 @@ function placeLines(content: string, lines: Line[], first: number, atx: boolean)
   const where = new Int32Array(content.length).fill(-1);
   if (atx) {
     const line = lines[first];
-    const m = line && /^[^#]*#+\s*/.exec(line.text); // no container marker holds a `#`
+    // no container marker holds a `#`, but a footnote's label may
+    const m = line && /^(?:[^#[]*\[\^(?:\\.|[^\]\\])*\]:)?[^#]*#+\s*/.exec(line.text);
     if (m) {
       for (let i = 0; i < content.length; i++) {
         if (same(content[i], line.text[m[0].length + i])) where[i] = line.start + m[0].length + i;
@@ -438,7 +442,7 @@ function emitInline(
       p.builder.break();
       continue;
     }
-    if (bare || t.type === 'code_inline' || t.type === 'html_inline' || t.type === 'image') {
+    if (bare || t.type === 'code_inline' || t.type === 'html_inline' || t.type === 'image' || t.type === 'fwmd_note_ref') {
       p.builder.break();
       continue;
     }
@@ -507,8 +511,13 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
   // the reopened lines are not in the file
   const lines: Line[] = divs.map(() => ({ text: '', start: -1 })).concat(splitLines(body, at.offset + skip));
   const references: { [label: string]: { href: string; title: string } } = {};
-  for (const label of at.definitions || []) references[md.utils.normalizeReference(label)] = { href: '', title: '' };
-  const env = { references, referenceBudget: Math.max(100000, prefix.length + body.length) };
+  const notes: { [label: string]: true } = {};
+  for (const label of at.definitions || []) {
+    const key = md.utils.normalizeReference(label);
+    if (key.length > 1 && key.startsWith('^')) notes[key] = true;
+    else references[key] = { href: '', title: '' };
+  }
+  const env = { references, fwmdNotes: notes, referenceBudget: Math.max(100000, prefix.length + body.length) };
   const state = new md.core.State(prefix + body, md, env);
   for (const rule of parser.before) rule(state);
   const tokens = state.tokens;
@@ -563,7 +572,8 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
     if (t.map && t.type !== 'inline') blockLine = t.map[0];
     if (t.type === 'heading_open') atx = t.markup[0] === '#';
     else if (t.type === 'heading_close') atx = false;
-    if (t.nesting === 1) langs.push(ownLang(t, langs[langs.length - 1]));
+    // a footnote takes no language from what surrounds its definition: it is shown at the end of the document
+    if (t.nesting === 1) langs.push(t.type === 'fwmd_note_open' ? undefined : ownLang(t, langs[langs.length - 1]));
     else if (t.nesting === -1) {
       if (langs.length > 1) langs.pop();
     } else if (isGloss(t) && t.map) {

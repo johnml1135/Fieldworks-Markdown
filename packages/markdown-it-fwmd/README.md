@@ -1,6 +1,6 @@
 # markdown-it-fwmd (`0.4.0`)
 
-A [markdown-it](https://github.com/markdown-it/markdown-it) plugin for FieldWorks Markdown (FWMD): interlinear glosses, writing-system spans and divs, and front matter, on top of `markdown-it-bracketed-spans`. It reads `{...}` attributes itself, as Pandoc does.
+A [markdown-it](https://github.com/markdown-it/markdown-it) plugin for FieldWorks Markdown (FWMD): interlinear glosses, writing-system spans and divs, footnotes, and front matter, on top of `markdown-it-bracketed-spans`. It reads `{...}` attributes itself, as Pandoc does.
 
 For rich editing, see [`@fwmd/editor`](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/packages/editor#readme) (embeddable ProseMirror editor) and [`packages/vscode`](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/packages/vscode#readme) (VS Code extension).
 
@@ -46,7 +46,7 @@ const ws = resolveWritingSystem('seh', frontMatter);
 // { tag, name?, font?, direction?, keyboard? }: switch the font, text direction and keyboard to match.
 ```
 
-Use `fwmdSyntax` and `readMeta` when integrating FWMD syntax rules into a custom markdown-it pipeline or reading parsed front-matter metadata (`Ctx`) without running the full default setup.
+Footnotes (`[^a]` and `[^a]: ...`) render as Pandoc writes them; the plugin reads them itself, so do not add `markdown-it-footnote`. Use `fwmdSyntax` and `readMeta` when integrating FWMD syntax rules into a custom markdown-it pipeline or reading parsed front-matter metadata (`Ctx`) without running the full default setup. `fwmdSyntax` alone does not read footnotes.
 
 For gloss-only parsing without `markdown-it`:
 
@@ -78,6 +78,7 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 - `kind` is `prose` or a gloss tier: `tx`, `mb`, `ge`, `ps`, `ft`, `lt`, `nt`. Each tier line is its own run; `\sn` gives none. A gloss that is not valid still gives its well-formed tier lines.
 - Code, HTML, pictures (alt text too), autolinks (`<http://…>`) and front matter give no text, and a word never joins across code, HTML, a picture or an autolink. A URL written without angle brackets is ordinary text.
 - Link targets and attribute blocks give no text either, but do not break a word: `[a](url)b` and `*a*{.x}b` give `ab`. Nor do bold, italic, strikethrough and links.
+- A footnote's text is given where it is defined, in file order, once, whether no reference uses it or several do; so is a second definition of a label, though nothing shows it. It takes no language from the text around the definition. A reference `[^a]` gives no text and no word joins across it.
 - A run ends where the language, kind or group changes. Runs that follow each other with the same `group` may join into words.
 - `lang` is what the renderer gives the element: a `lang=` on any element, and `.v` or `.a` on a span or div. Text between raw HTML tags keeps the Markdown language around it.
 
@@ -86,16 +87,16 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 **To write the same JSON.**
 
 - Two entries of a run merge into one when both have equal lengths and the second's source starts where the first's ends. An entity, a backslash escape and a CRLF line break keep their own entry, and so does an unplaced stretch.
-- A new group starts at each paragraph, heading, table cell and gloss tier line, at each code span, inline HTML tag or comment, and picture, and before and after an autolink. Nothing else starts one: not links, emphasis, attribute blocks or line breaks, and not a change of language, which starts a new run in the same group.
+- A new group starts at each paragraph, heading, table cell and gloss tier line, at each code span, inline HTML tag or comment, and picture, footnote reference and footnote, and before and after an autolink. Nothing else starts one: not links, emphasis, attribute blocks or line breaks, and not a change of language, which starts a new run in the same group.
 - `group` is the `sourceFrom` of the group's first entry. If that is unplaced, it is the offset of the start of the line where the paragraph or heading starts, of the table row's line, or of the tier line.
 
-**FWMD on or off.** `fwmd: false` reads plain Markdown, where `{...}` and `:::` are text. The default is `true`, as the plugin reads. `'marker'` is on only for `fwmd: 1`; `context.version` is the value as written. `context['writing-systems']` is the front matter's map, so `resolveWritingSystem(tag, context)` works.
+**FWMD on or off.** `fwmd: false` reads plain Markdown, where `{...}` and `:::` are text; footnotes are read either way. The default is `true`, as the plugin reads. `'marker'` is on only for `fwmd: 1`; `context.version` is the value as written. `context['writing-systems']` is the front matter's map, so `resolveWritingSystem(tag, context)` works.
 
 **A piece at a time.** A caller that keeps a file in pieces reads each with `readBlock(piece, { context, offset, divs, definitions, line })`, and gets the runs it would get from the whole file:
 
 - `divs` are the `:::` divs open where the piece starts: `advanceDivs(previousPiece, { context, offset: itsOffset, divs, fence })` returns `{ divs, fence? }`, starting from no divs. `offset` 0 is the start of the file, the only place with front matter.
-- `definitions` are the labels of all link reference definitions in the file: `readDefinitions(piece, { context, offset, divs, fence })` for each piece. `normalizeLabel` is the matching markdown-it uses.
-- `line` is the line number the piece starts on, used only in `diagnostics`. These are the findings of `check()` for the piece, without the rules that need the whole document (duplicate ids, unknown references, empty example groups).
+- `definitions` are the labels of all link reference and footnote definitions in the file (a footnote's starts with `^`): `readDefinitions(piece, { context, offset, divs, fence })` for each piece. `normalizeLabel` is the matching markdown-it uses.
+- `line` is the line number the piece starts on, used only in `diagnostics`. These are the findings of `check()` for the piece, without the rules that need the whole document (duplicate ids, unknown references, empty example groups). A footnote differs: its findings are given once, where it is defined, also when nothing refers to it, while `check()` gives them once for each reference.
 
 **Where you may cut.** At the start of a line that meets all of these:
 
@@ -104,7 +105,7 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 - it is not inside a fenced code block, gloss blocks included, so `advanceDivs` returned no `fence` for the text before it;
 - it is not inside the front matter, or an HTML block that may hold blank lines (`<!--`, `<pre>`, `<script>`, `<style>`, `<textarea>`, `<?`, `<!`);
 - it is not between the items of one list, because the whole list decides whether it is loose;
-- it is not between a `{...}` line and the block it marks. That is: going back over blank lines, lone `>`, `:::` closers and link or footnote definitions (all their lines), the first other line is not a `{...}` line. A `{...}` line counts behind any quote and list markers, as in `> - {lang=fr}`.
+- it is not between a `{...}` line and the block it marks. That is: going back over blank lines, lone `>`, `:::` closers and link or footnote definitions (all their lines), the first other line is not a `{...}` line. A `{...}` line that ends a footnote counts too, though it is one of the definition's lines. A `{...}` line counts behind any quote, list and `[^a]:` markers, as in `> - {lang=fr}`.
 
 Each piece given to `advanceDivs` or `readDefinitions` must likewise end where you may cut, with one exception: it may end at any line end inside a fenced code block that it then returns as `fence`, for example to pass over a long code block in steps. Pass that `fence` back with the next piece, to `advanceDivs` and to `readDefinitions`. A piece that ends anywhere else, such as inside a list or an HTML block, gives wrong divs and fences. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text. It reads that one line, so it answers no for a bare ` ``` ` below a `{.gloss}` line, which does start a gloss.
 

@@ -4,6 +4,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- The preview shows footnotes (`[^a]` and `[^a]: ...`) as numbered notes at the end. Before, a one-word note showed as a link and its word disappeared (#74). The Rich Text Editor shows them as before.
 - A `{lang=fr}` line now means the same in the Rich Text Editor, the preview and the diagnostics, and in Pandoc: it marks the block below it. What changes for existing files: a line under a list or table no longer marks it (move it above), and attributes at the end of a paragraph, list item or table cell no longer mark it (write `[text]{lang=fr}`) (#73).
 - `{...}` in the middle of a sentence, such as `{given=Shinzo}`, is now read as attributes and no longer shows in the preview. To show it, write it as code (`` `{given=Shinzo}` ``) or as `\{given=Shinzo}`.
 

@@ -1,0 +1,14 @@
+[
+  {"text":"perdu par r","from":28,"to":40,"map":[[0,28,10,10],[10,39,1,1]],"kind":"prose","group":28},
+  {"text":"note","from":60,"to":64,"map":[[0,60,4,4]],"kind":"prose","group":60},
+  {"text":"perdu aussi","from":66,"to":77,"map":[[0,66,11,11]],"kind":"prose","group":66},
+  {"text":"gardé par s","from":110,"to":122,"map":[[0,110,10,10],[10,121,1,1]],"kind":"prose","group":110,"lang":"de"},
+  {"text":"gardé aussi t","from":153,"to":167,"map":[[0,153,12,12],[12,166,1,1]],"kind":"prose","group":153,"lang":"pt"},
+  {"text":"pris par le commentaire","from":203,"to":226,"map":[[0,203,23,23]],"kind":"prose","group":203},
+  {"text":"coincé u","from":255,"to":264,"map":[[0,255,7,7],[7,263,1,1]],"kind":"prose","group":255},
+  {"text":"dit","from":267,"to":270,"map":[[0,267,3,3]],"kind":"prose","group":267},
+  {"text":"note","from":282,"to":286,"map":[[0,282,4,4]],"kind":"prose","group":282},
+  {"text":"gardé sous une note","from":297,"to":316,"map":[[0,297,19,19]],"kind":"prose","group":297,"lang":"fr"},
+  {"text":"pris par le bloc HTML","from":346,"to":367,"map":[[0,346,21,21]],"kind":"prose","group":346},
+  {"text":"après le bloc","from":396,"to":409,"map":[[0,396,13,13]],"kind":"prose","group":396}
+]

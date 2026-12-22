@@ -3,6 +3,7 @@
 import MarkdownIt from 'markdown-it';
 import { Ctx, fwmdSyntax } from './plugin.js';
 import { applyAttrLines } from './attrs.js';
+import { inlineNotes, noteSyntax } from './notes.js';
 import { stripBom } from './yaml.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
 
@@ -32,13 +33,14 @@ export interface CheckOptions {
 let parser: MarkdownIt | undefined;
 
 export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
-  parser = parser || new MarkdownIt({ html: true }).use(fwmdSyntax);
+  parser = parser || new MarkdownIt({ html: true }).use(fwmdSyntax).use(noteSyntax);
   src = stripBom(src);
   const env: { fwmd?: Ctx } = {};
-  const tokens = parser.parse(src, env);
+  const parsed = parser.parse(src, env);
   const ctx: Ctx = env.fwmd || { ws: {}, offset: 0 };
   const srcLines = src.split(/\r?\n/);
-  applyAttrLines(tokens);
+  applyAttrLines(parsed);
+  const tokens = inlineNotes(parsed, new parser.core.State('', parser, {}).Token, src.length);
   const out = [...checkFrontMatter(ctx.version, srcLines.slice(0, ctx.offset)), ...checkTokens(tokens, ctx, srcLines, true)];
   const ignore = new Set(options.ignore || []);
   return sortByLine(out).filter((d) => !ignore.has(d.code));
