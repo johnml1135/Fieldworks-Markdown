@@ -1,8 +1,16 @@
 import type { Node as PmNode } from 'prosemirror-model';
-import type { EditorState, Transaction } from 'prosemirror-state';
+import { type EditorState, NodeSelection, type Transaction } from 'prosemirror-state';
+import { offLine } from './first-caret.js';
 
 /** A transaction that makes the document `next` while replacing as little of it as it can. */
 export function replaceDocument(state: EditorState, next: PmNode): Transaction {
+  const tr = replaceRange(state, next);
+  // A caret whose text went away must not come down on a line, which the next key would replace.
+  const caret = state.selection instanceof NodeSelection ? null : offLine(tr.doc, tr.selection);
+  return caret ? tr.setSelection(caret) : tr;
+}
+
+function replaceRange(state: EditorState, next: PmNode): Transaction {
   const old = state.doc;
   const start = old.content.findDiffStart(next.content);
   if (start === null) return state.tr;

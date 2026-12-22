@@ -194,3 +194,60 @@ describe('a {...} line wherever it is', () => {
     }
   }
 });
+
+describe('the caret never starts on a {...} line', () => {
+  /** The text after typing `Z` with no click first. */
+  const typed = (source, before = () => {}) => {
+    const h = open(source);
+    try {
+      before(h);
+      h.view.dispatch(h.view.state.tr.insertText('Z'));
+      return h.text();
+    } finally {
+      h.destroy();
+    }
+  };
+  const cases = [
+    ['first in the file', '{lang=fr}\n# Titre\n', '{lang=fr}\n# ZTitre\n'],
+    ['after front matter', '---\nfwmd: 1\n---\n\n{lang=fr}\n# Titre\n', '---\nfwmd: 1\n---\n\n{lang=fr}\n# ZTitre\n'],
+    ['two lines first', '{lang=fr}\n\n{.x}\n\n# Titre\n', '{lang=fr}\n\n{.x}\n\n# ZTitre\n'],
+    ['in a leading quote', '> {lang=fr}\n> # Titre\n', '> {lang=fr}\n> # ZTitre\n'],
+    ['after a link definition', '[d]: /u\n\n{lang=fr}\n# Titre\n', '[d]: /u\n\n{lang=fr}\n# ZTitre\n'],
+    ['in a leading div', '::: {.a}\n\n{lang=fr}\n# Titre\n\n:::\n', '::: {.a}\n\n{lang=fr}\n# ZTitre\n\n:::\n'],
+    ['the only block', '{lang=fr}\n', '{lang=fr}\n\nZ\n'],
+    ['two lines and no text', '{lang=fr}\n\n{.x}\n', '{lang=fr}\n\n{.x}\n\nZ\n'],
+  ];
+  for (const [name, source, expected] of cases) {
+    test(name, () => assert.equal(typed(source), expected));
+  }
+
+  test('after switching from source mode', () => {
+    const text = typed('a\n', (h) => {
+      h.editor.setMode('source');
+      const box = h.container.querySelector('.fwmd-full-source-wrap textarea');
+      box.value = '{lang=fr}\n# Titre\n';
+      box.dispatchEvent(new box.ownerDocument.defaultView.Event('input'));
+      h.editor.setMode('rich');
+    });
+    assert.equal(text, '{lang=fr}\n# ZTitre\n');
+  });
+
+  test('after an outside change', () => {
+    const text = typed('a\n', (h) => h.editor.setText('{lang=fr}\n# Titre\n'));
+    assert.equal(text.startsWith('{lang=fr}\n# '), true, text);
+    assert.equal(text.replace('Z', ''), '{lang=fr}\n# Titre\n');
+  });
+});
+
+test('an outside change that takes away the caret’s text does not select the line', () => {
+  for (const before of ['a\n\n{lang=fr}\n\n# Titre\n', 'a\n\n# Titre\n']) {
+    const h = open(before);
+    try {
+      h.editor.setText('{lang=fr}\n\n# Titre\n');
+      h.view.dispatch(h.view.state.tr.insertText('Z'));
+      assert.ok(h.text().startsWith('{lang=fr}\n\n'), `${JSON.stringify(before)} -> ${JSON.stringify(h.text())}`);
+    } finally {
+      h.destroy();
+    }
+  }
+});
