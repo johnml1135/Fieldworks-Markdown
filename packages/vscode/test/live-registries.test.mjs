@@ -890,3 +890,31 @@ test('mountWebviewClient reports the view state on its text version and marks th
   assert.deepEqual(h.posted.at(-1), { type: 'runCodeAction', id: '4' });
   h.handle.dispose();
 });
+
+test('PickerRegistry tells which kinds have a provider and when that changes', () => {
+  const reg = new PickerRegistry();
+  let changes = 0;
+  reg.onDidChange(() => changes++);
+  assert.deepEqual(reg.kinds(), []);
+  const gloss = reg.register('gloss', () => null);
+  reg.register('link', () => null);
+  assert.deepEqual(reg.kinds(), ['gloss', 'link']);
+  gloss.dispose();
+  assert.deepEqual(reg.kinds(), ['link']);
+  assert.equal(changes, 3);
+});
+
+test('a picker reply is taken however late it comes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = createWebviewHarness();
+  h.send({ type: 'init', text: 'helo', editable: true, writingSystems: {}, diagnostics: [], diagnosticsVersion: 0 });
+  const ed = h.latestEditor();
+  const pick = ed.opts.openPicker({ kind: 'gloss' });
+  const request = h.posted.at(-1);
+  t.mock.timers.tick(60 * 60 * 1000);
+  h.send({ type: 'pickerReply', id: request.id, result: { gloss: 'late' } });
+  assert.deepEqual(await pick, { gloss: 'late' });
+  ed.opts.onPickNotApplied('gone');
+  assert.deepEqual(h.posted.at(-1), { type: 'pickNotApplied', message: 'gone' });
+  h.handle.dispose();
+});

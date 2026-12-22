@@ -41,11 +41,18 @@ export type PickerKind = 'link' | 'morpheme' | 'gloss' | 'picture';
 
 export interface PickerRequest {
   kind: PickerKind;
+  /** The language of the cell the pick is for. */
   lang?: string;
+  /**
+   * The language of the example's `\mb` line, or else of its `\tx` line, defaults applied: which dictionary the
+   * example belongs to, also when `lang` is the gloss's language. Sent for `gloss` and `morpheme`.
+   */
+  exampleLang?: string;
   word?: string;
   morpheme?: string;
   query?: string;
   currentHref?: string;
+  /** For `gloss` and `morpheme`: the sense the morpheme's `\sn` token records. Absent for `*` or no `\sn`. */
   currentGuid?: string;
 }
 
@@ -131,7 +138,12 @@ export interface FwmdEditorHost {
   runCodeAction?(id: string): void;
   /** The caret or selection may have moved; read it with `FwmdEditor.getViewState()`. */
   onViewStateChange?(): void;
+  /** May take as long as the user needs: a pick for a morpheme that changed meanwhile is not written. */
   openPicker?(req: PickerRequest): Promise<PickerResult | null>;
+  /** The kinds `openPicker` can answer; the others show no button. Absent: all of them. */
+  pickerKinds?: readonly PickerKind[];
+  /** A picked entry was not written, because the morpheme it was picked for changed or is gone. */
+  onPickNotApplied?(message: string): void;
   renderCustomBlock?: CustomBlockRenderer;
   /** Maps a picture path in the text to the URL the host can load (for example a webview URI). */
   resolveImageSrc?(src: string): string;
@@ -155,6 +167,8 @@ export interface FwmdEditor {
   setFormatRowOpen(open: boolean): void;
   setWritingSystems(ws: Record<string, WritingSystemOverride>): void;
   setIgnoreDiagnosticSourcesInVernacular?(sources: readonly string[]): void;
+  /** Replaces `host.pickerKinds`, as when a picker provider registers later. */
+  setPickerKinds?(kinds: readonly PickerKind[]): void;
   setDiagnostics(diagnostics: EditorDiagnostic[], version?: number): void;
   /** Selects and scrolls to the range; `focus: false` leaves the keyboard focus where it is. */
   revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void;

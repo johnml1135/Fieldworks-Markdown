@@ -580,6 +580,10 @@ body.vscode-dark,
   display: inline-block;
 }
 
+.fwmd-flex-cell .fwmd-flex-picker-btn[hidden] {
+  display: none;
+}
+
 .fwmd-flex-free-block {
   border-top: 1px solid var(--fwmd-border);
   padding-top: 6px;

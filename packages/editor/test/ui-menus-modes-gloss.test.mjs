@@ -902,6 +902,7 @@ test('gloss-nodeview: openPicker slot updates mb/ge/ps, handles null, and hides 
       word: 'mwana',
       morpheme: 'mwana',
       lang: 'seh',
+      exampleLang: 'seh',
     });
     assert.equal(mbCell().textContent, 'உலகம்');
     assert.equal(geCell().textContent, 'world');
@@ -920,6 +921,7 @@ test('gloss-nodeview: openPicker slot updates mb/ge/ps, handles null, and hides 
       word: 'mwana',
       morpheme: 'உலகம்',
       lang: 'en',
+      exampleLang: 'seh',
     });
     assert.equal(mbCell().textContent, 'கல்');
     assert.equal(geCell().textContent, 'stone');
@@ -934,6 +936,7 @@ test('gloss-nodeview: openPicker slot updates mb/ge/ps, handles null, and hides 
       word: 'mwana',
       morpheme: 'கல்',
       lang: 'en',
+      exampleLang: 'seh',
     });
     assert.equal(geCell().textContent, 'rock');
     assert.equal(psCell().textContent, 'v');

@@ -32,7 +32,7 @@ function setup({ pickers } = {}) {
   const provider = new mod.exports.FwmdCustomEditorProvider({
     extensionUri: fake.vscode.Uri.file('/ext'),
     getWritingSystems: () => ({}),
-    pickerRegistry: pickers ?? { resolve: async () => null },
+    pickerRegistry: { kinds: () => [], onDidChange: () => ({ dispose() {} }), ...(pickers ?? { resolve: async () => null }) },
     customBlockRegistry: { onDidChange: () => ({ dispose() {} }), languages: () => [] },
     statusBarItem: { show() {}, hide() {} },
     onOpenAsText: () => {},

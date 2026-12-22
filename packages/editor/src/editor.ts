@@ -36,6 +36,7 @@ import type {
   EditorMode,
   FwmdEditor,
   FwmdEditorHost,
+  PickerKind,
   ToggleWritingSystemOptions,
   ToolbarMode,
   WritingSystemOverride,
@@ -387,6 +388,7 @@ export function createFwmdEditor(
   let fullSourceDirty = false;
   let errorBannerEl: HTMLElement | null = null;
   const editableListeners = new Set<() => void>();
+  let pickerKinds = host.pickerKinds;
 
   const subscribeEditable = (cb: () => void): (() => void) => {
     editableListeners.add(cb);
@@ -651,6 +653,7 @@ export function createFwmdEditor(
             () => isEditable,
             decorations,
             subscribeEditable,
+            (kind) => pickerKinds?.includes(kind) ?? true,
           ),
         front_matter: (node, editorView, getPos) =>
           new FrontMatterNodeView(node, editorView, getPos, () => isEditable, subscribeEditable),
@@ -897,6 +900,15 @@ export function createFwmdEditor(
     setFormatRowOpen(open: boolean): void {
       if (destroyed || !view) return;
       setFormatRowOpenOnView(view, open);
+    },
+
+    setPickerKinds(kinds: readonly PickerKind[]): void {
+      if (destroyed) return;
+      pickerKinds = [...kinds];
+      // The gloss blocks listen here and show or hide their buttons.
+      for (const cb of editableListeners) {
+        cb();
+      }
     },
 
     setWritingSystems(ws: Record<string, WritingSystemOverride>): void {

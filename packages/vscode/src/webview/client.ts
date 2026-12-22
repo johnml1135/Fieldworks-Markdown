@@ -9,6 +9,7 @@ import {
   type EditorDiagnostic,
   type EditorHover,
   type FwmdEditor,
+  type PickerKind,
   type PickerResult,
   type WritingSystemOverride,
 } from '@fwmd/editor';
@@ -39,7 +40,7 @@ export interface WebviewClientHandle {
 
 interface PendingRequest {
   resolve: (value: unknown) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout> | undefined;
   fallback: unknown;
 }
 
@@ -55,7 +56,8 @@ export function mountWebviewClient(
   const createEditor = host.createEditor ?? createFwmdEditor;
   const renderHtml = host.renderSanitizedHtml ?? renderSanitizedHtml;
   const defaultTimeoutMs = host.requestTimeoutMs ?? 10_000;
-  const pickerTimeoutMs = host.pickerTimeoutMs ?? 120_000;
+  // No time limit unless the host asks for one: a large grammar can take long to load, and no pick is lost.
+  const pickerTimeoutMs = host.pickerTimeoutMs ?? Infinity;
 
   const bannerSlot = doc.createElement('div');
   const editorSlot = doc.createElement('div');
@@ -76,6 +78,7 @@ export function mountWebviewClient(
   let customBlockLanguages = new Set<string>();
   let lastWritingSystems: Record<string, WritingSystemOverride> = {};
   let lastEditable = true;
+  let lastPickerKinds: PickerKind[] | undefined;
   let lastDiagnostics: EditorDiagnostic[] = [];
   let lastNativeSource = false;
   let lastIgnoreDiagnosticSources: string[] = ['cSpell'];
@@ -125,10 +128,12 @@ export function mountWebviewClient(
     }
     const id = nextRequestId++;
     return new Promise<T>((resolve) => {
-      const timer = setTimeout(() => {
-        pendingRequests.delete(id);
-        resolve(fallback);
-      }, timeoutMs);
+      const timer = Number.isFinite(timeoutMs)
+        ? setTimeout(() => {
+            pendingRequests.delete(id);
+            resolve(fallback);
+          }, timeoutMs)
+        : undefined;
       pendingRequests.set(id, {
         resolve: (value) => resolve(value as T),
         timer,
@@ -285,6 +290,7 @@ export function mountWebviewClient(
     lastEditable = msg.editable;
     lastDiagnostics = msg.diagnostics;
     lastNativeSource = !!msg.nativeSource;
+    lastPickerKinds = msg.pickerKinds;
     lastIgnoreDiagnosticSources = msg.ignoreDiagnosticSourcesInVernacular ?? ['cSpell'];
     customBlockLanguages = new Set(
       (msg.customBlockLanguages ?? []).map((lang) => lang.trim().toLowerCase()).filter(Boolean),
@@ -296,6 +302,7 @@ export function mountWebviewClient(
       onImageLoad: (info) => host.postMessage({ type: 'pictureStatus', ...info }),
       writingSystems: msg.writingSystems,
       editable: msg.editable,
+      pickerKinds: lastPickerKinds,
       ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
       onRequestNativeSource: lastNativeSource
         ? () => host.postMessage({ type: 'openAsText' })
@@ -345,6 +352,9 @@ export function mountWebviewClient(
           pickerTimeoutMs,
           null,
         );
+      },
+      onPickNotApplied(message) {
+        host.postMessage({ type: 'pickNotApplied', message });
       },
       renderCustomBlock: createHostCustomBlock,
       onError(error) {
@@ -400,6 +410,10 @@ export function mountWebviewClient(
       case 'setEditable':
         lastEditable = msg.editable;
         editor?.setEditable(msg.editable);
+        break;
+      case 'setPickerKinds':
+        lastPickerKinds = msg.kinds;
+        editor?.setPickerKinds?.(msg.kinds);
         break;
       case 'setWritingSystems':
         lastWritingSystems = msg.writingSystems;
@@ -466,6 +480,7 @@ export function mountWebviewClient(
             diagnostics: lastDiagnostics,
             diagnosticsVersion: 0,
             customBlockLanguages: [...customBlockLanguages],
+            pickerKinds: lastPickerKinds,
             nativeSource: lastNativeSource,
             ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
           });
