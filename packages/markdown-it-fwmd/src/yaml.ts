@@ -23,6 +23,9 @@ export function stripComment(line: string): string {
       }
     } else if (c === '#' && (i === 0 || spaced)) {
       return line.slice(0, i).trimEnd();
+    } else if ((c === '!' || c === '&') && (prev === '' || prev === ':' || (flow && /[{,[]/.test(prev)))) {
+      while (i + 1 < line.length && !/[ \t]/.test(line[i + 1])) i++; // a tag or anchor: the scalar is still to come
+      continue;
     } else if ((c === '"' || c === "'") && (prev === '' || (prev === ':' && (flow || spaced)) || (flow && /[{,[]/.test(prev)))) {
       quote = c;
     } else if ((c === '{' || c === '[') && (prev === '' || prev === ':')) {
@@ -34,7 +37,7 @@ export function stripComment(line: string): string {
 }
 
 function unquote(v: string): string {
-  v = v.trim();
+  v = v.trim().replace(/^(?:[!&]\S*(?:\s+|$))+/, ''); // tags and anchors say nothing here
   if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
     return v.slice(1, -1);
   }

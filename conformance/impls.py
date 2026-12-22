@@ -65,7 +65,7 @@ def mdit_check(path):
 
 
 def mdit_html(path):
-    r = run(["node", MDIT_CLI, path])
+    r = run(["node", MDIT_CLI, "--html", path])  # the dialect has raw_html on
     if r.returncode != 0:
         raise RuntimeError(r.stderr)
     return r.stdout

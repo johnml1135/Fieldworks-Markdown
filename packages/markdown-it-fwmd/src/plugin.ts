@@ -123,7 +123,7 @@ function lineText(state: StateBlock, line: number): string {
 
 // Where a div's content ends, as Pandoc reads it. A closing line closes the innermost open div whose fence is no
 // longer than it, even from inside a fenced code block. A div with no closer runs to the end of its container.
-// An opening line inside a code block is text. One scan answers for every div nested in the one asked about.
+// An opening line inside a code or HTML block is text. One scan answers for every div nested in the one asked about.
 
 interface DivEnd {
   end: number; // the closing line, else the first line after the content
@@ -131,17 +131,35 @@ interface DivEnd {
   indent: number; // the block indent the opening line is parsed at
   limit: number; // the container end the scan stopped at
 }
-interface Fence { ch: string; len: number; col: number; quotes: number }
+// A fenced code block or HTML block the scan is inside; `col` and `quotes` say what container it is in.
+interface Opaque { ends: (text: string) => boolean; html: boolean; blankEnds: boolean; col: number; quotes: number }
 
-const CODE_FENCE = /^(?:(`{3,})(?!.*`)|(~{3,}))/;
+const CODE_FENCE = /^(?:(`{3,})(?![^`]*`)|(~{3,}))/; // `[^`]`: a long run of backticks must fail at once
 const LIST_MARKER = /^(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?! )| |$)/;
 const BLOCK_START = /^(?:[-+*>#]|\d{1,9}[.)]|:::|```|~~~)/; // a dedented line that cannot be a lazy continuation
 const scanned = new WeakMap<StateBlock, Map<number, DivEnd>>();
 
-const closesFence = (f: Fence, text: string) => {
+const closesFence = (ch: string, len: number) => (text: string) => {
   const t = text.trimEnd();
-  return t.length >= f.len && t === f.ch.repeat(t.length);
+  return t.length >= len && t === ch.repeat(t.length);
 };
+
+// The start and end conditions of markdown-it's html_block rule (rules_block/html_block.mjs, not exported). The last
+// one, a lone tag, cannot interrupt a paragraph.
+const HTML_NAMES = 'address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul';
+const ATTRIBUTE = `(?:[ \\t]+[a-zA-Z_:][a-zA-Z0-9:._-]*(?:[ \\t]*=[ \\t]*(?:[^"'=<>\`\\x00-\\x20]+|'[^']*'|"[^"]*"))?)`;
+const BLANK_END = /^$/;
+const HTML_BLOCKS: [RegExp, RegExp][] = [
+  [/^<(script|pre|style|textarea)(?=(\s|>|$))/i, /<\/(script|pre|style|textarea)>/i],
+  [/^<!--/, /-->/],
+  [/^<\?/, /\?>/],
+  [/^<![A-Za-z]/, />/],
+  [/^<!\[CDATA\[/, /\]\]>/],
+  [new RegExp(`^</?(${HTML_NAMES})(?=(\\s|/?>|$))`, 'i'), BLANK_END],
+  [new RegExp(`^(?:<[A-Za-z][A-Za-z0-9\\-]*${ATTRIBUTE}*[ \\t]*/?>|</[A-Za-z][A-Za-z0-9\\-]*[ \\t]*>)\\s*$`), BLANK_END],
+];
+const htmlBlock = (text: string, inParagraph: boolean): number =>
+  text[0] !== '<' ? -1 : HTML_BLOCKS.findIndex(([start], i) => (!inParagraph || i < HTML_BLOCKS.length - 1) && start.test(text));
 
 // The text after `n` block quote markers, or null when the line has fewer.
 function unquoted(text: string, n: number): string | null {
@@ -158,8 +176,9 @@ function scanDivs(state: StateBlock, startLine: number, endLine: number, len: nu
   // shortest fence up to here, so a line that can close none of them is dismissed at once
   const open = [{ line: startLine, len, col: 0, min: len }];
   const lists: number[] = [];
-  let fence: Fence | null = null;
+  let inside: Opaque | null = null;
   let blank = false;
+  let paragraph = false; // the line before was paragraph text
   let line = startLine + 1;
   const done = (at: number, closed: boolean) => {
     const d = open.pop()!;
@@ -167,7 +186,12 @@ function scanDivs(state: StateBlock, startLine: number, endLine: number, len: nu
   };
   for (; line < endLine && open.length; line++) {
     const text = lineText(state, line);
-    if (text === '') { blank = true; continue; }
+    if (text === '') {
+      blank = true;
+      paragraph = false;
+      if (inside && inside.blankEnds) inside = null;
+      continue;
+    }
     const rel = state.sCount[line] - state.blkIndent;
     if (rel < 0 && (blank || BLOCK_START.test(text))) { // the container has ended: the parser stops there itself
       line = endLine;
@@ -180,17 +204,19 @@ function scanDivs(state: StateBlock, startLine: number, endLine: number, len: nu
     const top = open[open.length - 1];
     let k = colons >= top.min && rel - top.col < 4 ? open.length - 1 : -1;
     while (k >= 0 && !(colons >= open[k].len && rel - open[k].col < 4)) k--;
-    if (fence) {
-      const inner: string | null = fence.quotes ? unquoted(text, fence.quotes) : text;
-      if (inner !== null && (fence.quotes || rel >= fence.col)) {
-        if ((fence.quotes || rel - fence.col < 4) && closesFence(fence, inner)) { fence = null; continue; }
+    if (inside) {
+      const inner: string | null = inside.quotes ? unquoted(text, inside.quotes) : text;
+      if (inner !== null && (inside.quotes || rel >= inside.col)) {
+        const blankLine = inside.blankEnds && inner.trim() === '';
+        if (blankLine || ((inside.html || inside.quotes || rel - inside.col < 4) && inside.ends(inner))) { inside = null; continue; }
         if (k < 0) continue;
       }
-      fence = null; // its container ended, or a div closes around it
+      inside = null; // its container ended, or a div closes around it
     }
     if (k >= 0) {
       while (open.length > k + 1) done(line, false);
       done(line, true);
+      paragraph = false;
       continue;
     }
     const base = lists.length ? lists[lists.length - 1] : 0;
@@ -207,14 +233,23 @@ function scanDivs(state: StateBlock, startLine: number, endLine: number, len: nu
       rest = rest.slice(li[0].length);
       if (!quotes) { col = (nested ? col : rel) + li[0].length; lists.push(col); nested = true; }
     }
+    const inParagraph = paragraph;
+    paragraph = false;
     const f = CODE_FENCE.exec(rest);
     if (f) {
       const run = f[1] || f[2];
-      fence = { ch: run[0], len: run.length, col: quotes ? 0 : col, quotes };
+      inside = { ends: closesFence(run[0], run.length), html: false, blankEnds: false, col: quotes ? 0 : col, quotes };
+      continue;
+    }
+    const h = htmlBlock(rest, inParagraph);
+    if (h >= 0) {
+      const end = HTML_BLOCKS[h][1];
+      if (!end.test(rest)) inside = { ends: (t) => end.test(t), html: true, blankEnds: end === BLANK_END, col: quotes ? 0 : col, quotes };
       continue;
     }
     const o = quotes ? null : OPEN.exec(rest);
     if (o) open.push({ line, len: o[1].length, col, min: Math.min(o[1].length, open[open.length - 1].min) });
+    else paragraph = rest !== '' && !/^#{1,6}( |$)/.test(rest);
   }
   while (open.length) done(line, false);
   return ends.get(startLine)!;
@@ -253,6 +288,50 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
   (state as any).parentType = oldParent;
   const close = state.push('div_close', 'div', -1);
   close.block = true;
+  state.line = next;
+  return true;
+}
+
+// With `html: false` markdown-it has no HTML blocks, so an opening `:::` inside one (a commented-out div) would
+// become a real div. Such a block is read as one paragraph of escaped text; one with no opener is left alone.
+interface HtmlSeen { openers: number[]; none: number[] } // `none[i]`: no opener before this line in a block of kind i
+const htmlSeen = new WeakMap<StateBlock, HtmlSeen>();
+
+function hiddenOpenersRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
+  if ((state.md.options as { html: boolean }).html || state.sCount[startLine] - state.blkIndent >= 4) return false;
+  const h = htmlBlock(lineText(state, startLine), silent);
+  if (h < 0) return false;
+  let seen = htmlSeen.get(state);
+  if (!seen) {
+    const openers: number[] = [];
+    for (let i = 0; i < state.lineMax; i++) if (OPEN.test(lineText(state, i))) openers.push(i);
+    htmlSeen.set(state, (seen = { openers, none: [] }));
+  }
+  const lastOpener = seen.openers[seen.openers.length - 1];
+  if (lastOpener === undefined || lastOpener <= startLine || startLine < (seen.none[h] || 0)) return false;
+  const end = HTML_BLOCKS[h][1];
+  let next = startLine + 1;
+  let opener = false;
+  if (!end.test(lineText(state, startLine))) {
+    for (; next < endLine; next++) {
+      const text = lineText(state, next);
+      if (state.sCount[next] < state.blkIndent && (end === BLANK_END || text !== '')) break;
+      if (end.test(text)) {
+        if (text !== '') next++;
+        break;
+      }
+      if (OPEN.test(text)) opener = true;
+    }
+  }
+  if (!opener) { seen.none[h] = next; return false; }
+  if (silent) return true;
+  const open = state.push('paragraph_open', 'p', 1);
+  open.map = [startLine, next];
+  const inline = state.push('inline', '', 0);
+  inline.content = state.getLines(startLine, next, state.blkIndent, false).trim();
+  inline.map = [startLine, next];
+  inline.children = [];
+  state.push('paragraph_close', 'p', -1);
   state.line = next;
   return true;
 }
@@ -455,6 +534,7 @@ function restoreHidden(state: StateCore): void {
 export function fwmdSyntax(md: MarkdownIt): void {
   md.use(attrs).use(bracketedSpans);
   md.block.ruler.before('fence', 'fwmd_div', divRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
+  md.block.ruler.before('paragraph', 'fwmd_hidden_openers', hiddenOpenersRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
   md.core.ruler.before('normalize', 'fwmd_front_matter', frontMatterRule);
   md.core.ruler.before('block', 'fwmd_hide_malformed', hideMalformedAttrs);
   md.core.ruler.after('curly_attributes', 'fwmd_restore', restoreHidden);

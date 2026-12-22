@@ -20,9 +20,13 @@ const shape = (html) => html
   .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/>\s+</g, '><').replace(/\n+(?=<\/code>)/g, '')
   .replace(/<p>[^<]*<\/p>/g, (p) => p.replace(/\n/g, ' ')).trim(); // a soft line break reads as a space
 
+// Pandoc re-lays the white space around raw HTML, and the expected files drop comments and processing instructions.
+const rawShape = (html) => shape(html.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g, '').replace(/\s+/g, ' ').replace(/ ?(<[^>]*>) ?/g, '$1'));
+
 for (const id of fs.readdirSync(fixtures).filter((n) => /^l1-(div|bom|check-bom|check-columns-fence|yaml|check-yaml)/.test(n))) {
   test(`fixture ${id}`, () => {
-    assert.strictEqual(shape(render(read(id, 'input.md'))), shape(read(id, 'expected.html')));
+    const form = id === 'l1-div-html-blocks' ? rawShape : shape;
+    assert.strictEqual(form(render(read(id, 'input.md'))), form(read(id, 'expected.html')));
     if (!id.includes('-check-')) return assert.deepStrictEqual(check(read(id, 'input.md')), []);
     const expected = JSON.parse(read(id, 'expected-errors.json'));
     const actual = check(read(id, 'input.md'));
@@ -53,6 +57,10 @@ test('YAML comments: ` #` outside quotes only', () => {
   assert.strictEqual(value('x:"y # c'), 'x:"y');
   assert.strictEqual(value('Smith, "Jr # c'), 'Smith, "Jr');
   assert.deepStrictEqual({ ...value('{a: "x # y", b: z} # c') }, { a: 'x # y', b: 'z' });
+  assert.strictEqual(value('!!str "a # b" # c'), 'a # b');
+  assert.strictEqual(value("&x !local 'a # b'"), 'a # b');
+  assert.strictEqual(value('!!str a # c'), 'a');
+  assert.deepStrictEqual({ ...value('{a: &x "x # y"} # c') }, { a: 'x # y' });
 });
 
 test('many unclosed openers stay fast and lose no text', () => {
@@ -70,6 +78,22 @@ test('many unclosed openers stay fast and lose no text', () => {
     assert.ok(ms < 5000, `${name}: ${Math.round(ms)} ms`);
     assert.strictEqual(html.match(/word\d+/g).length, n, name);
   }
+});
+
+test('a very long run of backticks stays fast', () => {
+  const start = process.hrtime.bigint();
+  render(`::: x\n\n${'`'.repeat(160000)} a\`\n`);
+  const ms = Number(process.hrtime.bigint() - start) / 1e6;
+  assert.ok(ms < 5000, `${Math.round(ms)} ms`);
+});
+
+test('with html: false a commented-out opener still opens nothing', () => {
+  const html = (src) => render(src, { html: false });
+  for (const src of ['<!--\n::: hidden\n-->\n', 'p\n<!--\n\n::: hidden\n-->\n', '<pre>\n::: hidden\n</pre>\n', '> <?x\n> ::: hidden\n> ?>\n']) {
+    assert.doesNotMatch(html(src), /<div/);
+    assert.match(html(src), /::: hidden/);
+  }
+  assert.match(html('<!--\nno div\n```\ncode\n```\n-->\n'), /<code>/); // no opener: read as before
 });
 
 test('openers past maxNesting stay text, so nothing is dropped', () => {

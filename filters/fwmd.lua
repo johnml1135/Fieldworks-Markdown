@@ -193,6 +193,7 @@ end
 
 local function unquote(v)
   v = v:match('^%s*(.-)%s*$')
+  while v:match('^[!&]') do v = v:gsub('^%S+%s*', '') end -- tags and anchors say nothing here
   if #v > 1 and ((v:sub(1, 1) == '"' and v:sub(-1) == '"') or (v:sub(1, 1) == "'" and v:sub(-1) == "'")) then
     return v:sub(2, -2)
   end
@@ -213,12 +214,16 @@ local function strip_comment(line)
       end
     elseif c == '#' and (i == 1 or spaced) then
       return (line:sub(1, i - 1):gsub('%s+$', ''))
+    elseif (c == '!' or c == '&') and (prev == '' or prev == ':' or (flow and prev:match('[{,%[]'))) then
+      while i < #line and not line:sub(i + 1, i + 1):match('[ \t]') do i = i + 1 end -- a tag or anchor
+      goto continue
     elseif (c == '"' or c == "'") and (prev == '' or (prev == ':' and (flow or spaced)) or (flow and prev:match('[{,%[]'))) then
       quote = c
     elseif (c == '{' or c == '[') and (prev == '' or prev == ':') then
       flow = true
     end
     if not c:match('%s') then prev = c end
+    ::continue::
     i = i + 1
   end
   return line
@@ -269,13 +274,16 @@ local function read_meta(meta)
   local wsm = meta['writing-systems']
   if wsm and type(wsm) == 'table' then
     for tag, props in pairs(wsm) do
-      ctx.ws_declared = true
-      ctx.ws[tag:lower()] = {
-        name = meta_str(props.name),
-        font = meta_str(props.font),
-        keyboard = meta_str(props.keyboard),
-        direction = meta_str(props.direction),
-      }
+      -- a list or a scalar in place of the map has numbers for keys
+      if type(tag) == 'string' then
+        ctx.ws_declared = true
+        ctx.ws[tag:lower()] = {
+          name = meta_str(props.name),
+          font = meta_str(props.font),
+          keyboard = meta_str(props.keyboard),
+          direction = meta_str(props.direction),
+        }
+      end
     end
   end
   local lines = source_lines()

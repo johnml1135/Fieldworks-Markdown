@@ -424,3 +424,15 @@ l1-div-unclosed-after:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: untested
+l1-div-html-blocks:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-yaml-tags:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-yaml-ws-list:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
