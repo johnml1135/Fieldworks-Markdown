@@ -632,10 +632,12 @@ export function serializeBlock(node: PmNode): string {
       return String(node.attrs.raw || '');
 
     case 'gloss_block': {
-      const fence = String(node.attrs.fence || '```');
+      let fence = String(node.attrs.fence || '```');
       const attrs = formatElement(node.attrs);
-      const open = attrs ? `${fence}${attrs}` : `${fence}${String(node.attrs.info || '')}`;
       const raw = String(node.attrs.raw || '');
+      // a line of the text must not close the block
+      while (new RegExp(`^ {0,3}${fence}`, 'm').test(raw)) fence += fence[0];
+      const open = attrs ? `${fence}${attrs}` : `${fence}${String(node.attrs.info || '')}`;
       return raw.length > 0 ? `${open}\n${raw}\n${fence}` : `${open}\n${fence}`;
     }
 
