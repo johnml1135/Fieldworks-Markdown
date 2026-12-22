@@ -8,6 +8,7 @@ import {
 } from './attrs.js';
 import { type ContainerTools, type Patched, patchContainer, divFence } from './containers.js';
 import { LineIndex } from './lines.js';
+import { keyOf } from './notes.js';
 import { mergeEdit } from './patch.js';
 import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
@@ -68,9 +69,28 @@ export function describeRewrite({ type, line, before, after, removed, inexact }:
   return `${what} Undo brings the earlier text back.`;
 }
 
+/** The link and footnote definitions of the document being written. */
+let defined: References = {};
+
+/**
+ * The text of a span as written between its brackets. Where it is also the label of a definition, a reader takes
+ * `[text]{...}` for a link or a note, so its first letter is written as a character reference, which no label
+ * matches and every reader reads as that letter.
+ */
+function spanText(text: string): string {
+  const md = getParser();
+  const note = text.startsWith('^') && keyOf(md, text.slice(1)) in defined;
+  if (!note && !(md.utils.normalizeReference(text) in defined)) return text;
+  return text.replace(
+    /^((?:[*_~]|\\[!-/:-@[-`{-~])*)([\p{L}\p{N}^])/u,
+    (_all, before: string, first: string) => `${before}&#${first.codePointAt(0)};`,
+  );
+}
+
 /** `text` without block markers, escapes and spacing. */
 const content = (text: string): string =>
   text
+    .replace(/&#(\d+);/g, (_all, code: string) => String.fromCodePoint(Math.min(Number(code), 0x10ffff)))
     .replace(/^(?:[ \t]*(?:>|#{1,6}(?=\s)|[-+*](?=\s)|\d{1,9}[.)](?=\s)))+/gm, '')
     .replace(/^[ \t]*(?:=+|-+)[ \t]*$/gm, '')
     .replace(/[ \t]#+[ \t]*$/gm, '')
@@ -452,6 +472,8 @@ function serializeSpanNodes(
         inner = `[${inner.slice(0, -attrs.length)}]${attrs}`;
       }
       const close = item.mark ? serializeMarkClose(item.mark) : '';
+      // a span with nothing in braces is no span, and is left as it is
+      if (item.mark?.type.name === 'ws' && close.length > 1) inner = spanText(inner);
       if (close) isAtBlockStart.value = false;
       out += `${open}${inner}${close}`;
       continue;
@@ -572,7 +594,7 @@ function spanned(paragraph: PmNode, attrs: ElementAttrs): PmNode {
  * the same. The spaces at the edges of a block say nothing, so none goes inside.
  */
 function withSpan(text: string, attrs: ElementAttrs): string {
-  return `[${text.replace(/^[ \t]+|[ \t]+$/g, '')}]${formatElement({ ...attrs })}`;
+  return `[${spanText(text.replace(/^[ \t]+|[ \t]+$/g, ''))}]${formatElement({ ...attrs })}`;
 }
 
 /** `text {attrs}`: the space keeps the block's attributes off the construct that ends the text. */
@@ -1460,6 +1482,7 @@ export function serializeFwmd(
     ? [newNodes[0] === oldNodes[0] ? state.blocks[0] : { raw: String(newNodes[0].attrs.raw || ''), sepBefore: '' }]
     : [];
 
+  defined = state.references;
   const result = splice(
     oldNodes.slice(oldFront),
     closeOld(oldNodes.slice(oldFront), newNodes.slice(newFront), state.blocks.slice(oldFront)),

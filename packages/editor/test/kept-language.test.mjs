@@ -1,9 +1,12 @@
-// Text dragged, copied or formatted keeps its language, and a span with an id stays one span, #79.
+// Text dragged, copied or formatted keeps its language, a span with an id stays one span, #79, and a span whose
+// text is also a definition's label stays a span, #89.
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 
 import { NodeSelection, TextSelection } from 'prosemirror-state';
 
+import { setParagraph } from '../dist/commands.js';
+import { parseFwmd } from '../dist/index.js';
 import { open } from './_operate.mjs';
 
 /** The position in the document of the character `off` into `word`. */
@@ -165,4 +168,25 @@ describe('bold on part of a span with an id writes the id once', () => {
   test('from inside it to after it', () => {
     check('[w0q 1q w1q]{#s2x lang=pt} y', bold(['1q'], ['y', 1]), '[w0q **1q w1q**]{#s2x lang=pt} **y**');
   });
+});
+
+describe('a span whose text is also the label of a definition is written so that no reader links it', () => {
+  // Pandoc reads `[d]{lang=fr}` as a span; this reader takes it for the link, so a letter is written as a reference
+  const paragraph = (view) => {
+    select(view, view.state.doc.content.size - 1);
+    setParagraph()(view.state, (tr) => view.dispatch(tr), view);
+  };
+  const cases = [
+    ['a link definition', '[d]: /u\n\n# d {lang=fr}', '[d]: /u\n\n[&#100;]{lang=fr}'],
+    ['a footnote definition', '[^d]: n\n\n# ^d {lang=fr}', '[^d]: n\n\n[&#94;d]{lang=fr}'],
+    ['a label in another script and case', '[ÉTÉ]: /u\n\n# été {lang=fr}', '[ÉTÉ]: /u\n\n[&#233;té]{lang=fr}'],
+    ['text that is no label', '[x]: /u\n\n# d {lang=fr}', '[x]: /u\n\n[d]{lang=fr}'],
+  ];
+  for (const [name, source, expected] of cases) {
+    test(name, () => {
+      check(source, paragraph, expected);
+      const read = parseFwmd(expected).doc.lastChild;
+      assert.ok(read.firstChild.marks.every((mark) => mark.type.name === 'ws'), read.toString());
+    });
+  }
 });
