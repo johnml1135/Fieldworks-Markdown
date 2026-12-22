@@ -522,7 +522,7 @@ function frontMatterRule(state: StateCore): void {
 // by swapping its `{` for a private-use character of the same length, which is swapped back afterwards.
 const HIDDEN = '\uE000';
 function hideMalformedAttrs(state: StateCore): void {
-  state.src = state.src.replace(/([\])])\{([^}\n]*)\}/g, (m, c, body) => (validAttrBody(body) ? m : c + HIDDEN + body + '}'));
+  state.src = state.src.replace(/([\])])\{((?:"[^"\n]*"|[^}\n])*)\}/g, (m, c, body) => (validAttrBody(body) ? m : c + HIDDEN + body + '}'));
 }
 function restoreHidden(state: StateCore): void {
   const fix = (t: Token) => {

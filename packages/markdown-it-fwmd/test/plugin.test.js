@@ -248,3 +248,10 @@ function runPluginSuite(label, load) {
 
 runPluginSuite('cjs', () => require('markdown-it-fwmd'));
 runPluginSuite('esm', () => import('markdown-it-fwmd'));
+
+test('a } inside a quoted value does not end the block after a link or a span, and two blocks both count', () => {
+  const mod = require('markdown-it-fwmd');
+  const md = new MarkdownIt().use(mod.default || mod);
+  assert.equal(md.render('[w](u){k="a } b"}{.c}\n'), '<p><a href="u" data-k="a } b" class="c">w</a></p>\n');
+  assert.equal(md.render('[w]{k="a } b"} x\n'), '<p><span data-k="a } b">w</span> x</p>\n');
+});
