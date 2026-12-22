@@ -140,3 +140,31 @@ test('a line of blocks apart from each other is kept whole, as a line that marks
     h.destroy();
   }
 });
+
+/** Copies `[from, to)` and pastes it into a new paragraph after `fin`. */
+function copyAfter(e, from, to) {
+  const html = e.view.serializeForClipboard(e.view.state.doc.slice(from, to)).dom.innerHTML;
+  e.end('fin');
+  e.key('Enter');
+  e.view.pasteHTML(html, new (e.view.dom.ownerDocument.defaultView.Event)('paste'));
+}
+
+describe('a pasted copy does not repeat an id', () => {
+  const firstBlocks = (e, n) => {
+    let size = 0;
+    for (let i = 0; i < n; i++) size += e.view.state.doc.child(i).nodeSize;
+    return size;
+  };
+  for (const [name, source, blocks, copy] of [
+    ['a {...} holding only the id goes', 'Bonjour {#k}\n\nfin', 1, 'Bonjour'],
+    ['only the braces that held the id go', 'Bonjour {#k} {lang=fr}\n\nfin', 1, 'Bonjour {lang=fr}'],
+    ['the rest of the braces stays', 'Bonjour {lang=fr #k}\n\nfin', 1, 'Bonjour {lang=fr}'],
+    ['a line holding only the id goes', '{#t}\nBonjour\n\nfin', 2, 'Bonjour'],
+    ['a line keeps what else it says', '{#t lang=fr}\nBonjour\n\nfin', 2, '{lang=fr}\n\nBonjour'],
+  ]) {
+    test(name, () => {
+      const { out } = after(source, (e) => copyAfter(e, 0, firstBlocks(e, blocks)));
+      assert.equal(out, `${source}\n\n${copy}`);
+    });
+  }
+});
