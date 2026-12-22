@@ -9,6 +9,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - `FwmdApi` tells other extensions which Rich Text Editor is active and which are visible, with the caret, selection and visible ranges, and can select a range in one (`revealRange`, which resolves once the new selection can be read and works in gloss cells and captions with `preserveFocus`) (#46).
 - Quick fixes that are commands appear in the Rich Text Editor and run, after their edit if they have one; edits to other files are applied too (#45).
 - Other extensions can add commands to the Rich Text Editor's context menu, and a picker provider's error is shown instead of looking like a cancelled pick (#47).
+- In the Rich Text Editor, the box that appears over a marked word no longer covers the quick-fix menu, so clicking a fix works (#81).
 
 ## 0.2.0 - 2026-12-21
 

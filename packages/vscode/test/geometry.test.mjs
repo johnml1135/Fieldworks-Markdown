@@ -141,6 +141,11 @@ function buildHarnessHtml({ editable = true, nativeSource = false, text = SAMPLE
   window.acquireVsCodeApi = () => ({
     postMessage(msg) {
       window.__sent.push(msg);
+      if (msg.type === 'codeActionsRequest') {
+        setTimeout(() => {
+          window.postMessage({ type: 'codeActionsReply', id: msg.id, actions: window.__mockActions || [] }, '*');
+        }, 10);
+      }
       if (msg.type === 'hoverRequest') {
         setTimeout(() => {
           window.postMessage({
@@ -1013,6 +1018,75 @@ test('diagnostics: cSpell suppressed on vernacular span, kept on English prose, 
     `);
     assert.equal(tip.visible, true);
     assert.ok(tip.text.includes('(cSpell)'), `expected tooltip to display (cSpell) source, got: ${tip.text}`);
+  } finally {
+    await close();
+  }
+});
+
+test('quick fix: the hover under the resting mouse does not take the click meant for the menu', { skip: skipReason }, async () => {
+  const { page, close } = await openPage(browserWsUrl, editUrl, 1120, 820);
+  const click = async ({ x, y }) => {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    }
+  };
+  try {
+    const word = await page.eval(`
+      ${HELPERS}
+      const doc = ${JSON.stringify(SAMPLE_DOC)};
+      const from = doc.indexOf('prefix');
+      window.__mockActions = [{ title: 'Replace with "PREFIX"', edits: [{ from, to: from + 6, insert: 'PREFIX' }] }];
+      window.postMessage({
+        type: 'setDiagnostics',
+        version: 0,
+        diagnostics: [{ severity: 'info', message: '"prefix": Unknown word.', source: 'cSpell', from, to: from + 6 }],
+      }, '*');
+      await wait(40);
+      const span = document.querySelector('.fwmd-diag-info');
+      span.scrollIntoView({ block: 'center' });
+      await wait(60);
+      const r = span.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    `);
+    const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+      for (const type of ['rawKeyDown', 'keyUp']) {
+        await page.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, modifiers });
+      }
+      await page.eval('await new Promise((r) => setTimeout(r, 100));');
+    };
+    const quickFix = () => press('.', 'Period', 190, 2);
+    await click(word);
+    // The two boxes share a z-index, so the later element paints on top: once the menu has been used, that is the hover.
+    await quickFix();
+    await press('Escape', 'Escape', 27);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: word.x + 1, y: word.y });
+    const hoverShown = await page.eval(`
+      ${HELPERS}
+      await wait(340);
+      return isVisible(document.querySelector('.fwmd-tooltip'));
+    `);
+    assert.equal(hoverShown, true, 'the hover must be showing before Ctrl+.');
+
+    await quickFix();
+    const entry = await page.eval(`
+      ${HELPERS}
+      const item = document.querySelector('.fwmd-quickfix-item');
+      const r = item.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return { x, y, hit: hit?.className, isEntry: hit === item };
+    `);
+    assert.equal(entry.isEntry, true, `the first entry is covered by .${entry.hit}`);
+
+    await click(entry);
+    const after = await page.eval(`
+      ${HELPERS}
+      await wait(100);
+      return { text: document.querySelector('.fwmd-pm').textContent, errors: window.__errors };
+    `);
+    assert.ok(after.text.includes('PREFIX'), 'clicking the entry must run the fix');
+    assert.deepEqual(after.errors, []);
   } finally {
     await close();
   }

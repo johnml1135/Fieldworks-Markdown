@@ -463,6 +463,9 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         tooltipOverlay?.close('programmatic');
       };
 
+      /** The one record of "a menu is open": the quick-fix popover itself. No hover starts while it is. */
+      const quickFixOpen = () => popoverOverlay?.isOpen() ?? false;
+
       const scheduleHideTooltip = () => {
         clearLeaveTimer();
         leaveTimer = setTimeout(() => {
@@ -536,6 +539,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         if (!sm) return;
 
         const seq = ++actionSeq;
+        hideTooltip();
         const mdRange = sm.pmRangeToMd(pmFrom, pmTo);
         let actions: EditorCodeAction[];
         try {
@@ -577,11 +581,13 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
               const c = editorView.coordsAtPos(pmFrom);
               return { left: c.left, top: c.top, right: c.right, bottom: c.bottom };
             })();
+        // A hover may have started while the actions were being fetched.
+        hideTooltip();
         overlay.open(anchor);
       };
 
       const onMouseMove = (e: MouseEvent) => {
-        if (tooltipHovered) return;
+        if (tooltipHovered || quickFixOpen()) return;
         clearLeaveTimer();
         if (hoverTimer !== null) clearTimeout(hoverTimer);
         const clientX = e.clientX;
@@ -677,6 +683,14 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         scheduleHideTooltip();
       };
 
+      // A page is not told when the host's context menu closes (VS Code draws its own), so this only drops
+      // the hover that is shown or pending; the next mouse move may start one. The hover's own menu keeps it.
+      const onContextMenu = (e: Event) => {
+        if (tooltipEl?.contains(e.target as Node | null)) return;
+        hideTooltip();
+      };
+
+      doc.addEventListener('contextmenu', onContextMenu, true);
       editorView.dom.addEventListener('mousemove', onMouseMove);
       editorView.dom.addEventListener('mouseleave', onMouseLeave);
 
@@ -693,6 +707,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
           quickFixHandlers.delete(editorView);
           hideTooltip();
           hidePopover();
+          doc.removeEventListener('contextmenu', onContextMenu, true);
           editorView.dom.removeEventListener('mousemove', onMouseMove);
           editorView.dom.removeEventListener('mouseleave', onMouseLeave);
           tooltipOverlay?.destroy();
