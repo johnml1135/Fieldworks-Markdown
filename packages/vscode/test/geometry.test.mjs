@@ -1725,3 +1725,20 @@ test('Current mode: a click opens the clicked block, arrows go between boxes, an
     assert.ok(now.includes('Z') && !now.includes('| c | d |'), JSON.stringify(now));
   });
 });
+
+test('Current mode: a click below a box that was left open shows the file, with the keyboard in its box', { skip: skipReason }, async () => {
+  const source = 'Intro.\n\n```{.gloss}\n\\tx ab\n\\mb ab\n\\ge cd\n```\n\nAfter one.\n\nAfter two.\n';
+  const file = join(tmpDir, 'unclosed.html');
+  writeFileSync(file, buildHarnessHtml({ text: source }));
+  await withEditor(pathToFileURL(file).href, async ({ page, click, mode, type, focused, text }) => {
+    await click('.fwmd-pm p');
+    await mode('Cur');
+    await click('[data-fwmd-cell="ge"]');
+    await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35, modifiers: 2 });
+    await type('Z');
+    await click('.ProseMirror > p:last-of-type');
+    assert.match(await focused(), /fwmd-current-source-input/);
+    assert.match(await page.eval('return document.activeElement.value;'), /```Z\n\nAfter one\.\n\nAfter two\./);
+    assert.equal(await text(), source.replace('```\n\nAfter', '```Z\n\nAfter'));
+  });
+});
