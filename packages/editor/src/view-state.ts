@@ -412,7 +412,16 @@ export function selectInSurface(
       const cell = span
         ? ((view.nodeDOM(pos) as Element | null)?.querySelector(cellSelector(span)) as HTMLElement | null)
         : null;
-      if (!span) return false;
+      if (!span) {
+        // Across cells, which no DOM selection can cover: the range is held, at the first cell it touches.
+        const spans = glossSpans(raw);
+        const lines = raw.split('\n');
+        const end = (starts[lines.length - 1] ?? 0) + lines[lines.length - 1].length;
+        const first = spans.find((s) => starts[s.line] + s.to > from && starts[s.line] + s.from < to);
+        if (!first || from < starts[0] || to > end) return false;
+        const block = view.nodeDOM(pos) as Element | null;
+        return hold(block?.querySelector(cellSelector(first)) ?? block);
+      }
       if (!focus) return hold(cell ?? (view.nodeDOM(pos) as Element | null));
       if (!cell) return false;
       // The browser's own scroll would not clear the toolbar, and may move a cell that is on screen.

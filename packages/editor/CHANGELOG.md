@@ -5,6 +5,7 @@ All notable changes to this package. It is versioned with the repository release
 ## Unreleased
 
 - You can write a new footnote in the Rich Text Editor: choose **Insert footnote** in the `/` menu or Menus, and type the note. It gets the next free number. Typing `[^a]` gives a reference when `[^a]:` is defined, and a line that starts with `[^a]:` and a space becomes a definition (#119).
+- A range revealed across two gloss cells is reported as asked; before, the whole block was (#64).
 - `revealRange` scrolls only when the word itself is not on screen below the toolbar, and reaches it in a tall block inside a scrolling box of the host page. With `focus: false`, Source text that cannot be read no longer takes the focus (#80).
 - **Quick Fix** in a hover keeps the hover until the menu opens. When the fixes cannot be loaded, the menu says so (`getCodeActions` rejecting); before, nothing showed (#83).
 - **Current** mode: when the Markdown box leaves a code block, gloss, comment or HTML tag open, or closes one, the page now shows the file as it will open again. One Undo restores it. Before, the blocks below looked unchanged although the file had taken them into the open block (#126).

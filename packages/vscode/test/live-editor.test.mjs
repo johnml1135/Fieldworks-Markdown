@@ -235,7 +235,8 @@ test('quick fixes: edit, command, both and plain Command are listed; disabled on
     { title: 'Nothing' },
   ]);
   assert.deepEqual(actions.map((a) => [a.title, a.edits.length, a.id !== undefined]), [
-    ['Fix', 1, false],
+    // What is left of its edit may still hold a file operation, which only applying it shows.
+    ['Fix', 1, true],
     ['Add word', 0, true],
     ['Ignore', 0, true],
   ]);
@@ -397,7 +398,7 @@ test('a quick fix whose edit only creates a file is listed and applied before it
   assert.deepEqual(h.log.errors, []);
 });
 
-test('a text-only fix leaves no empty edit for the host to apply', async () => {
+test('an edit left empty by the webview is not reported as failed', async () => {
   const h = await quickFixes((h) => [
     { title: 'Fix', edit: textEdit(h, h.vscode.Uri.file('/a.fw.md'), 0, 4, 'hello'), command: { title: 'F', command: 'vern.f' } },
   ]);

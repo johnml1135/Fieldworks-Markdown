@@ -94,8 +94,11 @@ function extractHoverText(
 /** What the host still has to do for a quick fix after the webview applied its edits to this document. */
 interface PendingCodeAction {
   title: string;
+  /** The provider's edit, without what the webview applies to this document. */
   edit?: vscode.WorkspaceEdit;
   command?: vscode.Command;
+  /** The webview applies some text, so an edit that is left empty is no failure. */
+  hasText: boolean;
 }
 
 let nextCodeActionId = 1;
@@ -122,10 +125,10 @@ function extractCodeActions(
     }));
     // Leave only what the webview does not apply. `undefined` removes this document's text edits.
     if (textEdits.length > 0) edit?.set(document.uri, undefined as unknown as vscode.TextEdit[]);
-    const rest = edit && hasEdits(edit) ? edit : undefined;
-    if (edits.length === 0 && !rest && !command) continue;
-    const id = rest || command ? String(nextCodeActionId++) : undefined;
-    if (id) pending.set(id, { title: item.title, edit: rest, command });
+    // `size` counts text edits only, so what is left may still create, rename or delete a file.
+    if (edits.length === 0 && !edit && !command) continue;
+    const id = edit || command ? String(nextCodeActionId++) : undefined;
+    if (id) pending.set(id, { title: item.title, edit, command, hasText: edits.length > 0 });
     actions.push({
       title: item.title,
       ...(action?.kind ? { kind: action.kind.value } : {}),
@@ -134,12 +137,6 @@ function extractCodeActions(
     });
   }
   return { actions, pending };
-}
-
-/** `size` counts text edits only, so a create, rename or delete shows only in the host's own entry list. */
-function hasEdits(edit: vscode.WorkspaceEdit): boolean {
-  const all = (edit as unknown as { _allEntries?: () => unknown[] })._allEntries?.();
-  return all ? all.length > 0 : edit.size > 0;
 }
 
 function errorMessage(error: unknown): string {
@@ -657,7 +654,8 @@ class LiveSession {
         fail('the edit did not reach the document.');
         return;
       }
-      if (action.edit && !(await vscode.workspace.applyEdit(action.edit))) {
+      // VS Code says an edit holding nothing was not applied.
+      if (action.edit && !(await vscode.workspace.applyEdit(action.edit)) && (action.edit.size > 0 || !action.hasText)) {
         fail('the edit could not be applied.');
         return;
       }
