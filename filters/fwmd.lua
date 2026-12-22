@@ -488,7 +488,103 @@ local function div_loc(el)
   return { block = { open = ws, close = ws + #word, toks = { { kind = 'class', name = word, s = ws, e = ws + #word } } }, at = at }
 end
 
--- Resolve .v/.a/lang/dir/font on a Span or Div. Returns the language tag or nil. loc is span_loc/div_loc of el.
+-- Attributes written on their own line above a block sit on the element (or on a wrapper around it, see
+-- has_own_attrs), but their source is above the element's position. Returns a loc like div_loc's whose tokens
+-- come from `own` (the block on the element's own line, or nil) and then from the attribute lines above `line`,
+-- nearest first. A token's s and e also hold its line.
+local LINE = 1 << 24
+local function attr_loc(line, own)
+  local lines = source_lines()
+  if not lines then return {} end
+  local found = {}
+  local function add(l, b)
+    for _, t in ipairs(b.toks) do
+      t.s, t.e = l * LINE + t.s, l * LINE + t.e
+      if t.vs then t.vs, t.ve = l * LINE + t.vs, l * LINE + t.ve end
+    end
+    b.open, b.close = l * LINE + b.open, l * LINE + b.close
+    found[#found + 1] = b
+  end
+  if own then add(line, own) end
+  local above = false -- an attribute line was found: a blank line ends the lines that count with it
+  for l = line - 1, 1, -1 do
+    local text = lines[l] or ''
+    local i = 1
+    while true do
+      local e = text:match('^[ \t]*>()', i)
+      if not e then break end
+      i = e
+    end
+    i = text:match('^[ \t]*()', i)
+    if i > #text then
+      if above then break end
+    else
+      local blocks = {}
+      while i <= #text do
+        local b = block_at(text, i)
+        if not b then break end
+        blocks[#blocks + 1] = b
+        i = text:match('^[ \t]*()', b.close)
+      end
+      if #blocks == 0 or i <= #text then break end
+      for _, b in ipairs(blocks) do add(l, b) end
+      above = true
+    end
+  end
+  if #found == 0 then return {} end
+  -- the block a "duplicate" diagnostic points at: the nearest one that names a role
+  local main = found[1]
+  local toks = {}
+  for _, b in ipairs(found) do
+    for _, t in ipairs(b.toks) do
+      toks[#toks + 1] = t
+      if main == found[1] and t.kind == 'class' and (t.name == 'v' or t.name == 'a') then main = b end
+    end
+  end
+  return {
+    block = { open = main.open, close = main.close, toks = toks },
+    at = function(x, y) return at_bytes(x // LINE, x % LINE, y % LINE) end,
+  }
+end
+
+-- A Span around a word, a space or an element that takes no attributes: its attribute block follows it.
+local function wrapper_span_loc(el)
+  local r = range_text(el)
+  local open = r and r.text:find('{', r.s, true)
+  if not open then return {} end
+  return {
+    block = block_at(r.text, open),
+    at = function(x, y) local l, bi = r.map(x); return at_bytes(l, bi, bi + (y - x)) end,
+  }
+end
+
+-- With +sourcepos a wrapper around a line break has an empty data-pos. Its attribute block is on the next line.
+local function place_line_breaks(inlines)
+  for i = 2, #inlines do
+    local el, prev = inlines[i], inlines[i - 1]
+    if el.t == 'Span' and el.attributes['data-pos'] == '' and prev.t == 'Span' then
+      local file, l = (prev.attributes['data-pos'] or ''):match('^(.*@)%d+:%d+%-(%d+):%d+')
+      if l then
+        l = tonumber(l) + 1
+        el.attributes['data-pos'] = file .. l .. ':1-' .. l .. ':1'
+      end
+    end
+  end
+  return inlines
+end
+
+-- Pandoc wraps a Div or Span around an element that takes no attributes of its own (and, with +sourcepos,
+-- around nearly every element). A wrapper that carries only its position is dropped; any other is kept.
+local function has_own_attrs(el)
+  if el.identifier ~= '' or #el.classes > 0 then return true end
+  for k in pairs(el.attributes) do
+    if k ~= 'wrapper' and k ~= 'data-pos' then return true end
+  end
+  return false
+end
+
+-- Resolve .v/.a/lang/dir/font on a Span, Div or gloss CodeBlock. Returns the language tag or nil. loc is
+-- span_loc, div_loc, wrapper_span_loc or attr_loc of el.
 local function resolve_element(el, line, loc)
   el.attributes['data-pos'] = nil
   local has_v, has_a = has_class(el, 'v'), has_class(el, 'a')
@@ -565,9 +661,13 @@ local function latex_switch_needed(tag)
 end
 
 local function on_span(el)
-  if el.attributes.wrapper then return el.content end
+  local wrapper = el.attributes.wrapper
+  if wrapper then
+    if not has_own_attrs(el) then return el.content end
+    el.attributes.wrapper = nil -- Pandoc's mark, which its HTML writer would show as data-wrapper
+  end
   local line = pos_of(el) or 1
-  local tag = resolve_element(el, line, span_loc(el))
+  local tag = resolve_element(el, line, (wrapper and wrapper_span_loc or span_loc)(el))
   if latex_switch_needed(tag) then
     local out = { pandoc.RawInline('latex', '{\\fwmdswitch{' .. tag:lower() .. '}') }
     for _, i in ipairs(el.content) do out[#out + 1] = i end
@@ -579,7 +679,9 @@ end
 
 
 local function on_div(el)
-  if el.attributes.wrapper then return el.content end
+  -- a wrapper keeps its mark: Pandoc's writers then put its attributes on the block inside
+  local wrapper = el.attributes.wrapper
+  if wrapper and not has_own_attrs(el) then return el.content end
   local line = pos_of(el) or 1
   local num = el.attributes['fwmd-num']
   el.attributes['fwmd-num'] = nil
@@ -600,7 +702,8 @@ local function on_div(el)
     end
     table.insert(el.content, 1, head)
   end
-  local tag = resolve_element(el, line, div_loc(el))
+  local own = not wrapper and div_loc(el).block or nil
+  local tag = resolve_element(el, line, attr_loc(line, own))
   if latex_switch_needed(tag) then
     local out = { pandoc.RawBlock('latex', '\\begingroup\\fwmdswitch{' .. tag:lower() .. '}') }
     for _, b in ipairs(el.content) do out[#out + 1] = b end
@@ -810,16 +913,20 @@ local function tier_tag(t)
   return t.tag or ctx[FALLBACK[t.marker]]
 end
 
--- Extension attributes on a gloss fence (anything but id, class and our own marks) are written as data-*.
-local function ext_attrs(el)
+-- The attributes of a gloss fence, or of a line above it, other than id: its classes besides gloss, lang, dir
+-- and style as they are, and extension attributes (anything but those and our own marks) as data-*.
+local HTML_ATTRS = { lang = true, dir = true, style = true }
+local function ext_attrs(el, class)
+  local classes = { class }
+  for _, c in ipairs(el.classes) do if c ~= 'gloss' then classes[#classes + 1] = c end end
   local keys = {}
   for k in pairs(el.attributes) do
     if not k:match('^fwmd%-') and k ~= 'data-pos' then keys[#keys + 1] = k end
   end
   table.sort(keys)
-  local s = ''
+  local s = ' class="' .. esc(table.concat(classes, ' ')) .. '"'
   for _, k in ipairs(keys) do
-    local name = (k:match('^data%-') or k:match('^aria%-')) and k or ('data-' .. k)
+    local name = (HTML_ATTRS[k] or k:match('^data%-') or k:match('^aria%-')) and k or ('data-' .. k)
     s = s .. ' ' .. name .. '="' .. esc(el.attributes[k]) .. '"'
   end
   return s
@@ -828,12 +935,10 @@ end
 -- kind is 'top' (a numbered example) or 'member' (a lettered member of an .example group).
 local function gloss_html(g, id, label, kind, ext)
   local out = {}
-  local idattr = (id and (' id="' .. esc(id) .. '"') or '') .. (ext or '')
+  out[#out + 1] = '<div' .. (id and (' id="' .. esc(id) .. '"') or '') .. ext .. '>'
   if kind == 'member' then
-    out[#out + 1] = '<div class="example-member"' .. idattr .. '>'
     out[#out + 1] = '<span class="example-letter">' .. label .. '.</span>'
   else
-    out[#out + 1] = '<div class="example"' .. idattr .. '>'
     out[#out + 1] = '<span class="example-number">(' .. label .. ')</span>'
   end
   out[#out + 1] = '<table class="gloss">'
@@ -1009,14 +1114,20 @@ end
 -- Pass 2 (rendering) of a gloss block marked by pass 1.
 local function on_codeblock(el)
   if not has_class(el, 'gloss') then el.attributes['data-pos'] = nil; return nil end
-  local ext = ext_attrs(el)
-  el.attributes['data-pos'] = nil
+  local line = pos_of(el) or 1
+  local lines = source_lines()
+  local fence = lines and lines[line]
+  local brace = fence and fence:find('{', 1, true)
+  resolve_element(el, line, attr_loc(line, brace and block_at(fence, brace)))
   local label = el.attributes['fwmd-label']
   local member = el.attributes['fwmd-member'] ~= nil
   local letter_ = el.attributes['fwmd-letter']
+  quiet = true -- pass 1 reported the problems inside the gloss
   local g = label and parse_gloss(el.text, 1) or nil
+  quiet = false
+  local ext = ext_attrs(el, not g and 'gloss-invalid' or member and 'example-member' or 'example')
   if not g then
-    return pandoc.RawBlock('html', '<pre class="gloss-invalid"' ..
+    return pandoc.RawBlock('html', '<pre' ..
       (el.identifier ~= '' and (' id="' .. esc(el.identifier) .. '"') or '') .. ext .. '><code>' ..
       esc(el.text) .. '</code></pre>')
   end
@@ -1030,8 +1141,13 @@ local function on_codeblock(el)
   else
     local lines = {}
     for _, t in ipairs(g.tiers) do lines[#lines + 1] = { pandoc.Str(t.text) } end
+    local classes, attributes = { member and 'example-member' or 'example' }, {}
+    for _, c in ipairs(el.classes) do if c ~= 'gloss' then classes[#classes + 1] = c end end
+    for k, v in pairs(el.attributes) do
+      if not k:match('^fwmd%-') then attributes[k] = v end
+    end
     return pandoc.Div({ pandoc.Para({ pandoc.Str('(' .. label .. ')') }), pandoc.LineBlock(lines) },
-      pandoc.Attr(id or '', { member and 'example-member' or 'example' }))
+      pandoc.Attr(id or '', classes, attributes))
   end
 end
 
@@ -1146,12 +1262,7 @@ function Pandoc(doc)
     traverse = 'topdown',
     Span = on_span,
     Div = on_div,
-    CodeBlock = function(cb)
-      quiet = true
-      local r = on_codeblock(cb)
-      quiet = false
-      return r
-    end,
+    CodeBlock = on_codeblock,
     Image = function(el)
       on_link_l3(el, link_loc(el), true)
       return nil
@@ -1163,6 +1274,7 @@ function Pandoc(doc)
       return on_link(el, line, loc)
     end,
   }
+  if check_mode then doc = doc:walk({ Inlines = place_line_breaks }) end
   local out = doc:walk(rendering)
 
   if is_latex() then

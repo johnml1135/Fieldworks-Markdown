@@ -2,6 +2,11 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
+## Unreleased
+
+- Spec (R-L1-18 to R-L1-25): what a `{lang=fr}` line above a block means, as Pandoc reads it. Attributes at the end of a paragraph, list item, table cell or caption mark no block. New fixtures `*-block-attrs*`; this package does not pass them all yet (#73).
+- `filters/fwmd.lua` no longer drops the attributes on a line above a paragraph, list, quote, picture or rule, or on a word; it resolves `.v`, `.a`, direction and font on them. A gloss fence keeps its `lang` (it was written as `data-lang`) and its other classes (#73).
+
 ## 0.4.0 - 2026-12-22
 
 - A tag whose region changes the script, such as `pa-PK`, `az-IR`, `uz-AF` or `zh-TW`, now gets the font and direction of that script, where SIL langtags and Unicode's likely subtags agree on it; writing the script in the tag (`pa-Arab`) always decides (#60).

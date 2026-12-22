@@ -57,6 +57,28 @@ The key names above (`writing-systems`, `direction`, LDML-style) are fixed by ow
 - R-L1-11: BCP 47 tags are compared case-insensitively: against front matter keys, `vernacular`, `analysis`, and each other. The tag is written to the output as the author wrote it. (`l1-case-insensitive-tag`)
 - `ws=` from earlier Motif drafts is not accepted and has no alias.
 
+**Attributes for a whole block.** A line that holds only an attribute block, above a block, gives that block its attributes:
+
+```
+{lang=fr}
+Bonjour le monde.
+
+{lang=fr}
+- un
+- deux
+```
+
+The rules are what Pandoc 3.14 reads; `filters/fwmd.lua` keeps everything Pandoc reads this way and resolves `.v`, `.a`, direction and font on it, as on a span or div (on a gloss fence too; on a heading, table or code block the attributes are kept as written).
+
+- R-L1-18: A line holding only an attribute block, where a block may start, gives it to the next block, even across blank lines. Two blocks on that line count only with nothing between them (`{#a}{lang=fr}`; `{#a} {lang=fr}` marks nothing). Keep nothing but blank lines between the line and its block: a link reference or footnote definition followed by a blank line loses the attributes, an HTML comment takes them, and so does a definition on the line directly above the attribute line. (`l1-block-attrs-above`, `l1-block-attrs-two-lines`, `l1-block-attrs-refdef`, `l1-block-attrs-roles`, `l1-block-attrs-gloss`)
+- R-L1-19: The line cannot interrupt a paragraph: directly under paragraph text, in the same quote or list item, it is part of that paragraph and marks no block. A line indented less than the list item, or without the quote's `>`, ends the list or quote and marks the block after it. (`l1-block-attrs-between`, `l1-block-attrs-between-items`)
+- R-L1-20: It never applies to the block above. When no block follows it inside its div, quote or list item, it goes to the next block after that container; at the end of the file it does nothing. (`l1-block-attrs-below`, `l1-block-attrs-container-end`)
+- R-L1-21: Such lines with nothing between them add up: classes are all kept, a later value of a key wins, but the first id wins. A heading's or fence's own attributes count as the last line, so they win over the line above, except for the id. A blank line between two attribute lines drops the earlier one: only the lines that touch each other just before the block count. (`l1-block-attrs-two-lines`, `l1-block-attrs-own-wins`)
+- R-L1-22: A heading takes attributes at the end of its line after a space, and a code, gloss or div fence on its opening line. `::: note {lang=fr}` is not a div. (`l1-block-attrs-heading-end`, `l1-block-attrs-fence-line`, `l1-block-attrs-div-name`)
+- R-L1-23: Attributes that directly follow a span, link, picture, code span or emphasis belong to it; after a plain word, to that word. (`l1-block-attrs-end-nospace`)
+- R-L1-24: Attributes at the end of a paragraph, list item, table cell or caption, after a space, mark no block (Pandoc puts them on the space). Use `[text]{lang=fr}`. (`l1-block-attrs-end-space`)
+- R-L1-25: A list item and a table cell have no block attributes; a whole list or table takes a line above it. `{...} text` on one line marks nothing and the braces are dropped. (`l1-block-attrs-above`, `l1-block-attrs-line-then-text`)
+
 **Writing-system resolution.** For each of name, font, direction and keyboard, the first match wins: (1) front matter `writing-systems:`; (2) project LDML; (3) the likely script of the language and region from SIL langtags.json and Unicode's likely subtags, which then gives direction and font; (4) script defaults. A `dir` written on the element beats all of these.
 
 **Implemented: steps 1, 3 and 4.** Step 2 (LDML) is specified here but not implemented in either implementation; nothing reads `writing-systems-dir:`. Step 4 covers direction and font; it has no keyboard (a keyboard comes from front matter only, R-L1-16).
@@ -161,6 +183,8 @@ This section is the single source of the check rules, codes and severities. Ther
 
 Severities: `error`, `warning`, `info`. Lines are 1-based lines of the file, front matter included. `endLine` is optional and given only where exact.
 
+**Attribute lines.** A diagnostic about an attribute on a line above a block (R-L1-18) is on that line, not on the block's. (`l1-check-block-attrs`)
+
 **Columns (R-CK-1).** The token-level codes carry `column` and `endColumn`: `fwmd.lang.invalid-tag`, `fwmd.lang.no-vernacular`, `fwmd.lang.no-analysis`, `fwmd.lang.duplicate`, `fwmd.ws.undeclared`, every `fwmd.gloss.*` code, `fwmd.ref.unknown` and `fwmd.link.bad-guid`. No other code has a column: `fwmd.version.unsupported`, `fwmd.ws.bad-keyboard` (front matter) and `fwmd.example.empty` are line-only.
 
 - Both are 1-based and count UTF-16 code units of the file's line, so they map straight to a VS Code range, `(line - 1, column - 1)` to `(line - 1, endColumn - 1)`. A tab is one unit. `endColumn` is the column just after the last unit of the token. `line` is the line the token is on, which for a span or link that runs over several lines is the line of the offending token, not of the `[`.
@@ -171,7 +195,7 @@ Severities: `error`, `warning`, `info`. Lines are 1-based lines of the file, fro
 | Code | Severity | Fixture |
 |---|---|---|
 | `fwmd.version.unsupported` | error | `l1-check-version-unsupported` |
-| `fwmd.lang.invalid-tag` | error | `l1-check-bad-tag`, `l2-check-gloss-bad-tier-tag` |
+| `fwmd.lang.invalid-tag` | error | `l1-check-bad-tag`, `l1-check-block-attrs`, `l2-check-gloss-bad-tier-tag` |
 | `fwmd.lang.no-vernacular` | error | `l1-check-no-vernacular` |
 | `fwmd.lang.no-analysis` | error | `l1-check-no-analysis` |
 | `fwmd.lang.duplicate` | error | `l1-check-duplicate-lang` |
