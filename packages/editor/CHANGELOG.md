@@ -4,6 +4,7 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- You can write a new footnote in the Rich Text Editor: choose **Insert footnote** in the `/` menu or Menus, and type the note. It gets the next free number. Typing `[^a]` gives a reference when `[^a]:` is defined, and a line that starts with `[^a]:` and a space becomes a definition (#119).
 - **Current** mode: when the Markdown box leaves a code block, gloss, comment or HTML tag open, or closes one, the page now shows the file as it will open again. One Undo restores it. Before, the blocks below looked unchanged although the file had taken them into the open block (#126).
 - In **Current** mode a click on any block opens that block's Markdown box with the caret at the clicked place; in a gloss cell or a picture caption too. Before, what you typed next could change another block. Down on the last line of the box goes to the next block's box, and Up on the first line to the previous one. A drag over several blocks still selects them (#123).
 - A ```` ```gloss ```` block is shown and edited as a gloss, and saved as written (#104).

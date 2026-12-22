@@ -646,3 +646,7 @@ l2-gloss-word-period:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l0-footnote-colon:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail

@@ -1742,3 +1742,30 @@ test('Current mode: a click below a box that was left open shows the file, with 
     assert.equal(await text(), source.replace('```\n\nAfter', '```Z\n\nAfter'));
   });
 });
+
+test('a new footnote is written with the slash menu, and is not offered from a gloss cell', { skip: skipReason }, async () => {
+  const source = 'Word\n\n```{.gloss}\n\\tx ab\n\\mb ab\n\\ge cd\n```\n';
+  const file = join(tmpDir, 'footnote.html');
+  writeFileSync(file, buildHarnessHtml({ text: source }));
+  await withEditor(pathToFileURL(file).href, async ({ page, wait, click, type, text }) => {
+    const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+      await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode, modifiers });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode, modifiers });
+      await wait();
+    };
+    const offered = () =>
+      page.eval(`return [...document.querySelectorAll('.fwmd-menu-search-title')].map((e) => e.textContent);`);
+    await click('[data-fwmd-cell="ge"]');
+    await press('/', 'Slash', 191, 1);
+    await type('footnote');
+    assert.deepEqual(await offered(), []);
+    await press('Escape', 'Escape', 27);
+
+    await click('.ProseMirror p');
+    await press('End', 'End', 35);
+    await type(' /foot');
+    await press('Enter', 'Enter', 13);
+    await type('note');
+    assert.equal(await text(), source.replace('Word', 'Word [^1]') + '\n[^1]: note\n');
+  });
+});

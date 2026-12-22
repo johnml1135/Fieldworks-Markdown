@@ -1,0 +1,13 @@
+[
+  {"text":": colon first","from":4,"to":18,"map":[[0,4,1,2],[1,6,12,12]],"kind":"prose","group":4},
+  {"text":": in a list item","from":26,"to":43,"map":[[0,26,1,2],[1,28,15,15]],"kind":"prose","group":26},
+  {"text":": in a quote","from":51,"to":64,"map":[[0,51,1,2],[1,53,11,11]],"kind":"prose","group":51},
+  {"text":": indented","from":73,"to":84,"map":[[0,73,1,2],[1,75,9,9]],"kind":"prose","group":73},
+  {"text":"un\n","from":86,"to":90,"map":[[0,86,2,2],[2,89,1,1]],"kind":"prose","group":86},
+  {"text":": on a second line","from":94,"to":113,"map":[[0,94,1,2],[1,96,17,17]],"kind":"prose","group":94},
+  {"text":"first","from":121,"to":126,"map":[[0,121,5,5]],"kind":"prose","group":121},
+  {"text":"second","from":133,"to":139,"map":[[0,133,6,6]],"kind":"prose","group":133},
+  {"text":"third","from":146,"to":151,"map":[[0,146,5,5]],"kind":"prose","group":146},
+  {"text":"fourth","from":158,"to":164,"map":[[0,158,6,6]],"kind":"prose","group":158},
+  {"text":"fifth","from":171,"to":176,"map":[[0,171,5,5]],"kind":"prose","group":171}
+]

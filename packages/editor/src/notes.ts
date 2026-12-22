@@ -24,7 +24,7 @@ function labelEnd(src: string, at: number, max: number): number {
 // Defined labels are kept with the link reference definitions, so that a piece of a document can be read with
 // them. A link label cannot hold a line break, so these never answer to a link. `label` is without its `^`. Labels
 // are matched as markdown-it-fwmd matches them (normalizeLabel of its runs), composed and decomposed letters alike.
-const keyOf = (md: MarkdownIt, label: string): string =>
+export const keyOf = (md: MarkdownIt, label: string): string =>
   '\n^' + md.utils.normalizeReference(label.normalize('NFC')).normalize('NFC');
 
 function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
