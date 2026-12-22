@@ -455,6 +455,9 @@ function serializeSpanNodes(
       const child = item.node;
       if (child.type.name === 'hard_break') {
         out += '  \n';
+        // A new line, where a `- ` or `# ` would start a list or heading.
+        isAtBlockStart.value = true;
+        continue;
       } else if (child.type.name === 'raw_html_inline' || child.type.name === 'note_ref' || child.type.name === 'attr_space') {
         out += String(child.attrs.raw || '');
       } else if (child.type.name === 'image') {
@@ -653,7 +656,8 @@ export function serializeBlock(node: PmNode): string {
       let fence = String(node.attrs.fence || '');
       const info = String(node.attrs.info || '');
       const attrs = formatElement(node.attrs);
-      if (!fence && !info && !attrs) {
+      // Indented code cannot begin or end with a blank line.
+      if (!fence && !info && !attrs && !/^[ \t]*\n|\n[ \t]*$/.test(text)) {
         return text
           .split('\n')
           .map((l) => (l.length > 0 ? '    ' + l : ''))
@@ -1099,6 +1103,22 @@ function afterList(nodes: readonly PmNode[], j: number): boolean {
   return !!nodes[i]?.type.name.endsWith('_list');
 }
 
+/** Whether block `j` is indented code that would be read as part of the list or definition now above it. */
+function swallowed(nodes: readonly PmNode[], j: number): boolean {
+  const node = nodes[j];
+  if (node.type.name !== 'code_block' || node.attrs.fence) return false;
+  let i = j - 1;
+  while (i >= 0 && isBlank(nodes[i])) i--;
+  return isListOrNote(nodes[i]);
+}
+
+const isListOrNote = (node: PmNode | undefined): boolean => !!node && /_list$|^note_def$/.test(node.type.name);
+
+/** Whether block `j` is a list whose empty first item, right under a paragraph, would make that a heading. */
+function underlines(nodes: readonly PmNode[], j: number): boolean {
+  return nodes[j].type.name === 'bullet_list' && nodes[j].firstChild!.textContent === '' && nodes[j - 1]?.type.name === 'paragraph';
+}
+
 /**
  * `text` without the indent of its first line. A fence or list is read relative to that indent, so each of its
  * lines loses as much.
@@ -1174,6 +1194,7 @@ function rewrite(
       sep = sep.replace(/[ \t]+$/, '');
       dedent.add(j);
     }
+    if (underlines(next.nodes, j) && !/\n[ \t>]*\r?\n/.test(sep)) return '\n\n';
     return sep.includes('\n') ? sep : '\n\n';
   });
   let end = tail;
@@ -1181,7 +1202,11 @@ function rewrite(
 
   const oldTexts = old.nodes.map((n, i) => (stays.has(n) ? old.origins[i]!.raw : serializeBlock(n)));
   const newTexts = next.nodes.map((n, j) => {
-    const text = unchanged.get(n)?.raw ?? hints?.get(n)?.raw ?? serializeBlock(n);
+    let text = unchanged.get(n)?.raw ?? hints?.get(n)?.raw ?? serializeBlock(n);
+    // Code newly below a list or definition is fenced, so that it stays code.
+    if (swallowed(next.nodes, j) && !isListOrNote(unchanged.has(n) ? old.nodes[old.nodes.indexOf(n) - 1] : undefined)) {
+      text = serializeBlock(n.type.create({ ...n.attrs, fence: '```' }, n.content));
+    }
     return dedent.has(j) ? unindent(text) : text;
   });
   const join = (texts: readonly string[], sepAt: (i: number) => string, after: string | null) =>
