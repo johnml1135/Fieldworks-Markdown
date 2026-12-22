@@ -84,9 +84,8 @@ class WorkspaceEdit {
   get size() {
     return new Set(this.#edits.map((e) => e.uri.toString())).size;
   }
-  /** The extension host's own list, text edits and file operations. */
-  _allEntries() {
-    return [...this.#edits, ...this.#files];
+  isEmpty() {
+    return this.#edits.length === 0 && this.#files.length === 0;
   }
   fileOperations() {
     return this.#files;
@@ -171,7 +170,7 @@ export function fakeVscode() {
       async applyEdit(edit) {
         await Promise.resolve();
         // VS Code reports an edit holding nothing as not applied.
-        if (faults.rejectApply || edit._allEntries().length === 0) return false;
+        if (faults.rejectApply || edit.isEmpty()) return false;
         log.fileOperations.push(...edit.fileOperations());
         const byDoc = new Map();
         for (const e of edit.all()) {

@@ -875,7 +875,7 @@ export function createFwmdEditor(
         const parsed = parseFwmd(nextText);
         if (!parsed.ok) {
           reportError(parsed);
-          fullSourceHandle.textarea.focus();
+          if (focus) fullSourceHandle.textarea.focus();
           if (view) syncToolbarOnView(view);
           return;
         }
@@ -920,6 +920,9 @@ export function createFwmdEditor(
     }
     host.onModeChange?.(mode);
   };
+
+  /** Read through a call, as `switchMode` changes `mode` where the type checker does not see it. */
+  const switchFailed = (): boolean => mode === 'source';
 
   const editor: FwmdEditor = {
     getText(): string {
@@ -1055,6 +1058,8 @@ export function createFwmdEditor(
       if (destroyed || !view || !prevSerialize) return;
       if (mode === 'source') {
         switchMode('rich', options?.focus !== false);
+        // Text that cannot be read stays in the source box, with no Rich view to reveal anything in.
+        if (switchFailed()) return;
       }
       const range = prevSerialize.sourceMap.mdRangeToPm(mdFrom, mdTo ?? mdFrom);
       const max = view.state.doc.content.size;

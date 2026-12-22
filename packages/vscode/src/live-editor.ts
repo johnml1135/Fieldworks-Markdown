@@ -46,18 +46,42 @@ function toEditorSeverity(severity: vscode.DiagnosticSeverity): EditorDiagnostic
   }
 }
 
-function mapDiagnostics(document: vscode.TextDocument): EditorDiagnostic[] {
-  return vscode.languages.getDiagnostics(document.uri).map((d) => ({
-    code:
-      d.code !== undefined
-        ? String(typeof d.code === 'object' ? d.code.value : d.code)
-        : undefined,
-    severity: toEditorSeverity(d.severity),
-    message: d.message,
-    from: document.offsetAt(d.range.start),
-    to: document.offsetAt(d.range.end),
-    source: d.source,
-  }));
+/** Where a diagnostic published with `range` is now. */
+interface MovedRange {
+  range: vscode.Range;
+  from: number;
+  to: number;
+}
+
+/**
+ * The document's diagnostics in offsets of its text. VS Code goes on giving a diagnostic the range it was
+ * published with after the text has moved, so `moved` holds where each one is until it gets a new range.
+ */
+function mapDiagnostics(
+  document: vscode.TextDocument,
+  moved: Map<vscode.Diagnostic, MovedRange>,
+): EditorDiagnostic[] {
+  const current = vscode.languages.getDiagnostics(document.uri);
+  const before = new Map(moved);
+  moved.clear();
+  return current.map((d) => {
+    let at = before.get(d);
+    if (!at?.range.isEqual(d.range)) {
+      at = { range: d.range, from: document.offsetAt(d.range.start), to: document.offsetAt(d.range.end) };
+    }
+    moved.set(d, at);
+    return {
+      code:
+        d.code !== undefined
+          ? String(typeof d.code === 'object' ? d.code.value : d.code)
+          : undefined,
+      severity: toEditorSeverity(d.severity),
+      message: d.message,
+      from: at.from,
+      to: at.to,
+      source: d.source,
+    };
+  });
 }
 
 function extractHoverText(
@@ -70,8 +94,11 @@ function extractHoverText(
 /** What the host still has to do for a quick fix after the webview applied its edits to this document. */
 interface PendingCodeAction {
   title: string;
+  /** The provider's edit, without what the webview applies to this document. */
   edit?: vscode.WorkspaceEdit;
   command?: vscode.Command;
+  /** The webview applies some text, so an edit that is left empty is no failure. */
+  hasText: boolean;
 }
 
 let nextCodeActionId = 1;
@@ -98,10 +125,10 @@ function extractCodeActions(
     }));
     // Leave only what the webview does not apply. `undefined` removes this document's text edits.
     if (textEdits.length > 0) edit?.set(document.uri, undefined as unknown as vscode.TextEdit[]);
-    const rest = edit && hasEdits(edit) ? edit : undefined;
-    if (edits.length === 0 && !rest && !command) continue;
-    const id = rest || command ? String(nextCodeActionId++) : undefined;
-    if (id) pending.set(id, { title: item.title, edit: rest, command });
+    // `size` counts text edits only, so what is left may still create, rename or delete a file.
+    if (edits.length === 0 && !edit && !command) continue;
+    const id = edit || command ? String(nextCodeActionId++) : undefined;
+    if (id) pending.set(id, { title: item.title, edit, command, hasText: edits.length > 0 });
     actions.push({
       title: item.title,
       ...(action?.kind ? { kind: action.kind.value } : {}),
@@ -110,12 +137,6 @@ function extractCodeActions(
     });
   }
   return { actions, pending };
-}
-
-/** `size` counts text edits only, so a create, rename or delete shows only in the host's own entry list. */
-function hasEdits(edit: vscode.WorkspaceEdit): boolean {
-  const all = (edit as unknown as { _allEntries?: () => unknown[] })._allEntries?.();
-  return all ? all.length > 0 : edit.size > 0;
 }
 
 function errorMessage(error: unknown): string {
@@ -129,6 +150,16 @@ function mapOffset(offset: number, changes: readonly vscode.TextDocumentContentC
     if (offset <= c.rangeOffset) continue;
     if (offset >= c.rangeOffset + c.rangeLength) out += c.text.length - c.rangeLength;
     else out += c.rangeOffset + c.text.length - offset;
+  }
+  return out;
+}
+
+/** Where a diagnostic's start goes: unlike a caret, past what is typed at it. */
+function mapStart(offset: number, changes: readonly vscode.TextDocumentContentChangeEvent[]): number {
+  let out = offset;
+  for (const c of [...changes].sort((a, b) => b.rangeOffset - a.rangeOffset)) {
+    if (offset >= c.rangeOffset + c.rangeLength) out += c.text.length - c.rangeLength;
+    else if (offset > c.rangeOffset) out += c.rangeOffset + c.text.length - offset;
   }
   return out;
 }
@@ -209,10 +240,14 @@ class LiveSession {
   #applyQueue: Promise<void> = Promise.resolve();
   #codeActions = new Map<string, PendingCodeAction>();
   #codeActionRequests = 0;
-  #revealWaiters: (() => void)[] = [];
+  #revealWaiters: { id: number; done: () => void }[] = [];
+  #revealSeq = 0;
+  /** The newest reveal the webview has reported on; its waiters end once that report is published. */
+  #revealedUpTo = 0;
   #readyWaiters: (() => void)[] = [];
   #reported: (ViewOffsets & { version: number }) | undefined;
   #offsets: ViewOffsets | undefined;
+  readonly #diagnostics = new Map<vscode.Diagnostic, MovedRange>();
   #snapshot: LiveEditor | undefined;
   /** The snapshot the last events told about. */
   #announced: LiveEditor | undefined;
@@ -286,6 +321,10 @@ class LiveSession {
   }
 
   moveWithEdits(changes: readonly vscode.TextDocumentContentChangeEvent[]): void {
+    for (const at of this.#diagnostics.values()) {
+      at.from = mapStart(at.from, changes);
+      at.to = Math.max(at.from, mapOffset(at.to, changes));
+    }
     if (!this.#offsets) return;
     const map = (offset: number) => mapOffset(offset, changes);
     this.#offsets = {
@@ -314,10 +353,12 @@ class LiveSession {
     const state = this.#sync.viewVersionState(reported.version, this.document.getText());
     if (state === 'wait') return;
     this.#reported = undefined;
-    if (state === 'stale') return;
-    this.#offsets = { anchor: reported.anchor, head: reported.head, visible: reported.visible };
-    this.#snapshot = undefined;
-    this.announce();
+    if (state !== 'stale') {
+      this.#offsets = { anchor: reported.anchor, head: reported.head, visible: reported.visible };
+      this.#snapshot = undefined;
+      this.announce();
+    }
+    this.#endRevealWaits(this.#revealedUpTo);
   }
 
   post(msg: HostToWebview): void {
@@ -337,7 +378,7 @@ class LiveSession {
           text,
           editable: isDocumentWritable(this.document),
           writingSystems: this.deps.getWritingSystems(this.uriKey),
-          diagnostics: mapDiagnostics(this.document),
+          diagnostics: mapDiagnostics(this.document, this.#diagnostics),
           diagnosticsVersion: 0,
           customBlockLanguages: this.deps.customBlockRegistry.languages(),
           pickerKinds: this.deps.pickerRegistry.kinds(),
@@ -413,7 +454,7 @@ class LiveSession {
       }
 
       case 'codeActionsRequest': {
-        let actions: EditorCodeAction[] = [];
+        let actions: EditorCodeAction[] | null = null;
         this.#codeActions = new Map();
         const request = ++this.#codeActionRequests;
         try {
@@ -436,7 +477,7 @@ class LiveSession {
           // A slower earlier reply must not replace the ids of the menu now shown.
           if (request === this.#codeActionRequests) this.#codeActions = extracted.pending;
         } catch {
-          actions = [];
+          actions = null;
         }
         this.post({ type: 'codeActionsReply', id: msg.id, actions });
         break;
@@ -449,9 +490,9 @@ class LiveSession {
 
       case 'viewState': {
         this.#reported = msg;
+        this.#revealedUpTo = Math.max(this.#revealedUpTo, msg.revealed ?? 0);
         if (msg.flush) await this.#applyPendingEdits();
         this.#publishView();
-        if (msg.revealed) this.#endRevealWaits();
         break;
       }
 
@@ -556,15 +597,18 @@ class LiveSession {
     if (!this.ready || this.disposed) return;
     this.post({
       type: 'setDiagnostics',
-      diagnostics: mapDiagnostics(this.document),
+      diagnostics: mapDiagnostics(this.document, this.#diagnostics),
       version: this.#sync.diagnosticsVersion,
     });
   }
 
-  revealRange(from: number, to: number, preserveFocus = false): void {
-    if (!this.ready || this.disposed) return;
+  /** The id the webview reports the reveal under; 0 when nothing was sent. */
+  revealRange(from: number, to: number, preserveFocus = false): number {
+    if (!this.ready || this.disposed) return 0;
     this.panel.reveal(this.panel.viewColumn, preserveFocus);
-    this.post({ type: 'revealRange', from, to, focus: !preserveFocus });
+    const id = ++this.#revealSeq;
+    this.post({ type: 'revealRange', from, to, focus: !preserveFocus, id });
+    return id;
   }
 
   async revealDocumentRange(range: vscode.Range, preserveFocus: boolean): Promise<boolean> {
@@ -574,24 +618,28 @@ class LiveSession {
     if (!(await this.whenReady(REVEAL_READY_TIMEOUT_MS))) return false;
     await this.#applyPendingEdits();
     const valid = this.document.validateRange(range);
-    const reported = this.#waitForRevealReport();
-    this.revealRange(this.document.offsetAt(valid.start), this.document.offsetAt(valid.end), preserveFocus);
-    await reported;
+    const id = this.revealRange(this.document.offsetAt(valid.start), this.document.offsetAt(valid.end), preserveFocus);
+    if (id) await this.#waitForRevealReport(id);
     return true;
   }
 
-  #waitForRevealReport(): Promise<void> {
+  #waitForRevealReport(id: number): Promise<void> {
     return new Promise((resolve) => {
       const timer = setTimeout(resolve, REVEAL_REPORT_TIMEOUT_MS);
-      this.#revealWaiters.push(() => {
-        clearTimeout(timer);
-        resolve();
+      this.#revealWaiters.push({
+        id,
+        done: () => {
+          clearTimeout(timer);
+          resolve();
+        },
       });
     });
   }
 
-  #endRevealWaits(): void {
-    for (const done of this.#revealWaiters.splice(0)) done();
+  #endRevealWaits(upTo: number): void {
+    const ended = this.#revealWaiters.filter((w) => w.id <= upTo);
+    this.#revealWaiters = this.#revealWaiters.filter((w) => w.id > upTo);
+    for (const waiter of ended) waiter.done();
   }
 
   async #runCodeAction(id: string): Promise<void> {
@@ -606,7 +654,8 @@ class LiveSession {
         fail('the edit did not reach the document.');
         return;
       }
-      if (action.edit && !(await vscode.workspace.applyEdit(action.edit))) {
+      // VS Code says an edit holding nothing was not applied.
+      if (action.edit && !(await vscode.workspace.applyEdit(action.edit)) && (action.edit.size > 0 || !action.hasText)) {
         fail('the edit could not be applied.');
         return;
       }
@@ -644,7 +693,7 @@ class LiveSession {
     if (this.disposed) return;
     clearTimeout(this.#debounceTimer);
     this.#debounceTimer = undefined;
-    this.#endRevealWaits();
+    this.#endRevealWaits(this.#revealSeq);
     if (this.#sync.dispose()) {
       void this.#applyPendingEdits();
     }

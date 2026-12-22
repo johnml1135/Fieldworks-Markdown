@@ -976,24 +976,59 @@ async function showHover(t, ed, hovers) {
   await flushMicrotasks();
 }
 
-test('7e. diagnostics.ts opening the quick-fix menu closes the hover, by Mod+. and by the Quick Fix… button', async (t) => {
+test('7e. diagnostics.ts the quick-fix menu replaces the hover: at once by Mod+., when it opens by the hover button', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { ed, actions, hovers } = mountHoverAndMenu();
   try {
-    for (const open of [
-      () => ed.pressKey(ed.pmEl(), '.', { ctrlKey: true, code: 'Period' }),
-      () => ed.clickButton(ed.document.querySelector('.fwmd-tooltip-action')),
-    ]) {
+    for (const byButton of [false, true]) {
       await showHover(t, ed, hovers);
       assert.ok(isShown(ed, '.fwmd-tooltip'));
-      open();
-      assert.equal(isShown(ed, '.fwmd-tooltip'), false, 'hover closes as soon as the menu is asked for');
+      if (byButton) ed.clickButton(ed.document.querySelector('.fwmd-tooltip-action'));
+      else ed.pressKey(ed.pmEl(), '.', { ctrlKey: true, code: 'Period' });
+      // Leaving the hover and moving on does not take it away while the fixes are found.
+      ed.document.querySelector('.fwmd-tooltip').dispatchEvent(new ed.window.MouseEvent('mouseleave'));
+      await showHover(t, ed, hovers);
+      t.mock.timers.tick(500);
+      if (byButton) assert.ok(isShown(ed, '.fwmd-tooltip'), 'the hover stays until the menu opens');
       actions.at(-1)(FIX);
       await flushMicrotasks();
       assert.ok(isShown(ed, '.fwmd-quickfix-popover'));
       assert.equal(isShown(ed, '.fwmd-tooltip'), false);
       ed.pressKey(ed.pmEl(), 'Escape');
     }
+    assert.deepEqual(ed.uncaughtErrors, []);
+  } finally {
+    ed.destroy();
+    t.mock.timers.reset();
+  }
+});
+
+test('7h. diagnostics.ts fixes that cannot be loaded are said so, and Escape on the waiting hover takes the request back', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const asked = [];
+  const ed = mountTestEditor('teh typo.', {
+    getCodeActions: () => new Promise((resolve, reject) => asked.push({ resolve, reject })),
+  });
+  try {
+    ed.editor.setDiagnostics([{ severity: 'info', message: 'Unknown word.', from: 0, to: 3 }]);
+    const ask = async () => {
+      ed.hoverAt(48, 60);
+      t.mock.timers.tick(250);
+      await flushMicrotasks();
+      ed.clickButton(ed.document.querySelector('.fwmd-tooltip-action'));
+    };
+    await ask();
+    asked.at(-1).reject(new Error('no answer'));
+    await flushMicrotasks();
+    assert.equal(ed.document.querySelector('.fwmd-quickfix-popover .fwmd-quickfix-empty').textContent, 'Quick fixes could not be loaded');
+    assert.equal(isShown(ed, '.fwmd-tooltip'), false);
+    ed.pressKey(ed.pmEl(), 'Escape');
+
+    await ask();
+    ed.pressKey(ed.pmEl(), 'Escape');
+    asked.at(-1).resolve(FIX);
+    await flushMicrotasks();
+    assert.equal(isShown(ed, '.fwmd-quickfix-popover'), false);
     assert.deepEqual(ed.uncaughtErrors, []);
   } finally {
     ed.destroy();

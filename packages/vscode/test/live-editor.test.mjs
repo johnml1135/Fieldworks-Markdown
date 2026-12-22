@@ -188,12 +188,12 @@ test('revealRange uses the active panel, else the most recently active one', asy
   const reveals = (p) => p.posted.filter((m) => m.type === 'revealRange');
 
   assert.equal(await h.provider.revealRange(doc.uri, range), true);
-  assert.deepEqual(reveals(first), [{ type: 'revealRange', from: 6, to: 11, focus: true }]);
+  assert.deepEqual(reveals(first), [{ type: 'revealRange', from: 6, to: 11, focus: true, id: 1 }]);
   assert.equal(reveals(second).length, 0, 'never active, so not chosen');
 
   second.setState({ active: true });
   assert.equal(await h.provider.revealRange(doc.uri, range, { preserveFocus: true }), true);
-  assert.deepEqual(reveals(second), [{ type: 'revealRange', from: 6, to: 11, focus: false }]);
+  assert.deepEqual(reveals(second), [{ type: 'revealRange', from: 6, to: 11, focus: false, id: 1 }]);
   assert.equal(second.reveals.at(-1), true);
   assert.equal(await h.provider.revealRange(Uri.file('/other.fw.md'), range), false);
 });
@@ -235,7 +235,8 @@ test('quick fixes: edit, command, both and plain Command are listed; disabled on
     { title: 'Nothing' },
   ]);
   assert.deepEqual(actions.map((a) => [a.title, a.edits.length, a.id !== undefined]), [
-    ['Fix', 1, false],
+    // What is left of its edit may still hold a file operation, which only applying it shows.
+    ['Fix', 1, true],
     ['Add word', 0, true],
     ['Ignore', 0, true],
   ]);
@@ -397,7 +398,7 @@ test('a quick fix whose edit only creates a file is listed and applied before it
   assert.deepEqual(h.log.errors, []);
 });
 
-test('a text-only fix leaves no empty edit for the host to apply', async () => {
+test('an edit left empty by the webview is not reported as failed', async () => {
   const h = await quickFixes((h) => [
     { title: 'Fix', edit: textEdit(h, h.vscode.Uri.file('/a.fw.md'), 0, 4, 'hello'), command: { title: 'F', command: 'vern.f' } },
   ]);
@@ -446,8 +447,25 @@ test('revealRange resolves once the new selection has been published', async () 
     .then(() => (done = true));
   await settle();
   assert.equal(done, false);
-  panel.send({ ...report(0, 6, 11), revealed: true });
+  panel.send({ ...report(0, 6, 11), revealed: 1 });
   await revealed;
+  assert.deepEqual(pos(provider.getActiveLiveEditor().selection.active), [1, 5]);
+});
+
+test('a reveal does not resolve on the report of the reveal before it', async () => {
+  const { doc, panel, provider, vscode } = await loaded();
+  const { Range, Position } = vscode;
+  const to = (line) => new Range(new Position(line, 0), new Position(line, 5));
+  let done = 0;
+  const first = provider.revealRange(doc.uri, to(0)).then(() => done++);
+  const second = provider.revealRange(doc.uri, to(1)).then(() => done++);
+  await settle();
+  panel.send({ ...report(0, 0, 5), revealed: 1 });
+  await first;
+  await settle();
+  assert.equal(done, 1);
+  panel.send({ ...report(0, 6, 11), revealed: 2 });
+  await second;
   assert.deepEqual(pos(provider.getActiveLiveEditor().selection.active), [1, 5]);
 });
 
@@ -476,4 +494,28 @@ test('each different rewrite of a line warns, and typing on in a rewritten line 
   rewrite('*c* [d](http://d)', '*c* [de](http://d)', ['word']);
   await settle();
   assert.deepEqual(log.warnings, ['FWMD: _a_ <http://b>', 'FWMD: _c_ <http://d>', 'FWMD: *c* [d]\u2060(http://d)']);
+});
+
+test('underlines move with an edit until their source publishes new ranges', async () => {
+  const h = setup();
+  const { Range, Position } = h.vscode;
+  const doc = h.open('/a.fw.md', 'a helo wrd\n');
+  const diag = (from, to) => ({ message: 'spelling', severity: 1, range: new Range(new Position(0, from), new Position(0, to)) });
+  let published = [diag(2, 6), diag(7, 10)];
+  h.vscode.languages.getDiagnostics = () => published;
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  const sent = () => {
+    panel.send({ type: 'versionSync', version: 1 });
+    return panel.posted.findLast((m) => m.type === 'setDiagnostics').diagnostics.map((d) => [d.from, d.to]);
+  };
+  assert.deepEqual(sent(), [[2, 6], [7, 10]]);
+  // A quick fix that lengthens the first word, before the checker has looked again.
+  doc.edit([{ from: 2, to: 6, insert: 'hello' }]);
+  assert.deepEqual(sent(), [[2, 7], [8, 11]]);
+  // Typing at the start of a marked word stays outside its underline.
+  doc.edit([{ from: 8, to: 8, insert: 'x' }]);
+  assert.deepEqual(sent(), [[2, 7], [9, 12]]);
+  published = [diag(9, 12)];
+  assert.deepEqual(sent(), [[9, 12]]);
 });

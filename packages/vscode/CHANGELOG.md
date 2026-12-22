@@ -5,6 +5,12 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 ## Unreleased
 
 - You can write a new footnote in the Rich Text Editor: choose **Insert footnote** in the `/` menu or Menus, and type the note. It gets the next free number. Typing `[^a]` gives a reference when `[^a]:` is defined, and a line that starts with `[^a]:` and a space becomes a definition (#119).
+- Rich Text Editor: a quick fix that creates, renames or deletes a file no longer depends on a private VS Code method (#64).
+- Rich Text Editor: showing a word that is already on screen no longer moves the page (#80).
+- Rich Text Editor: **Quick Fix** in a hover keeps the hover until the menu opens, and says when the fixes could not be loaded (#83).
+- Rich Text Editor: after a quick fix or any edit that changes a length, the underlines on later words stay on their words until new diagnostics arrive (#87).
+- Rich Text Editor: `revealRange` without `preserveFocus` resolves once the editor has the keyboard, so a letter typed at once is no longer lost, for example after File > Revert File. A second reveal no longer resolves on the report of the first (#90, #64).
+- Rich Text Editor: a file just opened takes what you type, with no click first. An editor opened in the background leaves the keyboard where it is (#93).
 - **Current** mode: when the Markdown box leaves a code block, gloss, comment or HTML tag open, or closes one, the page now shows the file as it will open again. One Undo restores it. Before, the blocks below looked unchanged although the file had taken them into the open block (#126).
 - Rich Text Editor, **Current** mode: a click on any block opens its Markdown box where you clicked, so typing no longer changes another block. The arrow keys move on from one block's box to the next (#123).
 - Rich view: clicking **Current** puts the caret in the Markdown box. Before, typing could replace a whole gloss example (#117).

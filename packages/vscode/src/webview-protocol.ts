@@ -40,12 +40,13 @@ export type HostToWebview =
   | { type: 'setWritingSystems'; writingSystems: Record<string, WritingSystemOverride> }
   | { type: 'setIgnoreDiagnosticSources'; sources: string[] }
   | { type: 'setDiagnostics'; diagnostics: EditorDiagnostic[]; version: number }
-  | { type: 'revealRange'; from: number; to: number; focus?: boolean }
+  | { type: 'revealRange'; from: number; to: number; focus?: boolean; id?: number }
   /** One user gesture for the smoke test, which cannot reach into the webview. */
   | { type: 'testDrive'; step: TestDriveStep }
   | { type: 'command'; command: LiveEditorCommand }
   | { type: 'hoverReply'; id: number; hover: EditorHover | null }
-  | { type: 'codeActionsReply'; id: number; actions: EditorCodeAction[] }
+  /** `actions` is null when they could not be loaded. */
+  | { type: 'codeActionsReply'; id: number; actions: EditorCodeAction[] | null }
   | { type: 'pickerReply'; id: number; result: PickerResult | null }
   | { type: 'customBlockReply'; id: number; rendered: CustomBlockRenderResult | null }
   | { type: 'setCustomBlockLanguages'; languages: string[] }
@@ -83,8 +84,8 @@ export type WebviewToHost =
       head: number;
       visible: { from: number; to: number }[];
       flush?: boolean;
-      /** The first report after a `revealRange`. */
-      revealed?: boolean;
+      /** The `id` of the `revealRange` this is the first report after. */
+      revealed?: number;
     }
   | { type: 'runCodeAction'; id: string };
 

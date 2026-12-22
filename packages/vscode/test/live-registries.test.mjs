@@ -554,6 +554,7 @@ function createWebviewHarness(opts = {}) {
       revealRange: (from, to) => {
         revealed.push({ from, to });
       },
+      focus: () => {},
       toggleWritingSystem: (arg) => {
         commands.push(['toggleWritingSystem', arg]);
       },
@@ -603,6 +604,57 @@ function createWebviewHarness(opts = {}) {
     latestEditor: () => mountCalls.at(-1),
   };
 }
+
+const INIT = { type: 'init', text: '---\nfwmd: 1\n---\nHello', editable: true, writingSystems: {}, diagnostics: [] };
+const later = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A page whose editor is one editable box, with the frame's focus set by hand. */
+function focusHarness(focused) {
+  const h = createWebviewHarness();
+  const doc = h.dom.window.document;
+  const frame = { focused };
+  doc.hasFocus = () => frame.focused;
+  const box = doc.createElement('textarea');
+  doc.body.appendChild(box);
+  h.send(INIT);
+  const editor = h.latestEditor();
+  editor.focus = () => box.focus();
+  return { ...h, doc, box, frame, editor, focusFrame: () => h.dom.window.dispatchEvent(new h.dom.window.Event('focus')) };
+}
+
+test('the text gets the keyboard when the frame does, and not from another field', async () => {
+  const h = focusHarness(false);
+  h.focusFrame();
+  await later();
+  assert.equal(h.doc.activeElement, h.doc.body, 'a frame without the focus takes none');
+  h.frame.focused = true;
+  h.focusFrame();
+  await later();
+  assert.equal(h.doc.activeElement, h.box);
+  const other = h.doc.createElement('input');
+  h.doc.body.appendChild(other);
+  other.focus();
+  h.focusFrame();
+  await later();
+  assert.equal(h.doc.activeElement, other);
+  h.handle.dispose();
+});
+
+test('a reveal that wants the keyboard is reported once the frame has it', async () => {
+  const h = focusHarness(false);
+  h.editor.getViewState = () => ({ anchor: 3, head: 9, visible: [] });
+  const reports = () => h.posted.filter((m) => m.revealed);
+  h.send({ type: 'revealRange', from: 3, to: 9, focus: true, id: 7 });
+  assert.equal(reports().length, 0);
+  h.frame.focused = true;
+  h.focusFrame();
+  await later();
+  assert.deepEqual(reports().map((m) => m.revealed), [7]);
+  assert.equal(h.editor.revealed.length, 2, 'the reveal is done again, now that it can keep the focus');
+  h.send({ type: 'revealRange', from: 3, to: 9, focus: false, id: 8 });
+  assert.deepEqual(reports().map((m) => m.revealed), [7, 8]);
+  h.handle.dispose();
+});
 
 test('mountWebviewClient handles init, commands, diagnostics, writing systems, flushRequest, openAsText, and hoverCommand', () => {
   const h = createWebviewHarness();
@@ -843,10 +895,14 @@ test('mountWebviewClient resolves request replies, times out cleanly, and cleans
 
   // Timeout resolves with fallback
   const timedOutHover = ed.opts.getHover(10);
-  const timedOutActions = ed.opts.getCodeActions(0, 2);
+  // No answer, or an answer that they could not be loaded, is not "there are none".
+  const timedOutActions = assert.rejects(ed.opts.getCodeActions(0, 2));
   t.mock.timers.tick(10_000);
   assert.equal(await timedOutHover, null);
-  assert.deepEqual(await timedOutActions, []);
+  await timedOutActions;
+  const failedActions = assert.rejects(ed.opts.getCodeActions(0, 2));
+  h.send({ type: 'codeActionsReply', id: h.posted.at(-1).id, actions: null });
+  await failedActions;
 
   // Dispose settles any still-pending picker request and ignores subsequent host messages
   const pendingPicker = ed.opts.openPicker({ kind: 'link' });

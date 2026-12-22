@@ -373,6 +373,28 @@ async function keyboard() {
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The words underlined in the open Rich editor, read through the webview's own debugging target. */
+async function underlined(): Promise<string[]> {
+  const targets = (await (await fetch('http://127.0.0.1:9333/json/list')).json()) as {
+    url: string;
+    webSocketDebuggerUrl: string;
+  }[];
+  const frame = targets.find((t) => t.url.startsWith('vscode-webview://') && t.url.includes('index.html'));
+  if (!frame) return [];
+  const socket = new WebSocket(frame.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+  const reply = await new Promise<{ result: { result: { value: string[] } } }>((resolve) => {
+    socket.onmessage = (event) => resolve(JSON.parse(String(event.data)));
+    const expression = `[...document.querySelector('iframe')?.contentDocument.querySelectorAll('.fwmd-diag-warning') ?? []].map((e) => e.textContent)`;
+    socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } }));
+  });
+  socket.close();
+  return reply.result.result.value ?? [];
+}
+
 suite('FWMD undo in VS Code', () => {
   suiteTeardown(async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
@@ -482,6 +504,121 @@ suite('FWMD undo in VS Code', () => {
       assert.strictEqual(doc.getText(), 'before\n');
     } finally {
       await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+      await vscode.workspace.fs.delete(uri);
+    }
+  });
+});
+
+/** TEMPORARY: what has the focus in each webview. */
+async function focusReport(): Promise<string[]> {
+  const targets = (await (await fetch('http://127.0.0.1:9333/json/list')).json()) as {
+    type: string;
+    url: string;
+    webSocketDebuggerUrl: string;
+  }[];
+  const out: string[] = [];
+  for (const t of targets.filter((t) => t.url.startsWith('vscode-webview'))) {
+    const socket = new WebSocket(t.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.onopen = resolve;
+      socket.onerror = reject;
+    });
+    const value = await new Promise<string>((resolve) => {
+      socket.onmessage = (e: MessageEvent) => {
+        const m = JSON.parse(String(e.data));
+        if (m.id === 1) resolve(m.result?.result?.value ?? JSON.stringify(m));
+      };
+      socket.send(
+        JSON.stringify({
+          id: 1,
+          method: 'Runtime.evaluate',
+          params: {
+            expression: `(() => { const f = document.querySelector('iframe'); const d = f && f.contentDocument || document; const a = d.activeElement; return [d.hasFocus(), a && a.tagName, a && a.className].join(' '); })()`,
+            returnByValue: true,
+          },
+        }),
+      );
+    });
+    out.push(value);
+    socket.close();
+  }
+  return out;
+}
+
+suite('FWMD keyboard in VS Code', () => {
+  suiteTeardown(async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  });
+
+  test('a file just opened takes typing with no click, and one opened in the background takes none', async function () {
+    this.timeout(60_000);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'focus.tmp.fw.md'));
+    const otherUri = vscode.Uri.file(path.join(workspaceRoot, 'focus-other.tmp.md'));
+    const source = '---\nfwmd: 1\n---\n\n## A title\n\nA paragraph.\n';
+    await vscode.workspace.fs.writeFile(uri, Buffer.from(source));
+    await vscode.workspace.fs.writeFile(otherUri, Buffer.from('other\n'));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const other = await vscode.workspace.openTextDocument(otherUri);
+    const keys = await keyboard();
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor');
+      await waitFor(() => api.getActiveLiveEditor());
+      await pause(1_000);
+      await keys.type('Z');
+      await waitFor(() => doc.getText() === source.replace('A title', 'ZA title'), 5_000);
+
+      await doc.save();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.window.showTextDocument(other);
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor', {
+        viewColumn: vscode.ViewColumn.Two,
+        preserveFocus: true,
+      });
+      await waitFor(() => api.visibleLiveEditors.length);
+      await pause(1_000);
+      await keys.type('Y');
+      await waitFor(() => other.getText() === 'Yother\n', 5_000);
+      assert.ok(!doc.getText().includes('Y'), 'the editor in the background took the key');
+    } finally {
+      keys.close();
+      await doc.save();
+      await other.save();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(uri);
+      await vscode.workspace.fs.delete(otherUri);
+    }
+  });
+
+  test('an underline stays on its word when the text before it changes', async function () {
+    this.timeout(60_000);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'marks.tmp.fw.md'));
+    await vscode.workspace.fs.writeFile(uri, Buffer.from('---\nfwmd: 1\n---\n\nA helo wrd here.\n'));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const spelling = vscode.languages.createDiagnosticCollection('fwmdSmoke');
+    const other = vscode.languages.createDiagnosticCollection('fwmdSmokeOther');
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor');
+      const at = doc.positionAt(doc.getText().indexOf('wrd'));
+      spelling.set(uri, [
+        new vscode.Diagnostic(new vscode.Range(at, at.translate(0, 3)), 'spelling', vscode.DiagnosticSeverity.Warning),
+      ]);
+      await waitFor(async () => (await underlined()).join() === 'wrd', 10_000);
+      const fix = new vscode.WorkspaceEdit();
+      const helo = doc.positionAt(doc.getText().indexOf('helo'));
+      fix.replace(uri, new vscode.Range(helo, helo.translate(0, 4)), 'hello');
+      await vscode.workspace.applyEdit(fix);
+      // Another source publishing sends every diagnostic again, this one with the range it had.
+      other.set(uri, [new vscode.Diagnostic(new vscode.Range(0, 0, 0, 0), 'other', vscode.DiagnosticSeverity.Hint)]);
+      await pause(1_500);
+      assert.deepStrictEqual(await underlined(), ['wrd']);
+    } finally {
+      spelling.dispose();
+      other.dispose();
+      await doc.save();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       await vscode.workspace.fs.delete(uri);
     }
   });

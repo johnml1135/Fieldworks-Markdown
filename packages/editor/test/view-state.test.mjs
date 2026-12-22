@@ -236,6 +236,19 @@ test('the caret fits the source after a space or hyphen is typed into a cell', (
   h.destroy();
 });
 
+test('a range revealed across two gloss cells is reported as asked, not as the whole block', () => {
+  const text = 'before\n\n```{.gloss}\n\\mb  muon -a mbuzi\n\\ge  see -FV goat\n\\tx  muona mbuzi\n```\n';
+  const h = open(text);
+  for (const focus of [true, false]) {
+    const from = text.indexOf('muon');
+    const to = text.indexOf('-a') + 2;
+    h.editor.revealRange(from, to, { focus });
+    const { anchor, head } = h.editor.getViewState();
+    assert.deepEqual([anchor, head], [from, to], `focus: ${focus}`);
+  }
+  h.destroy();
+});
+
 test('visible ranges follow the blocks on screen, with the Current mode card standing in for its block', () => {
   const text = 'one\n\ntwo\n\nthree\n';
   const h = open(text);

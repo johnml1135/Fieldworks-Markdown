@@ -123,14 +123,14 @@ const LONG_DOC = [
   '',
 ].join('\n');
 
-function buildHarnessHtml({ editable = true, nativeSource = false, text = SAMPLE_DOC } = {}) {
+function buildHarnessHtml({ editable = true, nativeSource = false, text = SAMPLE_DOC, style = '' } = {}) {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="stylesheet" href="${webviewCss}" />
-<style>html, body { margin: 0; padding: 0; background: #fff; color: #1f1f1f; }</style>
+<style>html, body { margin: 0; padding: 0; background: #fff; color: #1f1f1f; }${style}</style>
 <script>
   window.__errors = [];
   window.__sent = [];
@@ -351,6 +351,15 @@ let editUrl;
 let readonlyUrl;
 let nativeSourceUrl;
 let longUrl;
+let tallUrl;
+let boxedUrl;
+
+/** Short paragraphs, then one far longer than the window. */
+const TALL_DOC = [
+  ...Array.from({ length: 20 }, (_, i) => `Before ${i}.\n`),
+  Array.from({ length: 400 }, (_, i) => `word${i}`).join(' '),
+  '',
+].join('\n');
 
 before(async () => {
   if (skipReason) return;
@@ -369,6 +378,13 @@ before(async () => {
   const longFile = join(tmpDir, 'long.html');
   writeFileSync(longFile, buildHarnessHtml({ text: LONG_DOC }));
   longUrl = pathToFileURL(longFile).href;
+  const tallFile = join(tmpDir, 'tall.html');
+  writeFileSync(tallFile, buildHarnessHtml({ text: TALL_DOC }));
+  tallUrl = pathToFileURL(tallFile).href;
+  // A host page whose editor scrolls in a box of its own.
+  const boxedFile = join(tmpDir, 'boxed.html');
+  writeFileSync(boxedFile, buildHarnessHtml({ text: TALL_DOC, style: '#app { height: 300px !important; min-height: 0 !important; overflow: auto !important; }' }));
+  boxedUrl = pathToFileURL(boxedFile).href;
   const launched = await launchChrome(chromePath, homeDir);
   chromeProc = launched.proc;
   browserWsUrl = launched.browserWsUrl;
@@ -1098,8 +1114,10 @@ async function reveal(page, needle, focus) {
   const to = from + needle.length;
   const result = await page.eval(`
     ${HELPERS}
+    // An editor that has not been given the keyboard: this page has the focus, which loading hands to the text.
+    if (document.querySelector('.fwmd-pm').contains(document.activeElement)) document.activeElement.blur();
     window.__sent.length = 0;
-    window.postMessage({ type: 'revealRange', from: ${from}, to: ${to}, focus: ${focus} }, '*');
+    window.postMessage({ type: 'revealRange', from: ${from}, to: ${to}, focus: ${focus}, id: 1 }, '*');
     await wait(400);
     const needle = ${JSON.stringify(needle)};
     const pm = document.querySelector('.fwmd-pm');
@@ -1182,6 +1200,95 @@ test('revealRange from source mode with focus: false leaves the focus where it w
     assert.equal(await page.eval('return document.activeElement.id;'), 'elsewhere');
     assert.ok(r.top >= r.toolbar - 1 && r.bottom <= r.height + 1, `not on screen: ${JSON.stringify(r)}`);
     assert.deepEqual([r.last.anchor, r.last.head], [r.from, r.to]);
+  } finally {
+    await close();
+  }
+});
+
+/** Reveals `needle` of `text` and reads where the page and the word ended up. */
+async function revealWord(page, text, needle, before = '') {
+  const from = text.indexOf(needle);
+  return page.eval(`
+    ${HELPERS}
+    const pm = document.querySelector('.fwmd-pm');
+    const rectOf = () => {
+      const walker = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const at = n.textContent.indexOf(${JSON.stringify(needle)});
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(n, at);
+        range.setEnd(n, at + ${needle.length});
+        return range.getBoundingClientRect();
+      }
+    };
+    const toolbar = () => document.querySelector('.fwmd-toolbar').getBoundingClientRect().bottom;
+    ${before}
+    await wait(50);
+    const was = { scrollY, top: rectOf().top };
+    window.postMessage({ type: 'revealRange', from: ${from}, to: ${from + needle.length}, focus: true }, '*');
+    await wait(200);
+    const r = rectOf();
+    const box = document.querySelector('#app').getBoundingClientRect();
+    return { was, scrollY, top: r.top, bottom: r.bottom, toolbar: toolbar(), height: innerHeight, boxTop: box.top, boxBottom: box.bottom };
+  `);
+}
+
+test('revealing a word already on screen moves nothing, though its paragraph runs off the window', { skip: skipReason }, async () => {
+  const { page, close } = await openPage(browserWsUrl, tallUrl, 900, 600);
+  try {
+    // The paragraph starts near the bottom of the window and runs on below it.
+    const r = await revealWord(page, TALL_DOC, 'word2 ', 'scrollBy(0, rectOf().top - 550);');
+    assert.ok(r.was.top > r.toolbar && r.was.top < r.height - 30, JSON.stringify(r));
+    assert.equal(r.scrollY, r.was.scrollY, JSON.stringify(r));
+    assert.equal(r.top, r.was.top, JSON.stringify(r));
+  } finally {
+    await close();
+  }
+});
+
+test('revealRange brings a word of a tall paragraph into view inside a scrolling box of the host', { skip: skipReason }, async () => {
+  const { page, close } = await openPage(browserWsUrl, boxedUrl, 900, 600);
+  try {
+    const r = await revealWord(page, TALL_DOC, 'word399');
+    assert.ok(r.top >= r.boxTop && r.bottom <= r.boxBottom, `not in the box: ${JSON.stringify(r)}`);
+  } finally {
+    await close();
+  }
+});
+
+test('revealRange brings a gloss cell out from under the toolbar', { skip: skipReason }, async () => {
+  const { page, close } = await openPage(browserWsUrl, longUrl, 900, 600);
+  try {
+    // In the window, so the browser's own focus leaves it where it is, but behind the toolbar.
+    // Twice: the first scroll can bring blocks on screen that change height.
+    const under = 'scrollBy(0, rectOf().top - 2); await wait(100); scrollBy(0, rectOf().top - 2);';
+    const r = await revealWord(page, LONG_DOC, 'glossword', under);
+    assert.ok(r.was.top >= 0 && r.was.top < r.toolbar, `not covered to begin with: ${JSON.stringify(r)}`);
+    assert.ok(r.top >= r.toolbar - 1 && r.bottom <= r.height + 1, `still covered: ${JSON.stringify(r)}`);
+  } finally {
+    await close();
+  }
+});
+
+test('revealRange with focus: false leaves the focus alone when the source text cannot be read', { skip: skipReason }, async () => {
+  const { page, close } = await openPage(browserWsUrl, longUrl, 900, 600);
+  try {
+    const focused = await page.eval(`
+      ${HELPERS}
+      [...document.querySelectorAll('.fwmd-toolbar button')].find((b) => b.innerText?.trim() === 'Source').click();
+      await wait(80);
+      const box = document.querySelector('.fwmd-full-source');
+      box.value = '<<<<<<< ours\\na\\n=======\\nb\\n>>>>>>> theirs\\n';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      const other = document.body.appendChild(document.createElement('input'));
+      other.id = 'elsewhere';
+      other.focus();
+      window.postMessage({ type: 'revealRange', from: 0, to: 1, focus: false }, '*');
+      await wait(200);
+      return document.activeElement.id;
+    `);
+    assert.equal(focused, 'elsewhere');
   } finally {
     await close();
   }

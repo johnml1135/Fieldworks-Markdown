@@ -436,6 +436,9 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       let tooltipHovered = false;
       let hoverSeq = 0;
       let actionSeq = 0;
+      /** The request whose menu the hover it was asked from stays up for. */
+      let heldFor = -1;
+      const holding = () => heldFor === actionSeq;
       let tooltipEl: HTMLDivElement | null = null;
       let popoverEl: HTMLDivElement | null = null;
       let tooltipOverlay: FloatingOverlayHandle | null = null;
@@ -468,6 +471,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
 
       const scheduleHideTooltip = () => {
         clearLeaveTimer();
+        if (holding()) return;
         leaveTimer = setTimeout(() => {
           leaveTimer = null;
           if (!tooltipHovered) {
@@ -499,8 +503,10 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             gap: 8,
             measureElement: true,
             blurTargets: [editorView.dom],
-            onClose: () => {
+            onClose: (reason) => {
               clearHoverState();
+              // Dismissing a hover that is waiting for its menu takes the request back.
+              if (holding() && (reason === 'escape' || reason === 'outside-click')) actionSeq++;
             },
           });
         }
@@ -532,20 +538,29 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         popoverOverlay?.close('programmatic');
       };
 
-      const openQuickFix = async (pmFrom: number, pmTo: number, coords?: { x: number; y: number }) => {
+      const openQuickFix = async (
+        pmFrom: number,
+        pmTo: number,
+        coords?: { x: number; y: number },
+        fromHover = false,
+      ) => {
         if (options.isEditable && !options.isEditable()) return;
         if (!options.getCodeActions || !options.getSourceMap) return;
         const sm = options.getSourceMap();
         if (!sm) return;
 
         const seq = ++actionSeq;
-        hideTooltip();
+        if (fromHover) {
+          clearHoverState();
+          heldFor = seq;
+        } else hideTooltip();
         const mdRange = sm.pmRangeToMd(pmFrom, pmTo);
-        let actions: EditorCodeAction[];
+        let actions: EditorCodeAction[] | undefined;
+        let failed = false;
         try {
           actions = await options.getCodeActions(mdRange.from, mdRange.to);
         } catch {
-          return;
+          failed = true;
         }
         if (seq !== actionSeq) return;
 
@@ -554,7 +569,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         if (!actions || actions.length === 0) {
           const empty = doc.createElement('div');
           empty.className = 'fwmd-quickfix-empty';
-          empty.textContent = 'No code actions available';
+          empty.textContent = failed ? 'Quick fixes could not be loaded' : 'No code actions available';
           pop.appendChild(empty);
         } else {
           for (const action of actions) {
@@ -587,7 +602,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       };
 
       const onMouseMove = (e: MouseEvent) => {
-        if (tooltipHovered || quickFixOpen()) return;
+        if (tooltipHovered || quickFixOpen() || holding()) return;
         clearLeaveTimer();
         if (hoverTimer !== null) clearTimeout(hoverTimer);
         const clientX = e.clientX;
@@ -664,7 +679,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             fixBtn.addEventListener('click', (ev) => {
               ev.preventDefault();
               ev.stopPropagation();
-              void openQuickFix(diags[0].from, diags[0].to, { x: clientX, y: clientY });
+              void openQuickFix(diags[0].from, diags[0].to, { x: clientX, y: clientY }, true);
             });
             tip.appendChild(fixBtn);
           }
