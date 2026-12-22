@@ -127,10 +127,7 @@ function differingLines(a: string, b: string): [string, string] {
 
 export type SerializePrev = ParsedDoc | SerializedDoc;
 
-function escapeInlineText(line: string, isLineStart: boolean): string {
-  // White space at the start of a line says nothing there, and would end a list item's indent early, or make
-  // the line code or hide the marker that must be escaped.
-  const text = isLineStart ? line.replace(/^[ \t]+/, '') : line;
+function escapeInlineText(text: string, isLineStart: boolean): string {
   let out = '';
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -145,14 +142,18 @@ function escapeInlineText(line: string, isLineStart: boolean): string {
     }
   }
   if (isLineStart && out.length > 0) {
-    if (/^(?:#{1,6}(?:[ \t]|$)|>[ \t]?|[-+*][ \t]|\d+[.)][ \t])/.test(out)) {
-      if (out[0] === '#' || out[0] === '>' || out[0] === '-' || out[0] === '+' || out[0] === '*') {
-        out = '\\' + out;
+    // a marker starts its block after up to three spaces too
+    const indent = /^[ \t]*/.exec(out)![0];
+    let rest = out.slice(indent.length);
+    if (/^(?:#{1,6}(?:[ \t]|$)|>[ \t]?|[-+*][ \t]|\d+[.)][ \t])/.test(rest)) {
+      if (rest[0] === '#' || rest[0] === '>' || rest[0] === '-' || rest[0] === '+' || rest[0] === '*') {
+        rest = '\\' + rest;
       } else {
-        const m = /^(\d+)([.)][ \t])/.exec(out);
-        if (m) out = m[1] + '\\' + m[2] + out.slice(m[0].length);
+        const m = /^(\d+)([.)][ \t])/.exec(rest);
+        if (m) rest = m[1] + '\\' + m[2] + rest.slice(m[0].length);
       }
     }
+    out = indent + rest;
   }
   return out;
 }
@@ -448,11 +449,13 @@ function serializeSpanNodes(
     }
 
     if (item.text !== undefined) {
-      const written = item.isCode
-        ? escapeCodeSpan(item.text) + (item.codeAttrs ?? '')
-        : escapeInlineText(item.text, escapeBlockStart && isAtBlockStart.value);
-      out += written;
-      if (written) isAtBlockStart.value = false;
+      if (item.isCode) {
+        out += escapeCodeSpan(item.text) + (item.codeAttrs ?? '');
+      } else {
+        out += escapeInlineText(item.text, escapeBlockStart && isAtBlockStart.value);
+      }
+      // a line of nothing but space so far is still at its start
+      if (item.isCode || /[^ \t]/.test(item.text)) isAtBlockStart.value = false;
     } else if (item.node) {
       const child = item.node;
       if (child.type.name === 'hard_break') {
@@ -620,7 +623,9 @@ export function serializeBlock(node: PmNode): string {
       return String(node.attrs.raw || '');
 
     case 'paragraph': {
-      const text = trimBreaks(serializeInline(node.content, true));
+      // White space at the start of a paragraph says nothing, and would end a list item's indent early or make
+      // the paragraph a code block.
+      const text = trimBreaks(serializeInline(node.content, true)).replace(/^[ \t]+/, '');
       if (BLANK_RE.test(text)) return '';
       const attrs = pickElementAttrs(node.attrs);
       return hasElementAttrs(attrs) ? withSpan(text, attrs) : text;
