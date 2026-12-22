@@ -133,11 +133,15 @@ function foreign(node: PmNode, pos: number, back: Mapping, from: number, to: num
   });
 }
 
-/** The highest block around `at` that can have a line above it and holds only this block's text. */
-function newPlace(doc: PmNode, at: number, back: Mapping, from: number, to: number): number | null {
+/**
+ * The highest block around `at` that can have a line above it and holds only this block's text. It stays in
+ * the div or quote that holds the line, at `line`: above that, the div's own language would override it.
+ */
+function newPlace(doc: PmNode, at: number, line: number, back: Mapping, from: number, to: number): number | null {
   const $at = doc.resolve(at);
   for (let d = 1; d <= $at.depth; d++) {
     const parent = $at.node(d - 1);
+    if ($at.before(d) < line && line < $at.after(d)) continue;
     if (NO_LINES.test(parent.type.name) || foreign($at.node(d), $at.before(d), back, from, to)) continue;
     return $at.before(d);
   }
@@ -318,7 +322,7 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
       continue;
     }
     pieces.push(...found);
-    const target = found.length ? newPlace(after, at, back, o.block, end) : block.deleted ? null : block.pos;
+    const target = found.length ? newPlace(after, at, line.pos, back, o.block, end) : block.deleted ? null : block.pos;
     if (target === null) drop.push(line.pos);
     else if (target !== line.pos + 1) move.push({ from: line.pos, to: target });
   }
