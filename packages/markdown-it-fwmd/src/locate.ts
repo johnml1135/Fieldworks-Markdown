@@ -1,7 +1,8 @@
 // Finds attribute blocks and link destinations in the source text, so check() can give columns.
 // markdown-it inline tokens carry no offsets: tokens are matched to source text by order. The k-th span
 // in a paragraph is the k-th `[...]{...}` in it (bracket nesting and code spans are respected), the k-th
-// link is the k-th `[...](...)`. Documented in the spec ("Check mode", Columns). No markdown-it import here.
+// link is the k-th `[...](...)`. Documented in the spec ("Check mode", Columns).
+import MarkdownIt from 'markdown-it';
 
 export interface AttrTok {
   kind: 'id' | 'class' | 'kv';
@@ -20,7 +21,8 @@ export interface LinkEntry { open: number; destStart: number; destEnd: number; b
 // space between them. These are the names Pandoc 3.14 takes in commonmark_x: letters, marks and digits of any script
 // in ids and classes, ASCII only in keys. Anything else stays text.
 const NAME = '\\p{L}\\p{M}\\p{N}_';
-const VALUE = `"[^"\\n]*"|[^\\s"'=<>\`}]+`;
+// a quoted value may run onto the next line of its paragraph, not across a blank one
+const VALUE = `"[^"\\n]*(?:\\n(?![ \\t]*\\n)[^"\\n]*)*"|[^\\s"'=<>\`}]+`;
 const TOKEN = new RegExp(`(#[${NAME}.:-]+)|(\\.[${NAME}-]+)|([A-Za-z_:][A-Za-z0-9_.:-]*)=(${VALUE})`, 'uy');
 const SPACE = /[^\S\n]*/y;
 
@@ -54,8 +56,18 @@ export function blockAt(text: string, open: number): Block | undefined {
 
 export type AttrPair = [string, string];
 
+const { unescapeAll } = new MarkdownIt().utils;
+const REFERENCE = /&(?:#[xX][0-9a-fA-F]+|#\d+|[A-Za-z][A-Za-z0-9]*);/g;
+
+/** Whether text holds a character reference, such as `&amp;`; `&nope;` is none. */
+export const hasReference = (text: string): boolean => (text.match(REFERENCE) || []).some((m) => unescapeAll(m) !== m);
+
+/** A value as Pandoc reads it: references decoded, a tab or line break as a space. */
+export const readValue = (value: string): string =>
+  value.replace(/[\t\n]/g, ' ').replace(REFERENCE, (m) => unescapeAll(m));
+
 export const attrPairs = (block: Block): AttrPair[] =>
-  block.toks.map((t) => (t.kind === 'kv' ? [t.name, t.value!] : [t.kind, t.name]));
+  block.toks.map((t) => (t.kind === 'kv' ? [t.name, readValue(t.value!)] : [t.kind, t.name]));
 
 /** The blocks at text[at] with nothing between them, `{#a}{lang=fr}`: their attributes and where they end. */
 export function attrBlocks(text: string, at: number): { pairs: AttrPair[]; end: number } | undefined {

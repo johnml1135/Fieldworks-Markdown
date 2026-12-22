@@ -1,0 +1,4 @@
+[
+  {"text":"a and b.","from":1,"to":79,"map":[[0,1,1,1],[1,32,5,5],[6,38,1,1],[7,78,1,1]],"kind":"prose","group":1},
+  {"text":"A heading","from":83,"to":92,"map":[[0,83,9,9]],"kind":"prose","group":83}
+]

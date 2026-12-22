@@ -1328,6 +1328,10 @@ test('attrs & lines edge cases: quoting/escaping, duplicates, mixed EOLs, empty 
   assert.equal(formatAttrValue("it's"), '"it\'s"');
   assert.equal(formatAttrValue('k=v'), '"k=v"');
   assert.equal(formatAttrValue('a}b'), '"a}b"');
+  // only ASCII letters, digits and - _ . : # / may be bare (R-L0-1)
+  assert.equal(formatAttrValue('a/b.c:#d'), 'a/b.c:#d');
+  assert.equal(formatAttrValue('50%'), '"50%"');
+  assert.equal(formatAttrValue('R&D'), '"R&D"');
 
   assert.equal(formatAttrBlock({}), '');
   assert.equal(

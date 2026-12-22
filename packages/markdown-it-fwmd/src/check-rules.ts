@@ -6,6 +6,7 @@ import type { LineMarks } from './attrs.js';
 import { Where, parseGloss, validTag } from './gloss.js';
 import { parseKeyboard, scanKeyboards } from './ws.js';
 import { Block, Region, blockAt, scanInline } from './locate.js';
+import { badValues } from './attr-values.js';
 
 // not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
 type Token = ReturnType<MarkdownIt['parse']>[number];
@@ -100,6 +101,11 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
     }
     return undefined;
   };
+
+  for (const b of badValues(tokens, ctx.offset, srcLines)) {
+    report('error', 'fwmd.attr.bad-value', b.line, b.why, undefined,
+      b.column === undefined ? undefined : { line: b.line, col: b.column - 1, end: b.endColumn! - 1 });
+  }
 
   // pass 1: parse every gloss once, number examples, collect ids
   const seenIds = new Set<string>();

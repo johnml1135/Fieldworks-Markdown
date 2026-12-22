@@ -718,3 +718,27 @@ describe('a {...} line follows the block it marks (#97)', () => {
     assert.equal(text, `aa\n\n${L}\n# un!`);
   });
 });
+
+test('a value that may not be bare is written in double quotes', () => {
+  const src = [
+    '[a]{custom-style="a}b *x* [e](f)"} and `c`{custom-style="Code In Text"} and ![p](a.png){width="50%"}.',
+    '',
+    '# Head {custom-style="Head *One* _two_"}',
+    '',
+    '| a |',
+    '| --- |',
+    '| [x]{k="a\\|b"} |',
+    '',
+    '[z]{k="50%" m="R&D"}',
+  ].join('\n');
+  const e = open(src);
+  const ends = [];
+  e.view.state.doc.descendants((node, pos) => {
+    if (node.isTextblock) ends.push(pos + node.nodeSize - 1);
+  });
+  for (const at of ends.reverse()) e.view.dispatch(e.view.state.tr.insertText('!', at));
+  const out = e.text();
+  assert.equal(out.split('!').length - 1, ends.length + 1, out); // every block was written again (and `![p]`)
+  for (const block of ['custom-style="a}b *x* [e](f)"', 'custom-style="Code In Text"', 'width="50%"',
+    'custom-style="Head *One* _two_"', 'k="a\\|b"', 'k="50%" m="R&D"']) assert.ok(out.includes(block), `${block} in ${out}`);
+});

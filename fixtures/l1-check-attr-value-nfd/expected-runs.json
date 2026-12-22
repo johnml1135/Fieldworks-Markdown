@@ -1,0 +1,11 @@
+[
+  {"text":"Tiếng Việt được viết bằng chữ Quốc ngữ, có nhiều dấu phụ để ghi thanh điệu và nguyên âm: một, hai.","from":0,"to":193,"map":[[0,0,119,119],[119,120,5,5],[124,158,2,2],[126,161,3,3],[129,192,1,1]],"kind":"prose","group":0},
+  {"text":"x is a bare value.","from":196,"to":237,"map":[[0,196,1,1],[1,220,17,17]],"kind":"prose","group":196},
+  {"text":"Từ","from":241,"to":245,"map":[[0,241,4,4]],"kind":"prose","group":241},
+  {"text":"Nghĩa","from":248,"to":254,"map":[[0,248,6,6]],"kind":"prose","group":248},
+  {"text":"Đường đến trường rất dễ đi: một","from":269,"to":315,"map":[[0,269,40,40],[40,310,5,5]],"kind":"prose","group":269},
+  {"text":"hai","from":352,"to":355,"map":[[0,352,3,3]],"kind":"prose","group":352},
+  {"text":"Tiếng Việt được ghi thế này: một và hai","from":390,"to":477,"map":[[0,390,39,39],[39,430,5,5],[44,468,5,5],[49,474,3,3]],"kind":"prose","group":390},
+  {"text":"y is bare too.","from":540,"to":566,"map":[[0,540,1,1],[1,553,13,13]],"kind":"prose","group":540},
+  {"text":"Đây là một dòng có lỗi thật sự: một, hai.","from":568,"to":683,"map":[[0,568,44,44],[44,613,5,5],[49,651,2,2],[51,654,3,3],[54,682,1,1]],"kind":"prose","group":568}
+]

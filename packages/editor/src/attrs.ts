@@ -56,9 +56,12 @@ export function extractFwmdAttrs(
   return { id, classes, lang, via, dir, guid, extraAttrs };
 }
 
-const BARE_VALUE = /^[^\s"'=}]+$/;
+const BARE_VALUE = /^[A-Za-z0-9\-_.:#/]+$/;
 
-/** Formats an attribute value as bare when safe (spec R-L0-1), else double-quoted. */
+/**
+ * Formats an attribute value as spec R-L0-1 writes it: bare when it may be, else double-quoted. A value with `"` or
+ * `\` cannot be written as the spec allows; it keeps its meaning with escapes, and check reports it.
+ */
 export function formatAttrValue(v: string): string {
   if (v.length > 0 && BARE_VALUE.test(v)) return v;
   return `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
