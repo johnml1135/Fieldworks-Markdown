@@ -112,7 +112,7 @@ The command reads the word from `api.getActiveLiveEditor()`. A picker provider t
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.2.0.vsix
+code --install-extension fwmd-0.3.0.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -121,5 +121,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.2.0.vsix
+code --install-extension packages/vscode/fwmd-0.3.0.vsix
 ```

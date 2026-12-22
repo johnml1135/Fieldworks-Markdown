@@ -2,7 +2,7 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
-## Unreleased
+## 0.4.0 - 2026-12-22
 
 - A tag whose region changes the script, such as `pa-PK`, `az-IR`, `uz-AF` or `zh-TW`, now gets the font and direction of that script, where SIL langtags and Unicode's likely subtags agree on it; writing the script in the tag (`pa-Arab`) always decides (#60).
 - New entry `markdown-it-fwmd/runs`: the text of a document, or of a piece of one, as runs with language, kind and exact source positions, for spell checkers and the like. `readContext`, `readBlock`, `readBlockSteps`, `advanceDivs`, `readDefinitions`, `normalizeLabel`, `isGlossFenceLine`. Fixtures gain `expected-runs.json` (#53).

@@ -2,16 +2,32 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
-## Unreleased
+## 0.3.0 - 2026-12-22
 
-- `revealRange` scrolls a Rich Text Editor that has never had focus, so the visible-ranges event follows (#76).
-- A tag whose region changes the script, such as `pa-PK`, `az-IR`, `uz-AF` or `zh-TW`, now gets the font and direction of that script, where SIL langtags and Unicode's likely subtags agree on it; writing the script in the tag (`pa-Arab`) always decides (#60).
-- In the Rich Text Editor, Ctrl+Z and Ctrl+Y now run only the editor's undo and redo, not VS Code's as well (#54).
-- When an edit can only be written by putting a block in its standard form, a warning says what was removed or changed, once per block. This can happen; one Undo restores the text (#55).
-- `FwmdApi` tells other extensions which Rich Text Editor is active and which are visible, with the caret, selection and visible ranges, and can select a range in one (`revealRange`, which resolves once the new selection can be read and works in gloss cells and captions with `preserveFocus`) (#46).
+Editing in the Rich Text Editor
+
+- Languages, ids, classes and other attributes survive editing. Editing bold, italic, links, headings, lists, tables, pictures and code blocks no longer deletes `lang=`, `.v`, `.a` or the rest, and the editor shows their language (#49). Some edits can still lose a language, such as dragging text (#79).
+- An edit changes only what you edited. Link definitions, footnotes, task boxes, table cells and the text around the edit stay as you wrote them (#55).
+- A line of only attributes, such as `{lang=fr}` above a heading, now shows dimmed in the Rich Text Editor and stays exactly as written when you edit around it; Backspace beside it selects it first.
+- A block can still be rewritten in the standard form when your change cannot be written into your own text, and this can change or drop how you wrote it. A warning quotes what changed, once for each different rewrite, and one Undo restores the text (#55).
+- Undo and redo restore the exact earlier and later text, also after quick fixes and changes made outside the editor, and Ctrl+Z and Ctrl+Y no longer run VS Code's undo as well (#54).
+- A quick fix or an outside change replaces only the blocks it changes, so your cursor and the other marks stay (#54).
+- Marks and hovers land on the right characters after named character codes such as `&eacute;` (#51).
+- A picture caption keeps its formatting while you edit it (#36).
+- The hover over a marked word no longer covers the quick-fix menu, so clicking a fix works (#81).
+
+Reading files (editor, preview and diagnostics)
+
+- A `:::` div with no closing line runs to the end of its list item, quote, outer div or file, as in Pandoc, and keeps its language (#50).
+- A `:::` line inside a code block or HTML comment no longer opens a div (#50).
+- A byte order mark no longer turns FieldWorks Markdown off, and a comment in front matter is no longer read as part of the value (#50).
+- Tags such as `pa-PK`, `az-IR`, `uz-AF` and `zh-TW` get the font and direction of their region's script (#60).
+
+For other extensions
+
+- `FwmdApi` tells other extensions which Rich Text Editor is active and which are visible, with the cursor, selection and visible ranges, and can select and scroll to a range (`revealRange`) (#46, #76).
 - Quick fixes that are commands appear in the Rich Text Editor and run, after their edit if they have one; edits to other files are applied too (#45).
-- Other extensions can add commands to the Rich Text Editor's context menu, and a picker provider's error is shown instead of looking like a cancelled pick (#47).
-- In the Rich Text Editor, the box that appears over a marked word no longer covers the quick-fix menu, so clicking a fix works (#81).
+- Other extensions can add commands to the Rich Text Editor's context menu, and a picker's error is shown instead of looking like a cancelled pick (#47).
 
 ## 0.2.0 - 2026-12-21
 
