@@ -8,6 +8,7 @@ import { TextSelection } from 'prosemirror-state';
 import { findWrapping, liftTarget } from 'prosemirror-transform';
 
 import { languageOf } from '../dist/attrs.js';
+import { markedBlocks } from '../dist/line-attrs.js';
 import {
   createFwmdEditorState,
   fwmdSchema,
@@ -66,6 +67,8 @@ function generate(rnd) {
 function letters(doc) {
   const out = new Map();
   const twice = new Set();
+  // A `{...}` line above a list or paragraph says the language of its text too.
+  const lined = new Map(markedBlocks(doc).map((m) => [m.pos, m.attrs]));
   doc.descendants((node, pos) => {
     if (!node.isText) return true;
     const $pos = doc.resolve(pos);
@@ -73,9 +76,13 @@ function letters(doc) {
     for (let d = $pos.depth; d > 0; d--) chain.push($pos.node(d).attrs);
     const marks = [...node.marks].reverse().sort((a, b) => (b.attrs.nest ?? 0) - (a.attrs.nest ?? 0));
     const marked = marks.map((m) => languageOf(m.attrs)).find(Boolean);
-    const lang = marked ?? chain.map(languageOf).find(Boolean) ?? null;
+    let around = null;
+    for (let d = $pos.depth; d > 0 && !around; d--) {
+      around = languageOf($pos.node(d).attrs) ?? languageOf(lined.get($pos.before(d)) ?? {});
+    }
+    const lang = marked ?? around;
     // Set on the text or its block, as against inherited from a list or section.
-    const written = !!(marked ?? languageOf($pos.parent.attrs));
+    const written = !!(marked ?? languageOf($pos.parent.attrs) ?? languageOf(lined.get($pos.before()) ?? {}));
     const namesOf = (all) =>
       all
         .flatMap((a) => [a.id ? `#${a.id}` : '', ...(a.classes ?? []).map((c) => `.${c}`)])
@@ -195,10 +202,14 @@ function step(state, rnd) {
     const target = rnd() < 0.5 ? 0 : tr.doc.content.size;
     // The paste handler sees the document with the caret where the block goes.
     const holding = kind === 'move' ? at.apply(tr) : at;
-    const caret = TextSelection.near(holding.doc.resolve(target));
+    // cutting a marked block takes its line too
+    const caret = TextSelection.near(holding.doc.resolve(Math.min(target, holding.doc.content.size)));
     const pasted = keepPastedAttrs(slice, holding.apply(holding.tr.setSelection(TextSelection.create(holding.doc, caret.from))));
     if (pasted.openStart === 0) out = tr.insert(target, pasted.content);
   }
+  // Backspace after a `{...}` line removes the line, which takes its language away on purpose.
+  const lines = (doc) => doc.content.content.filter((n) => n.type.name === 'attr_line').length;
+  if (kind === 'joinBack' && out && out.doc.textContent === at.doc.textContent && lines(out.doc) < lines(at.doc)) return null;
   return out && out.docChanged ? { at, tr: out, kind, carried } : null;
 }
 

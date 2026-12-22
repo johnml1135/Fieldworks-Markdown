@@ -32,23 +32,47 @@ const NO_LINES = /^(bullet_list|ordered_list|list_item|table|table_row|table_cel
 
 const isLine = (node: PmNode | null | undefined): boolean => node?.type.name === 'attr_line';
 
-function ownedLines(doc: PmNode): Owned[] {
-  const out: Owned[] = [];
-  const walk = (parent: PmNode, start: number) => {
-    let pending: Omit<Owned, 'block' | 'node'> | null = null;
-    parent.forEach((node, offset) => {
-      const pos = start + offset;
-      if (isLine(node)) {
-        const attrs = node.attrs.lost ? null : lineAttrs(String(node.attrs.raw));
-        pending = attrs && { line: pos, lineNode: node, attrs };
-        return;
-      }
-      if (pending) out.push({ ...pending, block: pos, node });
-      pending = null;
-      if (!node.isTextblock) walk(node, pos + 1);
+/** The block that the line at `pos` belongs to: the one straight below it, if there is one. */
+function ownerAt(doc: PmNode, pos: number): Owned | null {
+  const $pos = doc.resolve(pos);
+  const line = $pos.nodeAfter;
+  if (!line || !isLine(line) || line.attrs.lost) return null;
+  const node = $pos.parent.maybeChild($pos.index() + 1);
+  const attrs = lineAttrs(String(line.attrs.raw));
+  return node && !isLine(node) && attrs ? { line: pos, lineNode: line, block: pos + line.nodeSize, node, attrs } : null;
+}
+
+/** The lines on, or above a block on, the given stretches. Only what is there is walked. */
+function ownedLines(doc: PmNode, ranges: readonly [number, number][]): Owned[] {
+  const found = new Map<number, Owned>();
+  for (const [from, to] of ranges) {
+    doc.nodesBetween(Math.max(0, from - 1), Math.min(doc.content.size, to + 1), (node, pos, parent, index) => {
+      if (!node.isBlock) return false;
+      const above = index > 0 ? parent!.child(index - 1) : null;
+      const line = isLine(node) ? pos : isLine(above) ? pos - above!.nodeSize : null;
+      const owned = line === null ? null : ownerAt(doc, line);
+      if (owned) found.set(owned.line, owned);
+      return !node.isTextblock;
     });
-  };
-  walk(doc, 0);
+  }
+  return [...found.values()];
+}
+
+/** Where the steps changed something, in the document before them. */
+function changed(trs: readonly Transaction[]): [number, number][] {
+  const steps = trs.flatMap((t) => t.steps.map((step, i) => ({ step, doc: t.docs[i] })));
+  const maps = new Mapping(steps.map((s) => s.step.getMap()));
+  const out: [number, number][] = [];
+  steps.forEach(({ step, doc }, i) => {
+    const back = maps.slice(0, i).invert();
+    step.getMap().forEach((from, to) => {
+      // A join, or a list taken apart, takes all that is left of the second node with it.
+      const $to = doc.resolve(to);
+      const shared = $to.sharedDepth(from);
+      const end = to > from && $to.depth > shared ? $to.end(shared + 1) : to;
+      out.push([back.map(from, -1), back.map(end, 1)]);
+    });
+  });
   return out;
 }
 
@@ -161,18 +185,12 @@ function keepPieces(tr: Transaction, pieces: readonly Piece[], addSpan: AddSpan)
  * the line said. `tr` holds no change of positions yet.
  */
 export function followLines(trs: readonly Transaction[], before: PmNode, tr: Transaction, addSpan: AddSpan): void {
-  const owned = ownedLines(before);
+  const owned = ownedLines(before, changed(trs));
   if (!owned.length) return;
   const mapping = new Mapping();
   for (const t of trs) mapping.appendMapping(t.mapping);
   const back = mapping.invert();
   const after = tr.doc;
-  const now = new Map(ownedLines(after).map((o) => [o.line, o]));
-  const nodes = new Set<PmNode>();
-  after.descendants((node) => {
-    nodes.add(node);
-    return !node.isTextblock;
-  });
 
   const drop: number[] = [];
   const move: { from: number; to: number }[] = [];
@@ -181,9 +199,10 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
     const line = mapping.mapResult(o.line, 1);
     const node = line.deleted ? null : after.nodeAt(line.pos);
     const here = isLine(node) && node!.attrs.raw === o.lineNode.attrs.raw;
-    const owner = here ? now.get(line.pos) : undefined;
+    const owner = here ? ownerAt(after, line.pos) : null;
+    const block = mapping.mapResult(o.block, 1);
     // Nothing happened to the block; or only its line was removed, or rewritten, on purpose.
-    if (here ? owner?.node === o.node : nodes.has(o.node)) continue;
+    if (here ? owner?.node === o.node : !block.deleted && after.nodeAt(block.pos) === o.node) continue;
     if (!here && isLine(node)) continue;
 
     const end = o.block + o.node.nodeSize;
@@ -193,7 +212,6 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
       const to = mapping.map(t.pos + t.node.nodeSize - 1, -1);
       if (from < to) found.push({ from, to, attrs: withoutId(o.attrs) });
     }
-    const block = mapping.mapResult(o.block, 1);
     // A paragraph with nothing left writes nothing. One emptied a character at a time is still being
     // written; text typed over it is its new text.
     const stays =
@@ -207,17 +225,26 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
       if (here) drop.push(line.pos);
       continue;
     }
-    pieces.push(...found);
-    if (!here) continue;
+    // What is still under its line needs nothing.
+    const under = (p: Piece) => !!owner && p.from > owner.block && p.to < owner.block + owner.node.nodeSize;
+    if (!here) {
+      pieces.push(...found);
+      continue;
+    }
     const at = found.length ? found[0].from : block.pos + 1;
     if (
       owner &&
       owner.block < at &&
       at <= owner.block + owner.node.nodeSize &&
-      (owner.node.isTextblock || !foreign(owner.node, owner.block, back, o.block, end))
+      // A block that is still there keeps its line, whatever joined it.
+      (owner.node.isTextblock ||
+        (!block.deleted && block.pos === owner.block && owner.node.type === o.node.type) ||
+        !foreign(owner.node, owner.block, back, o.block, end))
     ) {
+      pieces.push(...found.filter((p) => !under(p)));
       continue;
     }
+    pieces.push(...found);
     const target = found.length ? newPlace(after, at, back, o.block, end) : block.deleted ? null : block.pos;
     if (target === null) drop.push(line.pos);
     else if (target !== line.pos + 1) move.push({ from: line.pos, to: target });
@@ -264,7 +291,7 @@ export function copyWithLines(slice: Slice, state: EditorState): Slice {
   const { selection, doc } = state;
   // Only the selection says where the slice came from.
   if (!slice.content.eq(selection.content().content)) return slice;
-  const owned = new Map(ownedLines(doc).map((o) => [o.block, o]));
+  const owned = new Map(ownedLines(doc, [[selection.from, selection.to]]).map((o) => [o.block, o]));
   const { from, to, $from } = selection;
   if (selection instanceof NodeSelection) {
     const own = owned.get(from);

@@ -59,7 +59,7 @@ describe('attributes the editor writes itself', () => {
       'the last item lifted out of a list with a line above',
       '{lang=fr}\n- Bonjour\n- monde',
       (e) => (e.start('monde'), e.key('Tab', { shiftKey: true })),
-      '{lang=fr}\n- Bonjour\n\n{lang=fr}\nmonde',
+      '{lang=fr}\n- Bonjour\n\n{lang=fr}\n\nmonde',
     ],
     [
       'Enter in the middle of a span',
@@ -438,10 +438,10 @@ describe('a {...} line follows the block it marks (#97)', () => {
     // A table is selected as its cells, which are copied while the table stays; the clipboard does not
     // yet keep the text of a gloss block.
     if (name === 'table' || name === 'gloss') {
-      if (name === 'gloss') test(`a dragged ${name} takes its line along`, () => follows(source, (e) => e.dragToEnd(type), `fin\n\n${source.slice(0, -5)}`));
+      if (name === 'gloss') test(`a dragged ${name} takes its line along`, () => follows(source, (e) => e.dragToEnd(type), `fin\n\n${L}\n${text}`));
       continue;
     }
-    test(`a dragged ${name} takes its line along`, () => follows(source, (e) => e.dragToEnd(type), `fin\n\n${source.slice(0, -5)}`));
+    test(`a dragged ${name} takes its line along`, () => follows(source, (e) => e.dragToEnd(type), `fin\n\n${L}\n${text}`));
     test(`a cut and pasted ${name} takes its line along`, () =>
       follows(
         source,
@@ -452,7 +452,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
           e.end('fin');
           e.paste(clip);
         },
-        `fin\n\n${type === 'fenced_div' ? `${L}\n::: {.note}\n\nun\n\n:::` : source.slice(0, -5)}`,
+        `fin\n\n${L}\n\n${type === 'fenced_div' ? '::: {.note}\n\nun\n\n:::' : text}`,
       ));
     test(`a copied ${name} has the line without the id`, () =>
       follows(
@@ -463,7 +463,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
           e.end('fin');
           e.paste(clip);
         },
-        `${source}\n\n${F}\n${type === 'fenced_div' ? '::: {.note}\n\nun\n\n:::' : text}`,
+        `${source}\n\n${F}\n\n${type === 'fenced_div' ? '::: {.note}\n\nun\n\n:::' : text}`,
       ));
   }
 
@@ -476,7 +476,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
         e.end('fin');
         e.paste(clip);
       },
-      '{#k lang=fr}\n| un |\n| --- |\n| c |\n\nfin\n\n{lang=fr}\n| un |\n| --- |\n| c |',
+      '{#k lang=fr}\n| un |\n| --- |\n| c |\n\nfin\n\n{lang=fr}\n\n| un |\n| --- |\n| c |',
     ));
 
   const cases = [
@@ -487,14 +487,14 @@ describe('a {...} line follows the block it marks (#97)', () => {
       e.insert('la');
     }, `${L}\n\nla\n\nfin`],
     ['typed over', `${L}\nun deux\n\nfin`, (e) => (e.text('un deux'), e.insert('la')), `${L}\nla\n\nfin`],
-    ['split', `${L}\nun deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\nun \n\n${F}\ndeux`],
+    ['split', `${L}\nun deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\nun \n\n${F}\n\ndeux`],
     ['split at its start, then typed above', `${L}\nun`, (e) => (e.start('un'), e.key('Enter'), e.key('ArrowUp'), e.select(1), e.insert('x')), `x\n\n${L}\nun`],
-    ['a heading split', `${L}\n# un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n# un \n\n${F}\n# deux`],
+    ['a heading split', `${L}\n# un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n# un \n\n${F}\n\n# deux`],
     ['an item split', `${L}\n- un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n- un \n- deux`],
-    ['a middle item lifted out', `${L}\n- un\n- deux\n- trois`, (e) => (e.start('deux'), e.key('Tab', { shiftKey: true })), `${L}\n- un\n\n${F}\ndeux\n\n${F}\n- trois`],
-    ['the first item lifted out', `${L}\n- un\n- deux`, (e) => (e.start('un'), e.key('Tab', { shiftKey: true })), `${L}\nun\n\n${F}\n- deux`],
-    ['a quoted paragraph lifted out', `${L}\n> un\n>\n> deux`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n> un\n\n${F}\ndeux`],
-    ['lifted out of a div', `${L}\n::: note\nun\n\ndeux\n:::`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n::: note\nun\n\n:::\n\n${F}\ndeux`],
+    ['a middle item lifted out', `${L}\n- un\n- deux\n- trois`, (e) => (e.start('deux'), e.key('Tab', { shiftKey: true })), `${L}\n- un\n\n${F}\n\ndeux\n\n${F}\n\n- trois`],
+    ['the first item lifted out', `${L}\n- un\n- deux`, (e) => (e.start('un'), e.key('Tab', { shiftKey: true })), `${L}\nun\n\n${F}\n\n- deux`],
+    ['a quoted paragraph lifted out', `${L}\n> un\n>\n> deux`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n> un\n\n${F}\n\ndeux`],
+    ['lifted out of a div', `${L}\n::: note\nun\n\ndeux\n:::`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n::: note\nun\n\n:::\n\n${F}\n\ndeux`],
     ['a plain block joined to a marked one', `${L}\nun\n\ndeux`, (e) => (e.start('deux'), e.key('Backspace')), `${L}\nundeux`],
     ['a marked block joined to a plain one', `un\n\n${L}\ndeux`, (e) => e.view.dispatch(e.view.state.tr.delete(e.at('un') + 2, e.at('deux'))), 'un[deux]{lang=fr}'],
     ['two marked blocks joined', `${L}\nun\n\n{lang=de}\ndeux`, (e) => e.view.dispatch(e.view.state.tr.delete(e.at('un') + 2, e.at('deux'))), `${L}\nun[deux]{lang=de}`],
@@ -535,7 +535,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
         e.key('Enter');
         e.paste(clip);
       },
-      `${L}\nun\n\nfin\n\n${F}\nun`,
+      `${L}\nun\n\nfin\n\n${F}\n\nun`,
     ],
     [
       'a line and its heading copied',

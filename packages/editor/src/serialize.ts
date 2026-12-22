@@ -1161,12 +1161,6 @@ function rewrite(
       sep = sep.replace(/[ \t]+$/, '');
       dedent.add(j);
     }
-    // A line newly put above its block is written right above it.
-    const line = next.nodes[j - 1];
-    if (line?.type.name === 'attr_line' && !sep.trim()) {
-      const at = same ? old.nodes.indexOf(node) : from;
-      if (at === undefined ? !unchanged.has(line) : old.nodes[at - 1]?.type.name !== 'attr_line') return '\n';
-    }
     return sep.includes('\n') ? sep : '\n\n';
   });
   let end = tail;
