@@ -163,3 +163,34 @@ describe('a line of only {...}', () => {
     assert.equal(text, '# Titre');
   });
 });
+
+describe('a {...} line wherever it is', () => {
+  const blocks = {
+    heading: '## Titre',
+    list: '- Titre\n- deux',
+    table: '| Titre | b |\n| --- | --- |\n| c | d |',
+    quote: '> Titre',
+    fence: '```\nTitre\n```',
+    paragraph: 'Titre',
+  };
+  const above = {
+    'first in the file': '',
+    'after front matter': '---\nfwmd: 1\nvernacular: seh\n---\n\n',
+    'after link definitions': '[a]: http://a.example\n[b]: http://b.example\n\n',
+    'after another block': 'Above it.\n\n',
+    'after a list': '- Above\n\n',
+    'after a table': '| Above |\n| --- |\n\n',
+  };
+  for (const [kind, block] of Object.entries(blocks)) {
+    for (const [where, head] of Object.entries(above)) {
+      // A paragraph right under the line would take it in as text, so it stands apart.
+      const gap = kind === 'paragraph' ? '\n\n' : '\n';
+      const source = `${head}{lang=fr}${gap}${block}\n\nBelow it.\n`;
+      test(`${kind}, the line ${where}`, () => {
+        for (const word of ['Titre', 'Below', ...(where.startsWith('after a') && source.includes('Above') ? ['Above'] : [])]) {
+          assert.equal(after(source, (e) => e.type(word, 1, 'x')), source.replace(word, `${word[0]}x${word.slice(1)}`), word);
+        }
+      });
+    }
+  }
+});

@@ -1269,7 +1269,8 @@ function rewrite(
     // A line break the edit left at the end of the text above must not widen the gap.
     const usual = seps[j].includes('\n') ? seps[j] : '\n\n';
     // The blank line that parts a `{...}` line from the text around it stays.
-    const line = node.type.name === 'attr_line' || next.nodes[j - 1]?.type.name === 'attr_line';
+    const above = chosen!.blocks[k - 2]?.raw ?? '';
+    const line = node.type.name === 'attr_line' || /(^|\n)[ \t]*\{[^{}\n]*\}[ \t]*$/.test(above);
     if (!typed && !line && j > firstSolid && !sepBefore.trim() && !usual.trim() && sepBefore.length > usual.length) sepBefore = usual;
     return { raw: entry.raw, sepBefore };
   });

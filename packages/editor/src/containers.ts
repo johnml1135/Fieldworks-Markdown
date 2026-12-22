@@ -183,7 +183,11 @@ function patchList(node: PmNode, raw: string, next: PmNode, tools: ContainerTool
   if (JSON.stringify(node.attrs) !== JSON.stringify(next.attrs)) return null;
   const lines = raw.split('\n');
   const tail: string[] = [];
-  if (lines.length > 1 && ATTR_LINE.test(lines[lines.length - 1])) tail.push(lines.pop()!);
+  if (lines.length > 1 && ATTR_LINE.test(lines[lines.length - 1])) {
+    tail.push(lines.pop()!);
+    // With the blank lines that part it from the list.
+    while (lines.length > 1 && !lines[lines.length - 1].trim()) tail.unshift(lines.pop()!);
+  }
   const items = splitItems(lines);
   const old = childrenOf(node);
   if (!items || items.length !== old.length) return null;

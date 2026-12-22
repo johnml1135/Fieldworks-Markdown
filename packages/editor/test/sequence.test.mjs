@@ -60,11 +60,29 @@ const blankRuns = (text) => (text.replace(/\r\n/g, '\n').match(/\n\n\n/g) ?? [])
 /** The document written afresh, as far as Markdown can say it. */
 const canonical = (doc) => meaning(parseFwmd(serializeFwmd(doc, parseFwmd('')).markdown).doc);
 
+/** `text` with a line of only `{...}`, each its own, above some of its blocks. */
+function withLines(r, text) {
+  let n = 0;
+  // Not after a link definition: a list or table before it would take the line, which stays beside it.
+  return text.replace(/(\r?\n)\1/g, (gap, nl, at) => {
+    if (/\]:[^\n]*$/.test(text.slice(0, at)) || r.next() >= 0.3) return gap;
+    return `${gap}{lang=q${n++}}${r.next() < 0.5 ? nl : gap}`;
+  });
+}
+
+const linesOf = (doc) => {
+  const out = [];
+  doc.descendants((node) => {
+    if (node.type.name === 'attr_line') out.push(node.attrs.raw);
+  });
+  return out;
+};
+
 const TYPING = new Set(['type', 'delete', 'split', 'break', 'join', 'bold', 'heading']);
 
 function sequence(seed, sources) {
   const r = rng(seed);
-  const source = seed % 4 === 0 ? sources[seed % sources.length].text : generate(r);
+  const source = seed % 4 === 0 ? sources[seed % sources.length].text : withLines(r, generate(r));
   const h = open(source);
   const log = [];
   if (!h.view) return h.destroy();
@@ -95,7 +113,16 @@ function sequence(seed, sources) {
       const got = meaning(read.doc);
       if (got !== meaning(next)) assert.equal(got, canonical(next), 'the text says what is shown');
 
+      // No `{...}` line leaves the text, or changes places, while the document holds it.
+      let at = 0;
+      const textLines = written.split(/\r?\n/);
+      for (const raw of linesOf(next).filter((l) => l.startsWith('{lang=q'))) {
+        at = textLines.findIndex((l, i) => i >= at && l.endsWith(raw)) + 1;
+        assert.ok(at > 0, `the line ${raw} is where it was`);
+      }
       if (!TYPING.has(name)) continue;
+      // Backspace in a document with no text acts on the line itself.
+      if (name !== 'delete' && doc.textContent) assert.deepEqual(linesOf(next), linesOf(doc), 'typing removes no line');
       assert.ok(written.length - text.length <= 200, `the file grew by ${written.length - text.length}`);
       assert.ok(blankRuns(written) <= blankRuns(text), 'no blank lines appear');
       const was = blocksOf(parseFwmd(text));
