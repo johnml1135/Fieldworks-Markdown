@@ -118,32 +118,49 @@ export function badValues(tokens: Token[], offset: number, srcLines: string[]): 
   };
 
   // the blocks in text are found in the lines of their block, each once
-  interface Lines { region: Region; code: [number, number][]; used: Set<number>; read?: { text: string; at: number[] } }
+  interface Lines {
+    region: Region; code: [number, number][]; used: Set<number>; read?: { text: string; at: number[] };
+    // where the search for a text goes on, as written and as read
+    from: Map<string, number>; readFrom: Map<string, number>;
+  }
   const regions = new Map<string, Lines>();
   const linesOf = (first: number, end: number, copy: unknown): Lines => {
     const key = `${first}:${end}:${copy}`;
     let l = regions.get(key);
     if (!l) {
       const region = new Region(srcLines, first, end);
-      regions.set(key, (l = { region, code: codeSpans(region.text), used: new Set() }));
+      regions.set(key, (l = { region, code: codeSpans(region.text), used: new Set(), from: new Map(), readFrom: new Map() }));
     }
     return l;
   };
-  // where `raw` is next written outside code, as [at, end); a table cell's `|` is written `\|`
+  // whether `at` is in a code span; they are in order and apart
+  const inCode = (code: [number, number][], at: number): boolean => {
+    let low = 0;
+    for (let high = code.length; low < high; ) {
+      const mid = (low + high) >> 1;
+      if (code[mid][1] <= at) low = mid + 1;
+      else high = mid;
+    }
+    return low < code.length && code[low][0] <= at;
+  };
+  // where `raw` is next written outside code, as [at, end); a table cell's `|` is written `\|`. A place that is used
+  // or in code stays so: the next search for the same text goes on after the last one.
   const next = (l: Lines, raw: string): { at: number; end: number } | undefined => {
-    const free = (at: number) => !l.used.has(at) && !l.code.some(([a, b]) => at >= a && at < b);
-    const take = (at: number, end: number) => (l.used.add(at), { at, end });
+    const find = (text: string, part: string, from: Map<string, number>, placeOf: (i: number) => number): number => {
+      let i = text.indexOf(part, from.get(part));
+      while (i >= 0 && (l.used.has(placeOf(i)) || inCode(l.code, placeOf(i)))) i = text.indexOf(part, i + 1);
+      from.set(part, i < 0 ? text.length : i + 1);
+      if (i >= 0) l.used.add(placeOf(i));
+      return i;
+    };
     for (const written of raw.includes('|') ? [raw, raw.replace(/\|/g, '\\|')] : [raw]) {
-      for (let at = l.region.text.indexOf(written); at >= 0; at = l.region.text.indexOf(written, at + 1)) {
-        if (free(at)) return take(at, at + written.length);
-      }
+      const at = find(l.region.text, written, l.from, (i) => i);
+      if (at >= 0) return { at, end: at + written.length };
     }
     // text that was read has its escapes and references decoded
     const d = (l.read ||= decoded(l.region.text));
-    for (let i = d.text.indexOf(raw); i >= 0; i = d.text.indexOf(raw, i + 1)) {
-      if (free(d.at[i])) return take(d.at[i], d.at[i + raw.length]);
-    }
-    return undefined;
+    const i = find(d.text, raw, l.readFrom, (j) => d.at[j]);
+    return i < 0 ? undefined : { at: d.at[i], end: d.at[i + raw.length] };
   };
   const inText = (l: Lines, raw: string, line: number, gloss: boolean) => {
     const where = next(l, raw);
@@ -211,7 +228,10 @@ export function badValues(tokens: Token[], offset: number, srcLines: string[]): 
     if (t.type !== 'inline' || !t.children) continue;
     const l = linesOf(line - 1, t.map ? offset + t.map[1] : block[1], (t.meta as { copy?: number } | null)?.copy);
     for (const c of t.children) {
-      for (const raw of (c.meta as { fwmdRaw?: string[] } | null)?.fwmdRaw || []) inText(l, raw, line, isGloss(c));
+      for (const raw of (c.meta as { fwmdRaw?: string[] } | null)?.fwmdRaw || []) {
+        // only a quoted value, or a backtick on a gloss fence, is reported: other blocks need not be found
+        if (/["`]/.test(raw)) inText(l, raw, line, isGloss(c));
+      }
     }
     literal(t.children, l, line);
   }
