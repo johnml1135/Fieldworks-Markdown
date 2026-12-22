@@ -950,6 +950,162 @@ test('7c. diagnostics.ts Quick Fix popover via Mod+. and Quick Fix… button, em
   }
 });
 
+/** An editor with one diagnostic whose code actions and hover answer when the test says so. */
+function mountHoverAndMenu() {
+  const actions = [];
+  const hovers = [];
+  const ed = mountTestEditor('teh typo.', {
+    getCodeActions: () => new Promise((resolve) => actions.push(resolve)),
+    getHover: () => new Promise((resolve) => hovers.push(resolve)),
+  });
+  ed.editor.setDiagnostics([
+    { id: 'c1', severity: 'info', source: 'cSpell', message: '"teh": Unknown word.', from: 0, to: 3 },
+  ]);
+  ed.setCursorAt('teh', 1);
+  return { ed, actions, hovers };
+}
+
+const FIX = [{ title: 'Replace with "the"', edits: [{ from: 0, to: 3, insert: 'the' }] }];
+const isShown = (ed, selector) => ed.document.querySelector(selector)?.hidden === false;
+
+async function showHover(t, ed, hovers) {
+  ed.hoverAt(48, 60);
+  t.mock.timers.tick(250);
+  await flushMicrotasks();
+  hovers.at(-1)?.(null);
+  await flushMicrotasks();
+}
+
+test('7e. diagnostics.ts opening the quick-fix menu closes the hover, by Mod+. and by the Quick Fix… button', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ed, actions, hovers } = mountHoverAndMenu();
+  try {
+    for (const open of [
+      () => ed.pressKey(ed.pmEl(), '.', { ctrlKey: true, code: 'Period' }),
+      () => ed.clickButton(ed.document.querySelector('.fwmd-tooltip-action')),
+    ]) {
+      await showHover(t, ed, hovers);
+      assert.ok(isShown(ed, '.fwmd-tooltip'));
+      open();
+      assert.equal(isShown(ed, '.fwmd-tooltip'), false, 'hover closes as soon as the menu is asked for');
+      actions.at(-1)(FIX);
+      await flushMicrotasks();
+      assert.ok(isShown(ed, '.fwmd-quickfix-popover'));
+      assert.equal(isShown(ed, '.fwmd-tooltip'), false);
+      ed.pressKey(ed.pmEl(), 'Escape');
+    }
+    assert.deepEqual(ed.uncaughtErrors, []);
+  } finally {
+    ed.destroy();
+    t.mock.timers.reset();
+  }
+});
+
+test('7f. diagnostics.ts no hover opens over the quick-fix menu, whether pending, late or new', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ed, actions, hovers } = mountHoverAndMenu();
+  const openMenu = async () => {
+    ed.pressKey(ed.pmEl(), '.', { ctrlKey: true, code: 'Period' });
+    actions.at(-1)(FIX);
+    await flushMicrotasks();
+    assert.ok(isShown(ed, '.fwmd-quickfix-popover'));
+  };
+  const closeMenu = () => ed.pressKey(ed.pmEl(), 'Escape');
+  try {
+    // A hover timer that has not fired yet.
+    ed.hoverAt(48, 60);
+    await openMenu();
+    t.mock.timers.tick(250);
+    await flushMicrotasks();
+    hovers.at(-1)?.(null);
+    await flushMicrotasks();
+    assert.equal(isShown(ed, '.fwmd-tooltip'), false, 'pending timer');
+    closeMenu();
+
+    // A provider answer that arrives after the menu opened.
+    ed.hoverAt(48, 60);
+    t.mock.timers.tick(250);
+    await openMenu();
+    hovers.at(-1)({ contents: 'LATE', isHtml: false, trusted: false });
+    await flushMicrotasks();
+    assert.equal(isShown(ed, '.fwmd-tooltip'), false, 'late provider answer');
+
+    // A mouse move while the menu is open.
+    await showHover(t, ed, hovers);
+    assert.equal(isShown(ed, '.fwmd-tooltip'), false, 'new hover');
+    closeMenu();
+
+    // A hover that appeared while the code actions were being fetched.
+    ed.pressKey(ed.pmEl(), '.', { ctrlKey: true, code: 'Period' });
+    await showHover(t, ed, hovers);
+    actions.at(-1)(FIX);
+    await flushMicrotasks();
+    assert.equal(isShown(ed, '.fwmd-tooltip'), false, 'hover shown during the fetch');
+    assert.deepEqual(ed.uncaughtErrors, []);
+  } finally {
+    ed.destroy();
+    t.mock.timers.reset();
+  }
+});
+
+test('7g. diagnostics.ts hovers work again after the menu closes, even if it closed one under the mouse', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ed, actions, hovers } = mountHoverAndMenu();
+  try {
+    await showHover(t, ed, hovers);
+    const tip = ed.document.querySelector('.fwmd-tooltip');
+    tip.dispatchEvent(new ed.window.MouseEvent('mouseenter'));
+    ed.pressKey(ed.pmEl(), '.', { ctrlKey: true, code: 'Period' });
+    assert.equal(tip.hidden, true);
+    actions.at(-1)(FIX);
+    await flushMicrotasks();
+    ed.pressKey(ed.pmEl(), 'Escape');
+    await showHover(t, ed, hovers);
+    assert.equal(tip.hidden, false);
+    assert.deepEqual(ed.uncaughtErrors, []);
+  } finally {
+    ed.destroy();
+    t.mock.timers.reset();
+  }
+});
+
+test('7h. diagnostics.ts a context menu closes the hover and drops a pending one, and later hovers work', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ed, hovers } = mountHoverAndMenu();
+  const contextMenu = (el) =>
+    el.dispatchEvent(new ed.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  try {
+    // Opened from the keyboard: no mousedown comes first to dismiss anything.
+    await showHover(t, ed, hovers);
+    const tip = ed.document.querySelector('.fwmd-tooltip');
+    contextMenu(tip);
+    assert.equal(tip.hidden, false, "the hover's own menu keeps it, so its text can be copied");
+    tip.dispatchEvent(new ed.window.MouseEvent('mouseenter'));
+    contextMenu(ed.pmEl());
+    assert.equal(tip.hidden, true);
+
+    ed.hoverAt(48, 60);
+    contextMenu(ed.pmEl());
+    t.mock.timers.tick(250);
+    await flushMicrotasks();
+    assert.equal(tip.hidden, true, 'pending timer');
+
+    ed.hoverAt(48, 60);
+    t.mock.timers.tick(250);
+    contextMenu(ed.pmEl());
+    hovers.at(-1)({ contents: 'LATE', isHtml: false, trusted: false });
+    await flushMicrotasks();
+    assert.equal(tip.hidden, true, 'late provider answer');
+
+    await showHover(t, ed, hovers);
+    assert.equal(tip.hidden, false);
+    assert.deepEqual(ed.uncaughtErrors, []);
+  } finally {
+    ed.destroy();
+    t.mock.timers.reset();
+  }
+});
+
 test('7d. diagnostics.ts live cSpell suppression re-filters on .v toggle, front_matter analysis edit, and setIgnoreDiagnosticSourcesInVernacular', () => {
   const src = [
     '---',
