@@ -1,0 +1,6 @@
+[
+  {"text":"ndapalita","from":79,"to":88,"map":[[0,79,9,9]],"kind":"tx","group":79,"lang":"seh"},
+  {"text":"'I-bought'","from":98,"to":108,"map":[[0,98,10,10]],"kind":"lt","group":98,"lang":"en"},
+  {"text":"'I bought (it).'","from":118,"to":134,"map":[[0,118,16,16]],"kind":"ft","group":118,"lang":"en"},
+  {"text":"'no suffix: analysis language'","from":144,"to":174,"map":[[0,144,30,30]],"kind":"nt","group":144,"lang":"en"}
+]

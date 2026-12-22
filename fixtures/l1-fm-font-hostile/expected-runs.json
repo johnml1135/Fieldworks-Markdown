@@ -1,0 +1,5 @@
+[
+  {"text":"The word ","from":139,"to":148,"map":[[0,139,9,9]],"kind":"prose","group":139},
+  {"text":"palit","from":149,"to":154,"map":[[0,149,5,5]],"kind":"prose","group":139,"lang":"seh"},
+  {"text":" has a hostile font name that may only set font-family.","from":165,"to":220,"map":[[0,165,55,55]],"kind":"prose","group":139}
+]

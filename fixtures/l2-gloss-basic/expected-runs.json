@@ -1,0 +1,6 @@
+[
+  {"text":"ndapalita","from":77,"to":86,"map":[[0,77,9,9]],"kind":"tx","group":77,"lang":"seh"},
+  {"text":"nda-  pa-   lit  -a","from":96,"to":115,"map":[[0,96,19,19]],"kind":"mb","group":96,"lang":"seh"},
+  {"text":"1SG-  PST-  buy  -FV","from":125,"to":145,"map":[[0,125,20,20]],"kind":"ge","group":125,"lang":"en"},
+  {"text":"'I bought (it).'","from":155,"to":171,"map":[[0,155,16,16]],"kind":"ft","group":155,"lang":"en"}
+]

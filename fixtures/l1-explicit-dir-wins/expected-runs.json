@@ -1,0 +1,6 @@
+[
+  {"text":"x","from":1,"to":2,"map":[[0,1,1,1]],"kind":"prose","group":1,"lang":"ar"},
+  {"text":" and ","from":20,"to":25,"map":[[0,20,5,5]],"kind":"prose","group":1},
+  {"text":"y","from":26,"to":27,"map":[[0,26,1,1]],"kind":"prose","group":1,"lang":"en"},
+  {"text":".","from":45,"to":46,"map":[[0,45,1,1]],"kind":"prose","group":1}
+]

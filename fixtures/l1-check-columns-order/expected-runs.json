@@ -1,0 +1,15 @@
+[
+  {"text":"Three bad tags on one line, two of them the same text: ","from":0,"to":55,"map":[[0,0,55,55]],"kind":"prose","group":0},
+  {"text":"a","from":56,"to":57,"map":[[0,56,1,1]],"kind":"prose","group":0,"lang":"a_b"},
+  {"text":" ","from":68,"to":69,"map":[[0,68,1,1]],"kind":"prose","group":0},
+  {"text":"b","from":70,"to":71,"map":[[0,70,1,1]],"kind":"prose","group":0,"lang":"c_d"},
+  {"text":" ","from":82,"to":83,"map":[[0,82,1,1]],"kind":"prose","group":0},
+  {"text":"c","from":84,"to":85,"map":[[0,84,1,1]],"kind":"prose","group":0,"lang":"a_b"},
+  {"text":"The outer span closes last but opens first: ","from":98,"to":142,"map":[[0,98,44,44]],"kind":"prose","group":98},
+  {"text":"x","from":144,"to":145,"map":[[0,144,1,1]],"kind":"prose","group":98,"lang":"e_f"},
+  {"text":" y","from":156,"to":158,"map":[[0,156,2,2]],"kind":"prose","group":98,"lang":"g_h"},
+  {"text":"A class and a lang on one span, a bad tag after a good one: ","from":171,"to":231,"map":[[0,171,60,60]],"kind":"prose","group":171},
+  {"text":"d","from":232,"to":233,"map":[[0,232,1,1]],"kind":"prose","group":171,"lang":"seh"},
+  {"text":" ","from":247,"to":248,"map":[[0,247,1,1]],"kind":"prose","group":171},
+  {"text":"e","from":249,"to":250,"map":[[0,249,1,1]],"kind":"prose","group":171,"lang":"q_q"}
+]

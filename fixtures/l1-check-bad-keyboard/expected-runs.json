@@ -1,0 +1,16 @@
+[
+  {"text":"A keyboard is ","from":282,"to":296,"map":[[0,282,14,14]],"kind":"prose","group":282},
+  {"text":" or ","from":309,"to":313,"map":[[0,309,4,4]],"kind":"prose","group":309},
+  {"text":". ","from":330,"to":332,"map":[[0,330,2,2]],"kind":"prose","group":330},
+  {"text":"x","from":333,"to":334,"map":[[0,333,1,1]],"kind":"prose","group":330,"lang":"seh"},
+  {"text":" ","from":339,"to":340,"map":[[0,339,1,1]],"kind":"prose","group":330},
+  {"text":"y","from":341,"to":342,"map":[[0,341,1,1]],"kind":"prose","group":330,"lang":"en"},
+  {"text":" ","from":347,"to":348,"map":[[0,347,1,1]],"kind":"prose","group":330},
+  {"text":"z","from":349,"to":350,"map":[[0,349,1,1]],"kind":"prose","group":330,"lang":"ar"},
+  {"text":" ","from":360,"to":361,"map":[[0,360,1,1]],"kind":"prose","group":330},
+  {"text":"w","from":362,"to":363,"map":[[0,362,1,1]],"kind":"prose","group":330,"lang":"he"},
+  {"text":" ","from":373,"to":374,"map":[[0,373,1,1]],"kind":"prose","group":330},
+  {"text":"v","from":375,"to":376,"map":[[0,375,1,1]],"kind":"prose","group":330,"lang":"fr"},
+  {"text":" ","from":386,"to":387,"map":[[0,386,1,1]],"kind":"prose","group":330},
+  {"text":"u","from":388,"to":389,"map":[[0,388,1,1]],"kind":"prose","group":330,"lang":"de"}
+]

@@ -1,0 +1,8 @@
+[
+  {"text":"Unmarked text is plain. ","from":46,"to":70,"map":[[0,46,24,24]],"kind":"prose","group":46},
+  {"text":"palit","from":71,"to":76,"map":[[0,71,5,5]],"kind":"prose","group":46,"lang":"seh"},
+  {"text":" is the vernacular and ","from":81,"to":104,"map":[[0,81,23,23]],"kind":"prose","group":46},
+  {"text":"buy","from":105,"to":108,"map":[[0,105,3,3]],"kind":"prose","group":46,"lang":"en"},
+  {"text":" is the analysis language.","from":113,"to":139,"map":[[0,113,26,26]],"kind":"prose","group":46},
+  {"text":"A whole vernacular paragraph.","from":151,"to":180,"map":[[0,151,29,29]],"kind":"prose","group":151,"lang":"seh"}
+]

@@ -1,0 +1,8 @@
+[
+  {"text":"Astral and accented characters before the tag count as UTF-16 units: 😀é ","from":33,"to":106,"map":[[0,33,73,73]],"kind":"prose","group":33},
+  {"text":"x","from":107,"to":108,"map":[[0,107,1,1]],"kind":"prose","group":33,"lang":"a_b"},
+  {"text":"A tab before it moves the column to the next multiple of 4: a\t","from":121,"to":183,"map":[[0,121,62,62]],"kind":"prose","group":121},
+  {"text":"y","from":184,"to":185,"map":[[0,184,1,1]],"kind":"prose","group":121,"lang":"c_d"},
+  {"text":" then ","from":196,"to":202,"map":[[0,196,6,6]],"kind":"prose","group":121},
+  {"text":"z","from":203,"to":204,"map":[[0,203,1,1]],"kind":"prose","group":121,"lang":"x_y"}
+]

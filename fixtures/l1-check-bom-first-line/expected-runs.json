@@ -1,0 +1,4 @@
+[
+  {"text":"x","from":2,"to":3,"map":[[0,2,1,1]],"kind":"prose","group":2,"lang":"q"},
+  {"text":" y","from":12,"to":15,"map":[[0,12,1,1],[1,14,1,1]],"kind":"prose","group":2}
+]

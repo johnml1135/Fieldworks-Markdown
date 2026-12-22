@@ -1,0 +1,7 @@
+[
+  {"text":"The word ","from":184,"to":193,"map":[[0,184,9,9]],"kind":"prose","group":184},
+  {"text":"palit","from":194,"to":199,"map":[[0,194,5,5]],"kind":"prose","group":184,"lang":"seh"},
+  {"text":" takes the font from the front matter, and ","from":210,"to":253,"map":[[0,210,43,43]],"kind":"prose","group":184},
+  {"text":"كتاب","from":254,"to":258,"map":[[0,254,4,4]],"kind":"prose","group":184,"lang":"ar"},
+  {"text":" takes a font and a direction.","from":268,"to":298,"map":[[0,268,30,30]],"kind":"prose","group":184}
+]

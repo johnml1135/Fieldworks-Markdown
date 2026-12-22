@@ -1,0 +1,13 @@
+[
+  {"text":"Language defaults: ","from":0,"to":19,"map":[[0,0,19,19]],"kind":"prose","group":0},
+  {"text":"he","from":20,"to":22,"map":[[0,20,2,2]],"kind":"prose","group":0,"lang":"he"},
+  {"text":", ","from":32,"to":34,"map":[[0,32,2,2]],"kind":"prose","group":0},
+  {"text":"fa","from":35,"to":37,"map":[[0,35,2,2]],"kind":"prose","group":0,"lang":"fa"},
+  {"text":". Explicit script: ","from":47,"to":66,"map":[[0,47,19,19]],"kind":"prose","group":0},
+  {"text":"a","from":67,"to":68,"map":[[0,67,1,1]],"kind":"prose","group":0,"lang":"und-Arab"},
+  {"text":". Latin script wins: ","from":84,"to":105,"map":[[0,84,21,21]],"kind":"prose","group":0},
+  {"text":"b","from":106,"to":107,"map":[[0,106,1,1]],"kind":"prose","group":0,"lang":"ar-Latn"},
+  {"text":". Plain: ","from":122,"to":131,"map":[[0,122,9,9]],"kind":"prose","group":0},
+  {"text":"c","from":132,"to":133,"map":[[0,132,1,1]],"kind":"prose","group":0,"lang":"seh"},
+  {"text":".","from":144,"to":145,"map":[[0,144,1,1]],"kind":"prose","group":0}
+]

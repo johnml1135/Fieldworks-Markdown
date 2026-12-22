@@ -47,6 +47,16 @@
         "default": "./dist/cjs/gloss.js"
       }
     },
+    "./runs": {
+      "import": {
+        "types": "./dist/esm/runs.d.ts",
+        "default": "./dist/esm/runs.js"
+      },
+      "require": {
+        "types": "./dist/cjs/runs.d.ts",
+        "default": "./dist/cjs/runs.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

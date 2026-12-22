@@ -1,0 +1,15 @@
+[
+  {"text":"a","from":1,"to":2,"map":[[0,1,1,1]],"kind":"prose","group":1,"lang":"en-Latn"},
+  {"text":" ","from":17,"to":18,"map":[[0,17,1,1]],"kind":"prose","group":1},
+  {"text":"b","from":19,"to":20,"map":[[0,19,1,1]],"kind":"prose","group":1,"lang":"am-Ethi"},
+  {"text":" ","from":35,"to":36,"map":[[0,35,1,1]],"kind":"prose","group":1},
+  {"text":"c","from":37,"to":38,"map":[[0,37,1,1]],"kind":"prose","group":1,"lang":"hi-Deva"},
+  {"text":" ","from":53,"to":54,"map":[[0,53,1,1]],"kind":"prose","group":1},
+  {"text":"d","from":55,"to":56,"map":[[0,55,1,1]],"kind":"prose","group":1,"lang":"ru-Cyrl"},
+  {"text":" ","from":71,"to":72,"map":[[0,71,1,1]],"kind":"prose","group":1},
+  {"text":"e","from":73,"to":74,"map":[[0,73,1,1]],"kind":"prose","group":1,"lang":"he-Hebr"},
+  {"text":" ","from":89,"to":90,"map":[[0,89,1,1]],"kind":"prose","group":1},
+  {"text":"f","from":91,"to":92,"map":[[0,91,1,1]],"kind":"prose","group":1,"lang":"seh-fonipa"},
+  {"text":" ","from":110,"to":111,"map":[[0,110,1,1]],"kind":"prose","group":1},
+  {"text":"g","from":112,"to":113,"map":[[0,112,1,1]],"kind":"prose","group":1,"lang":"ar-Arab"}
+]

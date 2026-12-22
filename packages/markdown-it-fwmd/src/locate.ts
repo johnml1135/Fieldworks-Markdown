@@ -149,8 +149,12 @@ export class Region {
   }
   /** 1-based file line and 0-based UTF-16 column of an index of the text. */
   at(idx: number): { line: number; col: number } {
-    let k = this.starts.length - 1;
-    while (k > 0 && this.starts[k] > idx) k--;
+    let k = 0;
+    for (let hi = this.starts.length - 1; k < hi; ) {
+      const mid = (k + hi + 1) >> 1;
+      if (this.starts[mid] > idx) hi = mid - 1;
+      else k = mid;
+    }
     return { line: this.first + k + 1, col: idx - this.starts[k] };
   }
 }

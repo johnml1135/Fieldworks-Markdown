@@ -1,0 +1,5 @@
+[
+  {"text":"First item.","from":49,"to":60,"map":[[0,49,11,11]],"kind":"prose","group":49},
+  {"text":"Second item with an example:","from":65,"to":93,"map":[[0,65,28,28]],"kind":"prose","group":65},
+  {"text":"ndapalita","from":122,"to":131,"map":[[0,122,9,9]],"kind":"tx","group":122,"lang":"seh"}
+]

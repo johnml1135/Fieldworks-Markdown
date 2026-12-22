@@ -1,0 +1,6 @@
+[
+  {"text":":::","from":49,"to":52,"map":[[0,49,3,3]],"kind":"prose","group":49,"lang":"ar"},
+  {"text":"shorter is text","from":54,"to":69,"map":[[0,54,15,15]],"kind":"prose","group":54,"lang":"ar"},
+  {"text":"x","from":108,"to":109,"map":[[0,108,1,1]],"kind":"prose","group":108,"lang":"he"},
+  {"text":"after","from":116,"to":121,"map":[[0,116,5,5]],"kind":"prose","group":116}
+]

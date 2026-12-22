@@ -1,0 +1,419 @@
+// markdown-it-fwmd/runs: the expected runs of every fixture, positions that name the character in the file, the
+// same text and languages as the renderer, and the same runs whether read whole or piece by piece.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const MarkdownIt = require('markdown-it');
+const fwmd = require('../dist/cjs/index.js').default;
+const { check } = require('../dist/cjs/index.js');
+const runs = require('../dist/cjs/runs.js');
+const { readContext, readBlock, readBlockSteps, advanceDivs, normalizeLabel, isGlossFenceLine } = runs;
+
+const fixtures = path.join(__dirname, '../../../fixtures');
+const ids = fs.readdirSync(fixtures).filter((n) => fs.statSync(path.join(fixtures, n)).isDirectory());
+const read = (id, file) => fs.readFileSync(path.join(fixtures, id, file), 'utf8');
+
+const whole = (src, fwmdOn = true, extra = {}) =>
+  readBlock(src, { context: readContext(src, { fwmd: fwmdOn }), offset: 0, ...extra });
+const texts = (result) => result.runs.map((r) => r.text);
+
+// Every map covers its text, a literal stretch is the source itself, and positions only go forward.
+function sound(src, result, label) {
+  let end = 0;
+  for (const run of result.runs) {
+    let at = 0;
+    for (const [index, from, length, size] of run.map) {
+      const text = run.text.slice(index, index + length);
+      const source = src.slice(from, from + size);
+      const where = `${label}: ${JSON.stringify(text)} at ${from} is ${JSON.stringify(source)}`;
+      assert.strictEqual(index, at, where);
+      at += length;
+      assert.ok(from >= 0, `${label}: unplaced ${JSON.stringify(text)} in ${JSON.stringify(run.text)}`);
+      assert.ok(from >= end, `${where}: out of order`);
+      end = from + size;
+      if (length === size) assert.strictEqual(source.replace(/\0/g, '\uFFFD').replace(/\r/g, '\n'), text.replace(/\r/g, '\n'), where);
+      else if (text === '\n') assert.strictEqual(source, '\r\n', where);
+      else assert.match(source, /^(&#?\w+;|\\.)$/s, where);
+    }
+    assert.strictEqual(at, run.text.length, `${label}: map does not cover ${JSON.stringify(run.text)}`);
+    assert.strictEqual(run.from, run.map[0][1], label);
+    assert.strictEqual(run.to, end, label);
+  }
+}
+
+const variants = (src) => {
+  const lf = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const out = { lf, crlf: lf.replace(/\n/g, '\r\n'), bom: '\uFEFF' + lf };
+  if (!lf.startsWith('---')) out.cr = lf.replace(/\n/g, '\r'); // the plugin reads no front matter with CR endings
+  return out;
+};
+
+for (const id of ids) {
+  test(`fixture ${id}: expected runs`, () => {
+    const src = read(id, 'input.md');
+    assert.deepStrictEqual(whole(src).runs, JSON.parse(read(id, 'expected-runs.json')));
+    for (const [name, text] of Object.entries(variants(src))) sound(text, whole(text), `${id} ${name}`);
+    for (const [name, text] of Object.entries(variants(src))) {
+      assert.deepStrictEqual(whole(text).runs.map((r) => r.text), texts(whole(variants(src).lf)), `${id} ${name}`);
+    }
+  });
+}
+
+test('positions: entities, escapes, wrapped code, tables, nesting, gloss lines, emoji', () => {
+  const src = [
+    '# a &eacute; &copy; &#x1F600; &amp; &NotEqualTilde; b\\*c \\\\ \\q 😀 !! && __ {.x}',
+    '',
+    '> > - x `code',
+    '> >   wraps` y',
+    '> >   z',
+    '',
+    '-\ttab',
+    '\tcontinued',
+    '',
+    '| a \\| b | `\\|` c |',
+    '|--|--|',
+    '| \\| | d |',
+    '',
+    '> | e | f |',
+    '> |---|---|',
+    '> | g | h \\| i |',
+    '',
+    '- j | k',
+    '  --|--',
+    '  l | m',
+    '',
+    '- ```{.gloss}',
+    '  \\tx-seh   &amp; a\\*   ',
+    '  ```',
+    '',
+    'nul\0 here ###',
+    '',
+    '## closing ## ##',
+    'setext',
+    '---',
+  ].join('\n');
+  for (const [name, text] of Object.entries(variants(src))) sound(text, whole(text), name);
+  const all = texts(whole(src)).join('|');
+  assert.strictEqual(all, 'a é © 😀 & ≂̸ b*c \\ \\q 😀 !! && __|x | y\nz|tab\ncontinued|a | b| c|||d|e|f|g|h | i|- j|k|l|m|&amp; a\\*|nul\uFFFD here ###|closing ##|setext');
+});
+
+test('words join through formatting and links, and not across code, HTML, pictures or URLs', () => {
+  const groups = (src) => {
+    const out = new Map();
+    for (const r of whole(src).runs) out.set(r.group, (out.get(r.group) || '') + r.text);
+    return [...out.values()];
+  };
+  assert.deepStrictEqual(groups('**ki**ta*bu* ~~x~~[y](u)[z]{lang=seh}'), ['kitabu xyz']);
+  assert.deepStrictEqual(groups('a`c`b<i>d![alt](p.png)e<http://x.org>f <a@b.org>g'), ['a', 'b', 'd', 'e', 'f ', 'g']);
+  assert.deepStrictEqual(groups('a\n\nb\n\n| c | d |\n|-|-|\n'), ['a', 'b', 'c', 'd']);
+  assert.strictEqual(texts(whole('**ki**tabu')).join(), 'kitabu');
+});
+
+test('languages: spans, divs, .v and .a, attributes on any element, and lang="" for none', () => {
+  const src = '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n::: {.v}\nb [c]{.a} [d]{lang=""} *e*{lang=fr} *f*{.a}\n:::\n\n- g {lang=de}\n\n## h {lang=es}\n';
+  assert.deepStrictEqual(whole(src).runs.map((r) => [r.text, r.lang]), [
+    ['b ', 'seh'], ['c', 'en'], [' ', 'seh'], ['d', undefined], [' ', 'seh'], ['e', 'fr'], [' f', 'seh'],
+    ['g', 'de'], ['h', 'es'],
+  ]);
+});
+
+test('gloss tiers: a run per tier line, in their languages, also when the gloss is not valid', () => {
+  const src = '---\nvernacular: seh\n---\n\n```{.gloss}\n\\tx a b\n\\mb a\n\\ge-fr x y z\n\\sn *\n\\zz no\njunk\n\\ft lit\n```\n';
+  const result = whole(src);
+  assert.deepStrictEqual(result.runs.map((r) => [r.kind, r.lang, r.text]), [
+    ['tx', 'seh', 'a b'], ['mb', 'seh', 'a'], ['ge', 'fr', 'x y z'], ['ft', undefined, 'lit'],
+  ]);
+  assert.strictEqual(new Set(result.runs.map((r) => r.group)).size, 4);
+  assert.deepStrictEqual(result.diagnostics, check(src));
+});
+
+test('readContext: on, off and marker; version, writing systems and the start of the body', () => {
+  const head = (v) => `\uFEFF---\nfwmd: ${v}\nvernacular: seh\nanalysis: en\nwriting-systems:\n  Seh:\n    font: Andika\n---\nx`;
+  const one = readContext(head(1), { fwmd: 'marker' });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(one)), {
+    fwmd: true, version: '1', vernacular: 'seh', analysis: 'en', 'writing-systems': { Seh: { font: 'Andika' } },
+    bodyStart: head(1).length - 1,
+  });
+  const { resolveWritingSystem } = require('../dist/cjs/ws.js');
+  assert.strictEqual(resolveWritingSystem('seh', one).font, 'Andika');
+  assert.strictEqual(readContext(head(2), { fwmd: 'marker' }).fwmd, false);
+  assert.strictEqual(readContext(head(2), { fwmd: 'marker' }).version, '2');
+  assert.strictEqual(readContext(head(2), { fwmd: true }).fwmd, true);
+  assert.strictEqual(readContext('plain', { fwmd: 'marker' }).fwmd, false);
+  assert.strictEqual(readContext('\uFEFFplain', { fwmd: true }).bodyStart, 1);
+  assert.strictEqual(whole(head(2), true).diagnostics[0].code, 'fwmd.version.unsupported');
+  assert.deepStrictEqual(whole(head(2), 'marker'), whole(head(2), false));
+  assert.deepStrictEqual(whole(head(2), false).diagnostics, []);
+  assert.deepStrictEqual(texts(whole(head(1))), ['x']);
+});
+
+test('FWMD off: attributes, spans and divs are text', () => {
+  const src = '::: {lang=ar}\n[a]{lang=seh} b {.v}\n:::\n\n```{.gloss}\n\\tx-seh x\n```\n';
+  const result = whole(src, false);
+  assert.deepStrictEqual(texts(result), ['::: {lang=ar}\n[a]{lang=seh} b {.v}\n:::']);
+  assert.ok(result.runs.every((r) => r.lang === undefined));
+});
+
+test('definitions are labels, matched as markdown-it matches them', () => {
+  const at = (definitions) => texts(whole('see [the  Thing] and [x][ẞ]', true, { definitions })).join();
+  assert.strictEqual(at([]), 'see [the  Thing] and [x][ẞ]');
+  assert.strictEqual(at(['THE thing', 'ß']), 'see the  Thing and x');
+  assert.strictEqual(normalizeLabel(' The \n Thing '), normalizeLabel('the thing'));
+});
+
+test('isGlossFenceLine', () => {
+  for (const line of ['```{.gloss}', '~~~~ {.gloss #a}', '  ```{#a .gloss x=y}', '> ```{.gloss}', '- ```{.gloss}']) {
+    assert.ok(isGlossFenceLine(line), line);
+  }
+  for (const line of ['```', '```gloss', '```{.python}', '{.gloss}', 'text ```{.gloss}', '``{.gloss}']) {
+    assert.ok(!isGlossFenceLine(line), line);
+  }
+});
+
+test('diagnostics of a piece count lines from at.line', () => {
+  const src = '---\nvernacular: seh\n---\n\n[a]{.a}\n';
+  const [d] = whole(src).diagnostics;
+  assert.deepStrictEqual([d.code, d.line, d.column], ['fwmd.lang.no-analysis', 5, 5]);
+  const context = readContext(src, { fwmd: true });
+  const piece = readBlock('[a]{.a}\n', { context, offset: src.indexOf('[a]'), line: 5, divs: [{ fence: 3 }] });
+  assert.deepStrictEqual(piece.diagnostics, [d]);
+});
+
+const WHOLE_DOCUMENT = ['fwmd.gloss.duplicate-id', 'fwmd.ref.unknown', 'fwmd.example.empty'];
+for (const id of ids.filter((n) => n.includes('-check-'))) {
+  test(`fixture ${id}: the diagnostics of check(), but for the rules that need the whole document`, () => {
+    const src = read(id, 'input.md');
+    assert.deepStrictEqual(whole(src).diagnostics, check(src).filter((d) => !WHOLE_DOCUMENT.includes(d.code)));
+  });
+}
+
+test('readBlockSteps yields between paragraphs, items and cells, and returns what readBlock does', () => {
+  const src = 'a\n\n- b\n- c\n\n| d | e |\n|-|-|\n| f |\n';
+  const at = { context: readContext(src, { fwmd: true }), offset: 0 };
+  const steps = readBlockSteps(src, at);
+  let count = 0;
+  let step = steps.next();
+  for (; !step.done; step = steps.next()) count++;
+  assert.ok(count >= 7, String(count));
+  assert.deepStrictEqual(step.value, readBlock(src, at));
+});
+
+test('advanceDivs: fence lengths, containers, and a code fence left open', () => {
+  const context = readContext('', { fwmd: true });
+  const after = (block, divs = [], fence) => advanceDivs(block, divs, context, fence);
+  const outer = after(':::: {lang=ar}\n\n::: {.x}\n').divs;
+  assert.deepStrictEqual(outer, [{ fence: 4, lang: 'ar' }, { fence: 3, lang: 'ar' }]);
+  assert.deepStrictEqual(after('text\n:::\n', outer).divs, [outer[0]]);
+  assert.deepStrictEqual(after('::::\n', outer).divs, [outer[0]]); // the innermost it can close
+  assert.deepStrictEqual(after('::::\n::::\n', outer).divs, []);
+  assert.deepStrictEqual(after('> ::: {lang=ar}\n> a\n\n- ::: {lang=fr}\n  b\n').divs, []);
+  assert.deepStrictEqual(after('```\n:::\n'), { divs: [], fence: { char: '`', length: 3 } });
+  assert.deepStrictEqual(after('~~~~\n::: {lang=ar}\n'), { divs: [], fence: { char: '~', length: 4 } });
+  assert.deepStrictEqual(after('~~~\n::: {lang=ar}\n', [], { char: '~', length: 3 }).divs, [{ fence: 3, lang: 'ar' }]);
+  assert.deepStrictEqual(after('::: {lang=ar}\n', [], { char: '`', length: 3 }), { divs: [], fence: { char: '`', length: 3 } });
+  assert.deepStrictEqual(after(':::\n', outer, { char: '`', length: 3 }), { divs: [outer[0]] });
+  assert.deepStrictEqual(advanceDivs('::: {lang=ar}\n', [], readContext('', { fwmd: false })).divs, []);
+});
+
+// ---- random documents ----------------------------------------------------------------------
+
+function random(seed) {
+  let s = seed * 2654435761 >>> 0 || 1;
+  const next = (n) => {
+    s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
+    return s % n;
+  };
+  next.pick = (list) => list[next(list.length)];
+  return next;
+}
+
+// Blocks of a document. Every word is made of letters used once, so a misplaced character cannot pass for another.
+function document(seed) {
+  const r = random(seed);
+  let letter = 0x4e00;
+  const word = () => Array.from({ length: 1 + r(4) }, () => String.fromCharCode(letter++)).join('');
+  const inline = (depth = 0) => {
+    const simple = () => r.pick([
+      word, word, word, () => `**${word()}**`, () => `*${word()}*${word()}`, () => `~~${word()}~~`,
+      () => r.pick(['&amp;', '&eacute;', '&#x1F600;', '\\*', '\\\\', '\\[', '!', '!!', '&', '* ', '_', '😀', '{', '{}', ']', '<', '\t', '``', '`', '\\']),
+      () => '`' + word() + (r(2) ? '\n' : ' ') + word() + '`',
+    ])();
+    if (depth > 1) return simple();
+    return r.pick([
+      simple, simple, simple,
+      () => `[${inline(depth + 1)}]{lang=${r.pick(['seh', 'ar', 'en'])}}`,
+      () => `[${inline(depth + 1)}]{${r.pick(['.v', '.a', '.v .x', 'lang=q q', 'x=', '#i'])}}`,
+      () => `*${word()}*{${r.pick(['lang=fr', '.v', 'lang=""'])}}`,
+      () => `[${inline(depth + 1)}](u/x)${r.pick(['', '{lang=de}', '{.name}'])}`,
+      () => `![${word()}](p.png)${r.pick(['', '{lang=de}'])}`,
+      () => `<b>${inline(depth + 1)}</b>`,
+      () => '<http://example.org/a>',
+      () => `[${word()}][ref]`,
+    ])();
+  };
+  const line = () => Array.from({ length: 1 + r(5) }, () => inline()).join(r.pick([' ', ' ', '']));
+  const para = () => Array.from({ length: 1 + r(3) }, () => word() + ' ' + line()).join(r.pick(['\n', '\n', '  \n', '\\\n']));
+  const prefixed = (first, rest, text) => text.split('\n').map((l, i) => (i ? rest : first) + l).join('\n');
+  const gloss = () => {
+    const n = 1 + r(3);
+    const words = () => Array.from({ length: n }, word).join(r.pick([' ', '  ']));
+    const tag = () => r.pick(['', '-seh', '-en', '-fr']);
+    return `\`\`\`{.gloss}\n\\tx${tag()}  ${words()}\n\\mb${tag()} ${words()}\n\\ge${tag()} ${words()}\n\\ft${tag()} ${word()} *${word()}* &amp;  \n\`\`\``;
+  };
+  const block = () => r.pick([
+    para, para, para,
+    () => '#'.repeat(1 + r(3)) + ' ' + word() + ' ' + line() + r.pick(['', ' {lang=es}', ' ##', ' {.v}']),
+    () => para() + '\n' + r.pick(['===', '---']),
+    () => `- ${para().split('\n').join('\n  ')}\n- ${word()} ${line()}${r.pick(['', ' {lang=de}'])}\n  - ${word()}`,
+    () => `1. ${word()}\n\n   ${prefixed('', '   ', para())}`,
+    () => prefixed('> ', r.pick(['> ', '']), word() + ' ' + para()),
+    () => prefixed('> - ', '>   ', para()),
+    () => `| ${word()} \\| ${word()} | ${line()} |\n|---|:-:|\n| ${line()} | ${line()} |\n| ${word()} |${r.pick(['', '\n\n{lang=ar}'])}`,
+    gloss, () => prefixed('> ', '> ', gloss()), () => prefixed('- ', '  ', gloss()),
+    () => `\`\`\`\n${word()}\n\n:::\n${word()}\n\`\`\``,
+    () => `<!-- note\n\n::: {lang=ar}\n-->`,
+    () => `    ${word()}`,
+    () => '[ref]: /url "title"',
+    () => `::: ${r.pick(['{lang=ar}', '{.v}', '{lang=en}', 'note', '{.example}'])}`,
+    () => `:::: {lang=${r.pick(['fr', 'de'])}}`,
+    () => r.pick([':::', ':::', '::::', ':::::']),
+    () => `> ::: {lang=seh}\n> ${word()}`,
+    () => `::: {lang=seh}\n${word()} ${line()}\n:::`,
+  ])();
+  const blocks = Array.from({ length: 4 + r(14) }, block);
+  const front = r.pick(['---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n', '---\nvernacular: seh\n---\n', '']);
+  const join = () => (r(8) === 0 ? '\n' : '\n\n'); // one newline: the two blocks may run together
+  let body = '';
+  const starts = [];
+  blocks.forEach((b, i) => {
+    const gap = i ? join() : '';
+    body += gap;
+    if (gap === '\n\n') starts.push(body.length);
+    body += b;
+  });
+  const bom = r(8) === 0 ? '\uFEFF' : '';
+  const crlf = r(3) === 0;
+  const eol = (t) => (crlf ? t.replace(/\n/g, '\r\n') : t);
+  const src = bom + eol(front + body + '\n');
+  // where a block starts after a blank line, at column 0
+  const cuts = starts.filter((at) => !/^[ \t{]/.test(body.slice(at))).map((at) => (bom + eol(front + body.slice(0, at))).length);
+  return { src, cuts, r };
+}
+
+// The CJK letters of rendered HTML with the language the nearest lang attribute gives each, code and pre left out.
+function rendered(src) {
+  const html = new MarkdownIt({ html: true }).use(fwmd).render(src);
+  const out = new Map();
+  const stack = [];
+  let hidden = 0;
+  for (const [token, close, name, attrs, text] of html.matchAll(/<!--[\s\S]*?-->|<(\/?)([a-z0-9]+)([^>]*)>|([^<]+)/gi)) {
+    if (name) {
+      if (/^(br|hr|img|b)$/i.test(name)) continue; // the raw <b> here may be left open
+      if (close) {
+        const top = stack.pop();
+        if (top && top.hidden) hidden--;
+      } else {
+        const lang = /\slang="([^"]*)"/.exec(attrs);
+        const hides = /^(code|pre)$/i.test(name);
+        if (hides) hidden++;
+        stack.push({ lang: lang ? lang[1] : stack.length ? stack[stack.length - 1].lang : '', hidden: hides });
+      }
+    } else if (text && !hidden) {
+      for (const c of text.match(/[\u4e00-\u9fff]/g) || []) out.set(c, stack.length ? stack[stack.length - 1].lang : '');
+    } else if (!text && token) continue;
+  }
+  return out;
+}
+
+const letters = (result) => {
+  const out = new Map();
+  for (const run of result.runs) for (const c of run.text.match(/[\u4e00-\u9fff]/g) || []) out.set(c, run.lang || '');
+  return out;
+};
+
+const SEEDS = Number(process.env.FWMD_RUNS_SEEDS || 600);
+const sorted = (map) => [...map].sort();
+
+test(`random documents: positions are sound, and text and languages are the renderer's`, () => {
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { src } = document(seed);
+    const result = whole(src);
+    sound(src, result, `seed ${seed} ${JSON.stringify(src)}`);
+    sound(src, whole(src, false), `seed ${seed} off ${JSON.stringify(src)}`);
+    assert.deepStrictEqual(sorted(letters(result)), sorted(rendered(src)), `seed ${seed} ${JSON.stringify(src)}`);
+  }
+});
+
+// Read in pieces cut at some of `cuts`, the divs carried across by advanceDivs.
+function inPieces(src, cuts, choose, fwmdOn = true) {
+  const context = readContext(src, { fwmd: fwmdOn });
+  const env = {};
+  new MarkdownIt({ html: true }).use(fwmd).parse(src.slice(context.bodyStart), env);
+  const definitions = Object.keys(env.references || {});
+  const out = { runs: [], diagnostics: [] };
+  let at = 0;
+  let divs = [];
+  let from = 0;
+  let fromDivs = [];
+  let line = 1;
+  let used = 0;
+  let fence;
+  for (const cut of [...cuts, src.length]) {
+    ({ divs, fence } = advanceDivs(src.slice(at, cut), divs, context, fence));
+    at = cut;
+    if (cut < src.length && (fence || !choose(cut))) continue;
+    const block = src.slice(from, cut);
+    const piece = readBlock(block, { context, offset: from, divs: fromDivs, definitions, line });
+    out.runs.push(...piece.runs);
+    out.diagnostics.push(...piece.diagnostics);
+    line += block.split('\n').length - 1;
+    from = cut;
+    fromDivs = divs;
+    used++;
+  }
+  return { ...out, pieces: used };
+}
+
+test('random documents: pieces give the runs and diagnostics of the whole', () => {
+  let pieces = 0;
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { src, cuts, r } = document(seed);
+    const context = readContext(src, { fwmd: true });
+    const expected = readBlock(src, { context, offset: 0 });
+    for (const choose of [() => true, () => r(2) === 0]) {
+      const got = inPieces(src, cuts, choose);
+      pieces += got.pieces;
+      assert.deepStrictEqual(got.runs, expected.runs, `seed ${seed} ${JSON.stringify(src)}`);
+      assert.deepStrictEqual(got.diagnostics, expected.diagnostics, `seed ${seed} ${JSON.stringify(src)}`);
+    }
+  }
+  assert.ok(pieces > SEEDS * 4, String(pieces));
+});
+
+test('fixtures: pieces cut at blank lines give the runs of the whole', () => {
+  for (const id of ids) {
+    for (const [name, src] of Object.entries(variants(read(id, 'input.md')))) {
+      const cuts = [...src.matchAll(/(?:\r\n\r\n|\n\n|\r\r)(?=[^ \t{\r\n])/g)].map((m) => m.index + m[0].length);
+      const context = readContext(src, { fwmd: true });
+      const after = cuts.filter((c) => c > context.bodyStart && !insideComment(src, c));
+      assert.deepStrictEqual(inPieces(src, after, () => true).runs, whole(src).runs, `${id} ${name}`);
+    }
+  }
+});
+const insideComment = (src, at) => src.lastIndexOf('<!--', at) > src.lastIndexOf('-->', at);
+
+test('the runs entry has no Node or DOM dependency and bundles for a browser', () => {
+  for (const kind of ['esm', 'cjs']) {
+    const seen = new Set();
+    const walk = (file) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = fs.readFileSync(file, 'utf8');
+      assert.doesNotMatch(text, /\b(require\(["']node:|from ["']node:|process\.|Buffer\.|document\.|window\.)/, file);
+      for (const m of text.matchAll(/(?:from\s+|require\()\s*['"](\.[^'"]+)['"]/g)) walk(path.resolve(path.dirname(file), m[1]));
+    };
+    walk(path.resolve(__dirname, '../dist', kind, 'runs.js'));
+    assert.ok(seen.size > 5);
+  }
+});

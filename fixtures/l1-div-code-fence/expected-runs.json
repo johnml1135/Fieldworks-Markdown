@@ -1,0 +1,10 @@
+[
+  {"text":"item","from":265,"to":269,"map":[[0,265,4,4]],"kind":"prose","group":265,"lang":"ar"},
+  {"text":"quote ended","from":386,"to":397,"map":[[0,386,11,11]],"kind":"prose","group":386,"lang":"ar"},
+  {"text":"list ended","from":447,"to":457,"map":[[0,447,10,10]],"kind":"prose","group":447,"lang":"ar"},
+  {"text":"after indented code","from":571,"to":590,"map":[[0,571,19,19]],"kind":"prose","group":571,"lang":"he"},
+  {"text":"a","from":621,"to":622,"map":[[0,621,1,1]],"kind":"prose","group":621,"lang":"ar"},
+  {"text":":::","from":628,"to":631,"map":[[0,628,3,3]],"kind":"prose","group":628,"lang":"ar"},
+  {"text":"in a list item","from":667,"to":681,"map":[[0,667,14,14]],"kind":"prose","group":667,"lang":"ar"},
+  {"text":"after","from":750,"to":755,"map":[[0,750,5,5]],"kind":"prose","group":750}
+]

@@ -1,0 +1,9 @@
+[
+  {"text":"The word ","from":0,"to":9,"map":[[0,0,9,9]],"kind":"prose","group":0},
+  {"text":"palit","from":10,"to":15,"map":[[0,10,5,5]],"kind":"prose","group":0,"lang":"seh"},
+  {"text":" is Sena; the tag ","from":26,"to":44,"map":[[0,26,18,18]],"kind":"prose","group":0},
+  {"text":"x","from":45,"to":46,"map":[[0,45,1,1]],"kind":"prose","group":0,"lang":"seh-fonipa-x-etic"},
+  {"text":" is phonetic; ","from":71,"to":85,"map":[[0,71,14,14]],"kind":"prose","group":0},
+  {"text":"emphasised","from":87,"to":97,"map":[[0,87,10,10]],"kind":"prose","group":0,"lang":"fr"},
+  {"text":" text.","from":108,"to":114,"map":[[0,108,6,6]],"kind":"prose","group":0}
+]

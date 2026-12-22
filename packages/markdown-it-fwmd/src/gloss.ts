@@ -7,6 +7,8 @@ export interface Tier {
   line: number;
   /** The marker token with its suffix (`\tx-seh`) in the tier line. */
   where: Where;
+  /** The index in the tier line (container prefix removed) where `text` starts. */
+  textStart: number;
 }
 export interface Gloss {
   tiers: Tier[];
@@ -102,6 +104,20 @@ export function parseGlossDetailed(
   fenceLine = 0,
   diag?: GlossDiag,
 ): ParseGlossResult {
+  const { tiers, error } = readGlossTiers(text, defaults, fenceLine, diag);
+  return error || alignGloss(tiers, fenceLine, diag);
+}
+
+/**
+ * The first pass of parseGlossDetailed: every well-formed tier line, also of a gloss that is not valid, and the
+ * first line error.
+ */
+export function readGlossTiers(
+  text: string,
+  defaults: { vernacular?: string; analysis?: string } = {},
+  fenceLine = 0,
+  diag?: GlossDiag,
+): { tiers: Tier[]; error?: ParseGlossError } {
   const tiers: Tier[] = [];
   const seen = new Set<string>();
   let ok = true;
@@ -173,9 +189,15 @@ export function parseGlossDetailed(
       failLine('duplicate-tier', 'fwmd.gloss.duplicate-tier', lineno, `tier \\${mk} appears twice`, markerTok);
     }
     seen.add(key);
-    tiers.push({ marker: mk, tag, invalid, text: body.replace(/\s+$/, ''), line: lineno, where: markerTok });
+    const textStart = raw.length - body.length;
+    tiers.push({ marker: mk, tag, invalid, text: body.replace(/\s+$/, ''), line: lineno, where: markerTok, textStart });
   });
-  if (!ok) return firstError!;
+  return { tiers, error: ok ? undefined : firstError };
+}
+
+// The rules across tiers: which tiers are required and how their words align.
+function alignGloss(tiers: Tier[], fenceLine: number, diag?: GlossDiag): ParseGlossResult {
+  const err = (code: string, line: number, msg: string, where?: Where) => diag?.report('error', code, line, msg, where);
   const by: { [k: string]: Tier } = {};
   for (const t of tiers) if (SINGLE.has(t.marker)) by[t.marker] = t;
   const fail = (reason: GlossFailReason, code: string, line: number, message: string, where?: Where): ParseGlossError => {

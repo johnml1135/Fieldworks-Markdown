@@ -1,0 +1,6 @@
+[
+  {"text":"ndapalita","from":67,"to":76,"map":[[0,67,9,9]],"kind":"tx","group":67,"lang":"seh"},
+  {"text":"nda-  pa-   lit  -a","from":86,"to":105,"map":[[0,86,19,19]],"kind":"mb","group":86,"lang":"seh"},
+  {"text":"1SG-  PST-  buy  -FV","from":115,"to":135,"map":[[0,115,20,20]],"kind":"ge","group":115,"lang":"en"},
+  {"text":"PRO- TAM- V","from":145,"to":156,"map":[[0,145,11,11]],"kind":"ps","group":145,"lang":"en"}
+]

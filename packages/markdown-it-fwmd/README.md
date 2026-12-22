@@ -57,6 +57,52 @@ const result = parseGlossDetailed(glossBody, { vernacular: 'seh', analysis: 'en'
 
 The command-line tool `fwmd-html` renders HTML on stdout with markdown-it `html: false` (`fwmd-html --html file.md` turns raw HTML on); `fwmd-html --check file.md` prints the diagnostics as JSON lines on stderr and exits 1 on an error.
 
+## Text runs: `markdown-it-fwmd/runs`
+
+The text of a document as runs, each with its language, its kind and exact source positions, for a spell checker or another tool that works on the words. It reads with the plugin's own rules, so it agrees with the rendering. It needs markdown-it, and no DOM or Node.
+
+```js
+import { readContext, readBlock } from 'markdown-it-fwmd/runs';
+
+const src = '---\nfwmd: 1\nvernacular: seh\n---\n\n[Kit]{.v}abu &amp; `code`\n';
+const context = readContext(src, { fwmd: 'marker' }); // or true, or false
+const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
+// [{ text: 'Kit', lang: 'seh', kind: 'prose', group: 34, from: 34, to: 37, map: [[0, 34, 3, 3]] },
+//  { text: 'abu & ', kind: 'prose', group: 34, from: 42, to: 52, map: [[0, 42, 4, 4], [4, 46, 1, 5], [5, 51, 1, 1]] }]
+```
+
+**Runs.**
+
+- `text` is decoded. A line break inside a paragraph is `\n`.
+- `kind` is `prose` or a gloss tier: `tx`, `mb`, `ge`, `ps`, `ft`, `lt`, `nt`. Each tier line is its own run; `\sn` gives none. A gloss that is not valid still gives its well-formed tier lines.
+- Code, HTML, pictures (alt text too), link targets, bare URLs (`<http://…>`), attribute blocks and front matter give no text. A word never joins across them. It does join across bold, italic, strikethrough and links.
+- A run ends where the language, kind or group changes. Runs that follow each other with the same `group` may join into words.
+- `lang` is what the renderer gives the element: a `lang=` on any element, and `.v` or `.a` on a span or div. Text between raw HTML tags keeps the Markdown language around it.
+
+**Positions.** Offsets are UTF-16 code units in the file, a byte order mark counted. `map` is `[textIndex, sourceFrom, textLength, sourceLength]`, covering all of `text`. Where the two lengths are equal, the characters correspond one to one; where they differ (an entity, a CRLF), the whole stretch of text stands for the whole stretch of source. A `sourceFrom` of -1 means the position is not known; no position is ever guessed.
+
+**FWMD on or off.** `fwmd: false` reads plain Markdown, where `{...}` and `:::` are text. `'marker'` is on only for `fwmd: 1`; `context.version` is the value as written. `context['writing-systems']` is the front matter's map, so `resolveWritingSystem(tag, context)` works.
+
+**A piece at a time.** A caller that keeps a file in pieces reads each with `readBlock(piece, { context, offset, divs, definitions, line })`, and gets the runs it would get from the whole file:
+
+- `divs` are the `:::` divs open where the piece starts: `divs = advanceDivs(previousPiece, divs, context).divs`, starting from `[]`.
+- `definitions` are the labels of all link reference definitions in the file. `normalizeLabel` is the matching markdown-it uses.
+- `line` is the line number the piece starts on, used only in `diagnostics`. These are the findings of `check()` for the piece, without the rules that need the whole document (duplicate ids, unknown references, empty example groups).
+
+**Where you may cut.** At the start of a line that meets all of these:
+
+- the line before it is blank;
+- it is not blank, and does not start with a space, a tab or `{` (an indented line may continue a list, and a `{...}` line gives attributes to the list or table above it);
+- it is not inside a fenced code block, gloss blocks included, so `advanceDivs` returned no `fence` for the text before it;
+- it is not inside the front matter, or an HTML block that may hold blank lines (`<!--`, `<pre>`, `<script>`, `<style>`, `<textarea>`, `<?`, `<!`);
+- it is not inside a list or quote that a later line of only `{...}` gives attributes to.
+
+`advanceDivs` alone may be given any whole lines, for example to pass over a long code block in steps: hand the returned `fence` back with the next lines. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text.
+
+**Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure and between paragraphs, list items and table cells, and returns what `readBlock` returns.
+
+**Expected results.** Each case in [fixtures/](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/fixtures) has an `expected-runs.json`: the `runs` of `readBlock` for the whole of `input.md` at offset 0, with `fwmd: true`. It is plain JSON with UTF-16 offsets, for testing another reader. `node scripts/bless-runs.mjs` rewrites them.
+
 ## Specification
 
 The FWMD rules are in [spec/fwmd.md](https://github.com/johnml1135/Fieldworks-Markdown/blob/main/spec/fwmd.md).

@@ -54,8 +54,41 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
   const env: { fwmd?: Ctx } = {};
   const tokens = parser.parse(src, env);
   const ctx: Ctx = env.fwmd || { ws: {}, offset: 0 };
-  const out: Diagnostic[] = [];
   const srcLines = src.split(/\r?\n/);
+  const out = [...checkFrontMatter(ctx.version, srcLines.slice(0, ctx.offset)), ...checkTokens(tokens, ctx, srcLines, true)];
+  const ignore = new Set(options.ignore || []);
+  return sortByLine(out).filter((d) => !ignore.has(d.code));
+}
+
+/** By line, and in the order found within a line. */
+export function sortByLine(diagnostics: Diagnostic[]): Diagnostic[] {
+  return diagnostics.sort((a, b) => a.line - b.line); // Array sort is stable
+}
+
+/** The rules of the front matter: `lines` is the front matter, from the first line of the file. */
+export function checkFrontMatter(version: string | undefined, lines: string[]): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  if (version !== undefined && version !== '1') {
+    out.push({ code: 'fwmd.version.unsupported', severity: 'error', message: `fwmd: ${version} is not supported (expected 1)`, line: 1 });
+  }
+  for (const k of scanKeyboards(lines)) {
+    if (!parseKeyboard(k.value)) {
+      out.push({
+        code: 'fwmd.ws.bad-keyboard', severity: 'warning', line: k.line,
+        message: `keyboard of ${k.tag} is not keyman:<id> or system:<layout>: ${k.value}`,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * The rules of the body, on tokens already parsed with fwmdSyntax. `srcLines` are the lines the token maps index
+ * after `ctx.offset`. With `whole` false the tokens are a piece of a document, and the rules that need all of it
+ * (duplicate ids, references, empty example groups) are left out.
+ */
+export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole: boolean): Diagnostic[] {
+  const out: Diagnostic[] = [];
   /** A found token: file line, 0-based start and end column (UTF-16 units). */
   type At = { line: number; col: number; end: number };
   const report = (severity: Diagnostic['severity'], code: string, line: number, message: string, endLine?: number, at?: At) => {
@@ -92,16 +125,6 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
     declared: (tag: string, line: number, w?: Where) => declared(tag, line, glossAt(line, w)),
   };
 
-  if (ctx.version !== undefined && ctx.version !== '1') {
-    report('error', 'fwmd.version.unsupported', 1, `fwmd: ${ctx.version} is not supported (expected 1)`);
-  }
-
-  for (const k of scanKeyboards(src.split(/\r?\n/).slice(0, ctx.offset))) {
-    if (!parseKeyboard(k.value)) {
-      report('warning', 'fwmd.ws.bad-keyboard', k.line, `keyboard of ${k.tag} is not keyman:<id> or system:<layout>: ${k.value}`);
-    }
-  }
-
   // The `#id` of an attribute block on the opening line of a div or gloss fence.
   const idAt = (line: number, id: string): At | undefined => {
     const text = srcLines[line - 1];
@@ -119,7 +142,7 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
   const numbers: { [id: string]: string } = {};
   const registered = new Set<Token>();
   const register = (id: string | null, label: string | undefined, line: number) => {
-    if (!id) return;
+    if (!id || !whole) return;
     if (seenIds.has(id)) report('error', 'fwmd.gloss.duplicate-id', line, `duplicate id ${id}`, undefined, idAt(line, id));
     seenIds.add(id);
     if (label) numbers[id] = label;
@@ -133,7 +156,7 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
       while (j < tokens.length && !(tokens[j].type === 'div_close' && tokens[j].level === t.level)) j++;
       const members = tokens.slice(i + 1, j).filter((x) => isGloss(x) && x.level === t.level + 1);
       if (members.length === 0) {
-        report('error', 'fwmd.example.empty', lineOf(t), 'an .example group has no gloss block', endOf(t));
+        if (whole) report('error', 'fwmd.example.empty', lineOf(t), 'an .example group has no gloss block', endOf(t));
         continue;
       }
       const parsed = members.map((m) => ({ m, g: parse(m) }));
@@ -278,7 +301,7 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
           report('error', 'fwmd.link.bad-guid', line, `/objects/ path is not a GUID: ${oid[1]}`, undefined,
             e && j >= 0 ? f.at(e.destStart + j + 9, e.destEnd) : undefined);
         }
-        if (href.length > 1 && href.startsWith('#') && numbers[href.slice(1)] === undefined) {
+        if (whole && href.length > 1 && href.startsWith('#') && numbers[href.slice(1)] === undefined) {
           let text = '';
           for (let j = i + 1; j < ch.length && ch[j].type !== 'link_close'; j++) text += ch[j].content;
           if (/^\(\d+[a-z]*\)$/.test(text)) {
@@ -289,11 +312,5 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
       }
     }
   }
-
-  const ignore = new Set(options.ignore || []);
-  return out
-    .map((d, seq) => ({ d, seq }))
-    .sort((a, b) => a.d.line - b.d.line || a.seq - b.seq)
-    .map((x) => x.d)
-    .filter((d) => !ignore.has(d.code));
+  return out;
 }

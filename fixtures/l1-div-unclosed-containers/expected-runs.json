@@ -1,0 +1,10 @@
+[
+  {"text":"quoted","from":51,"to":57,"map":[[0,51,6,6]],"kind":"prose","group":51,"lang":"ar"},
+  {"text":"still quoted","from":62,"to":74,"map":[[0,62,12,12]],"kind":"prose","group":62,"lang":"ar"},
+  {"text":"after the quote","from":76,"to":91,"map":[[0,76,15,15]],"kind":"prose","group":76},
+  {"text":"item","from":111,"to":115,"map":[[0,111,4,4]],"kind":"prose","group":111,"lang":"he"},
+  {"text":"still in the item","from":119,"to":136,"map":[[0,119,17,17]],"kind":"prose","group":119,"lang":"he"},
+  {"text":"next","from":139,"to":143,"map":[[0,139,4,4]],"kind":"prose","group":139},
+  {"text":"after the list\ninterrupted","from":145,"to":171,"map":[[0,145,26,26]],"kind":"prose","group":145},
+  {"text":"to the end","from":186,"to":196,"map":[[0,186,10,10]],"kind":"prose","group":186,"lang":"ar"}
+]

@@ -1,0 +1,6 @@
+[
+  {"text":"stray","from":33,"to":38,"map":[[0,33,5,5]],"kind":"prose","group":33},
+  {"text":":::","from":40,"to":43,"map":[[0,40,3,3]],"kind":"prose","group":40},
+  {"text":"inner","from":77,"to":82,"map":[[0,77,5,5]],"kind":"prose","group":77,"lang":"he"},
+  {"text":"outer","from":89,"to":94,"map":[[0,89,5,5]],"kind":"prose","group":89,"lang":"ar"}
+]

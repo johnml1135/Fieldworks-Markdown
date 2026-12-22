@@ -1,0 +1,13 @@
+[
+  {"text":"mwana","from":78,"to":83,"map":[[0,78,5,5]],"kind":"tx","group":78,"lang":"seh"},
+  {"text":"'child'","from":93,"to":100,"map":[[0,93,7,7]],"kind":"ft","group":93,"lang":"en"},
+  {"text":"ndapalita","from":159,"to":168,"map":[[0,159,9,9]],"kind":"tx","group":159,"lang":"seh"},
+  {"text":"nda-  pa-   lit  -a","from":178,"to":197,"map":[[0,178,19,19]],"kind":"mb","group":178,"lang":"seh"},
+  {"text":"1SG-  PST-  buy  -FV","from":207,"to":227,"map":[[0,207,20,20]],"kind":"ge","group":207,"lang":"en"},
+  {"text":"'I bought (it).'","from":237,"to":253,"map":[[0,237,16,16]],"kind":"ft","group":237,"lang":"en"},
+  {"text":"mwana","from":286,"to":291,"map":[[0,286,5,5]],"kind":"tx","group":286,"lang":"seh"},
+  {"text":"'child'","from":301,"to":308,"map":[[0,301,7,7]],"kind":"ft","group":301,"lang":"en"},
+  {"text":"mbuzi","from":335,"to":340,"map":[[0,335,5,5]],"kind":"tx","group":335,"lang":"seh"},
+  {"text":"'goat'","from":350,"to":356,"map":[[0,350,6,6]],"kind":"ft","group":350,"lang":"en"},
+  {"text":"See (2), (2b) and (2a).","from":367,"to":421,"map":[[0,367,4,4],[4,372,3,3],[7,387,2,2],[9,390,4,4],[13,402,5,5],[18,408,4,4],[22,420,1,1]],"kind":"prose","group":367}
+]
