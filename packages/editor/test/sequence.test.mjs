@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closeHistory, redo, undo } from 'prosemirror-history';
+import { markedBlocks } from '../dist/line-attrs.js';
 import { parseFwmd, serializeFwmd } from '../dist/index.js';
 import { open, operate } from './_operate.mjs';
 import { generate, repoMarkdown, rng } from './_random.mjs';
@@ -80,6 +81,33 @@ const linesOf = (doc) => {
   return out;
 };
 
+/** The languages each word is shown in: its own span's, else its block's, else that of the line above. */
+function languages(doc) {
+  const lined = new Map(markedBlocks(doc).map((m) => [m.pos, m.attrs]));
+  const out = new Map();
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    const $pos = doc.resolve(pos + 1);
+    let around = null;
+    for (let d = $pos.depth; d > 0 && !around; d--) {
+      around = said($pos.node(d).attrs) ?? said(lined.get($pos.before(d)) ?? {});
+    }
+    node.forEach((child) => {
+      const own = child.marks.map((m) => said(m.attrs)).filter(Boolean).pop();
+      for (const [word] of (child.text ?? '').matchAll(/\p{L}{2,}/gu)) {
+        out.set(word, (out.get(word) ?? new Set()).add(own ?? around ?? ''));
+      }
+    });
+    return false;
+  });
+  return out;
+}
+
+const said = (attrs) => attrs.lang || attrs.via || null;
+
+/** Edits that do not set languages; after the others a word may be in any. */
+const KEEPS_LANGUAGES = new Set(['type', 'delete', 'split', 'break', 'join', 'bold', 'heading', 'removeBlock']);
+
 const TYPING = new Set(['type', 'delete', 'split', 'break', 'join', 'bold', 'heading']);
 
 function sequence(seed, sources) {
@@ -115,7 +143,20 @@ function sequence(seed, sources) {
       const got = meaning(read.doc);
       if (got !== meaning(next)) assert.equal(got, canonical(next), 'the text says what is shown');
 
-      // No `{...}` line leaves the text, or changes places, while the document holds it.
+      if (KEEPS_LANGUAGES.has(name)) {
+        const had = languages(doc);
+        for (const [word, now] of languages(next)) {
+          const was = had.get(word);
+          if (!was) continue;
+          for (const lang of now) {
+            // text joined to a marked block takes its language: it cannot say that it has none
+            const joined = was.has('') && (name === 'join' || name === 'delete');
+            assert.ok(was.has(lang) || joined, `the language of ${word} stays: ${[...was]} became ${lang}`);
+          }
+        }
+      }
+
+      // No `{...}` line the document holds is left out of the text, or out of order.
       let at = 0;
       const textLines = written.split(/\r?\n/);
       for (const raw of linesOf(next).flatMap((l) => l.split('\n')).filter((l) => l.startsWith('{lang=q'))) {
@@ -123,8 +164,10 @@ function sequence(seed, sources) {
         assert.ok(at > 0, `the line ${raw} is where it was`);
       }
       if (!TYPING.has(name)) continue;
-      // Backspace in a document with no text acts on the line itself.
-      if (name !== 'delete' && doc.textContent) assert.deepEqual(linesOf(next), linesOf(doc), 'typing removes no line');
+      // A line goes only with its block. Backspace in a document with no text acts on the line itself.
+      if (name !== 'delete' && name !== 'join' && doc.textContent) {
+        assert.ok(linesOf(doc).every((raw) => linesOf(next).includes(raw)), 'typing removes no line');
+      }
       assert.ok(written.length - text.length <= 200, `the file grew by ${written.length - text.length}`);
       assert.ok(blankRuns(written) <= blankRuns(text), 'no blank lines appear');
       const was = blocksOf(parseFwmd(text));

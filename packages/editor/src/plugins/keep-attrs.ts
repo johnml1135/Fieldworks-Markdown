@@ -23,6 +23,7 @@ import { SourceStep } from '../history-source.js';
 import { APPLY_EDITS_META } from '../meta.js';
 import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
+import { copyWithLines, followLines, languageAt, placePastedLine } from './follow-lines.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */
 export const attrsChangedOnPurpose = 'fwmd-attrs-on-purpose';
@@ -183,16 +184,6 @@ function touched(doc: PmNode, ranges: readonly Range[]): Map<number, PmNode> {
     });
   }
   return out;
-}
-
-/** The language of a textblock's unmarked text: the nearest one set on it or around it. */
-function languageAt(doc: PmNode, pos: number): ReturnType<typeof languageOf> {
-  const $inside = doc.resolve(pos + 1);
-  for (let d = $inside.depth; d > 0; d--) {
-    const found = languageOf($inside.node(d).attrs);
-    if (found) return found;
-  }
-  return null;
 }
 
 /** The list item or cell whose attributes the file writes with this block, if there is one. */
@@ -521,7 +512,11 @@ export function keepAttrsPlugin(): Plugin {
       }
       keepMarkAttrs(trs, tr);
       if (split.now.length > 0) dropCopiedIds(before.doc, tr, split);
-      if (moved.now.length > 0) linesAbove(tr, touched(tr.doc, moved.now));
+      const start = tr.mapping.maps.length;
+      if (!trs.some((t) => t.getMeta(attrsChangedOnPurpose))) {
+        followLines(trs, before.doc, tr, (t, from, to, attrs) => addSpan(t, from, to, withLanguage(NONE, languageOf({ ...attrs })!)));
+      }
+      if (moved.now.length > 0) linesAbove(tr, touched(tr.doc, moved.now.map(([a, b]): Range => [tr.mapping.slice(start).map(a, -1), tr.mapping.slice(start).map(b, 1)])));
       return tr.docChanged ? tr : null;
     },
     props: {
@@ -531,10 +526,12 @@ export function keepAttrsPlugin(): Plugin {
           return false;
         },
       },
+      transformCopied: (slice, view) => copyWithLines(slice, view.state),
       transformPasted: (slice, view) => {
         const copy = copyDrop ?? !view.dragging?.move;
         copyDrop = null;
-        return keepPastedAttrs(slice, view.state, view.dragging ? (copy ? 'copy' : 'move') : undefined);
+        const kept = keepPastedAttrs(slice, view.state, view.dragging ? (copy ? 'copy' : 'move') : undefined);
+        return view.dragging ? kept : placePastedLine(kept, view.state);
       },
     },
   });
