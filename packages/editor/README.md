@@ -83,6 +83,8 @@ Hosts supplying HTML hovers or custom fenced-block previews should pass untruste
 
 ![Compact responsive layout at 390px](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-compact-responsive.png)
 
+A table cell holds only text. A block pasted, dropped or inserted into one, such as a gloss, a list or raw HTML, becomes its text there.
+
 ## Theming
 
 All colors and typography inherit `--vscode-*` variables when hosted in VS Code and fall back to neutral light defaults (or dark syntax tokens under `body.vscode-dark` / `.fwmd-theme-dark`). Override `--fwmd-bg`, `--fwmd-fg`, `--fwmd-muted`, `--fwmd-border`, `--fwmd-surface`, `--fwmd-surface-alt`, `--fwmd-accent`, `--fwmd-ws-fg`, `--fwmd-font-sans`, `--fwmd-font-mono`, or `--fwmd-syn-*` in host CSS to match your application's palette.

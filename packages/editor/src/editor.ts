@@ -70,6 +70,7 @@ import {
   setDiagnosticsMeta,
   setIgnoreDiagnosticSourcesMeta,
 } from './plugins/diagnostics.js';
+import { cellsHoldText } from './plugins/cells.js';
 import { keepAttrsPlugin } from './plugins/keep-attrs.js';
 import { exampleNumbersPlugin } from './plugins/example-numbers.js';
 import { slashMenuPlugin } from './plugins/slash-menu.js';
@@ -349,6 +350,7 @@ export function createFwmdEditorState(
     tableEditing(),
     headingsOnOneLine(),
     keepAttrsPlugin(),
+    cellsHoldText(),
     wsDecorationsPlugin({
       initialHostWs: options.hostWs,
       onActiveWritingSystemChange: options.onActiveWritingSystemChange,
