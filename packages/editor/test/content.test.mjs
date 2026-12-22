@@ -144,7 +144,8 @@ function editBlocks(name, text, every, seen = { blocks: 0, edits: 0 }) {
   const failures = [];
   // Every textblock: cells, items and quoted lines as much as paragraphs.
   state.doc.descendants((node, pos) => {
-    if (!node.isTextblock || node.content.size === 0 || !node.firstChild.isText) return true;
+    // Not a block of one space in a language: what is typed there takes the space's place in the span.
+    if (!node.isTextblock || !node.textContent.trim() || !node.firstChild.isText) return true;
     if (seen.blocks++ % every) return false;
     const at = pos + 1 + Math.ceil(node.firstChild.nodeSize / 2);
     const out = serializeFwmd(state.tr.insertText(MARK, at).doc, parsed);

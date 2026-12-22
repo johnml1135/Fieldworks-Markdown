@@ -153,6 +153,20 @@ describe('a line of only {...}', () => {
     test(name, () => assert.equal(after(source, act), expected));
   }
 
+  for (const [name, source, expected] of [
+    ['a list', 'dlt\n\n{.v}\n-\n- deux', 'dlt\n\n-\n- deux'],
+    ['a link definition', '- un\n\n{.v}\n[d]: http://a.example\n\nfin', '- un\n\n[d]: http://a.example\n\nfin'],
+  ]) {
+    test(`deleting a line above ${name} leaves a blank one`, () => {
+      const text = after(source, (e) => {
+        const { view } = e.h;
+        const from = view.state.doc.child(0).nodeSize;
+        view.dispatch(view.state.tr.delete(from, from + view.state.doc.child(1).nodeSize));
+      });
+      assert.equal(text, expected);
+    });
+  }
+
   test('a second press removes the line on purpose', () => {
     const text = after('{lang=fr}\n# Titre', (e) => (e.start('Titre'), e.key('Backspace'), e.key('Backspace')));
     assert.equal(text, '# Titre');

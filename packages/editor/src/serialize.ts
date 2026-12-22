@@ -1130,6 +1130,9 @@ function rewrite(
       sep = carry(together(kept), sep);
       kept = [];
     }
+    // A block whose `{...}` line has gone from above it must not run into the text now there.
+    const was = same ? old.nodes[old.nodes.indexOf(node) - 1] : undefined;
+    if (was?.type.name === 'attr_line' && next.nodes[j - 1] !== was && !/^\r?\n[ \t]*\r?\n/.test(sep)) sep = `\n${sep}`;
     return sep.includes('\n') ? sep : '\n\n';
   });
   let end = tail;
