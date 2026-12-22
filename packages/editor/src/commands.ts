@@ -1,6 +1,6 @@
 import type { Meta } from 'markdown-it-fwmd/ws';
-import type { Mark, MarkType, Node as PmNode } from 'prosemirror-model';
-import { lift, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
+import type { Mark, MarkType, NodeType, Node as PmNode } from 'prosemirror-model';
+import { lift, toggleMark, wrapIn } from 'prosemirror-commands';
 import { liftListItem, wrapInList } from 'prosemirror-schema-list';
 import {
   type Command,
@@ -154,12 +154,34 @@ function findContiguousMarkRange(
   return { from: parentStart + runStart, to: parentStart + runEnd, mark: target };
 }
 
+/** `setBlockType` that leaves each block its attributes. */
+function changeBlockType(type: NodeType, attrs: Record<string, unknown> = {}): Command {
+  return (state, dispatch) => {
+    const { from, to } = state.selection;
+    let applies = false;
+    state.doc.nodesBetween(from, to, (node, pos) => {
+      if (applies || !node.isTextblock) return !applies;
+      if (node.type === type && Object.entries(attrs).every(([k, v]) => node.attrs[k] === v)) return false;
+      const $pos = state.doc.resolve(pos);
+      applies = node.type === type || $pos.parent.canReplaceWith($pos.index(), $pos.index() + 1, type);
+      return false;
+    });
+    if (!applies) return false;
+    dispatch?.(
+      state.tr
+        .setBlockType(from, to, type, (node) => ({ ...pickElementAttrs(node.attrs), ...attrs }))
+        .scrollIntoView(),
+    );
+    return true;
+  };
+}
+
 export function setParagraph(): Command {
-  return setBlockType(fwmdSchema.nodes.paragraph);
+  return changeBlockType(fwmdSchema.nodes.paragraph);
 }
 
 export function setHeading(level: 1 | 2 | 3 | 4 | 5 | 6): Command {
-  return setBlockType(fwmdSchema.nodes.heading, { level });
+  return changeBlockType(fwmdSchema.nodes.heading, { level });
 }
 
 export function toggleBlockquote(): Command {
@@ -174,9 +196,9 @@ export function toggleBlockquote(): Command {
 export function toggleCodeBlock(): Command {
   return (state, dispatch, view) => {
     if (findAncestorDepth(state, 'code_block') >= 1) {
-      return setBlockType(fwmdSchema.nodes.paragraph)(state, dispatch, view);
+      return changeBlockType(fwmdSchema.nodes.paragraph)(state, dispatch, view);
     }
-    return setBlockType(fwmdSchema.nodes.code_block, { info: '', fence: '```' })(
+    return changeBlockType(fwmdSchema.nodes.code_block, { info: '', fence: '```' })(
       state,
       dispatch,
       view,

@@ -3,9 +3,9 @@ import test, { describe } from 'node:test';
 
 import { baseKeymap, chainCommands } from 'prosemirror-commands';
 import { redo, undo } from 'prosemirror-history';
-import { DOMParser, DOMSerializer, Slice } from 'prosemirror-model';
-import { splitListItem } from 'prosemirror-schema-list';
-import { TextSelection } from 'prosemirror-state';
+import { DOMParser, DOMSerializer, Node, Slice } from 'prosemirror-model';
+import { sinkListItem, splitListItem } from 'prosemirror-schema-list';
+import { EditorState, TextSelection } from 'prosemirror-state';
 import { JSDOM } from 'jsdom';
 
 import {
@@ -19,10 +19,11 @@ import {
   toggleBold,
   toggleBulletList,
   toggleCode,
+  toggleCodeBlock,
   toggleOrderedList,
   toggleWritingSystem,
 } from '../dist/index.js';
-import { keepPastedAttrs } from '../dist/plugins/keep-attrs.js';
+import { keepAttrsPlugin, keepPastedAttrs } from '../dist/plugins/keep-attrs.js';
 import { getActiveWritingSystemFromState, wsDecorationsPluginKey } from '../dist/plugins/ws-decorations.js';
 import { html, parse } from './_fwmd-html.mjs';
 
@@ -102,22 +103,22 @@ describe('joining', () => {
   const backspace = baseKeymap.Backspace;
   const joinAt = (e, word) => e.select(e.at(word)).run((s, d) => backspace(s, d, { endOfTextblock: () => true }));
 
-  test('a paragraph joined to a plain one takes its attributes on a span', () => {
+  test('a paragraph joined to a plain one takes only its language, on a span', () => {
     const e = edit('one\n\ntwo {lang=ar .k}\n');
     joinAt(e, 'two');
-    renders(e, 'one[two]{.k lang=ar}\n');
+    renders(e, 'one[two]{lang=ar}\n');
   });
 
-  test('a plain paragraph joined to a marked one does not take its language', () => {
-    const e = edit('one {lang=ar}\n\ntwo\n');
+  test('the surviving block keeps its own attributes, and unmarked text joining it takes its language', () => {
+    const e = edit('one {#p lang=ar .k}\n\ntwo\n');
     joinAt(e, 'two');
-    renders(e, '[one]{lang=ar}two\n');
+    renders(e, 'onetwo {#p lang=ar .k}\n');
   });
 
-  test('two languages stay on their own words; what both share stays on the block', () => {
-    const e = edit('one {lang=ar .k}\n\ntwo {lang=he .k}\n');
+  test('text in another language stays in it on a span; the block keeps its id and classes', () => {
+    const e = edit('one {lang=ar .k}\n\ntwo {#gone lang=he .j}\n');
     joinAt(e, 'two');
-    renders(e, '[one]{lang=ar}[two]{lang=he} {.k}\n');
+    renders(e, 'one[two]{lang=he} {.k lang=ar}\n');
   });
 
   test('a span inside a joined paragraph stays inside its language', () => {
@@ -129,7 +130,7 @@ describe('joining', () => {
   test('deleting from the start of one paragraph into another keeps the rest as it was', () => {
     const e = edit('one {lang=ar}\n\ntwo six\n');
     e.dispatch(e.state.tr.delete(e.at('one'), e.at('six')));
-    renders(e, 'six\n');
+    renders(e, 'six {lang=ar}\n');
   });
 
   test('a list item joined into the one above keeps its language', () => {
@@ -311,4 +312,148 @@ test('a .v or .a span and section render with the classes styles select on', () 
       assert.equal(dom[1]['data-via'], via);
     }
   }
+});
+
+describe('review findings', () => {
+  const press = (key) => (s, d) => baseKeymap[key](s, d, { endOfTextblock: () => true });
+
+  test('1: heading level and Paragraph leave the attributes', () => {
+    const e = edit('## Title {#sec .unnumbered lang=seh}\n\nmbira {#p lang=seh}\n\nsix {lang=fr}\n');
+    e.select(e.at('Title')).run(setHeading(3));
+    e.select(e.at('mbira'), e.at('six', 3));
+    e.run((s, d) => setHeading(2)(s, d));
+    e.run(setParagraph());
+    renders(e, '### Title {#sec .unnumbered lang=seh}\n\nmbira {#p lang=seh}\n\nsix {lang=fr}\n');
+    assert.equal(setParagraph()(e.state), false);
+  });
+
+  test('1: a paragraph keeps its attributes into a code block and back', () => {
+    const e = edit('one {#p .k lang=ar}\n');
+    e.select(e.at('one')).run(toggleCodeBlock()).run(toggleCodeBlock());
+    renders(e, 'one {#p .k lang=ar}\n');
+  });
+
+  test('2: an emptied paragraph writes no attribute line for the list above to take', () => {
+    for (const above of ['- apple\n- pear', '| a |\n| --- |']) {
+      const e = edit(`${above}\n\nmbira {#p lang=seh}\n`);
+      e.dispatch(e.state.tr.delete(e.at('mbira'), e.at('mbira', 5)));
+      assert.doesNotMatch(e.text(), /\{/);
+    }
+  });
+
+  test('3: taking one item out of a list leaves the other items alone', () => {
+    const e = edit('- one\n- two {lang=de}\n  - three\n\n{lang=fr}\n');
+    e.select(e.at('one')).run(toggleBulletList());
+    renders(e, 'one {lang=fr}\n\n- two {lang=de}\n  - three\n\n{lang=fr}\n');
+  });
+
+  for (const [name, source] of [
+    ['a span', 'a [hello world]{#s1 lang=seh} b\n'],
+    ['bold', 'a **hello world**{#s1} b\n'],
+    ['a link', 'see [hello world](u){#s1} here\n'],
+  ]) {
+    test(`5: splitting ${name} leaves its id on one part`, () => {
+      const e = edit(source);
+      e.select(e.at('world')).run(enter);
+      assert.equal(e.text().match(/#s1/g).length, 1, e.text());
+      assert.ok(e.text().indexOf('#s1') < e.text().indexOf('world'), e.text());
+    });
+  }
+
+  test('5: unbolding part of a run leaves its id on the bold part', () => {
+    const e = edit('**hello world**{#x lang=fr}\n');
+    e.selectWord('world').run(toggleBold());
+    renders(e, '**hello** {#x lang=fr} [world]{lang=fr}\n'.replace('** {', '**{'));
+    const first = edit('**hello world**{#x lang=fr}\n');
+    first.selectWord('hello').run(toggleBold());
+    renders(first, '[hello]{lang=fr}** world**{#x lang=fr}\n'.replace('** world', ' **world'));
+  });
+
+  test('5 and 6: a pasted copy gives up an id the document has; a cut one keeps it', () => {
+    for (const source of ['[word]{#s1 lang=seh} x\n', '![p](i.png){#s1} x\n', '## word {#s1}\n\nx\n']) {
+      const e = edit(source);
+      const block = e.state.doc.firstChild;
+      const whole = new Slice(e.state.doc.slice(0, block.nodeSize).content, 0, 0);
+      // Above the original.
+      e.select(1);
+      e.dispatch(e.state.tr.replace(0, 0, keepPastedAttrs(whole, e.state)));
+      assert.equal(e.text().match(/#s1/g).length, 1, e.text());
+      assert.ok(e.text().indexOf('#s1') > e.text().indexOf('\n'), e.text());
+      const cut = edit(source);
+      cut.dispatch(cut.state.tr.delete(0, block.nodeSize));
+      cut.dispatch(cut.state.tr.replace(0, 0, keepPastedAttrs(whole, cut.state)));
+      assert.equal(cut.text().match(/#s1/g).length, 1, cut.text());
+      // A move keeps it too.
+      assert.equal(keepPastedAttrs(whole, e.state, true), whole);
+    }
+  });
+
+  test('7: text deleted from one item into a nested one keeps its language', () => {
+    const e = edit('- one {lang=pt}\n  - two three\n');
+    e.dispatch(e.state.tr.delete(e.at('one', 3), e.at('two')));
+    renders(e, '- onetwo three {lang=pt}\n');
+  });
+
+  test('7: an item moved into a list item with a language inherits it', () => {
+    const e = edit('- one {lang=seh}\n- two\n');
+    e.select(e.at('two')).run(sinkListItem(fwmdSchema.nodes.list_item));
+    renders(e, '- one {lang=seh}\n  - two\n');
+  });
+
+  test('8: code beside code with attributes stays a second span', () => {
+    const e = edit('x `w1q`{lang=de}\n');
+    e.select(e.at('x', 1), e.at('x', 2)).run(toggleCode());
+    assert.equal(e.text(), 'x` `[`w1q`]{lang=de}\n');
+  });
+
+  test('9: a paragraph joined onto a heading leaves the heading its id', () => {
+    const e = edit('## Title {#sec}\n\nbody\n');
+    e.select(e.at('body')).run(press('Backspace'));
+    renders(e, '## Titlebody {#sec}\n');
+  });
+});
+
+describe('cost of a structural edit', () => {
+  /** How many nodes the walks of one Enter in the first of `n` paragraphs call back for. */
+  function visits(n) {
+    const source = Array.from({ length: n }, (_, i) => `para${i} {#p${i} lang=ar}`).join('\n\n');
+    let state = EditorState.create({ doc: parse(source).doc, plugins: [keepAttrsPlugin()] });
+    state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 3)));
+    const tr = state.tr.split(3);
+    let count = 0;
+    const { nodesBetween, forEach } = Node.prototype;
+    const counted = (callback) => (...args) => (count++, callback(...args));
+    Node.prototype.nodesBetween = function (from, to, callback, start) {
+      return nodesBetween.call(this, from, to, counted(callback), start);
+    };
+    Node.prototype.forEach = function (callback) {
+      return forEach.call(this, counted(callback));
+    };
+    try {
+      state.apply(tr);
+    } finally {
+      Object.assign(Node.prototype, { nodesBetween, forEach });
+    }
+    return count;
+  }
+
+  test('does not grow with the document', () => {
+    assert.equal(visits(2000), visits(20));
+    assert.ok(visits(20) > 0);
+  });
+});
+
+describe('text that a step carries with it', () => {
+  test('an item lifted from the middle of a list keeps its classes', () => {
+    const e = edit('- a\n- kit {.v}\n- c\n');
+    e.select(e.at('kit')).run(toggleBulletList());
+    renders(e, '- a\n\nkit {.v}\n\n- c\n');
+  });
+
+  test('every block of a section joined into another keeps its language', () => {
+    const e = edit('::: {lang=ar}\n\none\n\n:::\n\n::: {lang=de}\n\ntwo\n\nsix\n\n:::\n');
+    const first = e.state.doc.firstChild.nodeSize;
+    e.dispatch(e.state.tr.join(first));
+    renders(e, '::: {lang=ar}\n\none\n\ntwo {lang=de}\n\nsix {lang=de}\n\n:::\n');
+  });
 });

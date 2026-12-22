@@ -1,16 +1,18 @@
 /**
- * Keeps a construct's `{...}` attributes with its text through structural edits: splitting,
- * joining, lifting out of a list or section, changing the block type, removing bold (or
- * italic, strikethrough, code, a link), and pasting. Ordinary typing changes nothing here.
+ * Keeps attributes through structural edits. It looks only at what an edit touched, and acts in
+ * four cases: text that moved keeps its language; a list item or cell that is taken apart leaves
+ * its attributes on the block that held its text; an id that was copied stays on one part; and
+ * removing bold (or italic, strikethrough, code, a link) leaves its attributes on a span.
  */
 import { Fragment, Slice, type Mark, type Node as PmNode } from 'prosemirror-model';
 import { isHistoryTransaction } from 'prosemirror-history';
 import { type EditorState, Plugin, type Transaction } from 'prosemirror-state';
-import { Mapping, RemoveMarkStep, ReplaceStep } from 'prosemirror-transform';
+import { Mapping, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from 'prosemirror-transform';
 import {
   type ElementAttrs,
   elementAttrs,
   hasElementAttrs,
+  languageOf,
   mergeElementAttrs,
   pickElementAttrs,
 } from '../attrs.js';
@@ -21,18 +23,9 @@ export const attrsChangedOnPurpose = 'fwmd-attrs-on-purpose';
 
 const NONE: ElementAttrs = elementAttrs([]);
 const CARRIED_MARKS = new Set(['em', 'strong', 'strike', 'code', 'link']);
+const HOLDERS = /^(list_item|table_cell|table_header)$/;
 
 const same = (a: ElementAttrs, b: ElementAttrs): boolean => JSON.stringify(a) === JSON.stringify(b);
-
-function intersect(a: ElementAttrs, b: ElementAttrs): ElementAttrs {
-  return {
-    id: a.id === b.id ? a.id : null,
-    classes: a.classes.filter((c) => b.classes.includes(c)),
-    lang: a.lang === b.lang ? a.lang : null,
-    dir: a.dir === b.dir ? a.dir : null,
-    extraAttrs: a.extraAttrs.filter(([k, v]) => b.extraAttrs.some(([k2, v2]) => k === k2 && v === v2)),
-  };
-}
 
 /** What `a` says that `b` does not. */
 function without(a: ElementAttrs, b: ElementAttrs): ElementAttrs {
@@ -45,72 +38,38 @@ function without(a: ElementAttrs, b: ElementAttrs): ElementAttrs {
   };
 }
 
-function languageOnly(a: ElementAttrs): ElementAttrs {
-  return { ...NONE, lang: a.lang, dir: a.dir, classes: a.classes.filter((c) => c === 'v' || c === 'a') };
-}
-
-interface Holder {
-  node: PmNode;
-  pos: number;
-}
-
-interface Block {
-  node: PmNode;
-  pos: number;
-  /** The textblock and, for the first block of a list item or table cell, that item or cell. */
-  holders: Holder[];
-  own: ElementAttrs;
-  /** Language inherited from the containers around it. */
-  env: { holder: Holder; attrs: ElementAttrs }[];
-}
-
-function blocks(doc: PmNode): Block[] {
-  const out: Block[] = [];
-  const walk = (node: PmNode, pos: number, above: { node: PmNode; pos: number; index: number }[]): void => {
-    if (node.isTextblock) {
-      const holders: Holder[] = [{ node, pos }];
-      let own = pickElementAttrs(node.attrs);
-      let depth = above.length - 1;
-      const item = above[depth];
-      if (item && above[depth].index === 0 && /^(list_item|table_cell|table_header)$/.test(item.node.type.name)) {
-        holders.push(item);
-        own = mergeElementAttrs(pickElementAttrs(item.node.attrs), own);
-        depth--;
-      }
-      const env: Block['env'] = [];
-      for (let d = depth; d >= 0; d--) {
-        if (above[d].node.type.name === 'doc') continue;
-        const attrs = languageOnly(pickElementAttrs(above[d].node.attrs));
-        if (hasElementAttrs(attrs)) env.push({ holder: above[d], attrs });
-      }
-      out.push({ node, pos, holders, own, env });
-      return;
-    }
-    node.forEach((child, offset, index) => {
-      walk(child, pos + 1 + offset, [...above, { node, pos, index }]);
-    });
-  };
-  walk(doc, -1, []);
-  return out;
-}
-
-const envAttrs = (b: Block): ElementAttrs => b.env.reduce((all, e) => mergeElementAttrs(e.attrs, all), NONE);
-
-/** Puts the attributes on a span around the text, outside any span already there. */
-function addSpan(tr: Transaction, from: number, to: number, attrs: ElementAttrs): void {
+/**
+ * Puts the attributes on a span around the text: outside any span already there, or, given the
+ * depth of a removed mark, inside the spans that were outside that mark.
+ */
+function addSpan(tr: Transaction, from: number, to: number, attrs: ElementAttrs, depth = -1): void {
   const ws = fwmdSchema.marks.ws;
   const via = attrs.lang ? null : (attrs.classes.find((c) => c === 'v' || c === 'a') ?? null);
-  const mark = ws.create({ ...attrs, via, classes: attrs.classes.filter((c) => c !== via) });
+  const mark = ws.create({ ...attrs, via, classes: attrs.classes.filter((c) => c !== via), nest: Math.max(0, depth) });
   const pieces: { from: number; to: number; marks: readonly Mark[] }[] = [];
   tr.doc.nodesBetween(from, to, (node, pos, parent) => {
     if (!node.isInline || !parent?.type.allowsMarkType(ws)) return true;
     pieces.push({ from: Math.max(from, pos), to: Math.min(to, pos + node.nodeSize), marks: node.marks });
     return false;
   });
-  for (const p of pieces) {
-    const inner = p.marks.filter((m) => m.type === ws);
+  const beyond = (mark: Mark): boolean =>
+    !!tr.doc.resolve(from).nodeBefore?.marks.some((m) => m.eq(mark)) ||
+    !!tr.doc.resolve(to).nodeAfter?.marks.some((m) => m.eq(mark));
+  // Text whose own span already says its language stays as it is: a span around it would merge
+  // with that one, or end up inside a longer one and override it.
+  const settled = (marks: readonly Mark[]): boolean =>
+    depth < 0 &&
+    marks.some(
+      (m) =>
+        m.type === ws &&
+        !!languageOf(m.attrs) &&
+        (JSON.stringify(languageOf(m.attrs)) === JSON.stringify(languageOf(mark.attrs)) || beyond(m)),
+    );
+  for (const p of pieces.filter((piece) => !settled(piece.marks))) {
+    const spans = p.marks.filter((m) => m.type === ws);
+    const outer = spans.filter((m) => (m.attrs.nest ?? 0) <= depth);
     tr.removeMark(p.from, p.to, ws);
-    for (const m of [mark, ...inner]) tr.addMark(p.from, p.to, m);
+    for (const m of [...outer, mark, ...spans.filter((m) => !outer.includes(m))]) tr.addMark(p.from, p.to, m);
   }
 }
 
@@ -124,117 +83,255 @@ function setAttrs(tr: Transaction, pos: number, attrs: ElementAttrs): void {
   tr.setNodeMarkup(pos, undefined, next);
 }
 
-/** Typing and formatting inside one block move no text between blocks. */
-function structural(trs: readonly Transaction[]): boolean {
-  return trs.some((tr) =>
-    tr.steps.some((step, i) => {
-      if (!(step instanceof ReplaceStep)) return !/mark/i.test(step.constructor.name);
-      const doc = tr.docs[i];
-      const $from = doc.resolve(step.from);
-      let inline = true;
-      step.slice.content.forEach((n) => (inline &&= n.isInline));
-      return !(inline && $from.parent.isTextblock && $from.sameParent(doc.resolve(step.to)));
-    }),
-  );
+type Range = [number, number];
+
+/** A change of a node's type or attributes: its content stays where it is. */
+const markupOnly = (step: Step): boolean =>
+  step instanceof ReplaceAroundStep &&
+  step.gapFrom === step.from + 1 &&
+  step.gapTo === step.to - 1 &&
+  step.insert === 1 &&
+  step.slice.size === 2 &&
+  step.slice.openStart === 0 &&
+  step.slice.openEnd === 0;
+
+/** Typing moves no text between blocks. */
+function withinOneBlock(step: Step, doc: PmNode): boolean {
+  if (!(step instanceof ReplaceStep)) return false;
+  let inline = true;
+  step.slice.content.forEach((n) => (inline &&= n.isInline));
+  const $from = doc.resolve(step.from);
+  return inline && $from.parent.isTextblock && $from.sameParent(doc.resolve(step.to));
 }
 
-function keepBlockAttrs(trs: readonly Transaction[], before: EditorState, tr: Transaction): void {
+function merged(ranges: Range[]): Range[] {
+  const out: Range[] = [];
+  for (const [from, to] of ranges.sort((a, b) => a[0] - b[0])) {
+    const last = out[out.length - 1];
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else out.push([from, to]);
+  }
+  return out;
+}
+
+/**
+ * Where what a step reaches ends: a join, or a list or section taken apart, takes everything
+ * left in the second node with it, not only what borders the step.
+ */
+function reach(doc: PmNode, from: number, to: number): number {
+  const $to = doc.resolve(to);
+  const shared = $to.sharedDepth(from);
+  return to > from && $to.depth > shared ? $to.end(shared + 1) : to;
+}
+
+interface Ranges {
+  old: Range[];
+  now: Range[];
+}
+
+/**
+ * The stretches the steps moved text in, in the document before them and in the one after; and
+ * the same with those a mark was taken from, which can leave an id's mark in two parts.
+ */
+function changedRanges(trs: readonly Transaction[]): { moved: Ranges; split: Ranges } {
+  const steps = trs.flatMap((t) => t.steps.map((step, i) => ({ step, doc: t.docs[i] })));
+  const maps = new Mapping(steps.map((s) => s.step.getMap()));
+  const old: Range[] = [];
+  const now: Range[] = [];
+  const unmarked: Ranges = { old: [], now: [] };
+  steps.forEach(({ step, doc }, i) => {
+    if (markupOnly(step) || withinOneBlock(step, doc)) return;
+    const back = maps.slice(0, i).invert();
+    const forth = maps.slice(i + 1);
+    const add = (oldFrom: number, oldTo: number, newFrom: number, newTo: number) => {
+      old.push([back.map(oldFrom, -1), back.map(oldTo, 1)]);
+      now.push([forth.map(newFrom, -1), forth.map(newTo, 1)]);
+    };
+    if (step instanceof RemoveMarkStep) {
+      unmarked.old.push([back.map(step.from, -1), back.map(step.to, 1)]);
+      unmarked.now.push([forth.map(step.from, -1), forth.map(step.to, 1)]);
+    } else if (step instanceof ReplaceAroundStep) {
+      // What is between the ends stays, but its surroundings change.
+      const map = step.getMap();
+      const end = reach(doc, step.from, step.to);
+      add(step.from, end, map.map(step.from, -1), map.map(step.to, 1) + end - step.to);
+    } else {
+      step.getMap().forEach((oldFrom, oldTo, newFrom, newTo) => {
+        const end = reach(doc, oldFrom, oldTo);
+        add(oldFrom, end, newFrom, newTo + end - oldTo);
+      });
+    }
+  });
+  const moved = { old: merged(old), now: merged(now) };
+  return { moved, split: { old: merged([...old, ...unmarked.old]), now: merged([...now, ...unmarked.now]) } };
+}
+
+/** The nodes that overlap or border the ranges, by position. */
+function touched(doc: PmNode, ranges: readonly Range[]): Map<number, PmNode> {
+  const out = new Map<number, PmNode>();
+  for (const [from, to] of ranges) {
+    doc.nodesBetween(Math.max(0, from - 1), Math.min(doc.content.size, to + 1), (node, pos) => {
+      if (node.isBlock) out.set(pos, node);
+      return !node.isTextblock;
+    });
+  }
+  return out;
+}
+
+/** The language of a textblock's unmarked text: the nearest one set on it or around it. */
+function languageAt(doc: PmNode, pos: number): ReturnType<typeof languageOf> {
+  const $inside = doc.resolve(pos + 1);
+  for (let d = $inside.depth; d > 0; d--) {
+    const found = languageOf($inside.node(d).attrs);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The list item or cell whose attributes the file writes with this block, if there is one. */
+function holderOf(doc: PmNode, pos: number): { node: PmNode; pos: number } | null {
+  const $pos = doc.resolve(pos);
+  if ($pos.depth === 0 || $pos.index() !== 0 || !HOLDERS.test($pos.parent.type.name)) return null;
+  return { node: $pos.parent, pos: $pos.before() };
+}
+
+/** A block's language attributes replaced by these. */
+function withLanguage(attrs: ElementAttrs, lang: NonNullable<ReturnType<typeof languageOf>>): ElementAttrs {
+  const classes = attrs.classes.filter((c) => c !== 'v' && c !== 'a');
+  if (lang.via) classes.push(lang.via);
+  return { ...attrs, lang: lang.lang, dir: lang.dir, classes };
+}
+
+interface Piece {
+  old: number;
+  from: number;
+  to: number;
+}
+
+/** Text that moved to another block keeps its language; a dissolved item or cell is not lost. */
+function keepMovedText(trs: readonly Transaction[], before: EditorState, tr: Transaction, ranges: Range[]): void {
   const mapping = new Mapping();
   for (const t of trs) mapping.appendMapping(t.mapping);
   const after = tr.doc;
-  const targets = blocks(after).map((block) => ({ block, parts: [] as { old: Block; from: number; to: number }[] }));
-  const olds = blocks(before.doc);
-  for (const old of olds) {
-    if (old.node.content.size === 0) continue;
-    const from = mapping.map(old.pos + 1, 1);
-    const to = mapping.map(old.pos + 1 + old.node.content.size, -1);
+  const targets = new Map<number, Piece[]>();
+  const survivors = new Set<number>();
+  const sources = [...touched(before.doc, ranges)].filter(([, node]) => node.isTextblock);
+  const destinations = new Map<number, Set<number>>();
+  for (const [pos, node] of sources) {
+    survivors.add(mapping.map(pos, 1));
+    const from = mapping.map(pos + 1, 1);
+    const to = mapping.map(pos + node.nodeSize - 1, -1);
     if (from >= to) continue;
-    // Blocks are in document order: find the first that ends after `from`.
-    let low = 0;
-    let high = targets.length;
-    while (low < high) {
-      const mid = (low + high) >> 1;
-      const { block } = targets[mid];
-      if (block.pos + block.node.nodeSize <= from) low = mid + 1;
-      else high = mid;
-    }
-    for (let i = low; i < targets.length && targets[i].block.pos < to; i++) {
-      const { block, parts } = targets[i];
-      const start = Math.max(from, block.pos + 1);
-      const end = Math.min(to, block.pos + 1 + block.node.content.size);
-      if (start < end) parts.push({ old, from: start, to: end });
-    }
+    after.nodesBetween(from, to, (target, at) => {
+      if (!target.isTextblock) return true;
+      const piece = { old: pos, from: Math.max(from, at + 1), to: Math.min(to, at + target.nodeSize - 1) };
+      if (piece.from < piece.to) {
+        targets.set(at, [...(targets.get(at) ?? []), piece]);
+        destinations.set(pos, (destinations.get(pos) ?? new Set()).add(at));
+      }
+      return false;
+    });
   }
 
-  const spans: { from: number; to: number; attrs: ElementAttrs }[] = [];
-  const cleared: number[] = [];
-  for (const { block, parts } of targets) {
-    const identity = (old: Block): boolean =>
-      mapping.map(old.pos, 1) === block.pos && old.node.type === block.node.type;
-    if (parts.length === 0) {
-      // A block whose text all moved elsewhere, as when Enter is pressed at its start.
-      if (block.node.content.size === 0 && hasElementAttrs(block.own)) {
-        const moved = olds.some(
-          (old) => old.node.content.size > 0 && identity(old) && mapping.map(old.pos + 1, 1) > block.pos + 1,
-        );
-        if (moved) cleared.push(...block.holders.map((h) => h.pos));
-      }
-      continue;
-    }
-    const encloses = (h: Holder): boolean => {
-      const pos = mapping.map(h.pos, 1);
+  for (const [at, pieces] of targets) {
+    const target = tr.doc.nodeAt(at)!;
+    const alone = pieces.every((p) => p.old === pieces[0].old) && destinations.get(pieces[0].old)!.size === 1;
+    // An item or cell that no longer surrounds its text leaves its attributes on the block.
+    const holder = alone ? holderOf(before.doc, pieces[0].old) : null;
+    if (holder) {
+      const pos = mapping.map(holder.pos, 1);
       const node = after.nodeAt(pos);
-      return !!node && node.type === h.node.type && pos <= block.pos && block.pos < pos + node.nodeSize;
-    };
-    const lostLanguage = (old: Block): ElementAttrs =>
-      without(
-        old.env.filter((e) => !encloses(e.holder)).reduce((all, e) => mergeElementAttrs(e.attrs, all), NONE),
-        envAttrs(block),
-      );
-    const stayed = parts.length === 1 && identity(parts[0].old);
-    const wants = parts.map((p) => {
-      if (!stayed) return mergeElementAttrs(lostLanguage(p.old), p.old.own);
-      let want = block.own;
-      for (const h of p.old.holders.slice(1)) {
-        if (!encloses(h)) want = mergeElementAttrs(pickElementAttrs(h.node.attrs), want);
+      const encloses = !!node && node.type === holder.node.type && pos < at && at < pos + node.nodeSize;
+      if (!encloses) {
+        setAttrs(tr, at, mergeElementAttrs(pickElementAttrs(holder.node.attrs), pickElementAttrs(target.attrs)));
       }
-      return mergeElementAttrs(lostLanguage(p.old), want);
-    });
-    const common = wants.reduce(intersect);
-    // A list item or cell keeps only what the whole block still shares; the block takes the rest.
-    let held = NONE;
-    for (const h of block.holders.slice(1)) {
-      const kept = stayed ? pickElementAttrs(h.node.attrs) : intersect(pickElementAttrs(h.node.attrs), common);
-      setAttrs(tr, h.pos, kept);
-      held = mergeElementAttrs(held, kept);
     }
-    setAttrs(tr, block.pos, without(common, held));
-    parts.forEach((p, i) => {
-      const rest = without(wants[i], common);
-      if (hasElementAttrs(rest)) spans.push({ from: p.from, to: p.to, attrs: rest });
+
+    const now = JSON.stringify(languageAt(tr.doc, at));
+    const lost = pieces.flatMap((p) => {
+      const lang = languageAt(before.doc, p.old);
+      return lang && JSON.stringify(lang) !== now ? [{ ...p, lang }] : [];
     });
+    if (lost.length === 0) continue;
+    // A block made of nothing but this text takes the language itself; a joined one keeps its own.
+    const whole =
+      lost.length === pieces.length &&
+      lost.every((p) => JSON.stringify(p.lang) === JSON.stringify(lost[0].lang)) &&
+      lost.reduce((n, p) => n + p.to - p.from, 0) === target.content.size &&
+      lost.every((p) => mapping.map(p.old, 1) === at || !survivors.has(at)) &&
+      'lang' in target.attrs;
+    if (whole) {
+      setAttrs(tr, at, withLanguage(pickElementAttrs(tr.doc.nodeAt(at)!.attrs), lost[0].lang));
+    } else {
+      for (const p of lost) addSpan(tr, p.from, p.to, withLanguage(NONE, p.lang));
+    }
   }
-  for (const pos of cleared) setAttrs(tr, pos, NONE);
-  for (const s of spans) addSpan(tr, s.from, s.to, s.attrs);
 }
 
-/** An id split onto two blocks stays with the first one that has text. */
-function dropCopiedIds(before: PmNode, tr: Transaction): void {
-  const holders = (doc: PmNode): Map<string, { pos: number; empty: boolean }[]> => {
-    const ids = new Map<string, { pos: number; empty: boolean }[]>();
-    doc.descendants((node, pos) => {
-      const id = node.isBlock ? (node.attrs.id as string | null | undefined) : null;
-      if (id) ids.set(id, [...(ids.get(id) ?? []), { pos, empty: node.textContent === '' && !node.isAtom }]);
-      return true;
+/**
+ * Enter at the start of a block leaves an empty one with a copy of its attributes before it:
+ * the attributes belong to the text.
+ */
+function clearEmptyCopies(tr: Transaction, ranges: Range[]): void {
+  for (const [pos, node] of touched(tr.doc, ranges)) {
+    if (!node.isTextblock || node.content.size > 0) continue;
+    const holder = holderOf(tr.doc, pos);
+    const outer = holder ?? { node, pos };
+    const next = tr.doc.nodeAt(outer.pos + outer.node.nodeSize);
+    if (!next || next.type !== outer.node.type || next.textContent === '') continue;
+    if (same(pickElementAttrs(next.attrs), pickElementAttrs(outer.node.attrs))) setAttrs(tr, outer.pos, NONE);
+  }
+}
+
+interface Holding {
+  from: number;
+  to: number;
+  empty: boolean;
+  mark: Mark | null;
+}
+
+/** Where each id is, among the blocks and the text of the nodes an edit touched. */
+function idsIn(nodes: Map<number, PmNode>): Map<string, Holding[]> {
+  const ids = new Map<string, Holding[]>();
+  const add = (id: string, holding: Holding) => ids.set(id, [...(ids.get(id) ?? []), holding]);
+  for (const [pos, node] of nodes) {
+    const id = node.attrs.id as string | null | undefined;
+    if (id) add(id, { from: pos, to: pos + node.nodeSize, empty: node.textContent === '' && !node.isAtom, mark: null });
+    if (!node.isTextblock) continue;
+    node.forEach((child, offset) => {
+      const from = pos + 1 + offset;
+      const to = from + child.nodeSize;
+      for (const mark of child.marks) {
+        const markId = mark.attrs.id as string | null | undefined;
+        if (!markId) continue;
+        const run = ids.get(markId)?.find((h) => h.mark?.eq(mark) && h.to === from);
+        if (run) run.to = to;
+        else add(markId, { from, to, empty: false, mark });
+      }
+      const own = child.attrs.id as string | null | undefined;
+      if (own) add(own, { from, to, empty: false, mark: null });
     });
-    return ids;
-  };
-  const old = holders(before);
-  for (const [id, list] of holders(tr.doc)) {
+  }
+  return ids;
+}
+
+/** An id that an edit copied stays on the first part that has text. */
+function dropCopiedIds(before: PmNode, tr: Transaction, ranges: Ranges): void {
+  const old = idsIn(touched(before, ranges.old));
+  for (const [id, list] of idsIn(touched(tr.doc, ranges.now))) {
     if (list.length < 2 || (old.get(id)?.length ?? 0) > 1) continue;
     const keep = list.find((h) => !h.empty) ?? list[0];
     for (const h of list) {
-      if (h !== keep) setAttrs(tr, h.pos, { ...pickElementAttrs(tr.doc.nodeAt(h.pos)!.attrs), id: null });
+      if (h === keep) continue;
+      if (h.mark) {
+        tr.removeMark(h.from, h.to, h.mark);
+        const bare = h.mark.type.create({ ...h.mark.attrs, id: null });
+        // A span that had nothing but the id is no span.
+        if (h.mark.type.name !== 'ws' || hasElementAttrs(pickElementAttrs(bare.attrs))) tr.addMark(h.from, h.to, bare);
+      } else {
+        const node = tr.doc.nodeAt(h.from)!;
+        setAttrs(tr, h.from, { ...pickElementAttrs(node.attrs), id: null });
+      }
     }
   }
 }
@@ -262,18 +359,55 @@ function keepMarkAttrs(trs: readonly Transaction[], tr: Transaction): void {
         }
         return false;
       });
-      for (const [a, b] of gone) addSpan(tr, a, b, attrs);
+      // Where the mark stays on part of its run, so does its id.
+      let kept = false;
+      const $from = tr.doc.resolve(from);
+      if (attrs.id && $from.parent.isTextblock) {
+        $from.parent.forEach((n) => (kept ||= n.marks.some((m) => m.type === step.mark.type && m.attrs.id === attrs.id)));
+      }
+      const left = kept ? { ...attrs, id: null } : attrs;
+      if (hasElementAttrs(left)) for (const [a, b] of gone) addSpan(tr, a, b, left, step.mark.attrs.nest ?? 0);
     });
     offset += t.steps.length;
   }
+}
+
+/** A pasted copy of something still in the document does not take its id. */
+function withoutTakenIds(slice: Slice, state: EditorState): Slice {
+  const idsOf = (node: PmNode): string[] =>
+    [node, ...node.marks].flatMap((x) => (x.attrs.id ? [String(x.attrs.id)] : []));
+  let any = false;
+  slice.content.descendants((node) => {
+    any ||= idsOf(node).length > 0;
+    return !any;
+  });
+  if (!any) return slice;
+  const { from, to } = state.selection;
+  const taken = new Set<string>();
+  state.doc.descendants((node, pos) => {
+    // What the paste replaces gives its ids up.
+    if (!(pos >= from && pos + node.nodeSize <= to)) for (const id of idsOf(node)) taken.add(id);
+  });
+  const clean = (node: PmNode): PmNode => {
+    const marks = node.marks.map((m) => (taken.has(m.attrs.id) ? m.type.create({ ...m.attrs, id: null }) : m));
+    if (node.isText) return node.mark(marks);
+    const children: PmNode[] = [];
+    node.forEach((child) => children.push(clean(child)));
+    const attrs = taken.has(node.attrs.id) ? { ...node.attrs, id: null } : node.attrs;
+    return node.type.create(attrs, children, marks);
+  };
+  const content: PmNode[] = [];
+  slice.content.forEach((node) => content.push(clean(node)));
+  return new Slice(Fragment.from(content), slice.openStart, slice.openEnd);
 }
 
 /**
  * The open sides of a pasted slice merge into the block they land in, which would drop their
  * attributes; put them on a span first. Into an empty block the whole pasted block goes instead.
  */
-export function keepPastedAttrs(slice: Slice, state: EditorState): Slice {
+export function keepPastedAttrs(pasted: Slice, state: EditorState, moving = false): Slice {
   const { $from, $to } = state.selection;
+  const slice = moving ? pasted : withoutTakenIds(pasted, state);
   if (!$from.parent.isTextblock || (slice.openStart === 0 && slice.openEnd === 0)) return slice;
   const empty = $from.sameParent($to) && $from.parentOffset === 0 && $to.parentOffset === $to.parent.content.size;
   if (empty && slice.content.childCount === 1 && slice.content.firstChild!.isTextblock) {
@@ -325,15 +459,17 @@ export function keepAttrsPlugin(): Plugin {
       );
       if (reload) return null;
       const tr = after.tr;
-      if (structural(trs)) {
-        keepBlockAttrs(trs, before, tr);
-        dropCopiedIds(before.doc, tr);
+      const { moved, split } = changedRanges(trs);
+      if (moved.now.length > 0) {
+        keepMovedText(trs, before, tr, moved.old);
+        clearEmptyCopies(tr, moved.now);
       }
       keepMarkAttrs(trs, tr);
+      if (split.now.length > 0) dropCopiedIds(before.doc, tr, split);
       return tr.docChanged ? tr : null;
     },
     props: {
-      transformPasted: (slice, view) => keepPastedAttrs(slice, view.state),
+      transformPasted: (slice, view) => keepPastedAttrs(slice, view.state, !!view.dragging?.move),
     },
   });
 }

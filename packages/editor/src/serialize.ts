@@ -305,11 +305,18 @@ function serializeSpanNodes(
   isAtBlockStart: { value: boolean },
 ): string {
   let out = '';
-  for (const item of nodes) {
+  const isCode = (n: SpanGroup | InlineLeaf | undefined): boolean =>
+    !!n && isSpanGroup(n) && n.mark?.type.name === 'code';
+  for (const [index, item] of nodes.entries()) {
     if (isSpanGroup(item)) {
       const open = item.mark ? serializeMarkOpen(item.mark) : '';
       if (open) isAtBlockStart.value = false;
-      const inner = serializeSpanNodes(item.children, escapeBlockStart, isAtBlockStart);
+      let inner = serializeSpanNodes(item.children, escapeBlockStart, isAtBlockStart);
+      // Against another code span the backticks would run together: brackets keep them apart.
+      const attrs = isCode(item) ? formatElement(item.mark!.attrs) : '';
+      if (attrs && (isCode(nodes[index - 1]) || isCode(nodes[index + 1]))) {
+        inner = `[${inner.slice(0, -attrs.length)}]${attrs}`;
+      }
       const close = item.mark ? serializeMarkClose(item.mark) : '';
       if (close) isAtBlockStart.value = false;
       out += `${open}${inner}${close}`;
@@ -415,7 +422,8 @@ export function serializeBlock(node: PmNode): string {
       return String(node.attrs.raw || '');
 
     case 'paragraph':
-      return withAttrs(serializeInline(node.content, true), node.attrs);
+      // An attribute block on a line of its own would bind to the list or table above.
+      return node.content.size === 0 ? '' : withAttrs(serializeInline(node.content, true), node.attrs);
 
     case 'heading': {
       const level = Math.max(1, Math.min(6, Number(node.attrs.level) || 1));

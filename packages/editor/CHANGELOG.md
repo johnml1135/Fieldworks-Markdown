@@ -8,7 +8,7 @@ All notable changes to this package. It is versioned with the repository release
 - A host can read the caret, selection and visible blocks as source offsets (`getViewState`, `onViewStateChange`), including gloss cells, picture captions and source boxes; `revealRange` reaches into them and takes `{ focus }`, and `setCaretAtPoint` serves a right click (#46, #47).
 - A code action with an `id` calls `runCodeAction(id)` after its edits, and `applyEdits` returns whether they applied (#45).
 - Editing a block no longer deletes `lang=`, `.v`, `.a`, `dir=`, ids, classes or other attributes on bold, italic, strikethrough, inline code, links, pictures, headings, paragraphs, lists, list items, tables, cells, horizontal rules and fences; the editor shows their language and reports it as the active writing system (#49).
-- Attributes follow their text through splitting, joining, block type changes, removing bold or a link, and copy and paste (#49).
+- Text keeps its language through splitting, joining, lifting, removing bold or a link, and copy and paste; a block keeps its attributes when its heading level or type changes; an id is never copied by a split or a paste (#49).
 - A picture caption keeps its formatting (emphasis, language spans) rendered while it is edited in Rich mode: it is now a small nested editor, so the Writer never sees markup (#36).
 - Source positions are right after every named HTML character reference, after inline code or an HTML tag that wraps a line, and after a doubled backslash (#51).
 - A line break in inline code and half of an emoji written as a reference no longer map to an empty range or inside the reference (#51).
