@@ -156,6 +156,35 @@ function joinParts(parts: readonly string[]): string {
     .reduce((out, part) => out + (!out || MARK_AT_END.test(out) || MARK_AT_START.test(part) ? '' : '.') + part, '');
 }
 
+// Control characters that are not white space, and the byte order mark: no cell keeps them.
+const DROPPED = /\uFEFF|(?![\s\u0085])\p{Cc}/gu;
+// NEL is a line break that \s does not know.
+const OUTER_SPACE = /^[\s\u0085]+|[\s\u0085]+$/gu;
+const clean = (value: string): string => value.replace(DROPPED, '').replace(OUTER_SPACE, '');
+
+/** A morpheme cell's text as the marks at its edges and what stands between them. */
+function atEdges(text: string): { lead: string; body: string; trail: string } {
+  const lead = /^[-=\s\u0085]*/u.exec(text)![0];
+  const rest = text.slice(lead.length);
+  const trail = /[-=\s\u0085]*$/u.exec(rest)![0];
+  const mark = (run: string): string => /[-=]/.exec(run)?.[0] ?? '';
+  return { lead: mark(lead), body: rest.slice(0, rest.length - trail.length), trail: mark(trail) };
+}
+
+/**
+ * The morphemes a person means by the text of an `mb` cell: each `-` or `=` between two pieces starts a new one
+ * and stays at the end of the piece before it. Marks at the edges stay with the first and last piece.
+ */
+export function glossMorphPieces(value: string): string[] {
+  const { lead, body, trail } = atEdges(clean(value));
+  if (!body) return [value];
+  const parts = body.split(/[\s\u0085]*([-=])[-=\s\u0085]*/u);
+  const pieces: string[] = [];
+  for (let i = 0; i < parts.length; i += 2) pieces.push(parts[i] + (parts[i + 1] ?? trail));
+  pieces[0] = lead + pieces[0];
+  return pieces;
+}
+
 /**
  * The written form of what a cell is to hold (R-L2-13): one token that reads back as one word (`tx`) or one
  * morpheme (`mb`, `ge`, `ps`). White space joins with a period, and so do `-` and `=` inside a morpheme. A `-`
@@ -163,18 +192,12 @@ function joinParts(parts: readonly string[]): string {
  * `-` and `=`, is written `?`: Pandoc reads no morpheme in a token of only marks.
  */
 export function glossCellText(tier: GlossCellTier, value: string, edges: GlossWordEdges = {}): string {
-  // NEL is a line break that \s does not know.
-  const text = value
-    .replace(/\uFEFF|(?![\s\u0085])\p{Cc}/gu, '')
-    .replace(/^[\s\u0085]+|[\s\u0085]+$/gu, '');
+  const text = clean(value);
   if (tier === 'tx') return joinParts(text.split(/[\s\u0085]+/u)) || '?';
 
-  const lead = /^[-=\s\u0085]*/u.exec(text)![0];
-  const rest = text.slice(lead.length);
-  const trail = /[-=\s\u0085]*$/u.exec(rest)![0];
-  const body = joinParts(rest.slice(0, rest.length - trail.length).split(/[-=\s\u0085]+/u));
-  const mark = (run: string): string => /[-=]/.exec(run)?.[0] ?? '';
-  let out = body ? mark(lead) + body + mark(trail) : '';
+  const { lead, body, trail } = atEdges(text);
+  const joined = joinParts(body.split(/[-=\s\u0085]+/u));
+  let out = joined ? lead + joined + trail : '';
   if (edges.wordBefore) out = out.replace(/^[-=]+/, '');
   if (edges.wordAfter) out = out.replace(/[-=]+$/, '');
   return out || '?';
@@ -209,6 +232,35 @@ export function editMorphCell(
   if (morph[field] === text) return; // no change: the sense still matches the text
   morph.sn = '*';
   morph[field] = text;
+}
+
+/**
+ * Applies what a person typed or pasted into an `mb` cell (R-L2-13): a `-` or `=` between two pieces divides
+ * the morpheme. The first piece keeps the gloss and category, each new one gets `?`, and all of them `*` as
+ * sense. Without such a mark it is `editMorphCell`, which a picked form always uses.
+ */
+export function splitMorphCell(model: GlossModel, wordIdx: number, morphIdx: number, value: string): void {
+  const word = model.words[wordIdx];
+  const morph = word?.morphs[morphIdx];
+  if (!word || !morph) return;
+  const pieces = glossMorphPieces(value);
+  if (pieces.length === 1) {
+    editMorphCell(model, wordIdx, morphIdx, 'mb', value);
+    return;
+  }
+  const added = pieces.slice(1).map(
+    (): GlossMorpheme => ({
+      mb: '?',
+      ge: '?',
+      ...(model.hasPs ? { ps: '?' } : {}),
+      ...(model.hasSn ? { sn: '*' } : {}),
+    }),
+  );
+  word.morphs.splice(morphIdx + 1, 0, ...added);
+  if (model.hasSn) morph.sn = '*';
+  pieces.forEach((piece, i) => {
+    word.morphs[morphIdx + i].mb = glossCellText('mb', piece, morphEdges(model, wordIdx, morphIdx + i));
+  });
 }
 
 /** A free translation or note is one line. The reader drops the white space around it. */

@@ -228,7 +228,7 @@ test('the caret fits the source after a space or hyphen is typed into a cell', (
   type(cell(0), 'mu on', 3);
   assert.ok(before().endsWith(' mu.'), before());
   type(cell(0), 'mu-on', 5);
-  assert.ok(before().endsWith('mu.on'), before());
+  assert.match(before(), /mu- +on$/);
   caretInCell(h, cell(1), 2);
   assert.ok(before().endsWith(' -a'), before());
   caretInCell(h, cell(0, 1), 5);

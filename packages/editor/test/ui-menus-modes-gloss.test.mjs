@@ -651,7 +651,7 @@ test('gloss-nodeview: cell editing, paste cleaning, blank restore, Source<->Grid
 
     const md = h.editor.getText();
     assert.ok(md.includes('nyumba'));
-    assert.ok(md.includes('ny.umba'));
+    assert.match(md, /ny- +umba- ana/); // the typed hyphen divides the morpheme (R-L2-13)
     assert.ok(md.includes('CL9.house'));
     assert.ok(md.includes('pre.n'));
     assert.ok(md.includes("'a house'"));
@@ -669,7 +669,7 @@ test('gloss-nodeview: cell editing, paste cleaning, blank restore, Source<->Grid
     mbCell().textContent = '';
     mbCell().dispatchEvent(makePasteEvent(h.window, 'ka-\n la '));
     mbCell().dispatchEvent(new h.window.Event('blur', { bubbles: true }));
-    assert.equal(mbCell().textContent, 'ka.la');
+    assert.equal(mbCell().textContent, 'ka-');
 
     ftCell().focus();
     ftCell().textContent = '';
@@ -687,7 +687,7 @@ test('gloss-nodeview: cell editing, paste cleaning, blank restore, Source<->Grid
     mbCell().textContent = '';
     mbCell().dispatchEvent(new h.window.Event('input', { bubbles: true }));
     mbCell().dispatchEvent(new h.window.Event('blur', { bubbles: true }));
-    assert.equal(mbCell().textContent, 'ka.la');
+    assert.equal(mbCell().textContent, 'ka-');
     h.assertValidMarkdown('gloss blank restore');
 
     // Click Source <-> Grid toggle on gloss block

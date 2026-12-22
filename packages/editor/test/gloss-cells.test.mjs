@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { editMorphCell, glossCellText, parseGlossTiers, setMorphSense, writeGlossTiers } from '@fwmd/editor';
+import {
+  editMorphCell,
+  glossCellText,
+  glossMorphPieces,
+  parseGlossTiers,
+  setMorphSense,
+  splitMorphCell,
+  writeGlossTiers,
+} from '@fwmd/editor';
 import { check } from 'markdown-it-fwmd';
 import { mountTestEditor } from './_dom-harness.mjs';
 
@@ -131,6 +139,15 @@ function example(next) {
 
 const same = (read, value) => read === value || read === `${value}-`;
 
+/** How many morphemes a person's `mb` text adds: one for each run of marks between two pieces. */
+const typedMarks = (value) =>
+  value
+    .replace(/\uFEFF|(?![\s\u0085])\p{Cc}/gu, '')
+    .replace(/^[-=\s\u0085]+|[-=\s\u0085]+$/gu, '')
+    .match(/[-=][-=\s\u0085]*/gu)?.length ?? 0;
+
+const bare = (value) => value.replace(/-$/, '');
+
 test('random picks and typing read back in every cell', () => {
   for (let seed = 0; seed < SEEDS; seed++) {
     const next = random(seed);
@@ -140,43 +157,75 @@ test('random picks and typing read back in every cell', () => {
       const before = structuredClone(model.words);
       const w = next(model.words.length);
       const m = next(model.words[w].morphs.length);
+      const typed = next(2) === 0; // the mb text is typed, so its marks divide
       const touched = ['mb', 'ge', 'ps'].filter(() => next(2));
+      if (typed && !touched.includes('mb')) touched.unshift('mb');
       const values = {};
+      let added = 0;
       for (const field of touched) {
         values[field] = nasty(next);
-        editMorphCell(model, w, m, field, values[field]);
+        if (typed && field === 'mb') {
+          added = typedMarks(values.mb);
+          splitMorphCell(model, w, m, values.mb);
+        } else editMorphCell(model, w, m, field, values[field]);
       }
-      if (next(2)) setMorphSense(model, w, m, GUID);
+      // A pick's sense, after its cells; a divided morpheme keeps `*`.
+      if (!added && next(2)) setMorphSense(model, w, m, GUID);
       const tx = next(3) === 0 ? nasty(next) : undefined;
       if (tx !== undefined) model.words[w].tx = glossCellText('tx', tx);
-      const note = `seed ${seed}: ${JSON.stringify({ raw, w, m, values, tx })}`;
+      const note = `seed ${seed}: ${JSON.stringify({ raw, w, m, typed, values, tx })}`;
 
       const out = writeGlossTiers(model);
       assert.ok(out.ok, `${note} ${out.message}`);
       raw = out.raw;
       assert.deepEqual(check(`---\nfwmd: 1\n---\n\n\`\`\`{.gloss}\n${raw}\n\`\`\`\n`).filter((d) => d.severity === 'error'), [], note);
       const back = parseGlossTiers(raw).words;
-      assert.deepEqual(back.map((x) => x.morphs.length), before.map((x) => x.morphs.length), note);
+      assert.deepEqual(back.map((x) => x.morphs.length), before.map((x, i) => x.morphs.length + (i === w ? added : 0)), note);
       back.forEach((word, i) => {
         assert.equal(word.tx, i === w && tx !== undefined ? glossCellText('tx', tx) : before[i].tx, note);
         word.morphs.forEach((morph, j) => {
           assert.equal(morph.sn, model.words[i].morphs[j].sn, note);
+          const piece = i === w && j >= m && j <= m + added ? j - m : -1;
+          const old = before[i].morphs[i === w && j > m ? j - added : j];
+          if (piece >= 0 && added) assert.equal(morph.sn, '*', note);
           for (const field of ['mb', 'ge', 'ps']) {
-            if (i === w && j === m && touched.includes(field)) {
+            const got = `${note} ${j} ${field}=${JSON.stringify(morph[field])}`;
+            if (piece > 0 && field !== 'mb') assert.equal(bare(morph[field]), '?', got);
+            else if (piece >= 0 && (piece === 0 || field === 'mb') && touched.includes(field)) {
+              const value = typed && field === 'mb' ? glossMorphPieces(values.mb)[piece] : values[field];
               const edges = {
                 wordBefore: i > 0 && j === 0,
                 wordAfter: i < back.length - 1 && j === word.morphs.length - 1,
               };
-              assert.ok(same(morph[field], glossCellText(field, values[field], edges)), `${note} ${field}=${JSON.stringify(morph[field])}`);
+              assert.ok(same(morph[field], glossCellText(field, value, edges)), got);
             } else {
               // An untouched cell keeps its text; only a joining hyphen beside an edited one may come or go.
-              assert.equal(morph[field].replace(/-$/, ''), before[i].morphs[j][field].replace(/-$/, ''), note);
+              assert.equal(bare(morph[field]), bare(old[field]), got);
             }
           }
         });
       });
     }
   }
+});
+
+test('a typed mb divides at each mark, and a picked one does not', () => {
+  for (const [value, expected] of [
+    ['ny-umba', ['ny-', 'umba']],
+    ['ny=umba', ['ny=', 'umba']],
+    ['a-b=c-d', ['a-', 'b=', 'c-', 'd']],
+    ['a - b', ['a-', 'b']],
+    ['a--b', ['a-', 'b']],
+    ['-a-b-', ['-a-', 'b-']],
+    ['-a', ['-a']],
+    ['mu on', ['mu on']],
+    ['---', ['---']],
+  ]) {
+    assert.deepEqual(glossMorphPieces(value), expected, value);
+  }
+  const model = parseGlossTiers(PAIR);
+  editMorphCell(model, 0, 0, 'mb', 'ny-umba');
+  assert.equal(model.words[0].morphs.length, 1);
 });
 
 const DOC = ['---', 'fwmd: 1', 'vernacular: seh', 'analysis: en', '---', '', '```{.gloss}', PAIR, '```'].join('\n');
@@ -241,6 +290,150 @@ test('pasting into a cell is written the same way, and a note stays one line', (
     paste(block.querySelector('.fwmd-flex-free-val'), 'one\u2028two\r\nthree\u0000');
     assert.equal(read().freeTiers[0].text, 'one two three');
     assert.equal(read().words.length, 2);
+  } finally {
+    h.destroy();
+  }
+});
+
+const EXAMPLE = [
+  '---', 'fwmd: 1', 'vernacular: seh', 'analysis: en', '---', '', '```{.gloss}',
+  '\\tx-seh  nyumba  yangu',
+  '\\mb-seh  nyumba  yangu',
+  '\\ge-en   house   my',
+  '\\ps-en   n       poss',
+  `\\sn      ${GUID} ${GUID}`,
+  "\\ft-en   'my house'",
+  '```',
+].join('\n');
+
+/** jsdom does not focus a contenteditable span, as a browser does. */
+function focusableCells(h) {
+  const proto = h.window.HTMLElement.prototype;
+  const focus = proto.focus;
+  proto.focus = function (...args) {
+    if (this.hasAttribute('data-fwmd-cell')) this.tabIndex = -1;
+    return focus.apply(this, args);
+  };
+  const destroy = h.destroy.bind(h);
+  h.destroy = () => {
+    proto.focus = focus;
+    destroy();
+  };
+}
+
+function divide() {
+  const h = mountTestEditor(EXAMPLE);
+  focusableCells(h);
+  const block = h.pmEl().querySelector('.fwmd-gloss');
+  const cell = (tier, word = 0, morph = 0) =>
+    block.querySelector(`[data-fwmd-cell="${tier}"][data-word="${word}"][data-morph="${tier === 'tx' ? -1 : morph}"]`);
+  const read = () => parseGlossTiers(h.editor.getText().split('```{.gloss}\n')[1].split('\n```')[0]);
+  const type = (el, text) => {
+    el.focus();
+    for (let i = 1; i <= text.length; i++) {
+      el.textContent = text.slice(0, i);
+      el.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+      h.assertValidMarkdown(`typing ${text.slice(0, i)}`);
+      assert.equal(read().ok, true);
+      assert.equal(read().words[1].morphs[0].ge, 'my');
+      assert.equal(read().words[1].morphs[0].sn, GUID);
+    }
+  };
+  const key = (el, k, shiftKey = false) =>
+    el.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }));
+  const columns = () => block.querySelectorAll('[data-fwmd-cell="mb"][data-word="0"]').length;
+  const morphs = () => read().words[0].morphs;
+  return { h, block, cell, read, type, key, columns, morphs };
+}
+
+const DIVIDED = [
+  { mb: 'ny-', ge: 'house-', ps: 'n-', sn: '*' },
+  { mb: 'umba', ge: '?', ps: '?', sn: '*' },
+];
+
+test('a hyphen typed in a morpheme cell divides it, valid at every key; Tab builds the columns and moves on', () => {
+  const { h, cell, type, key, columns, morphs } = divide();
+  try {
+    type(cell('mb'), 'ny-umba');
+    assert.deepEqual(morphs(), DIVIDED);
+    assert.equal(columns(), 1, 'the grid waits until the cell is left');
+    key(cell('mb'), 'Tab');
+    assert.equal(columns(), 2);
+    assert.equal(cell('mb').textContent, 'ny-');
+    assert.equal(cell('mb', 0, 1).textContent, 'umba');
+    assert.equal(h.document.activeElement, cell('ge'));
+    assert.deepEqual(h.uncaughtErrors, []);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('leaving a divided cell by a click keeps the focus on the cell clicked, also in the same word', async () => {
+  const { h, cell, type, columns } = divide();
+  try {
+    type(cell('mb'), 'ny-um=ba');
+    cell('ge', 1).focus();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(columns(), 3);
+    assert.equal(h.document.activeElement, cell('ge', 1));
+  } finally {
+    h.destroy();
+  }
+});
+
+test('undo gives the undivided word back exactly, and so does taking the hyphen out again', () => {
+  const { h, cell, type, columns, morphs } = divide();
+  try {
+    const start = h.editor.getText();
+    type(cell('mb'), 'ny-umba');
+    cell('mb').textContent = 'nyumba';
+    cell('mb').dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.equal(h.editor.getText(), start);
+    type(cell('mb'), 'ny-umba');
+    h.pmEl().dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    cell('mb').dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    assert.equal(h.editor.getText(), start);
+    assert.equal(columns(), 1);
+    assert.equal(morphs().length, 1);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('a pasted hyphen divides too', () => {
+  const { h, cell, columns, morphs, key } = divide();
+  try {
+    const mb = cell('mb');
+    mb.focus();
+    mb.textContent = '';
+    const e = new h.window.Event('paste', { bubbles: true, cancelable: true });
+    e.clipboardData = { getData: () => 'ny-umba' };
+    mb.dispatchEvent(e);
+    assert.deepEqual(morphs(), DIVIDED);
+    key(cell('mb'), 'Enter');
+    assert.equal(columns(), 2);
+    assert.equal(h.document.activeElement, cell('ge'));
+  } finally {
+    h.destroy();
+  }
+});
+
+test('a pick in a later column, before the grid has caught up, lands on that morpheme', async () => {
+  const h = mountTestEditor(['```{.gloss}', '\\tx  ab', '\\mb  a- b', '\\ge  x- y', '```'].join('\n'), {
+    openPicker: async () => ({ gloss: 'picked' }),
+  });
+  focusableCells(h);
+  try {
+    const block = h.pmEl().querySelector('.fwmd-gloss');
+    const mb = block.querySelector('[data-fwmd-cell="mb"][data-morph="0"]');
+    mb.focus();
+    mb.textContent = 'a-c';
+    mb.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    h.clickButton(block.querySelectorAll('.fwmd-flex-ge .fwmd-flex-picker-btn')[1]);
+    await flush();
+    const read = parseGlossTiers(h.editor.getText().split('```{.gloss}\n')[1].split('\n```')[0]);
+    assert.deepEqual(read.words[0].morphs.map((m) => m.ge), ['x-', '?-', 'picked']);
+    assert.equal(block.querySelectorAll('[data-fwmd-cell="mb"]').length, 3);
   } finally {
     h.destroy();
   }

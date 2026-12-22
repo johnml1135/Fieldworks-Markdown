@@ -27,6 +27,8 @@ export {
   serializeGlossTiers,
   writeGlossTiers,
   glossCellText,
+  glossMorphPieces,
+  splitMorphCell,
   type GlossCellTier,
   type GlossWordEdges,
   type GlossWriteResult,

@@ -8,6 +8,7 @@ import {
   glossFreeText,
   parseGlossTiers,
   setMorphSense,
+  splitMorphCell,
   writeGlossTiers,
 } from '../gloss-model.js';
 import { highlightGlossBody } from '../highlight.js';
@@ -79,6 +80,8 @@ interface CellEntry {
   freeIdx: number;
   container: HTMLElement;
   wordEl: HTMLElement | null;
+  /** The model when typing in this `mb` cell began: each keystroke divides the morpheme from there. */
+  base?: GlossModel;
 }
 
 const FREE_LABELS: Record<FreeTier['marker'], string> = {
@@ -122,6 +125,8 @@ export class GlossNodeView implements NodeView {
   private rawTextarea: HTMLTextAreaElement | null = null;
   private invalidNoteEl: HTMLDivElement | null = null;
   private cells: CellEntry[] = [];
+  /** Set while the text has more morphemes in one column than the grid shows, until the cell is left. */
+  private divided: { wordIdx: number; morphIdx: number; added: number } | null = null;
   private unsubscribeEditable?: () => void;
 
   constructor(
@@ -261,9 +266,9 @@ export class GlossNodeView implements NodeView {
   }
 
   /** Edits a copy of the model and commits it only if the result reads back; else the example stays as it was. */
-  private applyEdit(edit: (model: GlossModel) => void): boolean {
-    if (!this.model) return false;
-    const next = structuredClone(this.model);
+  private applyEdit(edit: (model: GlossModel) => void, from = this.model): boolean {
+    if (!this.model || !from) return false;
+    const next = structuredClone(from);
     edit(next);
     const written = writeGlossTiers(next, this.lastResolver.defaults);
     this.bodyEl.querySelector('.fwmd-gloss-refused-note')?.remove();
@@ -278,6 +283,23 @@ export class GlossNodeView implements NodeView {
     this.model = next;
     this.commitRaw(written.raw);
     return true;
+  }
+
+  /** Where the morpheme of a grid column is in the model. */
+  private modelMorph(wordIdx: number, morphIdx: number): number {
+    const d = this.divided;
+    return d && d.wordIdx === wordIdx && morphIdx > d.morphIdx ? morphIdx + d.added : morphIdx;
+  }
+
+  /** Records how far the grid is behind the text, and tells the view state through the column's cells. */
+  private setDivided(entry: CellEntry, added: number): void {
+    const { wordIdx, morphIdx } = entry;
+    this.divided = added > 0 ? { wordIdx, morphIdx, added } : null;
+    for (const c of this.cells) {
+      if (c.wordIdx !== wordIdx || c.morphIdx !== morphIdx) continue;
+      if (added > 0) c.el.setAttribute('data-pieces', String(added + 1));
+      else c.el.removeAttribute('data-pieces');
+    }
   }
 
   private captureFocus(doc: Document): SavedFocus | null {
@@ -296,7 +318,7 @@ export class GlossNodeView implements NodeView {
       mode: 'cell',
       kind: entry.kind,
       wordIdx: entry.wordIdx,
-      morphIdx: entry.morphIdx,
+      morphIdx: this.modelMorph(entry.wordIdx, entry.morphIdx),
       freeIdx: entry.freeIdx,
       caretOffset: getCaretOffsetIn(entry.el, doc),
     };
@@ -333,6 +355,7 @@ export class GlossNodeView implements NodeView {
     const savedFocus = this.captureFocus(doc);
     const editable = this.isEditable();
     this.lastEditable = editable;
+    this.divided = null;
     this.cells = [];
     this.rawHandle?.destroy();
     this.rawHandle = null;
@@ -624,8 +647,9 @@ export class GlossNodeView implements NodeView {
       e.preventDefault();
       e.stopPropagation();
       if (!this.host.openPicker || !this.model) return;
+      const at = this.modelMorph(wordIdx, morphIdx);
       const word = this.model.words[wordIdx];
-      const morph = word?.morphs[morphIdx];
+      const morph = word?.morphs[at];
       if (!word || !morph) return;
       const result = await this.host.openPicker({
         kind,
@@ -635,13 +659,13 @@ export class GlossNodeView implements NodeView {
       });
       if (!result || !this.model) return;
       const applied = this.applyEdit((model) => {
-        if (typeof result.text === 'string') editMorphCell(model, wordIdx, morphIdx, 'mb', result.text);
-        if (typeof result.gloss === 'string') editMorphCell(model, wordIdx, morphIdx, 'ge', result.gloss);
-        if (typeof result.pos === 'string' && model.hasPs) editMorphCell(model, wordIdx, morphIdx, 'ps', result.pos);
+        if (typeof result.text === 'string') editMorphCell(model, wordIdx, at, 'mb', result.text);
+        if (typeof result.gloss === 'string') editMorphCell(model, wordIdx, at, 'ge', result.gloss);
+        if (typeof result.pos === 'string' && model.hasPs) editMorphCell(model, wordIdx, at, 'ps', result.pos);
         // A pick that returns only a guid, with no gloss or text, is ignored: the sense would then disagree with
         // the visible morpheme and gloss.
         if (typeof result.gloss === 'string' || typeof result.text === 'string') {
-          setMorphSense(model, wordIdx, morphIdx, result.guid);
+          setMorphSense(model, wordIdx, at, result.guid);
         }
       });
       if (applied) this.renderBody();
@@ -679,7 +703,6 @@ export class GlossNodeView implements NodeView {
       container,
       wordEl,
     };
-    const cellIndex = this.cells.length;
     this.cells.push(entry);
 
     span.addEventListener('focus', () => {
@@ -691,6 +714,13 @@ export class GlossNodeView implements NodeView {
     });
 
     span.addEventListener('blur', () => {
+      entry.base = undefined;
+      if (this.divided) {
+        // Not now: rebuilding the grid here would take away the cell that is getting the focus.
+        setTimeout(() => {
+          if (this.divided) this.renderBody();
+        }, 0);
+      }
       // Show what was written: the joined form of what was typed, or the previous value of a cell left blank.
       if (kind !== 'free' && this.model) {
         const word = this.model.words[wordIdx];
@@ -731,6 +761,13 @@ export class GlossNodeView implements NodeView {
     });
 
     span.addEventListener('keydown', (e) => {
+      // Leaving a divided morpheme builds its columns first, then moves on from the same cell.
+      let from = entry;
+      if (this.divided && ['Enter', 'Tab', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+        this.renderBody();
+        from =
+          this.cells.find((c) => c.kind === kind && c.wordIdx === wordIdx && c.morphIdx === morphIdx) ?? entry;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         span.blur();
@@ -739,11 +776,11 @@ export class GlossNodeView implements NodeView {
       }
       if (e.key === 'Enter') {
         e.preventDefault();
-        this.moveVertical(entry, 1);
+        this.moveVertical(from, 1);
         return;
       }
       if (e.key === 'Tab') {
-        const nextIdx = e.shiftKey ? cellIndex - 1 : cellIndex + 1;
+        const nextIdx = this.cells.indexOf(from) + (e.shiftKey ? -1 : 1);
         if (nextIdx >= 0 && nextIdx < this.cells.length) {
           e.preventDefault();
           this.focusCell(this.cells[nextIdx]);
@@ -752,7 +789,7 @@ export class GlossNodeView implements NodeView {
       }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        this.moveVertical(entry, e.key === 'ArrowDown' ? 1 : -1);
+        this.moveVertical(from, e.key === 'ArrowDown' ? 1 : -1);
       }
     });
 
@@ -761,7 +798,19 @@ export class GlossNodeView implements NodeView {
 
   private handleCellInput(entry: CellEntry, rawValue: string): void {
     const { kind, wordIdx, morphIdx, freeIdx } = entry;
-    if (kind !== 'free' && rawValue.trim() === '') return; // blur puts the previous value back
+    if (kind !== 'free' && rawValue.trim() === '') {
+      // Blur puts the previous value back; a morpheme divided on the way here is made whole again.
+      if (this.divided && entry.base && this.applyEdit(() => {}, entry.base)) this.setDivided(entry, 0);
+      return;
+    }
+    if (kind === 'mb') {
+      const base = (entry.base ??= this.model ?? undefined);
+      if (!base) return;
+      if (this.applyEdit((model) => splitMorphCell(model, wordIdx, morphIdx, rawValue), base)) {
+        this.setDivided(entry, this.model!.words[wordIdx].morphs.length - base.words[wordIdx].morphs.length);
+      }
+      return;
+    }
     this.applyEdit((model) => {
       if (kind === 'free') {
         const ft = model.freeTiers[freeIdx];
@@ -845,6 +894,8 @@ export class GlossNodeView implements NodeView {
     const resolverChanged = resolver !== this.lastResolver;
     this.lastResolver = resolver;
 
+    // A change from elsewhere, such as Undo, has its own columns.
+    if (nextRaw !== this.lastCommittedRaw) this.divided = null;
     if (nextRaw !== this.lastCommittedRaw || editableChanged || resolverChanged) {
       this.lastCommittedRaw = nextRaw;
       if (this.rawHandle && !editableChanged && nextRaw !== this.rawHandle.getValue()) {
