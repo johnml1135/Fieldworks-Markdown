@@ -573,3 +573,23 @@ test('a pick on another word leaves the caret after the same letter of a divided
     h.destroy();
   }
 });
+
+// #64: the grid waits to be rebuilt until the divided cell is left; a jump after that must count the new columns.
+test('after a typed hyphen and leaving the cell, a jump selects the cell of the word jumped to', async () => {
+  const { h, cell, type } = divide();
+  try {
+    type(cell('mb'), 'ny-umba');
+    cell('mb').blur();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const text = h.editor.getText();
+    const line = text.indexOf('\\mb');
+    const from = text.indexOf('umba', line);
+    h.editor.revealRange(from, from + 4);
+    assert.equal(h.document.activeElement, cell('mb', 0, 1));
+    const next = text.indexOf('yangu', from);
+    h.editor.revealRange(next, next + 'yangu'.length);
+    assert.equal(h.document.activeElement, cell('mb', 1, 0));
+  } finally {
+    h.destroy();
+  }
+});
