@@ -1,7 +1,7 @@
 import type { Fragment, Mark, Node as PmNode } from 'prosemirror-model';
 import { formatAttrBlock } from './attrs.js';
 import { LineIndex } from './lines.js';
-import type { BlockOrigin, InitialBlockEntry, ParsedDoc } from './parse.js';
+import { getParser, type BlockOrigin, type InitialBlockEntry, type ParsedDoc } from './parse.js';
 import { SourceMap } from './source-map.js';
 
 export interface TextChange {
@@ -598,6 +598,28 @@ function computeBlockChanges(
   ];
 }
 
+/** Origins whose raw is known to leave no div open. */
+const selfContained = new WeakSet<BlockOrigin>();
+
+/** `raw` plus the closing lines its divs lack. A div with no closer would take in whatever is written after it. */
+function closeDivs(raw: string): string {
+  const fences = raw.match(/:{3,}/g);
+  if (!fences) return raw;
+  // as long as the longest fence, so that each line added closes the innermost div still open
+  const closer = fences.reduce((a, b) => (b.length > a.length ? b : a));
+  let closed = raw;
+  for (let i = 0; i < fences.length; i++) {
+    const lines = closed.split('\n').length;
+    const tokens = getParser().parse(`${closed}\n\nx\n`, {});
+    // the probe line comes out as a paragraph of its own once nothing before it is open
+    if (tokens.some((t) => t.type === 'paragraph_open' && t.level === 0 && t.map![0] === lines + 1)) break;
+    closed += `\n${closer}`;
+  }
+  return closed;
+}
+
+const isEmptyParagraph = (node: PmNode) => node.type.name === 'paragraph' && node.content.size === 0;
+
 export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc {
   const hasBom = prev.hasBom;
   const eol = prev.eol;
@@ -618,6 +640,8 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc {
 
   let normCursor = 0;
   let pmCursor = 0;
+  let lastWritten = doc.childCount - 1;
+  while (lastWritten > 0 && isEmptyParagraph(doc.child(lastWritten))) lastWritten--;
 
   for (let i = 0; i < doc.childCount; i++) {
     const child = doc.child(i);
@@ -653,13 +677,20 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc {
       }
     }
 
+    // only a top-level div can reach past its own block: a quote or list item ends what is open inside it
+    const followed = i < lastWritten && child.type.name === 'fenced_div';
+    const known = origin && selfContained.has(origin);
+    if (followed && !known) raw = closeDivs(raw);
+
     parts.push(sepBefore, raw);
     newSeps.push(sepBefore);
     const mdNormFrom = normCursor + sepBefore.length;
     const mdNormTo = mdNormFrom + raw.length;
     normCursor = mdNormTo;
 
-    newOrigins.set(child, { raw, sepBefore, ...(syntheticEmpty ? { syntheticEmpty: true } : {}) });
+    const written = { raw, sepBefore, ...(syntheticEmpty ? { syntheticEmpty: true } : {}) };
+    if (followed || known) selfContained.add(written);
+    newOrigins.set(child, written);
     newEntries.push({
       node: child,
       pmFrom: pmCursor,
