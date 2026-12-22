@@ -1,6 +1,8 @@
 /** Keeps a `{...}`, whether a line or one that marks only a space, from being deleted by a key aimed at the text beside it. */
 import { keymap } from 'prosemirror-keymap';
-import { type Command, NodeSelection, TextSelection } from 'prosemirror-state';
+import { isHistoryTransaction } from 'prosemirror-history';
+import { type Command, NodeSelection, Plugin, TextSelection } from 'prosemirror-state';
+import { APPLY_EDITS_META } from '../meta.js';
 
 /**
  * At the edge of a block with text, Backspace and Delete would remove the line beside it, which the
@@ -38,4 +40,39 @@ export function keepLines() {
   const back = selectLine(-1);
   const forward = selectLine(1);
   return keymap({ Backspace: back, 'Mod-Backspace': back, Delete: forward, 'Mod-Delete': forward });
+}
+
+/**
+ * A heading is written on one line, so a line break that a paste, a join or a change of block type leaves in one
+ * is shown as the space the file gets.
+ */
+export function headingsOnOneLine(): Plugin {
+  return new Plugin({
+    appendTransaction(trs, _before, state) {
+      if (!trs.some((t) => t.docChanged) || trs.some((t) => isHistoryTransaction(t) || t.getMeta(APPLY_EDITS_META))) return null;
+      // only where this edit was: a heading loaded with a break is left until it is edited
+      const breaks = new Set<number>();
+      trs.forEach((t, i) => {
+        const later = trs.slice(i + 1);
+        t.mapping.maps.forEach((map, step) => {
+          map.forEach((_from, _to, a, b) => {
+            const onward = (pos: number, side: -1 | 1) =>
+              later.reduce((at, next) => next.mapping.map(at, side), t.mapping.slice(step + 1).map(pos, side));
+            state.doc.nodesBetween(onward(a, -1), onward(b, 1), (node, pos) => {
+              if (node.type.name !== 'heading') return !node.isTextblock;
+              node.forEach((child, offset) => {
+                if (child.type.name === 'hard_break') breaks.add(pos + 1 + offset);
+              });
+              return false;
+            });
+          });
+        });
+      });
+      if (!breaks.size) return null;
+      const tr = state.tr;
+      // a space takes the place of the break, so the other positions stay
+      for (const pos of breaks) tr.replaceWith(pos, pos + 1, state.schema.text(' ', state.doc.nodeAt(pos)!.marks));
+      return tr;
+    },
+  });
 }

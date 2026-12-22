@@ -25,6 +25,28 @@ export interface ContainerTools {
   ): { blocks: readonly BlockOrigin[]; trailing: string; rewritten: boolean };
 }
 
+/** Blocks whose text is kept as it is, so a `:::` line can stand in it. */
+const VERBATIM = /^(code_block|gloss_block|raw_html_block|note_def)$/;
+
+/**
+ * The fence a div needs: its own, or one longer than every `:::` line inside, which would close it even from
+ * inside a code block. In a quote such a line has its `>` before it, so it closes nothing.
+ */
+export function divFence(div: PmNode, fence: string): string {
+  let need = fence.length;
+  div.descendants((node) => {
+    if (node.type.name === 'blockquote') return false;
+    if (!VERBATIM.test(node.type.name)) return true;
+    // indented code is written four columns in, where it closes nothing
+    const { fence, info, id, classes, lang, dir, extraAttrs } = node.attrs;
+    if (node.type.name === 'code_block' && !(fence || info || id || classes.length || lang || dir || extraAttrs.length)) return false;
+    const text = node.isTextblock ? node.textContent : String(node.attrs.raw);
+    for (const m of text.matchAll(/^ {0,3}(:{3,})[ \t]*$/gm)) need = Math.max(need, m[1].length + 1);
+    return false;
+  });
+  return ':'.repeat(need);
+}
+
 const childrenOf = (node: PmNode): PmNode[] => {
   const out: PmNode[] = [];
   node.forEach((child) => out.push(child));
@@ -126,7 +148,11 @@ function patchDiv(node: PmNode, raw: string, next: PmNode, tools: ContainerTools
   const inner = lines.slice(1, closed ? -1 : undefined).join('\n');
   const patched = patchBlocks(node, inner, next, tools);
   if (!patched) return null;
-  const body = [lines[0], ...(patched.raw === '' ? [] : [patched.raw]), ...(closed ? [lines[lines.length - 1]] : [])];
+  // Both ends grow together when the new text needs a longer fence.
+  const had = /:{3,}/.exec(lines[0])![0];
+  const fence = divFence(next, had);
+  const grown = (line: string) => (fence === had ? line : line.replace(/:{3,}/, fence));
+  const body = [grown(lines[0]), ...(patched.raw === '' ? [] : [patched.raw]), ...(closed ? [grown(lines[lines.length - 1])] : [])];
   return { ...patched, raw: body.join('\n') };
 }
 

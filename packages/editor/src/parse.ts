@@ -10,6 +10,7 @@ import {
   pickElementAttrs,
 } from './attrs.js';
 import { LineIndex, computeLfLineStarts } from './lines.js';
+import { keepNotes } from './notes.js';
 import { fwmdSchema } from './schema.js';
 import { SourceMap } from './source-map.js';
 
@@ -72,7 +73,7 @@ const FENCE_CLOSE_RE = /^ {0,3}(`+|~+)[ \t]*$/;
 let sharedParser: MarkdownIt | undefined;
 export function getParser(): MarkdownIt {
   if (!sharedParser) {
-    sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax);
+    sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax).use(keepNotes);
   }
   return sharedParser;
 }
@@ -313,6 +314,10 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
             buildMarkSet(stack),
           ),
         );
+        break;
+      }
+      case 'fwmd_note_ref': {
+        out.push(fwmdSchema.nodes.note_ref.create({ raw: c.content }, null, buildMarkSet(stack)));
         break;
       }
       case 'html_inline': {
@@ -610,6 +615,11 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
         },
         textNode,
       );
+    }
+
+    case 'fwmd_note_def': {
+      cur.idx++;
+      return fwmdSchema.nodes.note_def.create(null, fwmdSchema.text(t.content));
     }
 
     case 'html_block': {

@@ -640,6 +640,48 @@ body.vscode-dark,
   user-select: none;
 }
 
+/* A footnote definition: its source, as one quiet block, lighter than a code block. */
+.fwmd-pm pre.fwmd-note-def {
+  margin: 0.5em 0;
+  padding: 2px 10px;
+  border-left: 3px solid var(--fwmd-border);
+  background: var(--fwmd-surface-alt);
+  color: var(--fwmd-muted);
+  font-family: var(--fwmd-font-mono);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
+
+.fwmd-pm pre.fwmd-note-def code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+/* A footnote reference, which is one unit. */
+.fwmd-pm span.fwmd-note-ref {
+  padding: 0 3px;
+  border: 1px solid var(--fwmd-border);
+  border-radius: 3px;
+  background: var(--fwmd-surface);
+  color: var(--fwmd-ws-fg);
+  font-family: var(--fwmd-font-mono);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.fwmd-pm span.fwmd-note-ref.ProseMirror-selectednode {
+  outline: 2px solid var(--fwmd-accent);
+}
+
+body.vscode-high-contrast .fwmd-pm pre.fwmd-note-def,
+body.vscode-high-contrast .fwmd-pm span.fwmd-note-ref {
+  border-color: var(--vscode-contrastBorder, currentColor);
+  color: var(--fwmd-fg);
+}
+
 /* A line of only {...}, shown quietly as the source it is. */
 .fwmd-pm pre.fwmd-attr-line {
   margin: 0;

@@ -366,6 +366,31 @@ const nodes: Record<string, NodeSpec> = {
     },
   },
 
+  /**
+   * A footnote definition as its source, `[^a]: ...`, edited as such. It is isolating, so that Backspace or
+   * Delete beside it cannot merge it into a paragraph, where it would be escaped.
+   */
+  note_def: {
+    content: 'text*',
+    marks: '',
+    group: 'block',
+    code: true,
+    defining: true,
+    isolating: true,
+    // Above the code block's `pre` rule, which takes it when it is not this window's own.
+    parseDOM: [
+      {
+        tag: 'pre.fwmd-note-def',
+        priority: 60,
+        preserveWhitespace: 'full',
+        getAttrs: (dom) => (isOwn(dom) ? null : false),
+      },
+    ],
+    toDOM() {
+      return ['pre', { class: 'fwmd-note-def', [OWN_ATTR]: OWN }, ['code', 0]];
+    },
+  },
+
   /** A line of only `{...}` that stands apart from any text. It is kept as written. */
   attr_line: {
     group: 'block',
@@ -391,6 +416,8 @@ const nodes: Record<string, NodeSpec> = {
     group: 'inline',
     inline: true,
     atom: true,
+    // What is copied as plain text, and what textContent holds.
+    leafText: (node) => String(node.attrs.raw),
     attrs: {
       raw: { default: '' },
     },
@@ -414,6 +441,8 @@ const nodes: Record<string, NodeSpec> = {
     group: 'inline',
     inline: true,
     atom: true,
+    // What is copied as plain text, and what textContent holds.
+    leafText: (node) => String(node.attrs.raw),
     attrs: {
       raw: { default: '' },
     },
@@ -425,10 +454,29 @@ const nodes: Record<string, NodeSpec> = {
     },
   },
 
+  /** A footnote reference, such as `[^a]`, kept as written. */
+  note_ref: {
+    group: 'inline',
+    inline: true,
+    atom: true,
+    // What is copied as plain text, and what textContent holds.
+    leafText: (node) => String(node.attrs.raw),
+    attrs: {
+      raw: { default: '' },
+    },
+    parseDOM: [
+      { tag: 'span.fwmd-note-ref', getAttrs: (dom) => (isOwn(dom) ? { raw: textOf(dom) } : false) },
+    ],
+    toDOM(node) {
+      return ['span', { class: 'fwmd-note-ref', [OWN_ATTR]: OWN }, String(node.attrs.raw || '')];
+    },
+  },
+
   image: {
     group: 'inline',
     inline: true,
     atom: true,
+    leafText: (node) => `![${String(node.attrs.alt ?? '')}](${String(node.attrs.src ?? '')})`,
     draggable: true,
     attrs: {
       src: { default: '' },

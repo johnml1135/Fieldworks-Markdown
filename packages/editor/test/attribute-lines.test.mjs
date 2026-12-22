@@ -608,7 +608,26 @@ describe('a {...} line follows the block it marks (#97)', () => {
       backspaces(e, 'un');
       e.insert('la');
     }, '[la]{#k lang=fr}\n\nfin'],
+    ['all its text selected, deleted and typed again', `${L}\nun deux\n\nfin`, (e) => {
+      e.text('un deux');
+      e.key('Delete');
+      e.insert('la');
+    }, '[la]{#k lang=fr}\n\nfin'],
+    // as an input method that swaps a word does it: one transaction deletes, the next inserts
+    ['its word swapped in two steps', `{lang=fr}\nka\n\nfin`, (e) => {
+      e.text('ka');
+      e.view.dispatch(e.view.state.tr.deleteSelection());
+      e.view.dispatch(e.view.state.tr.insertText('\u0b95'));
+    }, '[\u0b95]{lang=fr}\n\nfin'],
+    ['the first paragraph of an item deleted and typed again', '- {lang=fr}\n  un\n- b', (e) => {
+      e.text('un');
+      e.view.dispatch(e.view.state.tr.deleteSelection());
+      e.view.dispatch(e.view.state.tr.insertText('la'));
+    }, '- [la]{lang=fr}\n- b'],
     ['typed over', `${L}\nun deux\n\nfin`, (e) => (e.text('un deux'), e.insert('la')), `${L}\nla\n\nfin`],
+    // the line stays inside the div or quote: above it, the div's own language would override the line's
+    ['Enter at the start of a marked block in a div', `::: {lang=fr}\n\n${L}\n# un\n\n:::`, (e) => (e.start('un'), e.key('Enter')), `::: {lang=fr}\n\n${L}\n# un\n\n:::`],
+    ['Enter at the start of a marked block in a quote', `> ${L}\n> # un`, (e) => (e.start('un'), e.key('Enter')), `> ${L}\n> # un`],
     ['split', `${L}\nun deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\nun \n\n${F}\n\ndeux`],
     ['split at its start, then typed above', `${L}\nun`, (e) => (e.start('un'), e.key('Enter'), e.key('ArrowUp'), e.select(1), e.insert('x')), `x\n\n${L}\nun`],
     ['a heading split', `${L}\n# un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n# un \n\n${F}\n\n# deux`],

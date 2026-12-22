@@ -197,7 +197,9 @@ test('removing the only block keeps the definition above it', () => {
   for (const source of ['[^1]: Note.\n\none\n', '---\nfwmd: 1\n---\n\n[^1]: Note.\n\n| a |\n|---|\n| 1 |\n', '[d]: /u\r\n\r\none\r\n']) {
     const h = open(source);
     const { doc } = h.view.state;
-    const from = doc.child(0).type.name === 'front_matter' ? doc.child(0).nodeSize : 0;
+    // a footnote definition is a block of its own, which stays when the others are deleted
+    let from = 0;
+    for (let i = 0; /^(front_matter|note_def)$/.test(doc.child(i).type.name); i++) from += doc.child(i).nodeSize;
     h.view.dispatch(h.view.state.tr.delete(from, doc.content.size));
     const definition = source.match(/^\[.*?\]: [^\r\n]*/m)[0];
     assert.ok(h.text().split(/\r?\n/).includes(definition), JSON.stringify(h.text()));

@@ -111,6 +111,21 @@ class BlockAligner {
       return;
     }
 
+    // A footnote definition is its source, line for line, behind the prefixes of its containers.
+    if (type === 'note_def') {
+      let pm = pmBase + 1;
+      for (const line of node.textContent.split('\n')) {
+        const found = this.raw.indexOf(line, this.mdPos);
+        if (found >= 0) {
+          this.runs.push({ pmRelFrom: pm, pmRelTo: pm + line.length, mdRelFrom: found, mdRelTo: found + line.length });
+          const nl = this.raw.indexOf('\n', found + line.length);
+          this.mdPos = nl >= 0 ? nl + 1 : this.raw.length;
+        }
+        pm += line.length + 1;
+      }
+      return;
+    }
+
     if (type === 'paragraph') {
       this.skipLineContinuationWs();
       this.alignInlineChildren(node, pmBase + 1);
@@ -349,7 +364,7 @@ class BlockAligner {
           mdRelFrom: startMd,
           mdRelTo: this.mdPos,
         });
-      } else if (child.type.name === 'raw_html_inline') {
+      } else if (child.type.name === 'raw_html_inline' || child.type.name === 'note_ref') {
         const startMd = this.mdPos;
         const rawHtml = String(child.attrs.raw || '');
         // A tag over two lines has the next line's quote markers inside it in the source.

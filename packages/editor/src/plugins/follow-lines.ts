@@ -47,7 +47,7 @@ function ownerOf(parent: PmNode, index: number, pos: number): Owned | null {
   if (!line || !isLine(line) || line.attrs.lost) return null;
   const node = parent.maybeChild(index + 1);
   const attrs = lineAttrs(String(line.attrs.raw));
-  return node && !isLine(node) && attrs ? { line: pos, lineNode: line, block: pos + line.nodeSize, node, attrs } : null;
+  return node && !isLine(node) && node.type.name !== 'note_def' && attrs ? { line: pos, lineNode: line, block: pos + line.nodeSize, node, attrs } : null;
 }
 
 function ownerAt(doc: PmNode, pos: number): Owned | null {
@@ -104,8 +104,6 @@ function textblocks(node: PmNode, pos: number): { node: PmNode; pos: number }[] 
   return out;
 }
 
-const graphemes = (text: string): number => [...new Intl.Segmenter().segment(text)].length;
-
 const withoutId = (attrs: ElementAttrs): ElementAttrs => ({ ...attrs, id: null });
 
 /**
@@ -135,11 +133,15 @@ function foreign(node: PmNode, pos: number, back: Mapping, from: number, to: num
   });
 }
 
-/** The highest block around `at` that can have a line above it and holds only this block's text. */
-function newPlace(doc: PmNode, at: number, back: Mapping, from: number, to: number): number | null {
+/**
+ * The highest block around `at` that can have a line above it and holds only this block's text. It stays in
+ * the div or quote that holds the line, at `line`: above that, the div's own language would override it.
+ */
+function newPlace(doc: PmNode, at: number, line: number, back: Mapping, from: number, to: number): number | null {
   const $at = doc.resolve(at);
   for (let d = 1; d <= $at.depth; d++) {
     const parent = $at.node(d - 1);
+    if ($at.before(d) < line && line < $at.after(d)) continue;
     if (NO_LINES.test(parent.type.name) || foreign($at.node(d), $at.before(d), back, from, to)) continue;
     return $at.before(d);
   }
@@ -285,19 +287,19 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
     // A paragraph with nothing left writes nothing, so a line above it would mark the block below.
     const paragraph = !block.deleted && o.node.type.name === 'paragraph' && o.node.content.size > 0;
     const left = paragraph ? after.nodeAt(block.pos) : null;
-    // One emptied a character at a time is still being written: it takes what the line said, for the
-    // text typed next.
-    if (here && !found.length && left && !left.content.size && graphemes(o.node.textContent) === 1) {
+    // One emptied where it stands, in one step or a letter at a time, is still being written: it takes what
+    // the line said, for the text typed next.
+    if (here && !found.length && left && !left.content.size) {
       marked ??= new Set(markedBlocks(before).map((m) => m.pos));
-      if (marked.has(o.block)) {
+      // The paragraph of a tight list item takes nothing from its line, but the text typed next is given what
+      // the line says all the same, on a span.
+      if (marked.has(o.block) || after.resolve(line.pos).parent.type.name === 'list_item') {
         emptied.push({ line: line.pos, block: block.pos, attrs: o.attrs });
         continue;
       }
     }
     // Text typed over it is its new text.
-    const stays =
-      found.length > 0 ||
-      (!block.deleted && (!paragraph || !!left?.content.size || graphemes(o.node.textContent) === 1));
+    const stays = found.length > 0 || (!block.deleted && (!paragraph || !!left?.content.size));
     if (!stays) {
       if (here) drop.push(line.pos);
       continue;
@@ -322,7 +324,7 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
       continue;
     }
     pieces.push(...found);
-    const target = found.length ? newPlace(after, at, back, o.block, end) : block.deleted ? null : block.pos;
+    const target = found.length ? newPlace(after, at, line.pos, back, o.block, end) : block.deleted ? null : block.pos;
     if (target === null) drop.push(line.pos);
     else if (target !== line.pos + 1) move.push({ from: line.pos, to: target });
   }

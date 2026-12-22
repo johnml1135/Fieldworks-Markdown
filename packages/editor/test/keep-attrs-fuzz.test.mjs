@@ -110,6 +110,8 @@ function idCounts(doc) {
   const add = (id) => counts.set(id, (counts.get(id) ?? 0) + 1);
   doc.descendants((node) => {
     if (node.attrs.id) add(node.attrs.id);
+    // a `{...}` line's id, which an emptied paragraph takes over from its line
+    if (node.type.name === 'attr_line') for (const [, id] of String(node.attrs.raw).matchAll(/#([\w-]+)/g)) add(id);
     if (!node.isTextblock) return true;
     let open = new Set();
     node.forEach((child) => {

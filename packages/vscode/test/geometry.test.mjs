@@ -1496,3 +1496,50 @@ test('Current mode takes the keyboard, so typing never replaces a block; a leadi
     assert.match((await text()).replace(/ +/g, ' '), /\\ge houseQ -PL/);
   });
 });
+
+test('a copied footnote reference is in the plain text, and pastes into a code block as written', { skip: skipReason }, async () => {
+  const file = join(tmpDir, 'notes.html');
+  writeFileSync(file, buildHarnessHtml({ text: 'alpha[^a] beta\n\n```\ncode here\n```\n\n[^a]: note a\n' }));
+  const { page, close } = await openPage(browserWsUrl, pathToFileURL(file).href, 1000, 700);
+  const key = async (name, commands) => {
+    await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: name, modifiers: 2, commands });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, modifiers: 2 });
+    await new Promise((r) => setTimeout(r, 100));
+  };
+  // The editor takes a selection from the page a moment after it is made.
+  const select = (script) =>
+    page.eval(`
+      const range = document.createRange();
+      ${script}
+      document.querySelector('.fwmd-pm').focus();
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      await new Promise((r) => setTimeout(r, 100));
+    `);
+  try {
+    await page.send('Page.bringToFront');
+    await page.eval(`
+      document.addEventListener('copy', (e) => { window.__copied = e.clipboardData.getData('text/plain'); });
+    `);
+    await select(`range.selectNodeContents(document.querySelector('.fwmd-pm p'));`);
+    await key('c', ['copy']);
+    assert.equal(await page.eval('return window.__copied;'), 'alpha[^a] beta');
+    await select(`
+      const code = document.querySelector('.fwmd-pm pre:not(.fwmd-note-def)');
+      const text = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = text.nextNode()) && !node.data.includes('code here'));
+      range.setStart(node, node.data.indexOf('here'));
+    `);
+    await key('v', ['paste']);
+    const out = await page.eval(`
+      window.postMessage({ type: 'flushRequest', id: 1 }, '*');
+      await new Promise((r) => setTimeout(r, 50));
+      return window.__sent.find((m) => m.type === 'flushDone').text;
+    `);
+    assert.equal(out, 'alpha[^a] beta\n\n```\ncode alpha[^a] betahere\n```\n\n[^a]: note a\n');
+    assert.deepEqual(await page.eval('return window.__errors;'), []);
+  } finally {
+    await close();
+  }
+});
