@@ -6,14 +6,16 @@ import {
   PluginKey,
   Selection,
   TextSelection,
+  type Transaction,
 } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { highlightFwmd } from '../highlight.js';
 import { createHighlightedTextarea } from '../highlighted-textarea.js';
 import type { EditorMode } from '../host.js';
-import { SOURCE_HINTS_META } from '../meta.js';
-import { parseFwmd } from '../parse.js';
-import { serializeBlock, type SerializePrev } from '../serialize.js';
+import { APPLY_EDITS_META, SOURCE_HINTS_META } from '../meta.js';
+import { type BlockOrigin, parseFwmd } from '../parse.js';
+import { replaceDocument } from '../replace-document.js';
+import { serializeBlock, serializeFwmd, type SerializePrev } from '../serialize.js';
 
 export interface ActiveTopLevelBlock {
   index: number;
@@ -196,6 +198,29 @@ function extractBodyBlocks(doc: PmNode): PmNode[] {
     }
   }
   return blocks;
+}
+
+/**
+ * A fence, div or comment left open in the box, or one closed there, changes how the text below reads.
+ * The page then shows the file as it will be opened again, as part of the same step, so one Undo restores it.
+ */
+function readAsSaved(
+  state: EditorState,
+  tr: Transaction,
+  prev: SerializePrev,
+  hints: ReadonlyMap<PmNode, BlockOrigin>,
+): void {
+  const { markdown } = serializeFwmd(tr.doc, prev, hints);
+  const parsed = parseFwmd(markdown, prev.references);
+  if (!parsed.ok || parsed.doc.eq(tr.doc)) return;
+  for (const step of replaceDocument(state.apply(tr), parsed.doc).steps) tr.step(step);
+  tr.setMeta(APPLY_EDITS_META, { parsed, silent: false });
+}
+
+/** The start of the top-level block at or around `pos`. */
+function blockStart(doc: PmNode, pos: number): number {
+  const $pos = doc.resolve(Math.max(0, Math.min(pos, doc.content.size - 1)));
+  return $pos.depth ? $pos.before(1) : $pos.pos;
 }
 
 export interface CurrentSourcePluginOptions {
@@ -393,6 +418,8 @@ export function currentSourcePlugin(
               if (lead) hints.get(blocks[0])!.raw = `${lead}\n\n${hints.get(blocks[0])!.raw}`;
               if (parsed.trailingSep.trim()) hints.get(blocks[blocks.length - 1])!.raw += `\n\n${parsed.trailingSep.trim()}`;
               tr = tr.setSelection(nextSel).setMeta(SOURCE_HINTS_META, hints);
+              const serialized = options.getSerialized();
+              if (serialized) readAsSaved(view.state, tr, serialized, hints);
               view.dispatch(tr);
 
               if (savedFocus) {
@@ -458,10 +485,16 @@ export function currentSourcePlugin(
               if (!commit(false)) return;
               // The box may have been written as more or fewer blocks; what follows it moved by the difference.
               const after = view.state.doc;
-              const at = delta > 0 ? beside.pos + after.content.size - old.content.size : beside.pos;
+              const moved = delta > 0 ? beside.pos + after.content.size - old.content.size : beside.pos;
+              const at = Math.max(0, Math.min(moved, after.content.size));
               const $at = after.resolve(at);
-              const target = delta > 0 ? $at.nodeAfter : $at.nodeBefore;
-              if (!target) return;
+              const found = $at.depth ? null : delta > 0 ? $at.nodeAfter : $at.nodeBefore;
+              const target = delta > 0 && !found?.eq(neighbour) ? null : found;
+              // What was written took the neighbouring block into its own.
+              if (!target) {
+                focusCurrentSource(view, Number.MAX_SAFE_INTEGER);
+                return;
+              }
               const pos = delta > 0 ? at : at - target.nodeSize;
               const selection = target.isAtom
                 ? NodeSelection.create(after, pos)
@@ -571,12 +604,25 @@ export function currentSourcePlugin(
           const after = editorView.state.doc;
           if (after !== before.doc) {
             // Writing the box moved what follows it, and selected the block written.
-            const move = (pos: number) => (pos >= end ? pos + after.content.size - before.doc.content.size : pos);
-            if (clicked !== null) clicked = move(clicked);
+            const shift = after.content.size - before.doc.content.size;
+            const move = (pos: number) => {
+              if (pos < end || !block) return pos;
+              const start = blockStart(before.doc, pos);
+              const now = start + shift;
+              const there = now >= block.pos && now < after.content.size && blockStart(after, now) === now;
+              // A block that what was written took into its own is found in the block written.
+              return there && after.nodeAt(now)!.eq(before.doc.nodeAt(start)!) ? pos + shift : block.pos;
+            };
+            if (clicked !== null) clicked = blockStart(after, move(clicked));
             const moved =
               selection instanceof NodeSelection
-                ? NodeSelection.create(after, move(selection.from))
-                : TextSelection.between(after.resolve(move(selection.anchor)), after.resolve(move(selection.head)));
+                ? after.nodeAt(Math.min(move(selection.from), after.content.size))?.isAtom
+                  ? NodeSelection.create(after, move(selection.from))
+                  : Selection.near(after.resolve(Math.min(move(selection.from), after.content.size)))
+                : TextSelection.between(
+                    after.resolve(Math.min(move(selection.anchor), after.content.size)),
+                    after.resolve(Math.min(move(selection.head), after.content.size)),
+                  );
             editorView.dispatch(editorView.state.tr.setSelection(moved));
           }
           // A selection over several blocks stays in the document, to be copied or replaced.

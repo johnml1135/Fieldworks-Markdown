@@ -4,6 +4,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- **Current** mode: when the Markdown box leaves a code block, gloss, comment or HTML tag open, or closes one, the page now shows the file as it will open again. One Undo restores it. Before, the blocks below looked unchanged although the file had taken them into the open block (#126).
 - Rich Text Editor, **Current** mode: a click on any block opens its Markdown box where you clicked, so typing no longer changes another block. The arrow keys move on from one block's box to the next (#123).
 - Rich view: clicking **Current** puts the caret in the Markdown box. Before, typing could replace a whole gloss example (#117).
 - The preview shows footnotes (`[^a]` and `[^a]: ...`) as numbered notes at the end. Before, a one-word note showed as a link and its word disappeared (#74). The Rich Text Editor shows them as before.

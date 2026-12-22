@@ -4,6 +4,7 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- **Current** mode: when the Markdown box leaves a code block, gloss, comment or HTML tag open, or closes one, the page now shows the file as it will open again. One Undo restores it. Before, the blocks below looked unchanged although the file had taken them into the open block (#126).
 - In **Current** mode a click on any block opens that block's Markdown box with the caret at the clicked place; in a gloss cell or a picture caption too. Before, what you typed next could change another block. Down on the last line of the box goes to the next block's box, and Up on the first line to the previous one. A drag over several blocks still selects them (#123).
 - A ```` ```gloss ```` block is shown and edited as a gloss, and saved as written (#104).
 - **Current** mode opens with the caret in the source box, at the matching place. Before, typing there could replace a whole gloss, picture, raw HTML or `{...}` line (#117). Text typed before a leading `-` or `=` in a gloss cell goes after it, and after Undo in an emptied cell the caret is at the end.
