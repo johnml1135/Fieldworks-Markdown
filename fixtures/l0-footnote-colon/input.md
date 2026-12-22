@@ -1,12 +1,16 @@
 [^a]\: colon first
 
-- [^a]\: in a list item
+- [^b]\: in a list item
 
-> [^a]\: in a quote
+> [^c]\: in a quote
 
-   [^a]\: indented
+   [^d]\: indented
 
 un\
-[^a]\: on a second line
+[^e]\: on a second line
 
-[^a]: note
+[^a]: first
+[^b]: second
+[^c]: third
+[^d]: fourth
+[^e]: fifth
