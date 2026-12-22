@@ -7,40 +7,42 @@ import { fwmdSchema, parseFwmd, serializeFwmd } from '../dist/core.js';
 
 const md = new MarkdownIt({ html: true }).use(fwmd);
 
-const ATTRIBUTE = /[^\s=>\/]+(?:="[^"]*")?/g;
+/** `[text]{attrs}` as `text {attrs}` when the span is all there is; the attribute text is untouched. */
+function endForm(content) {
+  if (!content.startsWith('[')) return content;
+  let depth = 0;
+  for (let i = 0; i < content.length; i++) {
+    if (content[i] === '[') depth++;
+    if (content[i] === ']' && --depth === 0) {
+      const attrs = /^\{[^{}]*\}$/.exec(content.slice(i + 1));
+      return attrs ? `${content.slice(1, i)} ${attrs[0]}` : content;
+    }
+  }
+  return content;
+}
 
 /**
- * Attributes on a block and a span around all its text say the same, so they compare as the same:
- * the span is moved onto its block. A span also resolves `.v` and `.a` to the front matter's
- * language and takes a direction and font from it, which a block does not, so those are evened out.
+ * The writer puts a rewritten block's attributes on a span around all of it, which is the same text
+ * in the same language. Only that move is forgiven: the attributes are then compared as they are.
  */
-function onBlock(rendered, source) {
-  const role = (name) => new RegExp(`^${name}: (\\S+)$`, 'm').exec(source)?.[1];
-  const roles = { v: role('vernacular'), a: role('analysis') };
-  const unwrapped = rendered
-    // A loose item's attributes are its paragraph's.
-    .replace(/<li((?: [^<>]*)+)>\n<p>/g, '<li>\n<p$1>')
-    .replace(
-      /<(p|li|td|th)((?: [^<>]*)?)><span ((?:[^<>"]|"[^"]*")*)>((?:(?!<\/?(?:p|li|td|th)[ >]).)*?)<\/span><\/\1>/g,
-      (all, tag, own, span, inner) => {
-        let depth = 0;
-        for (const [piece] of inner.matchAll(/<\/?span\b/g)) if ((depth += piece === '<span' ? 1 : -1) < 0) return all;
-        const list = [...(own.match(ATTRIBUTE) ?? []), ...span.match(ATTRIBUTE)];
-        return `<${tag} ${[...new Set(list)].join(' ')}>${inner}</${tag}>`;
-      },
-    );
-  return unwrapped.replace(/<(p|li|td|th) ([^<>]*)>/g, (_all, tag, text) => {
-    // A span writes `guid` and attributes of no HTML meaning as `data-` ones.
-    let list = text.match(ATTRIBUTE).map((a) => a.replace(/^data-/, '').replace(/^class="([va])"$/, (c, r) => (roles[r] ? `lang="${roles[r]}"` : c)));
-    const rtl = list.includes('lang="ar"');
-    list = list.filter((a) => !a.startsWith('style="font-family') && a !== 'dir="ltr"' && !(rtl && a === 'dir="rtl"'));
-    return list.length ? `<${tag} ${[...new Set(list)].join(' ')}>` : `<${tag}>`;
-  });
+function onBlock(source) {
+  return source
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('|')) {
+        return line.replace(/(\| *)(\[.*?\]\{[^{}]*\})(?= *\|)/g, (_all, bar, cell) => bar + endForm(cell));
+      }
+      const [, prefix, content] = /^((?: *(?:[-*>]|\d+\.|#{1,6}) +| *>)* *)(.*)$/.exec(line);
+      return prefix + endForm(content);
+    })
+    .join('\n');
 }
 
 /** The rendered HTML with attributes in a fixed order, so only what a reader sees is compared. */
 export function html(source) {
-  return onBlock(md.render(source), source).replace(/<(\w+)((?:\s+[^\s=>\/]+(?:="[^"]*")?)+)\s*(\/?)>/g, (_all, tag, attrs, slash) => {
+  return md
+    .render(onBlock(source))
+    .replace(/<(\w+)((?:\s+[^\s=>\/]+(?:="[^"]*")?)+)\s*(\/?)>/g, (_all, tag, attrs, slash) => {
       const list = attrs.match(/[^\s=>\/]+(?:="[^"]*")?/g).map((a) =>
         a.startsWith('class="') ? `class="${a.slice(7, -1).split(' ').sort().join(' ')}"` : a,
       );
