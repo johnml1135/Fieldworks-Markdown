@@ -438,3 +438,138 @@ test('a pick in a later column, before the grid has caught up, lands on that mor
     h.destroy();
   }
 });
+
+/** Puts the caret at `offset` and types at it, as a browser would after the cell's `keydown`. */
+function keyboard(h, el, offset) {
+  const sel = h.document.getSelection();
+  const place = (node, at) => {
+    const range = h.document.createRange();
+    range.setStart(node, at);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
+  el.focus();
+  place(el.firstChild ?? el, offset ?? el.textContent.length);
+  return (text) => {
+    for (const ch of text) {
+      el.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: ch, bubbles: true }));
+      const at = sel.anchorNode === el ? (sel.anchorOffset ? el.textContent.length : 0) : sel.anchorOffset;
+      const next = el.textContent.slice(0, at) + ch + el.textContent.slice(at);
+      el.textContent = next;
+      place(el.firstChild, at + 1);
+      el.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    }
+  };
+}
+
+test('typing after a joiner the cell shows goes into the morpheme, unless a mark is typed', () => {
+  for (const [tier, typed, shown, written] of [
+    ['mb', 'f', 'nyumbaf-', 'nyumbaf-'],
+    ['ge', 'q', 'houseq-', 'houseq-'],
+    ['mb', ' q', 'nyumba q-', 'nyumba.q-'],
+    ['mb', '-cd', 'nyumba--cd', 'nyumba-'],
+  ]) {
+    const { h, cell, morphs } = divide();
+    try {
+      // Divide first, so that the cells end with a joiner.
+      const first = cell('mb');
+      keyboard(h, first)('-umba');
+      first.blur();
+      h.clickButton(h.pmEl().querySelector('.fwmd-gloss-raw-toggle'));
+      h.clickButton(h.pmEl().querySelector('.fwmd-gloss-raw-toggle'));
+      const block = h.pmEl().querySelector('.fwmd-gloss');
+      const el = block.querySelector(`[data-fwmd-cell="${tier}"][data-word="0"][data-morph="0"]`);
+      keyboard(h, el)(typed);
+      assert.equal(el.textContent, shown, typed);
+      assert.equal(morphs()[0][tier], written, typed);
+      if (typed === '-cd') assert.equal(morphs()[1].mb, 'cd-');
+      else assert.equal(morphs().length, 2, typed);
+    } finally {
+      h.destroy();
+    }
+  }
+});
+
+test('a cell left empty gets back what it held when the person entered it', () => {
+  for (const tier of ['tx', 'mb', 'ge', 'ps']) {
+    const { h, cell, read } = divide();
+    try {
+      const before = h.editor.getText();
+      const el = cell(tier);
+      el.focus();
+      for (let n = el.textContent.length - 1; n >= 0; n--) {
+        el.textContent = el.textContent.slice(0, n);
+        el.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+      }
+      el.blur();
+      assert.equal(el.textContent, tier === 'tx' ? read().words[0].tx : read().words[0].morphs[0][tier], tier);
+      assert.equal(h.editor.getText(), before, tier);
+    } finally {
+      h.destroy();
+    }
+  }
+});
+
+test('a blur while the cell stays the active element rewrites nothing', () => {
+  const { h, cell, type, morphs, columns } = divide();
+  try {
+    const mb = cell('mb');
+    type(mb, 'ny-umba');
+    mb.dispatchEvent(new h.window.FocusEvent('blur'));
+    assert.equal(mb.textContent, 'ny-umba');
+    type(mb, 'ny-umbaz');
+    assert.deepEqual(morphs().map((m) => m.mb), ['ny-', 'umbaz']);
+    assert.equal(columns(), 1);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('a redraw from outside leaves the caret after the same letter of a divided cell', async () => {
+  for (const [typed, caret, column, at] of [
+    ['ny-umba', 7, 1, 4],
+    ['ny-umba', 3, 1, 0],
+    ['ny-umba', 2, 0, 2],
+    ['ny - umba', 7, 1, 2],
+  ]) {
+    const { h, cell } = divide();
+    try {
+      const mb = cell('mb');
+      mb.focus();
+      mb.textContent = typed;
+      mb.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+      const range = h.document.createRange();
+      range.setStart(mb.firstChild, caret);
+      h.document.getSelection().removeAllRanges();
+      h.document.getSelection().addRange(range);
+      h.editor.setText(h.editor.getText().replace('my', 'our'));
+      const active = h.document.activeElement;
+      assert.equal(active.getAttribute('data-morph'), String(column), typed);
+      assert.equal(h.document.getSelection().anchorOffset, at, `${typed} at ${caret}`);
+    } finally {
+      h.destroy();
+    }
+  }
+});
+
+test('a pick on another word leaves the caret after the same letter of a divided cell', async () => {
+  const h = mountTestEditor(EXAMPLE, { openPicker: async () => ({ gloss: 'mine' }) });
+  focusableCells(h);
+  try {
+    const block = h.pmEl().querySelector('.fwmd-gloss');
+    const mb = block.querySelector('[data-fwmd-cell="mb"][data-word="0"]');
+    mb.focus();
+    mb.textContent = 'ny-umba';
+    mb.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    const range = h.document.createRange();
+    range.setStart(mb.firstChild, 7);
+    h.document.getSelection().removeAllRanges();
+    h.document.getSelection().addRange(range);
+    h.clickButton(block.querySelector('.fwmd-flex-ge [data-word="1"]').parentElement.querySelector('.fwmd-flex-picker-btn'));
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    assert.equal(h.document.activeElement.textContent, 'umba');
+    assert.equal(h.document.getSelection().anchorOffset, 4);
+  } finally {
+    h.destroy();
+  }
+});

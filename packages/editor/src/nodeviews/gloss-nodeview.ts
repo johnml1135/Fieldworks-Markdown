@@ -30,6 +30,23 @@ interface SavedFocus {
   morphIdx?: number;
   freeIdx?: number;
   caretOffset?: number;
+  /** The caret was in a divided cell: where it was, as letters typed, whatever columns they land in. */
+  pieces?: { count: number; letters: number; next: boolean };
+}
+
+/** The letters of a morpheme's text: not the joiners, nor the spaces and the periods that replace them. */
+const lettersIn = (text: string): number => text.match(/[^-=.\s]/gu)?.length ?? 0;
+
+/** The offset in `text` just after its `count`th letter. */
+function offsetAfterLetters(text: string, count: number): number {
+  let offset = 0;
+  let seen = 0;
+  for (const ch of text) {
+    if (seen >= count) break;
+    seen += lettersIn(ch);
+    offset += ch.length;
+  }
+  return offset;
 }
 
 function getCaretOffsetIn(el: HTMLElement, doc: Document): number {
@@ -80,8 +97,13 @@ interface CellEntry {
   freeIdx: number;
   container: HTMLElement;
   wordEl: HTMLElement | null;
-  /** The model when typing in this `mb` cell began: each keystroke divides the morpheme from there. */
+  /**
+   * The model when typing in this cell began: each keystroke divides an `mb` morpheme from there, and a cell
+   * left blank goes back to it.
+   */
   base?: GlossModel;
+  /** The `-` or `=` the cell ended with when the person entered it; empty once they type a mark or remove it. */
+  joiner?: string;
 }
 
 const FREE_LABELS: Record<FreeTier['marker'], string> = {
@@ -120,6 +142,8 @@ export class GlossNodeView implements NodeView {
   private lastCommittedRaw: string;
   private lastEditable: boolean;
   private lastResolver: WsResolver;
+  private rendering = false;
+  private destroyed = false;
   private model: GlossModel | null = null;
   private rawHandle: HighlightedTextareaHandle | null = null;
   private rawTextarea: HTMLTextAreaElement | null = null;
@@ -314,13 +338,27 @@ export class GlossNodeView implements NodeView {
     }
     const entry = this.cells.find((c) => c.el === activeEl || c.el.contains(activeEl));
     if (!entry) return null;
+    const caretOffset = getCaretOffsetIn(entry.el, doc);
+    const d = this.divided;
+    let pieces: SavedFocus['pieces'];
+    if (d && entry.kind === 'mb' && entry.wordIdx === d.wordIdx && entry.morphIdx === d.morphIdx) {
+      const text = entry.el.textContent ?? '';
+      const before = text.slice(0, caretOffset);
+      pieces = {
+        count: d.added + 1,
+        letters: lettersIn(before),
+        // After a joiner the caret is at the start of the next morpheme.
+        next: /[-=]\s*$/u.test(before) && lettersIn(text.slice(caretOffset)) > 0,
+      };
+    }
     return {
       mode: 'cell',
       kind: entry.kind,
       wordIdx: entry.wordIdx,
       morphIdx: this.modelMorph(entry.wordIdx, entry.morphIdx),
       freeIdx: entry.freeIdx,
-      caretOffset: getCaretOffsetIn(entry.el, doc),
+      caretOffset,
+      ...(pieces ? { pieces } : {}),
     };
   }
 
@@ -345,8 +383,35 @@ export class GlossNodeView implements NodeView {
         ) ??
         this.cells.find((c) => c.kind === saved.kind && c.wordIdx === saved.wordIdx) ??
         this.cells[0];
+      if (saved.pieces) {
+        this.restoreInPieces(saved, saved.pieces, doc);
+        return;
+      }
       target.el.focus();
       setCaretOffsetIn(target.el, saved.caretOffset ?? (target.el.textContent ?? '').length, doc);
+    }
+  }
+
+  /** Puts the caret after the same letter, in whichever of the divided cell's columns now holds it. */
+  private restoreInPieces(saved: SavedFocus, pieces: NonNullable<SavedFocus['pieces']>, doc: Document): void {
+    const columns = this.cells.filter(
+      (c) =>
+        c.kind === 'mb' &&
+        c.wordIdx === saved.wordIdx &&
+        c.morphIdx >= saved.morphIdx! &&
+        c.morphIdx < saved.morphIdx! + pieces.count,
+    );
+    let { letters, next } = pieces;
+    for (const [i, cell] of columns.entries()) {
+      const text = cell.el.textContent ?? '';
+      const here = lettersIn(text);
+      if (i === columns.length - 1 || letters < here || (letters === here && !next)) {
+        cell.el.focus();
+        setCaretOffsetIn(cell.el, offsetAfterLetters(text, letters), doc);
+        return;
+      }
+      if (letters === here) next = false;
+      letters -= here;
     }
   }
 
@@ -361,7 +426,10 @@ export class GlossNodeView implements NodeView {
     this.rawHandle = null;
     this.rawTextarea = null;
     this.invalidNoteEl = null;
+    // Removing the focused cell fires its `blur`, which is not the person leaving it.
+    this.rendering = true;
     this.bodyEl.textContent = '';
+    this.rendering = false;
 
     const raw = String(this.node.attrs.raw || '');
     const parsed = parseGlossTiers(raw, this.lastResolver.defaults);
@@ -711,10 +779,20 @@ export class GlossNodeView implements NodeView {
       this.dom.querySelectorAll('.is-active').forEach((el) => el.classList.remove('is-active'));
       if (wordEl) wordEl.classList.add('is-sandbox');
       container.classList.add('is-active');
+      // Kept when the window gives the focus back.
+      if (kind === 'mb' || kind === 'ge' || kind === 'ps') {
+        entry.joiner ??= /[-=]$/.exec(span.textContent ?? '')?.[0] ?? '';
+      }
     });
 
     span.addEventListener('blur', () => {
+      // The window lost the focus, not the cell: the text, the caret and what typing started from all stay.
+      if (doc.activeElement === span || this.rendering || this.destroyed) return;
+      if (entry.base && (span.textContent ?? '').trim() === '' && this.applyEdit(() => {}, entry.base)) {
+        this.setDivided(entry, 0);
+      }
       entry.base = undefined;
+      entry.joiner = undefined;
       if (this.divided) {
         // Not now: rebuilding the grid here would take away the cell that is getting the focus.
         setTimeout(() => {
@@ -740,6 +818,7 @@ export class GlossNodeView implements NodeView {
     span.addEventListener('paste', (e) => {
       e.preventDefault();
       const plain = (e.clipboardData?.getData('text/plain') ?? '').replace(/[\r\n]+/g, ' ');
+      if (!/^\s*[-=]/u.test(plain)) this.stepInsideJoiner(entry);
       const sel = doc.getSelection();
       if (sel && sel.rangeCount > 0) {
         const range = sel.getRangeAt(0);
@@ -760,7 +839,15 @@ export class GlossNodeView implements NodeView {
       this.handleCellInput(entry, span.textContent ?? '');
     });
 
+    span.addEventListener('compositionstart', () => this.stepInsideJoiner(entry));
+
     span.addEventListener('keydown', (e) => {
+      const shortcut = e.metaKey || (e.ctrlKey && !e.altKey);
+      if (e.key === '-' || e.key === '=') {
+        if (!shortcut && entry.joiner !== undefined) entry.joiner = '';
+      } else if (e.key.length === 1 && e.key !== ' ' && !shortcut) {
+        this.stepInsideJoiner(entry);
+      }
       // Leaving a divided morpheme builds its columns first, then moves on from the same cell.
       let from = entry;
       if (this.divided && ['Enter', 'Tab', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
@@ -796,15 +883,35 @@ export class GlossNodeView implements NodeView {
     return span;
   }
 
+  /**
+   * A cell can end with a joiner (`go=`). What a person types there, without typing a mark, belongs to the
+   * morpheme, so the caret moves back before the joiner, and so does any space typed since.
+   */
+  private stepInsideJoiner(entry: CellEntry): void {
+    const { el, joiner } = entry;
+    if (!joiner) return;
+    const doc = this.view.dom.ownerDocument;
+    const text = el.textContent ?? '';
+    const kept = text.trimEnd();
+    const sel = doc.getSelection();
+    if (!kept.endsWith(joiner) || !sel?.isCollapsed || getCaretOffsetIn(el, doc) !== text.length) return;
+    const head = kept.slice(0, -joiner.length) + text.slice(kept.length);
+    el.textContent = head + joiner;
+    setCaretOffsetIn(el, head.length, doc);
+  }
+
   private handleCellInput(entry: CellEntry, rawValue: string): void {
     const { kind, wordIdx, morphIdx, freeIdx } = entry;
+    if (entry.joiner && !rawValue.trimEnd().endsWith(entry.joiner)) entry.joiner = '';
+    // A blank free translation is kept: it is a line a person may empty.
+    if (kind !== 'free') entry.base ??= this.model ?? undefined;
     if (kind !== 'free' && rawValue.trim() === '') {
-      // Blur puts the previous value back; a morpheme divided on the way here is made whole again.
+      // Leaving puts back what the cell held; a morpheme divided on the way here is made whole at once.
       if (this.divided && entry.base && this.applyEdit(() => {}, entry.base)) this.setDivided(entry, 0);
       return;
     }
     if (kind === 'mb') {
-      const base = (entry.base ??= this.model ?? undefined);
+      const { base } = entry;
       if (!base) return;
       if (this.applyEdit((model) => splitMorphCell(model, wordIdx, morphIdx, rawValue), base)) {
         this.setDivided(entry, this.model!.words[wordIdx].morphs.length - base.words[wordIdx].morphs.length);
@@ -894,8 +1001,6 @@ export class GlossNodeView implements NodeView {
     const resolverChanged = resolver !== this.lastResolver;
     this.lastResolver = resolver;
 
-    // A change from elsewhere, such as Undo, has its own columns.
-    if (nextRaw !== this.lastCommittedRaw) this.divided = null;
     if (nextRaw !== this.lastCommittedRaw || editableChanged || resolverChanged) {
       this.lastCommittedRaw = nextRaw;
       if (this.rawHandle && !editableChanged && nextRaw !== this.rawHandle.getValue()) {
@@ -903,6 +1008,7 @@ export class GlossNodeView implements NodeView {
         if (!this.rawMode && reparsed.ok) {
           this.renderBody();
         } else {
+          this.divided = null;
           this.rawHandle.setValue(nextRaw);
           this.syncRawValidity(nextRaw, reparsed);
         }
@@ -956,6 +1062,7 @@ export class GlossNodeView implements NodeView {
   }
 
   destroy(): void {
+    this.destroyed = true;
     this.dom.removeEventListener('focusin', this.onDomFocusIn);
     this.view.dom?.removeEventListener?.('focusin', this.onViewFocusIn);
     if (focusedGlossViews.get(this.view) === this) {
