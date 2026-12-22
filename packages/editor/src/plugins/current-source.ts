@@ -41,6 +41,7 @@ interface ActiveWidgetController {
   owner: symbol;
   commit: (preserveFocus?: boolean) => boolean;
   restoreFocus: (snapshot: FocusSnapshot) => void;
+  focus: (offset: number) => void;
   setEditable: (editable: boolean) => void;
   destroy: () => void;
 }
@@ -121,6 +122,14 @@ export function commitCurrentSourceOnView(
   const ctrl = activeWidgets.get(view);
   if (!ctrl) return true;
   return ctrl.commit(options.preserveFocus ?? false);
+}
+
+/**
+ * Puts the caret in the source box. In Current mode the keyboard must not stay in the document: the block is
+ * hidden there, and typing over a gloss or another block shown as one unit replaces all of it.
+ */
+export function focusCurrentSource(view: EditorView, offset = 0): void {
+  activeWidgets.get(view)?.focus(offset);
 }
 
 function getBlockMarkdown(node: PmNode, serialized: SerializePrev | null): string {
@@ -389,6 +398,11 @@ export function currentSourcePlugin(
                 hlHandle.autoSize();
                 hlHandle.syncScroll();
               },
+              focus(offset) {
+                const at = Math.max(0, Math.min(hlHandle.textarea.value.length, offset));
+                hlHandle.textarea.focus();
+                hlHandle.textarea.setSelectionRange(at, at);
+              },
               setEditable(editable) {
                 hlHandle.setReadOnly(!editable);
               },
@@ -453,6 +467,20 @@ export function currentSourcePlugin(
         }
       });
       return {
+        update(current, prevState) {
+          // Clicking or arrowing onto a block shown as one unit selects all of it.
+          const { selection } = current.state;
+          if (!(selection instanceof NodeSelection) || selection.eq(prevState.selection)) return;
+          const block = currentSourcePluginKey.getState(current.state)?.activeBlock?.node;
+          // A click gives the document the focus only after it has selected.
+          setTimeout(() => {
+            // The same click can then move the selection within the block, so compare blocks.
+            const ps = currentSourcePluginKey.getState(current.state);
+            if (ps?.mode === 'current' && ps.activeBlock?.node === block && current.hasFocus()) {
+              focusCurrentSource(current);
+            }
+          }, 0);
+        },
         destroy() {
           unsub?.();
           const ctrl = activeWidgets.get(editorView);

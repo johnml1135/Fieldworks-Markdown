@@ -1350,3 +1350,149 @@ test('a gloss cell keeps its caret through a window switch and a redraw, and typ
     await close();
   }
 });
+
+const UNIT_DOC = [
+  '---',
+  'fwmd: 1',
+  'vernacular: swh',
+  'analysis: en',
+  '---',
+  '',
+  'intro',
+  '',
+  '```{.gloss}',
+  '\\tx abcd',
+  '\\mb ab -cd',
+  '\\ge house -PL',
+  '```',
+  '',
+  '<div>hi</div>',
+  '',
+  '![cap](x.png)',
+  '',
+  '{lang=fr}',
+  'bonjour',
+  '',
+  'end',
+  '',
+].join('\n');
+
+test('Current mode takes the keyboard, so typing never replaces a block; a leading joiner stays first', { skip: skipReason }, async () => {
+  const file = join(tmpDir, 'units.html');
+  writeFileSync(file, buildHarnessHtml({ text: UNIT_DOC }));
+  const url = pathToFileURL(file).href;
+  const run = async (body) => {
+    const { page, close } = await openPage(browserWsUrl, url, 1120, 820);
+    const tools = {
+      page,
+      wait: () => new Promise((r) => setTimeout(r, 120)),
+      // A real click, on the middle or the left edge of an element.
+      async click(selector, at = 'middle') {
+        const { x, y } = await page.eval(`
+          const el = document.querySelector(${JSON.stringify(selector)});
+          el.scrollIntoView({ block: 'center' });
+          const r = el.getBoundingClientRect();
+          return { x: ${at === 'start'} ? r.x + 1 : r.x + r.width / 2, y: r.y + r.height / 2 };
+        `);
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+        }
+        await tools.wait();
+      },
+      async mode(name) {
+        await page.eval(`
+          [...document.querySelectorAll('.fwmd-mode-btn')].find((b) => b.textContent.startsWith('${name}')).setAttribute('data-pick', '');
+        `);
+        await tools.click('.fwmd-mode-btn[data-pick]');
+        await page.eval(`document.querySelector('[data-pick]').removeAttribute('data-pick');`);
+      },
+      async type(text) {
+        for (const ch of text) {
+          await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch });
+          await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
+        }
+        await tools.wait();
+      },
+      focused: () => page.eval('return document.activeElement.className;'),
+      async text() {
+        return page.eval(`
+          window.__sent = window.__sent.filter((m) => m.type !== 'flushDone');
+          window.postMessage({ type: 'flushRequest', id: 1 }, '*');
+          await new Promise((r) => setTimeout(r, 50));
+          return window.__sent.find((m) => m.type === 'flushDone').text;
+        `);
+      },
+    };
+    try {
+      await body(tools);
+      assert.deepEqual(await page.eval('return window.__errors;'), []);
+    } finally {
+      await close();
+    }
+  };
+  const cell = (tier, morph = 0) => `[data-fwmd-cell="${tier}"][data-word="0"][data-morph="${morph}"]`;
+
+  // From each place: Current, type, Rich, type. Nothing that was there goes away.
+  for (const start of [cell('ge'), '.fwmd-gloss-num', '.fwmd-raw-html', '.fwmd-caption', '.fwmd-attr-line']) {
+    await run(async ({ click, mode, type, focused, text }) => {
+      await click(start);
+      await mode('Cur');
+      assert.match(await focused(), /fwmd-current-source-input/, start);
+      await type('Z');
+      await mode('Rich');
+      await type('Y');
+      const now = await text();
+      assert.match(now, /Z/, start);
+      const kept = now.replace(/[ZY]/g, '').replace(/[ \t]+/g, ' ');
+      for (const part of ['\\mb ab -cd', '<div>hi</div>', 'x.png', '{lang=fr}', 'bonjour', 'end']) {
+        assert.ok(kept.includes(part), `${start}: ${part} is gone from ${JSON.stringify(now)}`);
+      }
+    });
+  }
+
+  // The source box opens at the cell's place, and Rich goes back into the cell.
+  await run(async ({ page, click, mode, type, text }) => {
+    // The click lands in the middle of the word; End puts the caret after it.
+    await click(cell('ge'));
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35 });
+    await mode('Cur');
+    await type('Z');
+    await mode('Rich');
+    await type('Y');
+    assert.match((await text()).replace(/ +/g, ' '), /\\ge houseZY -PL/);
+  });
+
+  // In Current mode, a click on another block shown as one unit opens its source.
+  for (const other of ['.fwmd-gloss-num', '.fwmd-raw-html']) {
+    await run(async ({ click, mode, type, focused, text }) => {
+      await click('.fwmd-pm p');
+      await mode('Cur');
+      await click(other);
+      assert.match(await focused(), /fwmd-current-source-input/, other);
+      await type('Z');
+      const now = await text();
+      assert.ok(now.includes('<div>hi</div>') && now.includes('\\ge house -PL'), JSON.stringify(now));
+    });
+  }
+
+  await run(async ({ page, click, type, text }) => {
+    await click(cell('ge', 1), 'start');
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 });
+    await type('q');
+    assert.match((await text()).replace(/ +/g, ' '), /\\ge house -qPL/);
+  });
+
+  // Undo in an emptied cell brings the word back with the caret after it.
+  await run(async ({ page, click, type, text }) => {
+    await click(cell('ge'));
+    const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+      await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode, modifiers });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, windowsVirtualKeyCode, modifiers });
+    };
+    await press('End', 'End', 35);
+    for (let i = 0; i < 'house'.length; i++) await press('Backspace', 'Backspace', 8);
+    await press('z', 'KeyZ', 90, 2);
+    await type('Q');
+    assert.match((await text()).replace(/ +/g, ' '), /\\ge houseQ -PL/);
+  });
+});

@@ -105,6 +105,8 @@ interface CellEntry {
   base?: GlossModel;
   /** The `-` or `=` the cell ended with when the person entered it; empty once they type a mark or remove it. */
   joiner?: string;
+  /** The same for the one it started with. */
+  lead?: string;
 }
 
 const FREE_LABELS: Record<FreeTier['marker'], string> = {
@@ -415,7 +417,8 @@ export class GlossNodeView implements NodeView {
       wordIdx: entry.wordIdx,
       morphIdx: this.modelMorph(entry.wordIdx, entry.morphIdx),
       freeIdx: entry.freeIdx,
-      caretOffset,
+      // From a cell left empty, as before an Undo, the caret goes to the end of what comes back.
+      caretOffset: (entry.el.textContent ?? '').trim() ? caretOffset : undefined,
       ...(pieces ? { pieces } : {}),
     };
   }
@@ -836,6 +839,7 @@ export class GlossNodeView implements NodeView {
       // Kept when the window gives the focus back.
       if (kind === 'mb' || kind === 'ge' || kind === 'ps') {
         entry.joiner ??= /[-=]$/.exec(span.textContent ?? '')?.[0] ?? '';
+        entry.lead ??= /^[-=]/.exec(span.textContent ?? '')?.[0] ?? '';
       }
     });
 
@@ -847,6 +851,7 @@ export class GlossNodeView implements NodeView {
       }
       entry.base = undefined;
       entry.joiner = undefined;
+      entry.lead = undefined;
       if (this.divided) {
         // Not now: rebuilding the grid here would take away the cell that is getting the focus.
         setTimeout(() => {
@@ -872,7 +877,8 @@ export class GlossNodeView implements NodeView {
     span.addEventListener('paste', (e) => {
       e.preventDefault();
       const plain = (e.clipboardData?.getData('text/plain') ?? '').replace(/[\r\n]+/g, ' ');
-      if (!/^\s*[-=]/u.test(plain)) this.stepInsideJoiner(entry);
+      // A pasted mark on the side facing the joiner divides the morpheme.
+      this.stepInsideJoiners(entry, !/[-=]\s*$/u.test(plain), !/^\s*[-=]/u.test(plain));
       const sel = doc.getSelection();
       if (sel && sel.rangeCount > 0) {
         const range = sel.getRangeAt(0);
@@ -893,14 +899,18 @@ export class GlossNodeView implements NodeView {
       this.handleCellInput(entry, span.textContent ?? '');
     });
 
-    span.addEventListener('compositionstart', () => this.stepInsideJoiner(entry));
+    span.addEventListener('compositionstart', () => this.stepInsideJoiners(entry));
 
     span.addEventListener('keydown', (e) => {
       const shortcut = e.metaKey || (e.ctrlKey && !e.altKey);
       if (e.key === '-' || e.key === '=') {
-        if (!shortcut && entry.joiner !== undefined) entry.joiner = '';
+        if (!shortcut && entry.joiner !== undefined) {
+          const before = (span.textContent ?? '').slice(0, getCaretOffsetIn(span, doc));
+          if (before.trim()) entry.joiner = '';
+          else entry.lead = '';
+        }
       } else if (e.key.length === 1 && e.key !== ' ' && !shortcut) {
-        this.stepInsideJoiner(entry);
+        this.stepInsideJoiners(entry);
       }
       // Leaving a divided morpheme builds its columns first, then moves on from the same cell.
       let from = entry;
@@ -938,25 +948,32 @@ export class GlossNodeView implements NodeView {
   }
 
   /**
-   * A cell can end with a joiner (`go=`). What a person types there, without typing a mark, belongs to the
-   * morpheme, so the caret moves back before the joiner, and so does any space typed since.
+   * A cell can start or end with a joiner (`-FV`, `go=`). What a person types outside it, without typing a
+   * mark, belongs to the morpheme, so the caret moves inside the joiner, and so does any space typed since.
    */
-  private stepInsideJoiner(entry: CellEntry): void {
-    const { el, joiner } = entry;
-    if (!joiner) return;
+  private stepInsideJoiners(entry: CellEntry, atStart = true, atEnd = true): void {
+    const { el, joiner, lead } = entry;
     const doc = this.view.dom.ownerDocument;
     const text = el.textContent ?? '';
+    if (!doc.getSelection()?.isCollapsed) return;
+    const caret = getCaretOffsetIn(el, doc);
+    const inner = text.trimStart();
     const kept = text.trimEnd();
-    const sel = doc.getSelection();
-    if (!kept.endsWith(joiner) || !sel?.isCollapsed || getCaretOffsetIn(el, doc) !== text.length) return;
-    const head = kept.slice(0, -joiner.length) + text.slice(kept.length);
-    el.textContent = head + joiner;
-    setCaretOffsetIn(el, head.length, doc);
+    if (atEnd && joiner && kept.endsWith(joiner) && caret === text.length) {
+      const head = kept.slice(0, -joiner.length) + text.slice(kept.length);
+      el.textContent = head + joiner;
+      setCaretOffsetIn(el, head.length, doc);
+    } else if (atStart && lead && inner.startsWith(lead) && !text.slice(0, caret).trim() && caret <= text.length - inner.length) {
+      const spaces = text.slice(0, text.length - inner.length);
+      el.textContent = lead + spaces + inner.slice(lead.length);
+      setCaretOffsetIn(el, lead.length + spaces.length, doc);
+    }
   }
 
   private handleCellInput(entry: CellEntry, rawValue: string): void {
     const { kind, wordIdx, morphIdx, freeIdx } = entry;
     if (entry.joiner && !rawValue.trimEnd().endsWith(entry.joiner)) entry.joiner = '';
+    if (entry.lead && !rawValue.trimStart().startsWith(entry.lead)) entry.lead = '';
     // A blank free translation is kept: it is a line a person may empty.
     if (kind !== 'free') entry.base ??= this.model ?? undefined;
     if (kind !== 'free' && rawValue.trim() === '') {

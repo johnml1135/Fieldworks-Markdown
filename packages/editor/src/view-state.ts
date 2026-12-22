@@ -337,6 +337,27 @@ function visibleBlocks(ctx: ViewStateContext): { from: number; to: number }[] {
   return [{ from: lineIndex.normToOrig(from), to: lineIndex.normToOrig(to) }];
 }
 
+/** Where in the Current source box the text offset `md` is; 0 when it is not in that box's block. */
+export function currentSourceOffset(ctx: ViewStateContext, md: number): number {
+  const block = currentSourcePluginKey.getState(ctx.view.state)?.activeBlock;
+  if (!block) return 0;
+  const { lineIndex } = ctx.serialized;
+  const at = lineIndex.origToNorm(md) - normStart(ctx.serialized, block.pos);
+  const origin = ctx.serialized.origins.get(block.node);
+  return at >= 0 && at <= (origin?.raw.length ?? 0) ? at : 0;
+}
+
+/** The position of the block that holds the focused cell, caption or box. */
+export function focusedBlockPos(view: EditorView): number | null {
+  const active = view.dom.ownerDocument.activeElement;
+  if (!active || active === view.dom || !view.dom.contains(active)) return null;
+  let found: number | null = null;
+  view.state.doc.forEach((node, pos) => {
+    if (node.type.name !== 'front_matter' && view.nodeDOM(pos)?.contains(active)) found = pos;
+  });
+  return found;
+}
+
 export function readViewState(ctx: ViewStateContext): EditorViewState | null {
   if (ctx.mode === 'source' && ctx.sourceTextarea) return sourceViewState(ctx.sourceTextarea, ctx.text);
   const nested = surfaceSelection(ctx);
