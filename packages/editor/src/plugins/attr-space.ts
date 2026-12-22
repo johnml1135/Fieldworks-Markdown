@@ -156,6 +156,18 @@ function pastSpace(state: EditorState): TextSelection | null {
   return marks ? TextSelection.create(state.doc, selection.$cursor.end()) : null;
 }
 
+/**
+ * An input method is aborted when the text it composes moves. Before it starts, a caret after a `{...}` at
+ * the end of its block goes ahead of it, where that text belongs.
+ */
+function beforeComposing(state: EditorState): Transaction | null {
+  const { selection } = state;
+  if (!(selection instanceof TextSelection) || !selection.$cursor) return null;
+  const { parent, parentOffset, nodeBefore, pos } = selection.$cursor;
+  if (parentOffset !== parent.content.size || nodeBefore?.type.name !== 'attr_space') return null;
+  return state.tr.setSelection(TextSelection.create(state.doc, pos - nodeBefore.nodeSize));
+}
+
 export function attrSpacePlugin(): Plugin {
   return new Plugin({
     appendTransaction(trs, _before, after) {
@@ -173,6 +185,11 @@ export function attrSpacePlugin(): Plugin {
           if (event.key !== 'Enter' || !view.editable) return false;
           const past = pastSpace(view.state);
           if (past) view.dispatch(view.state.tr.setSelection(past));
+          return false;
+        },
+        compositionstart(view) {
+          const tr = view.editable ? beforeComposing(view.state) : null;
+          if (tr) view.dispatch(tr);
           return false;
         },
       },

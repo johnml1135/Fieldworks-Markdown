@@ -1186,3 +1186,62 @@ test('revealRange from source mode with focus: false leaves the focus where it w
     await close();
   }
 });
+
+// An input method (Tamil, Keyman) is aborted when the text it composes moves, so it must be typed where it stays.
+test('composing at the end of a text with a {...} puts the text before it, and nothing moves', { skip: skipReason }, async () => {
+  const sources = {
+    paragraph: 'Bonjour {lang=fr}\n',
+    item: '- Bonjour {lang=fr}\n',
+    cell: '| h |\n| --- |\n| Bonjour {lang=fr} |\n',
+  };
+  for (const [name, source] of Object.entries(sources)) {
+    const file = join(tmpDir, 'compose.html');
+    writeFileSync(file, buildHarnessHtml({ text: source }));
+    const { page, close } = await openPage(browserWsUrl, pathToFileURL(file).href, 900, 600);
+    try {
+      const point = await page.eval(`
+        const marked = document.querySelector('.fwmd-attr-space');
+        const block = marked.parentElement;
+        // the text node an input method should be composing in
+        window.__text = marked.previousSibling;
+        window.__ends = 0;
+        document.addEventListener('compositionend', () => window.__ends++, true);
+        const r = marked.getBoundingClientRect();
+        return { x: r.right + 4, y: r.top + r.height / 2 };
+      `);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await page.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+      }
+      const text = async () => {
+        await new Promise((r) => setTimeout(r, 60));
+        return page.eval(`
+          window.__sent.length = 0;
+          window.postMessage({ type: 'flushRequest', id: 1 }, '*');
+          await new Promise((r) => setTimeout(r, 30));
+          return window.__sent.find((m) => m.type === 'flushDone').text;
+        `);
+      };
+      await text();
+      for (const part of ['n', 'ni', 'நி']) {
+        await page.send('Input.imeSetComposition', { text: part, selectionStart: part.length, selectionEnd: part.length });
+        await text();
+        // text typed anywhere else would have to be moved, which aborts a real input method
+        const where = await page.eval('return window.__text?.isConnected ? window.__text.data : null;');
+        assert.equal(where, `Bonjour${part}`, name);
+      }
+      await page.send('Input.insertText', { text: 'நி' });
+      const composed = source.replace('Bonjour', 'Bonjourநி');
+      assert.equal(await text(), composed, name);
+      assert.equal(await page.eval('return window.__ends;'), 1, name);
+      for (const [key, expected] of [['z', source], ['y', composed]]) {
+        for (const type of ['keyDown', 'keyUp']) {
+          const vk = key.toUpperCase().charCodeAt(0);
+          await page.send('Input.dispatchKeyEvent', { type, key, code: `Key${key.toUpperCase()}`, windowsVirtualKeyCode: vk, modifiers: 2 });
+        }
+        assert.equal(await text(), expected, `${name}: Ctrl+${key.toUpperCase()}`);
+      }
+    } finally {
+      await close();
+    }
+  }
+});
