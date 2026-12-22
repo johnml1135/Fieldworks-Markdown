@@ -8,8 +8,9 @@ import { closeHistory, redo, undo } from 'prosemirror-history';
 import { toggleHeaderRow } from 'prosemirror-tables';
 import { NodeSelection, TextSelection } from 'prosemirror-state';
 
-import { toggleBlockquote, toggleBulletList, toggleCodeBlock } from '../dist/index.js';
+import { toggleBlockquote, toggleBulletList, toggleOrderedList, toggleCodeBlock } from '../dist/index.js';
 
+import { markedBlocks } from '../dist/line-attrs.js';
 import { open } from './_operate.mjs';
 import MarkdownIt from 'markdown-it';
 import fwmd from 'markdown-it-fwmd';
@@ -379,6 +380,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
       // the edit is one Undo step, apart from the loading of the file
       view.dispatch(closeHistory(view.state.tr));
       act({
+        h,
         view,
         at,
         block,
@@ -479,13 +481,133 @@ describe('a {...} line follows the block it marks (#97)', () => {
       '{#k lang=fr}\n| un |\n| --- |\n| c |\n\nfin\n\n{lang=fr}\n\n| un |\n| --- |\n| c |',
     ));
 
+  /** The word at the end of its block, deleted one character at a time. */
+  const backspaces = (e, word) => {
+    e.end(word);
+    for (let i = 0; i < word.length; i++) {
+      const { from } = e.view.state.selection;
+      e.view.dispatch(e.view.state.tr.delete(from - 1, from));
+    }
+  };
+
+  test('a paragraph emptied by single deletes leaves the block below alone, on screen and when saved', () => {
+    const h = open(`${L}\nun\n\nfin`);
+    try {
+      const { view } = h;
+      for (let at = 3; at > 1; at--) view.dispatch(view.state.tr.delete(at, at + 1));
+      assert.equal(h.text(), 'fin');
+      assert.deepEqual(markedBlocks(view.state.doc), []);
+      assert.equal(view.state.doc.firstChild.attrs.lang, 'fr', 'the empty paragraph is still French');
+      h.editor.setText(`autre\n\n${h.text()}`);
+      assert.equal(h.text(), 'autre\n\nfin', 'an outside change is applied as given');
+    } finally {
+      h.destroy();
+    }
+  });
+
+  /** Changes what a box holds and leaves it, as a person would. */
+  const fill = (e, selector, value) => {
+    const box = e.h.pmEl().querySelector(selector);
+    const event = (name) => new box.ownerDocument.defaultView.Event(name, { bubbles: true });
+    box.focus();
+    box.textContent = value;
+    box.dispatchEvent(event('input'));
+    box.dispatchEvent(event('blur'));
+  };
+  const inSource = (e, word, next) => {
+    e.start(word);
+    e.h.editor.setMode('current');
+    const box = e.h.container.querySelector('.fwmd-current-source-input');
+    e.h.typeIn(box, box.value.replace(word, next));
+    e.h.editor.setMode('rich');
+  };
+  const put = (e, type, node) => {
+    const { pos, node: old } = e.block(type);
+    e.view.dispatch(e.view.state.tr.replaceRangeWith(pos, pos + old.nodeSize, node));
+  };
+  const gloss = '```{.gloss}\n\\tx  mwana\n\\mb  mw-ana\n\\ge  CL1-child\n\\ps  n-n\n```';
+
+  const inPlace = [
+    ['a gloss cell edited', `${L}\n${gloss}\n\nfin`, (e) => fill(e, '.fwmd-flex-tx .fwmd-flex-cell-input', 'nyumba'), `${L}\n${gloss.replace('mwana', 'nyumba').replace('mw-ana', 'mw-  ana').replace('CL1-child', 'CL1- child').replace('n-n', 'n-   n')}\n\nfin`],
+    ['a gloss edited as source', `${L}\n${gloss}\n\nfin`, (e) => {
+      e.h.pmEl().querySelector('.fwmd-gloss-raw-toggle').click();
+      const box = e.h.pmEl().querySelector('.fwmd-gloss textarea');
+      e.h.typeIn(box, box.value.replace('mwana', 'nyumba'));
+      box.dispatchEvent(new box.ownerDocument.defaultView.Event('blur', { bubbles: true }));
+    }, `${L}\n${gloss.replace('mwana', 'nyumba')}\n\nfin`],
+    ['a gloss edited in Current mode', `${L}\n${gloss}\n\nfin`, (e) => {
+      e.node('gloss_block');
+      e.h.editor.setMode('current');
+      const box = e.h.container.querySelector('.fwmd-current-source-input');
+      e.h.typeIn(box, box.value.replace('mwana', 'nyumba'));
+      e.h.editor.setMode('rich');
+    }, `${L}\n${gloss.replace('mwana', 'nyumba')}\n\nfin`],
+    ['a paragraph edited in Current mode', `${L}\nun deux\n\nfin`, (e) => inSource(e, 'deux', 'trois'), `${L}\nun trois\n\nfin`],
+    ['a heading edited in Current mode', `${F}\n# un deux\n\nfin`, (e) => inSource(e, 'deux', 'trois'), `${F}\n# un trois\n\nfin`],
+    ['a list edited in Current mode', `${L}\n- un deux\n- b\n\nfin`, (e) => inSource(e, 'deux', 'trois'), `${L}\n- un trois\n- b\n\nfin`],
+    ['a gloss given new attributes', `${L}\n${gloss}\n\nfin`, (e) => {
+      const { pos, node } = e.block('gloss_block');
+      e.view.dispatch(e.view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, raw: '\\tx  a' }));
+    }, `${L}\n\`\`\`{.gloss}\n\\tx  a\n\`\`\`\n\nfin`],
+    ['a paragraph replaced by another', `${L}\nun\n\nfin`, (e) => {
+      const { schema } = e.view.state;
+      put(e, 'paragraph', schema.nodes.paragraph.create(null, schema.text('deux')));
+    }, `${L}\ndeux\n\nfin`],
+    ['--- typed over the only letter', `${L}\nx\n\nfin`, (e) => {
+      e.text('x');
+      for (const c of '--- ') {
+        const { from, to } = e.view.state.selection;
+        if (!e.view.someProp('handleTextInput', (f) => f(e.view, from, to, c))) e.insert(c);
+      }
+    }, `${L}\n---\n\nfin`],
+    ['a list made numbered', `${L}\n- un`, (e) => (e.start('un'), toggleOrderedList()(e.view.state, e.view.dispatch)), `${L}\n1. un`],
+    ['a picture in a marked paragraph given a caption', `${L}\nun ![a](x.png)`, (e) => {
+      const { pos, node } = e.block('image');
+      e.view.dispatch(e.view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, alt: 'b' }));
+    }, `${L}\nun ![b](x.png)`],
+    ['the only block deleted', `${L}\nun`, (e) => e.remove('paragraph'), ''],
+    ['a marked paragraph pasted into an empty cell', `${F}\nun\n\n| h |\n| --- |\n| x |`, (e) => {
+      e.text('un');
+      const clip = e.copy();
+      e.view.dispatch(e.view.state.tr.deleteSelection());
+      e.text('x');
+      e.key('Backspace');
+      e.paste(clip);
+    }, '| h |\n| --- |\n| [un]{lang=fr} |'],
+    ['a marked paragraph node pasted into an empty cell', `${F}\nun\n\n| h |\n| --- |\n| x |`, (e) => {
+      e.node('paragraph');
+      const clip = e.copy();
+      e.text('x');
+      e.key('Backspace');
+      e.paste(clip);
+    }, `${F}\nun\n\n| h |\n| --- |\n| [un]{lang=fr} |`],
+    ['two marked paragraphs made a list', `{#a lang=fr}\nun\n\n{#b lang=de}\ndeux\n\nfin`, (e) => {
+      e.select(e.at('un'), e.at('deux') + 4);
+      toggleBulletList()(e.view.state, e.view.dispatch);
+    }, '- [un]{#a lang=fr}\n- [deux]{#b lang=de}\n\nfin'],
+    ['two marked paragraphs made a numbered list', `{#a lang=fr}\nun\n\n{#b lang=de}\ndeux`, (e) => {
+      e.select(e.at('un'), e.at('deux') + 4);
+      toggleOrderedList()(e.view.state, e.view.dispatch);
+    }, '1. [un]{#a lang=fr}\n2. [deux]{#b lang=de}'],
+    ['a plain and a marked paragraph made a list', `un\n\n{#b lang=de}\ndeux`, (e) => {
+      e.select(e.at('un'), e.at('deux') + 4);
+      toggleBulletList()(e.view.state, e.view.dispatch);
+    }, '- un\n- [deux]{#b lang=de}'],
+    ['two marked paragraphs quoted', `{#a lang=fr}\nun\n\n{#b lang=de}\ndeux`, (e) => {
+      e.select(e.at('un'), e.at('deux') + 4);
+      toggleBlockquote()(e.view.state, e.view.dispatch);
+    }, '> {#a lang=fr}\n>\n> un\n>\n> {#b lang=de}\n>\n> deux'],
+  ];
+  for (const [name, source, act, expected] of inPlace) {
+    test(name, () => follows(source, act, expected));
+  }
+
   const cases = [
     ['emptied in one edit', `${L}\nun deux\n\nfin`, (e) => (e.text('un deux'), e.key('Delete')), 'fin'],
     ['emptied by single Backspaces and typed in again', `${L}\nun\n\nfin`, (e) => {
-      e.end('un');
-      for (let i = 0; i < 2; i++) e.view.dispatch(e.view.state.tr.delete(e.view.state.selection.from - 1, e.view.state.selection.from));
+      backspaces(e, 'un');
       e.insert('la');
-    }, `${L}\n\nla\n\nfin`],
+    }, '[la]{#k lang=fr}\n\nfin'],
     ['typed over', `${L}\nun deux\n\nfin`, (e) => (e.text('un deux'), e.insert('la')), `${L}\nla\n\nfin`],
     ['split', `${L}\nun deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\nun \n\n${F}\n\ndeux`],
     ['split at its start, then typed above', `${L}\nun`, (e) => (e.start('un'), e.key('Enter'), e.key('ArrowUp'), e.select(1), e.insert('x')), `x\n\n${L}\nun`],

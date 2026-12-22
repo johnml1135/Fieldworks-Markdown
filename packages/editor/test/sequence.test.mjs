@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closeHistory, redo, undo } from 'prosemirror-history';
+import { NodeSelection, TextSelection } from 'prosemirror-state';
 import { lineAttrs, markedBlocks } from '../dist/line-attrs.js';
 import { parseFwmd, serializeFwmd } from '../dist/index.js';
 import { open, operate } from './_operate.mjs';
@@ -171,7 +172,7 @@ function sequence(seed, sources) {
           if (!had.has(word) || now.count > had.get(word).count) continue;
           const was = had.get(word).langs;
           for (const lang of now.langs) {
-            if (name === 'removeBlock' && (along.has(lang) || [...was].some((l) => along.has(l)))) continue;
+            if (name === 'removeBlock' && along.has(lang)) continue;
             // text joined to a marked block takes its language: it cannot say that it has none
             const joined = was.has('') && (name === 'join' || name === 'delete');
             assert.ok(was.has(lang) || joined, `the language of ${word} stays: ${[...was]} became ${lang}`);
@@ -251,4 +252,58 @@ test('typing beside an empty paragraph does not add blank lines', () => {
     assert.equal(h.text(), source.replace('tail', `tail${'Q'.repeat(50)}`));
     h.destroy();
   }
+});
+
+const GLOSS = '```{.gloss}\n\\tx  mwana\n\\mb  mw-ana\n\\ge  CL1-child\n\\ps  n-n\n```';
+
+/** Edits that put a new node where a block was: a gloss cell, and a block edited as source. */
+const IN_PLACE = {
+  cell(r, h) {
+    const cells = [...h.pmEl().querySelectorAll('.fwmd-flex-cell-input')];
+    if (!cells.length) return false;
+    const cell = r.pick(cells);
+    const event = (name) => new cell.ownerDocument.defaultView.Event(name, { bubbles: true });
+    cell.focus();
+    cell.textContent = `${cell.textContent}z`;
+    cell.dispatchEvent(event('input'));
+    cell.dispatchEvent(event('blur'));
+    return true;
+  },
+  source(r, h) {
+    const places = [];
+    h.view.state.doc.descendants((node, pos) => {
+      if (node.isTextblock && node.content.size) places.push(TextSelection.create(h.view.state.doc, pos + 1));
+      else if (node.type.name === 'gloss_block') places.push(NodeSelection.create(h.view.state.doc, pos));
+    });
+    if (!places.length) return false;
+    h.view.dispatch(h.view.state.tr.setSelection(r.pick(places)));
+    h.editor.setMode('current');
+    const box = h.container.querySelector('.fwmd-current-source-input');
+    const next = box?.value.replace(/(mwana|child|\p{L}{3,})(?![^{}\n]*\})/u, '$1z');
+    const changes = !!box && next !== box.value;
+    if (changes) h.typeIn(box, next);
+    h.editor.setMode('rich');
+    return changes;
+  },
+};
+
+test('editing a gloss or the source of a block keeps every line', () => {
+  const done = { cell: 0, source: 0 };
+  for (let seed = 1; seed <= Math.ceil(0.03 * SEEDS); seed++) {
+    const r = rng(seed);
+    const h = open(withLines(r, `${generate(r)}\n\n{#g lang=q900}\n${GLOSS}\n\nfin`));
+    try {
+      for (let step = 0; step < 10; step++) {
+        const name = r.pick(Object.keys(IN_PLACE));
+        const lines = linesOf(h.view.state.doc);
+        const text = h.text();
+        if (!IN_PLACE[name](r, h)) continue;
+        done[name]++;
+        assert.deepEqual(linesOf(h.view.state.doc), lines, `seed ${seed} step ${step}, ${name} on ${JSON.stringify(text)}`);
+      }
+    } finally {
+      h.destroy();
+    }
+  }
+  assert.ok(done.cell > 0 && done.source > 0, JSON.stringify(done));
 });

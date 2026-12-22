@@ -7,7 +7,14 @@ import { Fragment, Slice, type Node as PmNode } from 'prosemirror-model';
 import { type EditorState, NodeSelection, type Transaction } from 'prosemirror-state';
 import { CellSelection } from 'prosemirror-tables';
 import { Mapping } from 'prosemirror-transform';
-import { type ElementAttrs, formatAttrBlock, hasElementAttrs, languageOf } from '../attrs.js';
+import {
+  type ElementAttrs,
+  formatAttrBlock,
+  hasElementAttrs,
+  languageOf,
+  mergeElementAttrs,
+  pickElementAttrs,
+} from '../attrs.js';
 import { lineAttrs, markedBlocks } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
 
@@ -34,14 +41,18 @@ const NO_LINES = /^(bullet_list|ordered_list|list_item|table|table_row|table_cel
 
 const isLine = (node: PmNode | null | undefined): boolean => node?.type.name === 'attr_line';
 
-/** The block that the line at `pos` belongs to: the one straight below it, if there is one. */
-function ownerAt(doc: PmNode, pos: number): Owned | null {
-  const $pos = doc.resolve(pos);
-  const line = $pos.nodeAfter;
+/** The block that the line, child `index` of `parent` at `pos`, belongs to: the one straight below it, if any. */
+function ownerOf(parent: PmNode, index: number, pos: number): Owned | null {
+  const line = parent.maybeChild(index);
   if (!line || !isLine(line) || line.attrs.lost) return null;
-  const node = $pos.parent.maybeChild($pos.index() + 1);
+  const node = parent.maybeChild(index + 1);
   const attrs = lineAttrs(String(line.attrs.raw));
   return node && !isLine(node) && attrs ? { line: pos, lineNode: line, block: pos + line.nodeSize, node, attrs } : null;
+}
+
+function ownerAt(doc: PmNode, pos: number): Owned | null {
+  const $pos = doc.resolve(pos);
+  return ownerOf($pos.parent, $pos.index(), pos);
 }
 
 /** The lines on, or above a block on, the given stretches. Only what is there is walked. */
@@ -51,8 +62,12 @@ function ownedLines(doc: PmNode, ranges: readonly [number, number][]): Owned[] {
     doc.nodesBetween(Math.max(0, from - 1), Math.min(doc.content.size, to + 1), (node, pos, parent, index) => {
       if (!node.isBlock) return false;
       const above = index > 0 ? parent!.child(index - 1) : null;
-      const line = isLine(node) ? pos : isLine(above) ? pos - above!.nodeSize : null;
-      const owned = line === null ? null : ownerAt(doc, line);
+      // not by position, which is looked for from the start of the document each time
+      const owned = isLine(node)
+        ? ownerOf(parent!, index, pos)
+        : isLine(above)
+          ? ownerOf(parent!, index - 1, pos - above!.nodeSize)
+          : null;
       if (owned) found.set(owned.line, owned);
       return !node.isTextblock;
     });
@@ -146,6 +161,28 @@ export function languageAt(
   return null;
 }
 
+/**
+ * Whether something stands where the block of `[a, b]` was: a node put in its place keeps the line. The
+ * empty paragraph that a document, cell or item is left with is not something.
+ */
+function replaced(doc: PmNode, a: number, b: number): boolean {
+  if (a >= b || !doc.resolve(a).sameParent(doc.resolve(b))) return false;
+  const only = doc.nodeAt(a)!;
+  return !(b - a === 2 && only.type.name === 'paragraph');
+}
+
+/** A table cell holds no line, so one that was pasted or dropped there goes into a span on the text below. */
+export function linesOutOfCells(tr: Transaction, ranges: readonly [number, number][], addSpan: AddSpan): void {
+  const lines = ownedLines(tr.doc, ranges).filter((o) => /^table_(cell|header)$/.test(tr.doc.resolve(o.line).parent.type.name));
+  // From the end, so the positions before stay good.
+  for (const o of lines.sort((a, b) => b.line - a.line)) {
+    for (const t of textblocks(o.node, o.block)) {
+      if (t.node.content.size) addSpan(tr, t.pos + 1, t.pos + t.node.nodeSize - 1, o.attrs);
+    }
+    tr.delete(o.line, o.block);
+  }
+}
+
 /** Adds `attrs`' language to the text, without overriding a span that has one of its own. */
 type AddSpan = (tr: Transaction, from: number, to: number, attrs: ElementAttrs) => void;
 
@@ -216,6 +253,8 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
   const after = tr.doc;
 
   const drop: number[] = [];
+  const emptied: { line: number; block: number; attrs: ElementAttrs }[] = [];
+  let marked: Set<number> | undefined;
   const move: { from: number; to: number }[] = [];
   const pieces: Piece[] = [];
   for (const o of owned) {
@@ -235,15 +274,30 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
       const to = mapping.map(t.pos + t.node.nodeSize - 1, -1);
       if (from < to) found.push({ from, to, line: withoutId(o.attrs), attrs: saidOf(before, t.pos, o) });
     }
-    // A paragraph with nothing left writes nothing. One emptied a character at a time is still being
-    // written; text typed over it is its new text.
+    // New content where the block stood, with none of its own text left, takes its place under the line.
+    if (here && !found.length && block.deleted && mapping.map(o.block, -1) === line.pos + 1) {
+      // Unless what was put there brings a line with a language of its own, which this one would sit above.
+      const next = after.nodeAt(line.pos + 1);
+      const own = isLine(next) ? lineAttrs(String(next!.attrs.raw)) : null;
+      const overridden = !o.attrs.id && !!own && !!languageOf({ ...own });
+      if (!overridden && replaced(after, line.pos + 1, mapping.map(end, 1))) continue;
+    }
+    // A paragraph with nothing left writes nothing, so a line above it would mark the block below.
+    const paragraph = !block.deleted && o.node.type.name === 'paragraph' && o.node.content.size > 0;
+    const left = paragraph ? after.nodeAt(block.pos) : null;
+    // One emptied a character at a time is still being written: it takes what the line said, for the
+    // text typed next.
+    if (here && !found.length && left && !left.content.size && graphemes(o.node.textContent) === 1) {
+      marked ??= new Set(markedBlocks(before).map((m) => m.pos));
+      if (marked.has(o.block)) {
+        emptied.push({ line: line.pos, block: block.pos, attrs: o.attrs });
+        continue;
+      }
+    }
+    // Text typed over it is its new text.
     const stays =
       found.length > 0 ||
-      (!block.deleted &&
-        (o.node.type.name !== 'paragraph' ||
-          !o.node.content.size ||
-          !!after.nodeAt(block.pos)?.content.size ||
-          graphemes(o.node.textContent) === 1));
+      (!block.deleted && (!paragraph || !!left?.content.size || graphemes(o.node.textContent) === 1));
     if (!stays) {
       if (here) drop.push(line.pos);
       continue;
@@ -275,6 +329,11 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
 
   const start = tr.mapping.maps.length;
   const at = (pos: number, assoc = 1) => tr.mapping.slice(start).map(pos, assoc);
+  for (const { line, block, attrs } of emptied) {
+    const node = tr.doc.nodeAt(at(block))!;
+    tr.setNodeMarkup(at(block), undefined, { ...node.attrs, ...mergeElementAttrs(attrs, pickElementAttrs(node.attrs)) });
+    tr.delete(at(line), at(line) + 1);
+  }
   for (const pos of drop) tr.delete(at(pos), at(pos) + 1);
   for (const { from, to } of move) {
     const line = tr.doc.nodeAt(at(from))!;
@@ -331,17 +390,21 @@ export function copyWithLines(slice: Slice, state: EditorState): Slice {
   }
   let openStart = slice.openStart;
   const text = (a: number, b: number) => (a < b ? doc.textBetween(a, b, '', '\ufffc') : '');
-  /** `first` is where the fragment's first node is in the document; `open` says it may be cut there. */
-  const walk = (fragment: Fragment, first: number, depth: number, open: boolean): Fragment => {
+  /**
+   * `source` holds the fragment's nodes in the document, from its child `index` on, the first at `first`;
+   * `open` says that one may be cut.
+   */
+  const walk = (fragment: Fragment, source: PmNode, index: number, first: number, depth: number, open: boolean): Fragment => {
     const out: PmNode[] = [];
     let pos = first;
     fragment.forEach((child, _offset, i) => {
-      const size = doc.nodeAt(pos)?.nodeSize ?? child.nodeSize;
+      const original = source.child(index + i);
+      const size = original.nodeSize;
       const cut = open && i === 0 && depth < slice.openStart;
       let node = child;
       if (!child.isTextblock && !child.isLeaf && child.childCount) {
         const inner = cut ? $from.before(depth + 2) : pos + 1;
-        node = child.copy(walk(child.content, inner, depth + 1, cut));
+        node = child.copy(walk(child.content, original, cut ? $from.index(depth + 1) : 0, inner, depth + 1, cut));
       }
       const own = owned.get(pos);
       if (own && !child.isInline) {
@@ -360,7 +423,7 @@ export function copyWithLines(slice: Slice, state: EditorState): Slice {
     return Fragment.from(out);
   };
   const first = slice.openStart > 0 ? $from.before(1) : from;
-  const content = walk(slice.content, first, 0, true);
+  const content = walk(slice.content, doc, $from.index(0), first, 0, true);
   return new Slice(content, openStart, slice.openEnd);
 }
 

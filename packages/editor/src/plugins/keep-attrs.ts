@@ -23,7 +23,7 @@ import { SourceStep } from '../history-source.js';
 import { APPLY_EDITS_META } from '../meta.js';
 import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
-import { copyWithLines, followLines, languageAt, placePastedLine } from './follow-lines.js';
+import { copyWithLines, followLines, linesOutOfCells, languageAt, placePastedLine } from './follow-lines.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */
 export const attrsChangedOnPurpose = 'fwmd-attrs-on-purpose';
@@ -50,7 +50,7 @@ function without(a: ElementAttrs, b: ElementAttrs): ElementAttrs {
  * Puts the attributes on a span around the text: outside any span already there, or, given the
  * depth of a removed mark, inside the spans that were outside that mark.
  */
-function addSpan(tr: Transaction, from: number, to: number, attrs: ElementAttrs, depth = -1): void {
+export function addSpan(tr: Transaction, from: number, to: number, attrs: ElementAttrs, depth = -1): void {
   const ws = fwmdSchema.marks.ws;
   const via = attrs.lang ? null : (attrs.classes.find((c) => c === 'v' || c === 'a') ?? null);
   const mark = ws.create({ ...attrs, via, classes: attrs.classes.filter((c) => c !== via), nest: Math.max(0, depth) });
@@ -516,7 +516,11 @@ export function keepAttrsPlugin(): Plugin {
       if (!trs.some((t) => t.getMeta(attrsChangedOnPurpose))) {
         followLines(trs, before.doc, tr, (t, from, to, attrs) => addSpan(t, from, to, withLanguage(NONE, languageOf({ ...attrs })!)));
       }
-      if (moved.now.length > 0) linesAbove(tr, touched(tr.doc, moved.now.map(([a, b]): Range => [tr.mapping.slice(start).map(a, -1), tr.mapping.slice(start).map(b, 1)])));
+      if (moved.now.length > 0) {
+        const now = moved.now.map(([a, b]): Range => [tr.mapping.slice(start).map(a, -1), tr.mapping.slice(start).map(b, 1)]);
+        linesAbove(tr, touched(tr.doc, now));
+        linesOutOfCells(tr, now, addSpan);
+      }
       return tr.docChanged ? tr : null;
     },
     props: {
