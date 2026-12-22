@@ -1,0 +1,6 @@
+[
+  {"text":"See the list, the quote and the note.","from":72,"to":127,"map":[[0,72,4,4],[4,77,8,8],[12,90,2,2],[14,93,9,9],[23,107,5,5],[28,113,8,8],[36,126,1,1]],"kind":"prose","group":72},
+  {"text":"a","from":151,"to":152,"map":[[0,151,1,1]],"kind":"prose","group":151,"lang":"fr"},
+  {"text":"b","from":170,"to":171,"map":[[0,170,1,1]],"kind":"prose","group":170,"lang":"seh"},
+  {"text":"c","from":196,"to":197,"map":[[0,196,1,1]],"kind":"prose","group":196,"lang":"he"}
+]

@@ -799,12 +799,14 @@ local function on_div(el)
     table.insert(el.content, 1, head)
   end
   local own = not wrapper and div_loc(el).block or nil
+  local own_dir = el.attributes.dir
   local tag = resolve_element(el, line, attr_loc(line, own))
   if latex_switch_needed(tag) then
     local out = { pandoc.RawBlock('latex', '\\begingroup\\fwmdswitch{' .. tag:lower() .. '}') }
     for _, b in ipairs(el.content) do out[#out + 1] = b end
     out[#out + 1] = pandoc.RawBlock('latex', '\\endgroup')
-    return pandoc.Div(out)
+    el.content = out -- the Div keeps its id, classes and language for Pandoc's writer
+    el.attributes.dir = own_dir -- a resolved dir would add an environment that needs the bidi package
   end
   return el
 end
