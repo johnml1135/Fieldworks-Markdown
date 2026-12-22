@@ -221,7 +221,6 @@ const KNOWN = {
   // Splitting beside the tab-indented definitions of fixtures/l0-footnotes-tabs, which the editor keeps as code,
   // adds blank lines. Apart from this, Shift+Enter in any heading writes a space where the editor shows a line break.
   8: 'no blank lines appear',
-  18: 'no blank lines appear',
   29: 'the text says what is shown',
   94: 'no blank lines appear',
 };
