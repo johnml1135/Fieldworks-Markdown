@@ -16,39 +16,40 @@ export interface Block { open: number; close: number; toks: AttrTok[] } // open 
 export interface SpanEntry { open: number; block: Block }
 export interface LinkEntry { open: number; destStart: number; destEnd: number; block?: Block }
 
-// Pandoc reads `]{...}` and `){...}` as attributes only when the body is well formed: tokens of
-// `#id`, `.class` or `key=value` (value non-empty, bare or quoted).
-const ATTR_TOKEN = /^(?:#[^\s}]+|\.[^\s}]+|[^\s=}"']+=(?:"[^"]*"|[^\s"'=}]+))$/;
-export function validAttrBody(body: string): boolean {
-  const parts = body.match(/(?:[^\s"]|"[^"]*")+/g);
-  return !!parts && parts.every((p) => ATTR_TOKEN.test(p));
-}
+// Pandoc reads `{...}` as attributes only when the body is well formed: `#id`, `.class` or `key=value` tokens with
+// space between them. These are the names Pandoc 3.14 takes in commonmark_x: letters, marks and digits of any script
+// in ids and classes, ASCII only in keys. Anything else stays text.
+const NAME = '\\p{L}\\p{M}\\p{N}_';
+const VALUE = `"[^"\\n]*"|[^\\s"'=<>\`}]+`;
+const TOKEN = new RegExp(`(#[${NAME}.:-]+)|(\\.[${NAME}-]+)|([A-Za-z_:][A-Za-z0-9_.:-]*)=(${VALUE})`, 'uy');
+const SPACE = /[^\S\n]*/y;
 
-// `{`, then anything but `}` or a line break, quoted values apart.
-const BRACES = /\{((?:"[^"\n]*"|[^}"\n])*)\}/y;
-
-/** The attribute block opening at text[open] === '{', or undefined when it is not a well-formed one. */
+/**
+ * The attribute block opening at text[open] === '{', or undefined when it is not a well-formed one. It stops at the
+ * first character that does not fit, so trying every `{` of a long line stays linear.
+ */
 export function blockAt(text: string, open: number): Block | undefined {
-  BRACES.lastIndex = open;
-  const m = BRACES.exec(text);
-  if (!m || !validAttrBody(m[1])) return undefined;
   const toks: AttrTok[] = [];
-  const re = /(?:[^\s"]|"[^"]*")+/g;
-  let p: RegExpExecArray | null;
-  while ((p = re.exec(m[1]))) {
-    const start = open + 1 + p.index;
-    const t = p[0];
-    if (t[0] === '#') toks.push({ kind: 'id', start, end: start + t.length, name: t.slice(1) });
-    else if (t[0] === '.') toks.push({ kind: 'class', start, end: start + t.length, name: t.slice(1) });
+  let i = open + 1;
+  for (;;) {
+    SPACE.lastIndex = i;
+    SPACE.exec(text);
+    const start = SPACE.lastIndex;
+    if (text[start] === '}') return toks.length ? { open, close: start + 1, toks } : undefined;
+    if (toks.length && start === i) return undefined;
+    TOKEN.lastIndex = start;
+    const m = TOKEN.exec(text);
+    if (!m) return undefined;
+    i = TOKEN.lastIndex;
+    if (m[1]) toks.push({ kind: 'id', start, end: i, name: m[1].slice(1) });
+    else if (m[2]) toks.push({ kind: 'class', start, end: i, name: m[2].slice(1) });
     else {
-      const eq = t.indexOf('=');
-      const quoted = t[eq + 1] === '"';
-      const vStart = start + eq + 1 + (quoted ? 1 : 0);
-      const vEnd = start + t.length - (quoted ? 1 : 0);
-      toks.push({ kind: 'kv', start, end: start + t.length, name: t.slice(0, eq), value: text.slice(vStart, vEnd), vStart, vEnd });
+      const quoted = m[4][0] === '"';
+      const vStart = start + m[3].length + 1 + (quoted ? 1 : 0);
+      const vEnd = i - (quoted ? 1 : 0);
+      toks.push({ kind: 'kv', start, end: i, name: m[3], value: text.slice(vStart, vEnd), vStart, vEnd });
     }
   }
-  return { open, close: open + m[0].length, toks };
 }
 
 export type AttrPair = [string, string];
@@ -61,7 +62,8 @@ export function attrBlocks(text: string, at: number): { pairs: AttrPair[]; end: 
   const pairs: AttrPair[] = [];
   let end = at;
   for (let block = blockAt(text, end); block; block = blockAt(text, end)) {
-    pairs.push(...attrPairs(block));
+    // not spread: a block may have more attributes than a call takes arguments
+    for (const pair of attrPairs(block)) pairs.push(pair);
     end = block.close;
   }
   return end > at ? { pairs, end } : undefined;
@@ -110,7 +112,8 @@ function destOf(text: string, open: number, close: number): [number, number] {
 }
 
 // Nothing but container markers before this on the first line: braces here are dropped, and mark nothing.
-const LINE_START = /^[ \t]*(?:(?:>|#{1,6}|[-+*]|\d{1,9}[.)])[ \t]*)*$/;
+// One character at a time: repeated groups that can split a run of `#` many ways take exponential time.
+const LINE_START = /^(?:[ \t>#*+-]|\d{1,9}[.)])*$/;
 
 /**
  * Spans (`[..]{..}`) and inline links (`[..](..)`, with an optional block) of a text, each in order of its `[`, and

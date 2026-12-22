@@ -9,7 +9,7 @@ type StateCore = MarkdownIt.StateCore;
 type Token = ReturnType<MarkdownIt['parse']>[number];
 import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
 import { WsProps, resolveWs, wsEntries } from './ws.js';
-import { attrBlocks, validAttrBody } from './locate.js';
+import { attrBlocks, blockAt } from './locate.js';
 import { applyAttrLines, attrSyntax } from './attrs.js';
 
 export interface Ctx {
@@ -379,7 +379,7 @@ function extAttrs(t: Token, kind: string, id: string | null): string {
     .filter((a) => a[0] !== 'id' && a[0] !== 'class')
     .map((a): [string, string] => [GLOSS_AS_WRITTEN.test(a[0]) ? a[0] : 'data-' + a[0], a[1]])
     .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
-    .map(([k, v]) => ` ${k}="${esc(v)}"`)
+    .map(([k, v]) => ` ${esc(k)}="${esc(v)}"`)
     .join('');
 }
 
@@ -522,7 +522,13 @@ function frontMatterRule(state: StateCore): void {
 // by swapping its `{` for a private-use character of the same length, which is swapped back afterwards.
 const HIDDEN = '\uE000';
 function hideMalformedAttrs(state: StateCore): void {
-  state.src = state.src.replace(/([\])])\{((?:"[^"\n]*"|[^}\n])*)\}/g, (m, c, body) => (validAttrBody(body) ? m : c + HIDDEN + body + '}'));
+  let close = -1; // the next `}`, kept so that many `{` cost one search
+  state.src = state.src.replace(/([\])])\{/g, (m: string, c: string, at: number, src: string) => {
+    if (close >= 0 && close < at) close = -1;
+    if (close < 0) close = src.indexOf('}', at);
+    if (close < 0) close = src.length;
+    return close === src.length || blockAt(src, at + 1) ? m : c + HIDDEN;
+  });
 }
 function restoreHidden(state: StateCore): void {
   const fix = (t: Token) => {

@@ -56,7 +56,7 @@ function attrLineRule(state: StateBlock, startLine: number, endLine: number, sil
     const found = lineBlocks(lineText(state, line));
     if (!found) break;
     lines.push(lineText(state, line).trimEnd());
-    pairs.push(...found);
+    for (const pair of found) pairs.push(pair);
   }
   if (!lines.length) return false;
   const t = state.push('fwmd_attr_line', '', 0);
@@ -143,7 +143,18 @@ function sliceSegments(seg: number[], from: number, to: number): number[] {
   return out;
 }
 
-const WORD = /(?:[\p{L}\p{M}\p{N}]+|[^])$/u;
+const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
+// Where the word that ends `text` starts, or its last character when no word does. Read from the end: a `$` pattern
+// takes quadratic time on a long word followed by punctuation.
+function wordStart(text: string): number {
+  let at = text.length;
+  while (at > 0) {
+    const size = /[\uDC00-\uDFFF]/.test(text[at - 1]) && at > 1 ? 2 : 1;
+    if (!WORD_CHAR.test(text.slice(at - size, at))) return at < text.length ? at : at - size;
+    at -= size;
+  }
+  return 0;
+}
 const WRAPPED = new Set(['em_close', 'strong_close', 's_close']);
 
 function textPiece(state: StateCore, of: Placed, from: number, to: number): Token {
@@ -184,8 +195,8 @@ function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string):
   }
   if (last.type === 'text' || last.type === 'text_special') {
     const content = last.content;
-    const space = /\s+$/.exec(content);
-    const from = space ? space.index : content.length - WORD.exec(content)![0].length;
+    const spaced = content.trimEnd().length; // not a `$` pattern: see wordStart
+    const from = spaced < content.length ? spaced : wordStart(content);
     const tail = textPiece(state, last, from, content.length);
     const after = out.splice(i);
     if (from) out.push(textPiece(state, last, 0, from));
@@ -236,12 +247,15 @@ function headingAttrs(state: StateCore, heading: Token, inline: Token): void {
   const last = children[i] as Placed | undefined;
   if (!last || last.type !== 'text' || !last.content.endsWith('}')) return;
   for (let at = last.content.indexOf('{'); at >= 0; at = last.content.indexOf('{', at + 1)) {
-    const before = last.content.slice(0, at);
-    if (!/\s$/.test(before)) continue;
+    if (!/\s/.test(last.content.charAt(at - 1))) continue;
     const found = attrBlocks(last.content, at);
-    if (!found || found.end !== last.content.length) continue;
+    if (!found) continue;
+    if (found.end !== last.content.length) {
+      at = found.end - 1; // a start within these blocks ends where they do
+      continue;
+    }
     addAttrs(heading, found.pairs);
-    children[i] = textPiece(state, last, 0, before.trimEnd().length);
+    children[i] = textPiece(state, last, 0, last.content.slice(0, at).trimEnd().length);
     return;
   }
 }
@@ -252,7 +266,11 @@ function fenceAttrs(t: Token): void {
   if (!info.endsWith('}')) return;
   for (let at = info.indexOf('{'); at >= 0; at = info.indexOf('{', at + 1)) {
     const found = attrBlocks(info, at);
-    if (!found || found.end !== info.length) continue;
+    if (!found) continue;
+    if (found.end !== info.length) {
+      at = found.end - 1;
+      continue;
+    }
     addAttrs(t, found.pairs);
     t.info = info.slice(0, at).trimEnd();
     return;
