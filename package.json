@@ -8,9 +8,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "npm run build --workspace=markdown-it-fwmd && npm run build --workspace=@fwmd/editor && npm run build --workspace=fwmd",
-    "typecheck": "npm run typecheck --workspace=@fwmd/editor && npm run typecheck --workspace=fwmd",
+    "build": "node scripts/build.mjs",
+    "build:extension": "node scripts/build.mjs --no-check",
+    "typecheck": "node scripts/build.mjs vscode-types",
     "test": "npm test --workspace=markdown-it-fwmd && npm test --workspace=@fwmd/editor && npm test --workspace=fwmd",
+    "test:build": "node --test scripts/build.test.mjs",
     "test:smoke": "npm run test:smoke --workspace=fwmd",
     "test:browser": "npm run test:browser --workspace=fwmd",
     "test:electron": "npm run test:electron --workspace=fwmd"

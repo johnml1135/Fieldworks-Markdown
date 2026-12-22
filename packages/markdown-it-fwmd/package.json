@@ -70,7 +70,7 @@
     "fwmd-html": "dist/cjs/cli.js"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "node ../../scripts/build.mjs markdown-it-fwmd",
     "test": "npm run build && node --test test/*.test.js",
     "prepublishOnly": "npm test"
   },
