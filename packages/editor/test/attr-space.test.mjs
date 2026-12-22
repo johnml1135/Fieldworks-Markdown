@@ -188,3 +188,24 @@ describe('removing a {...} line above an indented block leaves what the block sa
     });
   }
 });
+
+describe('Enter with text selected before the {...}', () => {
+  for (const [place, wrap] of Object.entries(PLACES)) {
+    if (place === 'cell') continue;
+    test(`in a ${place} leaves it with the text that stays`, () => {
+      const { out, shown } = after(wrap('Bonjour {#k lang=fr}'), (e) => (e.select(e.at('jour'), e.at('jour', 4)), e.key('Enter')));
+      assert.ok(out.startsWith(wrap('Bon {#k lang=fr}')), JSON.stringify(out));
+      assert.equal(shown, 1);
+    });
+  }
+
+  test('typing then goes to the new line', () => {
+    const { out } = after('Bonjour {#k lang=fr}', (e) => (e.select(e.at('jour'), e.at('jour', 4)), e.key('Enter'), e.type('ami')));
+    assert.equal(out, 'Bon {#k lang=fr}\n\nami');
+  });
+
+  test('takes it along when the whole text is selected', () => {
+    const { out } = after('Bonjour {lang=fr}\n\nfin', (e) => (e.select(e.at('Bonjour'), e.at('Bonjour', 7)), e.key('Enter')));
+    assert.ok(!out.includes('{'), out);
+  });
+});
