@@ -162,6 +162,10 @@ function sequence(seed, sources) {
         doc.forEach((n) => {
           if (!next.content.content.includes(n)) linesOf(n).forEach((raw) => along.add(lineAttrs(raw)?.lang));
         });
+        // Nor does a line with another line below it mark a block, until that one goes.
+        doc.forEach((n, _offset, i) => {
+          if (n.type.name === 'attr_line' && doc.maybeChild(i + 1)?.type.name === 'attr_line') along.add(lineAttrs(n.attrs.raw)?.lang);
+        });
         for (const [word, now] of languages(next)) {
           // More of a word than there was is new text, which may be anywhere.
           if (!had.has(word) || now.count > had.get(word).count) continue;
