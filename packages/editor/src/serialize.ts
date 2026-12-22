@@ -9,7 +9,7 @@ import {
 import { type ContainerTools, type Patched, patchContainer } from './containers.js';
 import { LineIndex } from './lines.js';
 import { mergeEdit } from './patch.js';
-import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
+import { authoredAttrs, type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
 
 export interface TextChange {
@@ -503,11 +503,18 @@ function serializeBlockList(fragment: Fragment): string {
 function serializeTableCell(cell: PmNode): string {
   const parts: string[] = [];
   let attrs: ElementAttrs = pickElementAttrs(cell.attrs);
+  let own = asWritten(cell);
+  cell.forEach((child) => {
+    if (child.type.name !== 'paragraph') return;
+    attrs = mergeElementAttrs(attrs, pickElementAttrs(child.attrs));
+    own &&= asWritten(child);
+  });
+  const span = !own && hasElementAttrs(attrs) && !BLANK_RE.test(cell.textContent);
   for (let i = 0; i < cell.childCount; i++) {
     const child = cell.child(i);
     if (child.type.name === 'paragraph') {
-      attrs = mergeElementAttrs(attrs, pickElementAttrs(child.attrs));
-      parts.push(serializeInline(child.content, false).replace(/\|/g, '\\|'));
+      const written = span && child.content.size ? spanned(child, attrs) : child;
+      parts.push(serializeInline(written.content, false).replace(/\|/g, '\\|'));
     } else {
       // A cell holds one line of text: a heading or quote put in one keeps its text only.
       const text = (node: PmNode): void => {
@@ -517,11 +524,53 @@ function serializeTableCell(cell: PmNode): string {
       text(child);
     }
   }
-  return withAttrs(parts.join(' '), attrs);
+  return span ? parts.join(' ') : withAttrs(parts.join(' '), attrs);
 }
 
 /** Only spaces and hard breaks: nothing an attribute block could follow. */
 const BLANK_RE = /^[ \t\r\n]*$/;
+
+/** Attributes that two changed blocks share: the text they were written after is now divided. */
+let divided: ReadonlySet<object> = new Set();
+
+/** Whether `node` writes its attributes at the end of its text, as its author did. */
+const asWritten = (node: PmNode): boolean =>
+  !hasElementAttrs(pickElementAttrs(node.attrs)) || (authoredAttrs.has(node.attrs) && !divided.has(node.attrs));
+
+function dividedIn(nodes: readonly PmNode[]): ReadonlySet<object> {
+  const seen = new Set<object>();
+  const out = new Set(divided);
+  const look = (node: PmNode): boolean => {
+    if (authoredAttrs.has(node.attrs)) (seen.has(node.attrs) ? out : seen).add(node.attrs);
+    return !node.isTextblock;
+  };
+  for (const node of nodes) if (look(node)) node.descendants(look);
+  return out;
+}
+
+/** `paragraph` with a span around its text that says `attrs`, outside any span already there. */
+function spanned(paragraph: PmNode, attrs: ElementAttrs): PmNode {
+  const ws = paragraph.type.schema.marks.ws;
+  const via = attrs.lang ? null : (attrs.classes.find((c) => c === 'v' || c === 'a') ?? null);
+  const outer = ws.create({ ...attrs, via, classes: attrs.classes.filter((c) => c !== via), nest: 0 });
+  const content: PmNode[] = [];
+  paragraph.forEach((child) => {
+    const marks = child.marks.map((m) => (m.type === ws ? ws.create({ ...m.attrs, nest: m.attrs.nest + 1 }) : m));
+    const at = marks.findIndex((m) => m.type === ws);
+    content.push(child.mark(at < 0 ? outer.addToSet(marks) : [...marks.slice(0, at), outer, ...marks.slice(at)]));
+  });
+  // The spaces at the edges of a block say nothing, so none goes inside the span.
+  const trim = (i: number, edge: RegExp) => {
+    const child = content[i];
+    if (!child?.isText) return;
+    const text = child.text!.replace(edge, '');
+    if (text) content[i] = paragraph.type.schema.text(text, child.marks);
+    else content.splice(i, 1);
+  };
+  trim(content.length - 1, /[ \t]+$/);
+  trim(0, /^[ \t]+/);
+  return paragraph.type.create(null, content);
+}
 
 /** `text {attrs}`: the space keeps the block's attributes off the construct that ends the text. */
 function withAttrs(text: string, attrs: Record<string, unknown> | ElementAttrs): string {
@@ -544,8 +593,14 @@ function serializeListItem(item: PmNode, tight: boolean): string {
     if (i === 0 && (name === 'paragraph' || name === 'heading')) {
       attrs = mergeElementAttrs(attrs, pickElementAttrs(child.attrs));
       const bare = child.type.create(name === 'heading' ? { level: child.attrs.level } : null, child.content);
-      // A task box stays a task box.
-      text = withAttrs(serializeBlock(bare), attrs).replace(/^\\\[([ xX])\\\](?= )/, '[$1]');
+      // A task box stays a task box, outside any span.
+      const box = /^\[[ xX]\] /.exec(child.textContent)?.[0] ?? '';
+      const span =
+        name === 'paragraph' && hasElementAttrs(attrs) && !(asWritten(item) && asWritten(child)) &&
+        !BLANK_RE.test(child.textContent.slice(box.length));
+      text = span
+        ? box + serializeBlock(spanned(bare.cut(box.length), attrs))
+        : withAttrs(serializeBlock(bare), attrs).replace(/^\\\[([ xX])\\\](?= )/, '[$1]');
     } else {
       if (i === 0 && hasElementAttrs(attrs)) parts.push(formatElement({ ...attrs }), '\n\n');
       text = serializeBlock(child);
@@ -573,8 +628,13 @@ export function serializeBlock(node: PmNode): string {
     case 'paragraph': {
       // An attribute block on a line of its own would bind to the list or table above.
       const text = trimBreaks(serializeInline(node.content, true));
-      return BLANK_RE.test(text) ? '' : withAttrs(text, node.attrs);
+      if (BLANK_RE.test(text)) return '';
+      if (asWritten(node)) return withAttrs(text, node.attrs);
+      return trimBreaks(serializeInline(spanned(node, pickElementAttrs(node.attrs)).content, true));
     }
+
+    case 'attr_line':
+      return String(node.attrs.raw || '');
 
     case 'heading': {
       const level = Math.max(1, Math.min(6, Number(node.attrs.level) || 1));
@@ -920,8 +980,25 @@ export function assembleDoc(doc: PmNode, state: TextState, prev: SerializePrev):
   return assembled;
 }
 
+/** `node` with the attributes of its text said by a span, however they were written. */
+function asSpan(node: PmNode): PmNode {
+  const name = node.type.name;
+  const attrs = pickElementAttrs(node.attrs);
+  if (!hasElementAttrs(attrs)) return node;
+  if (name === 'paragraph') return BLANK_RE.test(node.textContent) ? node : spanned(node, attrs);
+  if (name !== 'list_item' && name !== 'table_cell' && name !== 'table_header') return node;
+  const first = node.firstChild;
+  if (first?.type.name !== 'paragraph' || BLANK_RE.test(first.textContent)) return node;
+  const inner = first.type.create(mergeElementAttrs(attrs, pickElementAttrs(first.attrs)), first.content);
+  return node.type.create(
+    { ...node.attrs, id: null, classes: [], lang: null, dir: null, extraAttrs: [] },
+    node.content.replaceChild(0, inner),
+  );
+}
+
 /** A node as the text can say it: without nesting depth, edge spaces or empty paragraphs. */
-function meaning(node: PmNode): unknown {
+function meaning(written: PmNode): unknown {
+  const node = asSpan(written);
   const marks = (n: PmNode) => n.marks.map((m) => [m.type.name, { ...m.attrs, nest: 0 }]);
   if (node.isText) return { text: node.text, marks: marks(node) };
   const children: unknown[] = [];
@@ -1077,6 +1154,8 @@ function rewrite(
   if (kept.length) end = carry(together(kept), end ?? '');
 
   const oldTexts = old.nodes.map((n, i) => (stays.has(n) ? old.origins[i]!.raw : serializeBlock(n)));
+  const outer = divided;
+  divided = dividedIn(next.nodes.filter((n) => !unchanged.has(n)));
   const newTexts = next.nodes.map((n) => unchanged.get(n)?.raw ?? hints?.get(n)?.raw ?? serializeBlock(n));
   const join = (texts: readonly string[], sepAt: (i: number) => string, after: string | null) =>
     texts.map((t, i) => sepAt(i) + t).join('') + (after ?? '');
@@ -1086,7 +1165,10 @@ function rewrite(
   // What follows the last block, such as a link definition, must not run into a changed one.
   const last = next.nodes[next.nodes.length - 1];
   const apart = end?.trim() && !unchanged.has(last) ? `\n\n${end.replace(/^\n+/, '')}` : end;
-  const spaced = join(newTexts, (i) => (i === 0 || unchanged.has(next.nodes[i]) ? seps[i] : asBlankLine(seps[i])), apart);
+  // A `{...}` line would become the end of a changed paragraph written right above it.
+  const touches = (i: number) =>
+    !unchanged.has(next.nodes[i]) || (next.nodes[i].type.name === 'attr_line' && !unchanged.has(next.nodes[i - 1]));
+  const spaced = join(newTexts, (i) => (i > 0 && touches(i) ? asBlankLine(seps[i]) : seps[i]), apart);
 
   // Containers are patched inside, unless their text was just typed as source.
   const patched = new Map<number, Patched>();
@@ -1188,11 +1270,14 @@ function rewrite(
     if (j > firstSolid && !sepBefore.includes('\n')) sepBefore = asBlankLine(seps[j]);
     // A line break the edit left at the end of the text above must not widen the gap.
     const usual = seps[j].includes('\n') ? seps[j] : '\n\n';
-    if (!typed && j > firstSolid && !sepBefore.trim() && !usual.trim() && sepBefore.length > usual.length) sepBefore = usual;
+    // The blank line that parts a `{...}` line from the text around it stays.
+    const line = node.type.name === 'attr_line' || next.nodes[j - 1]?.type.name === 'attr_line';
+    if (!typed && !line && j > firstSolid && !sepBefore.trim() && !usual.trim() && sepBefore.length > usual.length) sepBefore = usual;
     return { raw: entry.raw, sepBefore };
   });
   let trailing = end === null ? null : chosen ? chosen.trailing : apart;
   if (trailing !== null && end !== null && !trailing.trim() && !end.trim() && trailing.length > end.length) trailing = end;
+  divided = outer;
   return { blocks, trailing, rewritten };
 }
 
@@ -1267,6 +1352,7 @@ function closeOld(old: readonly PmNode[], next: readonly PmNode[], blocks: reado
 const containerTools = (references: References): ContainerTools => ({
   references,
   serialize: serializeBlock,
+  split: (node) => divided.has(node.attrs),
   splice: (old, origins, next, trailing) => {
     const result = splice(old, origins, next, trailing, undefined, references);
     return { ...result, rewritten: result.rewritten.length > 0 };

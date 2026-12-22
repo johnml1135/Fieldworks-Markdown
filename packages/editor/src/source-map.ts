@@ -61,7 +61,7 @@ class BlockAligner {
   alignBlock(node: PmNode, pmBase: number): void {
     const type = node.type.name;
 
-    if (type === 'front_matter' || type === 'gloss_block' || type === 'horizontal_rule' || type === 'raw_html_block') {
+    if (type === 'front_matter' || type === 'gloss_block' || type === 'horizontal_rule' || type === 'raw_html_block' || type === 'attr_line') {
       if (pmBase === 0) {
         this.runs.push({
           pmRelFrom: 0,

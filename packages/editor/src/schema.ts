@@ -317,6 +317,19 @@ const nodes: Record<string, NodeSpec> = {
     },
   },
 
+  /** A line of only `{...}` that stands apart from any text. It is kept as written. */
+  attr_line: {
+    group: 'block',
+    atom: true,
+    attrs: {
+      raw: { default: '' },
+    },
+    parseDOM: [{ tag: 'pre.fwmd-attr-line', priority: 60, getAttrs: (dom) => ({ raw: (dom as HTMLElement).textContent ?? '' }) }],
+    toDOM(node) {
+      return ['pre', { class: 'fwmd-attr-line' }, String(node.attrs.raw || '')];
+    },
+  },
+
   raw_html_inline: {
     group: 'inline',
     inline: true,

@@ -16,6 +16,8 @@ export interface Patched {
 export interface ContainerTools {
   references: References;
   serialize(node: PmNode): string;
+  /** Whether the edit left `node` sharing its attributes with another block, as a split does. */
+  split(node: PmNode): boolean;
   /** Writes the blocks `next` over the blocks `old`, whose text is `origins` then `trailing`. */
   splice(
     old: readonly PmNode[],
@@ -208,7 +210,7 @@ function patchList(node: PmNode, raw: string, next: PmNode, tools: ContainerTool
       }
       let content: string[] | null = null;
       written = [];
-      if (i >= 0 && JSON.stringify(old[i].attrs) === JSON.stringify(child.attrs)) {
+      if (i >= 0 && !tools.split(child) && JSON.stringify(old[i].attrs) === JSON.stringify(child.attrs)) {
         const width = items[i].marker.length;
         const inner = items[i].lines.map((l, n) => (n === 0 ? l.slice(width) : unindent(l, width)));
         const patched = patchBlocks(old[i], inner.join('\n'), child, tools);

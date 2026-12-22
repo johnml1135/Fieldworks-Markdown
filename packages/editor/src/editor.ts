@@ -52,6 +52,7 @@ import {
 import { pickElementAttrs } from './attrs.js';
 import { parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal } from './reveal.js';
+import { keepLines } from './plugins/keep-lines.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
 import {
   commitCurrentSourceOnView,
@@ -296,6 +297,7 @@ export function createFwmdEditorState(
       : []),
     buildFwmdInputRules(),
     buildFwmdKeymap(),
+    keepLines(),
     keymap(baseKeymap),
     dropCursor(),
     gapCursor(),
