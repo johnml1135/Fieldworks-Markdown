@@ -554,6 +554,7 @@ function createWebviewHarness(opts = {}) {
       revealRange: (from, to) => {
         revealed.push({ from, to });
       },
+      focus: () => {},
       toggleWritingSystem: (arg) => {
         commands.push(['toggleWritingSystem', arg]);
       },
@@ -603,6 +604,41 @@ function createWebviewHarness(opts = {}) {
     latestEditor: () => mountCalls.at(-1),
   };
 }
+
+const INIT = { type: 'init', text: '---\nfwmd: 1\n---\nHello', editable: true, writingSystems: {}, diagnostics: [] };
+const later = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A page whose editor is one editable box, with the frame's focus set by hand. */
+function focusHarness(focused) {
+  const h = createWebviewHarness();
+  const doc = h.dom.window.document;
+  const frame = { focused };
+  doc.hasFocus = () => frame.focused;
+  const box = doc.createElement('textarea');
+  doc.body.appendChild(box);
+  h.send(INIT);
+  const editor = h.latestEditor();
+  editor.focus = () => box.focus();
+  return { ...h, doc, box, frame, editor, focusFrame: () => h.dom.window.dispatchEvent(new h.dom.window.Event('focus')) };
+}
+
+test('the text gets the keyboard when the frame does, and not from another field', async () => {
+  const h = focusHarness(false);
+  h.focusFrame();
+  await later();
+  assert.equal(h.doc.activeElement, h.doc.body, 'a frame without the focus takes none');
+  h.frame.focused = true;
+  h.focusFrame();
+  await later();
+  assert.equal(h.doc.activeElement, h.box);
+  const other = h.doc.createElement('input');
+  h.doc.body.appendChild(other);
+  other.focus();
+  h.focusFrame();
+  await later();
+  assert.equal(h.doc.activeElement, other);
+  h.handle.dispose();
+});
 
 test('mountWebviewClient handles init, commands, diagnostics, writing systems, flushRequest, openAsText, and hoverCommand', () => {
   const h = createWebviewHarness();

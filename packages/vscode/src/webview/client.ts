@@ -112,6 +112,18 @@ export function mountWebviewClient(
     postViewState({ flush: true });
   }
 
+  /**
+   * VS Code gives the keyboard to the frame when it activates the editor, not to the text in it. A frame in
+   * the background has no focus, and a field or button that has the keyboard keeps it.
+   */
+  function focusText(): void {
+    const active = doc.activeElement;
+    if (!disposed && doc.hasFocus?.() && (!active || active === doc.body)) editor?.focus();
+  }
+  // After the click or key that gave the frame the focus has placed it.
+  const onWindowFocus = () => setTimeout(focusText);
+  doc.defaultView?.addEventListener('focus', onWindowFocus);
+
   const viewEvents = ['selectionchange', 'focusin', 'keyup', 'mouseup'] as const;
   for (const name of viewEvents) doc.addEventListener(name, scheduleViewState);
   doc.addEventListener('scroll', scheduleViewState, true);
@@ -377,6 +389,7 @@ export function mountWebviewClient(
       editor.setDiagnostics(msg.diagnostics, msg.diagnosticsVersion);
     }
     host.postMessage({ type: 'activeWs', info: editor.getActiveWritingSystem() });
+    focusText();
     scheduleViewState();
   }
 
@@ -538,6 +551,7 @@ export function mountWebviewClient(
       for (const name of viewEvents) doc.removeEventListener(name, scheduleViewState);
       doc.removeEventListener('scroll', scheduleViewState, true);
       doc.defaultView?.removeEventListener('resize', scheduleViewState);
+      doc.defaultView?.removeEventListener('focus', onWindowFocus);
       editorSlot.removeEventListener('contextmenu', onContextMenu);
       for (const entry of pendingRequests.values()) {
         clearTimeout(entry.timer);
