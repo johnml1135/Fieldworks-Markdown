@@ -5,6 +5,7 @@ import MarkdownIt from 'markdown-it';
 import { Ctx, DivMeta, fwmdSyntax, readMeta, resolvable, resolveToken, tierTag } from './plugin.js';
 import { applyAttrLines, markLostLines } from './attrs.js';
 import { NoteEnv, noteKey, noteSyntax } from './notes.js';
+export { canCutBefore, type CutAnswer, type LineAt } from './cut.js';
 import type { Diagnostic } from './check.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
 import { readGlossTiers } from './gloss-tiers.js';

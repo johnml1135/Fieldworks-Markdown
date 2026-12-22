@@ -1,0 +1,415 @@
+{
+  "about": "Cases for canCutBefore(line, lineAt) of markdown-it-fwmd/runs. `lines` are a whole file without line ends and `line` counts from 1. With `held`, lineAt() answers undefined for the lines before it. The function assumes that `line` is outside any fenced code block, HTML block and front matter, and these cases keep to that.",
+  "cases": [
+    {
+      "name": "the first line",
+      "lines": [
+        "text"
+      ],
+      "line": 1,
+      "answer": "yes"
+    },
+    {
+      "name": "after a blank line",
+      "lines": [
+        "one",
+        "",
+        "two"
+      ],
+      "line": 3,
+      "answer": "yes"
+    },
+    {
+      "name": "no blank line before",
+      "lines": [
+        "one",
+        "two"
+      ],
+      "line": 2,
+      "answer": "no"
+    },
+    {
+      "name": "a blank line itself",
+      "lines": [
+        "one",
+        "",
+        ""
+      ],
+      "line": 2,
+      "answer": "no"
+    },
+    {
+      "name": "a line indented with spaces may go on a list",
+      "lines": [
+        "- a",
+        "",
+        "  b"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "a line indented with a tab",
+      "lines": [
+        "- a",
+        "",
+        "\tb"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "a line past the end of the file",
+      "lines": [
+        "one"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "lines that end in CR",
+      "lines": [
+        "one\r",
+        "\r",
+        "two\r"
+      ],
+      "line": 3,
+      "answer": "yes"
+    },
+    {
+      "name": "the next item of a list",
+      "lines": [
+        "- a",
+        "",
+        "- b"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "the next item of a numbered list",
+      "lines": [
+        "1. a",
+        "",
+        "2. b"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "an item after a tab-indented one",
+      "lines": [
+        "- a",
+        "",
+        "\t- b",
+        "",
+        "- c"
+      ],
+      "line": 5,
+      "answer": "no"
+    },
+    {
+      "name": "a tab after the marker",
+      "lines": [
+        "-\ta",
+        "",
+        "-\tb"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "the first item of a list, after a paragraph",
+      "lines": [
+        "text",
+        "",
+        "- a"
+      ],
+      "line": 3,
+      "answer": "yes"
+    },
+    {
+      "name": "a list after a list that a paragraph ended",
+      "lines": [
+        "- a",
+        "",
+        "text",
+        "",
+        "- b"
+      ],
+      "line": 5,
+      "answer": "yes"
+    },
+    {
+      "name": "an item after a lazy line of the item above",
+      "lines": [
+        "- a",
+        "lazy",
+        "",
+        "- b"
+      ],
+      "line": 4,
+      "answer": "no"
+    },
+    {
+      "name": "a paragraph after a list",
+      "lines": [
+        "- a",
+        "",
+        "- b",
+        "",
+        "text"
+      ],
+      "line": 5,
+      "answer": "yes"
+    },
+    {
+      "name": "after a {...} line",
+      "lines": [
+        "{lang=fr}",
+        "",
+        "text"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "after a {...} line and its paragraph",
+      "lines": [
+        "{lang=fr}",
+        "one",
+        "",
+        "two"
+      ],
+      "line": 4,
+      "answer": "yes"
+    },
+    {
+      "name": "a {...} line behind a list marker",
+      "lines": [
+        "- {lang=fr}",
+        "",
+        "text"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "a {...} line behind a quote and a list marker",
+      "lines": [
+        "> - {lang=fr}",
+        "",
+        "text"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "a {...} line indented with a tab in a list",
+      "lines": [
+        "- a",
+        "",
+        "\t{.v}",
+        "",
+        "text"
+      ],
+      "line": 5,
+      "answer": "no"
+    },
+    {
+      "name": "a {...} line before blank lines and a lone >",
+      "lines": [
+        "{.v}",
+        "",
+        ">",
+        "",
+        "text"
+      ],
+      "line": 5,
+      "answer": "no"
+    },
+    {
+      "name": "a {...} line before the closing line of a div",
+      "lines": [
+        "::: note",
+        "{lang=fr}",
+        "",
+        ":::",
+        "",
+        "text"
+      ],
+      "line": 6,
+      "answer": "no"
+    },
+    {
+      "name": "a {...} line before a link definition",
+      "lines": [
+        "{lang=fr}",
+        "",
+        "[r]: /u",
+        "",
+        "text"
+      ],
+      "line": 5,
+      "answer": "no"
+    },
+    {
+      "name": "a {...} line before a definition whose address is on the next line",
+      "lines": [
+        "{lang=fr}",
+        "",
+        "[r]:",
+        "/u",
+        "",
+        "text"
+      ],
+      "line": 6,
+      "answer": "no"
+    },
+    {
+      "name": "after a link definition",
+      "lines": [
+        "text",
+        "",
+        "[r]: /u",
+        "",
+        "more"
+      ],
+      "line": 5,
+      "answer": "yes"
+    },
+    {
+      "name": "a {...} line at the end of a footnote",
+      "lines": [
+        "[^n]: note",
+        "",
+        "    {lang=fr}",
+        "",
+        "text"
+      ],
+      "line": 5,
+      "answer": "no"
+    },
+    {
+      "name": "a {...} line behind a footnote marker",
+      "lines": [
+        "[^n]: {lang=fr}",
+        "",
+        "text"
+      ],
+      "line": 3,
+      "answer": "no"
+    },
+    {
+      "name": "after a footnote",
+      "lines": [
+        "a[^n]",
+        "",
+        "[^n]: note",
+        "",
+        "    more of it",
+        "",
+        "text"
+      ],
+      "line": 7,
+      "answer": "yes"
+    },
+    {
+      "name": "after a footnote with a tab",
+      "lines": [
+        "a[^n]",
+        "",
+        "[^n]: note",
+        "",
+        "\tmore of it",
+        "",
+        "text"
+      ],
+      "line": 7,
+      "answer": "yes"
+    },
+    {
+      "name": "after a table",
+      "lines": [
+        "| a |",
+        "|---|",
+        "| b |",
+        "",
+        "text"
+      ],
+      "line": 5,
+      "answer": "yes"
+    },
+    {
+      "name": "after a quote",
+      "lines": [
+        "> a",
+        "",
+        "text"
+      ],
+      "line": 3,
+      "answer": "yes"
+    },
+    {
+      "name": "after a div",
+      "lines": [
+        "::: {lang=ar}",
+        "text",
+        ":::",
+        "",
+        "more"
+      ],
+      "line": 5,
+      "answer": "yes"
+    },
+    {
+      "name": "inside a div",
+      "lines": [
+        "::: {lang=ar}",
+        "one",
+        "",
+        "two",
+        ":::"
+      ],
+      "line": 4,
+      "answer": "yes"
+    },
+    {
+      "name": "the caller does not hold the line before",
+      "lines": [
+        "one",
+        "",
+        "two"
+      ],
+      "line": 3,
+      "answer": "need-earlier-lines",
+      "held": 3
+    },
+    {
+      "name": "the caller does not hold the line that decides",
+      "lines": [
+        "{lang=fr}",
+        "",
+        "[r]: /u",
+        "",
+        "text"
+      ],
+      "line": 5,
+      "answer": "need-earlier-lines",
+      "held": 3
+    },
+    {
+      "name": "the caller holds far enough back",
+      "lines": [
+        "x",
+        "",
+        "one",
+        "",
+        "two"
+      ],
+      "line": 5,
+      "answer": "yes",
+      "held": 2
+    }
+  ]
+}
