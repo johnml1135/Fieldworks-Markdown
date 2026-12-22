@@ -2,6 +2,11 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
+## Unreleased
+
+- A `{lang=fr}` line now marks the block below it, as Pandoc reads it: the block shows the language, font and direction, and loses them when the line is deleted. The line stays dimmed and is saved as written. What changes for existing files: a line under a list or table no longer marks it, and attributes at the end of a paragraph, list item or cell no longer mark it; they show on the space before them. Write `[text]{lang=fr}` (#73).
+- When the editor writes attributes for a list, table or horizontal rule, such as on a pasted one, it writes a line above it (#73).
+
 ## 0.3.0 - 2026-12-22
 
 - `revealRange` scrolls to the range in an editor that has never had focus, clear of the toolbar, and with `focus: false` it leaves the focus alone when the editor is in Source mode (#76).

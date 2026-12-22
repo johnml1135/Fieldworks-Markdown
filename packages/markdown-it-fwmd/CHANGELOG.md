@@ -4,7 +4,11 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
-- Spec (R-L1-18 to R-L1-25): what a `{lang=fr}` line above a block means, as Pandoc reads it. Attributes at the end of a paragraph, list item, table cell or caption mark no block. New fixtures `*-block-attrs*`; this package does not pass them all yet (#73).
+- Spec (R-L1-18 to R-L1-25): what a `{lang=fr}` line above a block means, as Pandoc reads it. Attributes at the end of a paragraph, list item, table cell or caption mark no block. New fixtures `*-block-attrs*` (#73).
+- A `{lang=fr}` line now means what Pandoc reads, in the renderer, `check()` and `markdown-it-fwmd/runs`. What changes for existing files: a line under a list or table no longer marks it (put the line above); attributes at the end of a paragraph, list item, table cell or caption no longer mark it (write `[text]{lang=fr}`); and `word{lang=fr}` marks that word only. A line above a block now marks a paragraph, list, table, quote, rule, gloss or div, also across blank lines (#73).
+- `markdown-it-attrs` is no longer a dependency: this package reads `{...}` itself. An attribute block that runs over two lines is not read (Pandoc reads it).
+- `markdown-it-fwmd/runs`: a piece may now be cut anywhere the old rules allowed except between a `{...}` line and the block it marks; the rules about later `{...}` lines are gone.
+- Tokens: a line of attributes is a `fwmd_attr_line` token (its pairs in `meta.pairs`), and a link reference definition leaves a `fwmd_refdef` token. Both render as nothing. With `fwmdSyntax` alone, blocks do not carry the attributes of the lines above them.
 - `filters/fwmd.lua` no longer drops the attributes on a line above a paragraph, list, quote, picture or rule, or on a word; it resolves `.v`, `.a`, direction and font on them. A gloss fence keeps its `lang` (it was written as `data-lang`) and its other classes (#73).
 - `filters/fwmd.lua` now reads a gloss fence's own `lang`, `dir`, `style` and classes as Pandoc reads them.
 - Braces after a space in ordinary text, such as `{.v}`, now count as attributes in `filters/fwmd.lua`, and check mode can report them.
