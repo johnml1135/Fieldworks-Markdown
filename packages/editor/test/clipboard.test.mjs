@@ -50,6 +50,8 @@ describe('copy and paste keep what a node holds in its attributes', () => {
     'a gloss block with attributes': `\`\`\`{#g1 .gloss lang=ta k="a b"}\n${BODY}\n\`\`\``,
     'a fenced gloss': `\`\`\`gloss\n${BODY}\n\`\`\``,
     'a fenced gloss with more on its first line': '~~~~gloss extra info\nx\n~~~~',
+    'a bare gloss fence with a space': '``` gloss\n  x\n```',
+    'a bare gloss fence with attributes': '```gloss {#g2 lang=ta}\n  x\n```',
     'a gloss block with a tilde fence': '~~~~{.gloss}\n  x\n~~~~',
     'a gloss block in a quote': '> ```{.gloss}\n>   a\n>\n> b\n> ```',
     'a gloss block in a list item': '- ```{.gloss}\n    a\n  ```',
@@ -148,4 +150,15 @@ describe('a web page that imitates the editor brings in only its text', () => {
     const text = pasteHtml('<p>a<span class="fwmd-attr-space" data-raw="&lt;script&gt;">s</span></p>');
     assert.ok(!text.includes('<script>'), text);
   });
+});
+
+test('an edited gloss block keeps its short fence', () => {
+  for (const open of ['```gloss', '``` gloss', '```gloss {#g2 lang=ta}', '```{.gloss}']) {
+    const out = after(`${open}\n\\tx a\n\`\`\``, (view) => {
+      const at = find(view, 'gloss_block');
+      const node = view.state.doc.nodeAt(at);
+      view.dispatch(view.state.tr.setNodeMarkup(at, null, { ...node.attrs, raw: '\\tx b' }));
+    });
+    assert.equal(out.trimEnd(), `${open}\n\\tx b\n\`\`\``);
+  }
 });

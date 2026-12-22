@@ -1,0 +1,9 @@
+[
+  {"text":"ndapalita","from":64,"to":73,"map":[[0,64,9,9]],"kind":"tx","group":64,"lang":"seh"},
+  {"text":"I.bought","from":83,"to":91,"map":[[0,83,8,8]],"kind":"ge","group":83,"lang":"en"},
+  {"text":"ndapalita","from":101,"to":110,"map":[[0,101,9,9]],"kind":"mb","group":101,"lang":"seh"},
+  {"text":"ndalima","from":148,"to":155,"map":[[0,148,7,7]],"kind":"tx","group":148,"lang":"seh"},
+  {"text":"'I farmed.'","from":165,"to":176,"map":[[0,165,11,11]],"kind":"ft","group":165,"lang":"en"},
+  {"text":"nyumba","from":200,"to":206,"map":[[0,200,6,6]],"kind":"tx","group":200,"lang":"seh"},
+  {"text":"See (2).","from":212,"to":234,"map":[[0,212,4,4],[4,217,3,3],[7,233,1,1]],"kind":"prose","group":212}
+]

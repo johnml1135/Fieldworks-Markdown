@@ -4,6 +4,8 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- `filters/fwmd.lua` counts a morpheme token of only `-` or `=`, such as `--`, as one morpheme, as this package does (R-L2-4, #115).
+- A gloss fence written as ```` ```gloss ````, without braces, is a gloss, as in Pandoc: it showed as plain code and was not checked (#104).
 - `markdown-it-fwmd/runs` exports `canCutBefore(line, lineAt)`: whether a piece may start at a line, asked with only the lines near it (#99). Cases for it are in `fixtures/cut-points.json`.
 - `advanceDivs` no longer gives a div the attributes of a `{...}` line when a link or footnote definition stands between them: `readBlock` for the whole file does not.
 - `[text]{` that no `}` closes keeps its brackets, as in Pandoc, also when nothing after it in the file has a `}` (#107).
