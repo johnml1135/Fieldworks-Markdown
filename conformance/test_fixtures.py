@@ -1,5 +1,6 @@
 import json
 import os
+import unicodedata
 from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
@@ -80,7 +81,7 @@ class _Attributes(HTMLParser):
                 self.found[name, value] += 1
 
 
-@pytest.mark.parametrize("case", [c for c in IDS if "-block-attrs" in c])
+@pytest.mark.parametrize("case", [c for c in IDS if "-block-attrs" in c or "-value" in c])
 def test_filter_keeps_what_pandoc_read(case):
     """The filter may resolve roles, fonts and direction, but loses no id, class, language or other attribute
     that Pandoc alone reads, and +sourcepos does not change what it writes."""
@@ -95,6 +96,14 @@ def test_filter_keeps_what_pandoc_read(case):
     # the gloss class picks the renderer, and .v and .a turn into lang (expected.html pins which)
     assert {k: n for k, n in lost.items() if k not in {("class", "gloss"), ("class", "v"), ("class", "a")}} == {}
     assert normalize(html("sourcepos", DIALECT + "+sourcepos", "-L", FILTER)) == normalize(filtered)
+
+
+def test_decomposed_fixture():
+    """Pandoc composes its input, so this fixture tests something only while its bytes are not NFC. Its one error
+    has no column, which expected-errors.json cannot say."""
+    path = FIX / "l1-check-attr-value-nfd" / "input.md"
+    assert not unicodedata.is_normalized("NFC", path.read_text(encoding="utf-8"))
+    assert [sorted(d.keys() & {"column", "endColumn"}) for d in CHECKERS["pandoc-fwmd"](path)] == [[]]
 
 
 @pytest.mark.parametrize("flag,case", [("--html", "l2-gloss-basic"), ("--check", "l2-gloss-basic"),

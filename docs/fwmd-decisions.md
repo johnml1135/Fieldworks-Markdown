@@ -11,7 +11,7 @@ Linguistic analysis written in Markdown as a first-class citizen: text in any mi
    On: attributes, bracketed_spans, fenced_divs, pipe_tables, yaml_metadata_block, footnotes, raw_html, raw_attribute, superscript, subscript, strikeout.
    Evidence: scratchpad/cmx-eval/REPORT.md and matrix.md.
 3. Portable subset rules:
-   - bare attribute values only (no quotes, escapes, spaces); no space before `{`
+   - bare attribute values only (no quotes, escapes, spaces); no space before `{` (values: replaced by decision 35)
    - blank line before and after every `:::`
    - no line blocks, table captions, definition lists, or implicit figures
    - no reliance on smart punctuation or on spaces at span edges
@@ -100,3 +100,7 @@ Vern tested `markdown-it-fwmd` 0.1.0 and asked for four changes; each is decided
 33. A picture with no GUID is a new picture: valid FWMD, and readers and the canonical form keep its path, caption and attributes. FieldWorks assigns the GUID when the Guide goes back into FieldWorks. Spec R-L3-5; fixtures `l3-picture-guid`, `l3-picture-new`; issue #1.
 
 34. Issue #2, the `\sn` sense tier: an optional gloss tier `\sn` holds one sense GUID per morpheme of `\mb`, or `*` for a morpheme with no sense (a typed gloss). It is a flat token list, takes no language suffix, and misalignment or a bad GUID are errors (R-L2-12). Renderers do not display it (no HTML row, no LaTeX line); importers such as FieldWorks may use it to set `WfiMorphBundle.Sense`. Unknown tiers stay errors. In the editor, a hand edit of a morpheme's `\mb` or `\ge` sets its `\sn` token to `*`, because a kept GUID would claim a sense the text no longer shows; editing `\ps` or `\ft` leaves it alone.
+
+## Owner decisions, 2026-12-22
+
+35. Attribute values may be written in double quotes, because FieldWorks style names hold spaces (`[x]{custom-style="Emphasized Text"}`, issue #52). This replaces the "bare attribute values only" rule of 2026-12-14 (decision 3). "An attribute value is bare or in double quotes. A bare value holds only ASCII letters, digits and `- _ . : # /`. Any other value is written in double quotes on one line. A quoted value has no escapes: it is not empty and does not hold `"`, `\`, a tab or other control character, or a character reference such as `&amp;`. In a table cell `|` is written `\|`. On a gloss fence it does not hold a backtick. Single quotes do not quote a value. A quoted value that breaks these rules leaves the block as literal text and is the error `fwmd.attr.bad-value`. No space before `{`." In the spec: where Pandoc refuses the block it stays as text; where Pandoc reads it, HTML keeps what Pandoc read, and only check mode reports it. A bare value with other characters, such as `width=50%`, still works and is not reported. An empty `custom-style=""` is an error. Spec R-L0-1; fixtures `l1-attr-value-span`, `l1-attr-value-heading`, `l1-attr-value-link`, `l1-attr-value-code-span`, `l1-attr-value-fence`, `l1-attr-value-above`, `l1-attr-value-punctuation`, `l1-attr-values-table`, `l2-gloss-attr-values`, `l1-check-bad-value`, `l1-check-bad-value-nested`, `l1-check-not-a-block`, `l2-check-gloss-bad-value`.

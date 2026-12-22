@@ -6,11 +6,67 @@ l0-plain:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: untested
+l1-attr-value-above:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l1-attr-value-code-span:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #52 part B
+  mystmd: xfail
+l1-attr-value-fence:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l1-attr-value-heading:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l1-attr-value-link:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l1-attr-value-punctuation:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #52 part B
+  mystmd: xfail
+l1-attr-value-span:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l1-attr-values-table:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #52 part B
+  mystmd: xfail
+l1-check-attr-value-columns:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #52 part B
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l1-check-attr-value-nfd:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #52 part B
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: xfail # #52 part B
+  mystmd: xfail
 l1-check-bad-tag:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
+  mystmd: xfail
+l1-check-bad-value:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #52 part B
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: xfail # #52 part B
+  mystmd: xfail
+l1-check-bad-value-nested:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #52 part B
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: xfail # #52 part B
   mystmd: xfail
 l1-check-duplicate-lang:
   pandoc-fwmd: pass
@@ -21,6 +77,12 @@ l1-check-duplicate-lang:
 l1-check-no-vernacular:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l1-check-not-a-block:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #52 part B
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
@@ -84,6 +146,12 @@ l2-check-gloss-bad-line:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
+l2-check-gloss-bad-value:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #52 part B
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: xfail # #52 part B
+  mystmd: xfail
 l2-check-gloss-misaligned:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
@@ -95,6 +163,10 @@ l2-check-ref-unknown:
   markdown-it-fwmd: pass
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-gloss-attr-values:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
   mystmd: xfail
 l2-gloss-basic:
   pandoc-fwmd: pass

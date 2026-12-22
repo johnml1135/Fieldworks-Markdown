@@ -38,23 +38,24 @@ local function report(severity, code, line, message, at)
   diagnostics[#diagnostics + 1] = d
 end
 
--- The input file's lines (CR removed), for columns and front matter lines. nil when the input is not a
--- file (stdin): the diagnostics then have no column.
-local source_cache
+-- An input file's lines (CR removed), for columns and front matter lines: the first input file, or `source_path`
+-- when the check of attribute values looks at another one. nil when it is not a file (stdin): no column then.
+local sources, source_path = {}, nil
 local function source_lines()
-  if source_cache ~= nil then return source_cache or nil end
-  source_cache = false
   local files = PANDOC_STATE and PANDOC_STATE.input_files
-  local path = files and files[1]
+  local path = source_path or files and files[1]
   if not path then return nil end
-  local f = io.open(path, 'rb')
-  if not f then return nil end
-  local lines = {}
-  -- Pandoc drops a byte order mark before it counts columns, so drop it here too.
-  for l in (f:read('a'):gsub('^\239\187\191', '') .. '\n'):gmatch('(.-)\r?\n') do lines[#lines + 1] = l end
-  f:close()
-  source_cache = lines
-  return lines
+  if sources[path] == nil then
+    sources[path] = false
+    local f = io.open(path, 'rb')
+    if not f then return nil end
+    local lines = {}
+    -- Pandoc drops a byte order mark before it counts columns, so drop it here too.
+    for l in (f:read('a'):gsub('^\239\187\191', '') .. '\n'):gmatch('(.-)\r?\n') do lines[#lines + 1] = l end
+    f:close()
+    sources[path] = lines
+  end
+  return sources[path] or nil
 end
 
 -- "path@10:6-10:23" -> 10, 6. A block inside a quote or list item has several ranges
@@ -78,21 +79,34 @@ local function range_of(el)
   return nil
 end
 
+-- For each text, its byte index at each pandoc column and the UTF-16 units before each byte. Built once.
+local text_maps = {}
+local function text_map(text)
+  local m = text_maps[text]
+  if not m then
+    local cols, units, c, u = {}, { [0] = 0 }, 1, 0
+    for p, cp in utf8.codes(text, true) do
+      local next_c = cp == 9 and c + 4 - ((c - 1) % 4) or c + 1
+      for k = c, next_c - 1 do cols[k] = p end
+      c = next_c
+      u = u + (cp >= 0x10000 and 2 or 1)
+      for k = p, p + #utf8.char(cp) - 1 do units[k] = u end
+    end
+    m = { cols = cols, units = units }
+    text_maps[text] = m
+  end
+  return m
+end
+
 -- 1-based byte index in text of the character at pandoc column col (1-based). #text + 1 when past the end.
 local function byte_of(text, col)
-  local c = 1
-  for p, cp in utf8.codes(text, true) do
-    if c >= col then return p end
-    if cp == 9 then c = c + 4 - ((c - 1) % 4) else c = c + 1 end
-  end
-  return #text + 1
+  return text_map(text).cols[col] or #text + 1
 end
 
 -- UTF-16 code units in the first n bytes of text (n may be 0).
 local function u16_len(text, n)
-  local units = 0
-  for _, cp in utf8.codes(text:sub(1, n), true) do units = units + (cp >= 0x10000 and 2 or 1) end
-  return units
+  local units = text_map(text).units
+  return units[n] or units[#text]
 end
 
 -- A token of one source line, bytes [b1, b2) (1-based, b2 exclusive), as a position for report().
@@ -108,7 +122,13 @@ end
 -- into text, or nil. Tokens: #id, .class, key=value (value bare or in double quotes).
 local function block_at(text, open)
   if text:sub(open, open) ~= '{' then return nil end
-  local close = text:find('}', open, true)
+  local close, j = nil, open + 1
+  while j <= #text and not close do
+    local c = text:sub(j, j)
+    if c == '"' then j = text:find('"', j + 1, true) or #text -- a `}` in quotes does not close the block
+    elseif c == '}' then close = j end
+    j = j + 1
+  end
   if not close or text:sub(open, close):find('\n', 1, true) then return nil end
   local toks = {}
   local i = open + 1
@@ -142,7 +162,8 @@ local function block_at(text, open)
         elseif val:find('["\'=]') then
           return nil
         end
-        toks[#toks + 1] = { kind = 'kv', name = key, s = s, e = i, vs = vs, ve = ve, value = text:sub(vs, ve - 1) }
+        toks[#toks + 1] = { kind = 'kv', name = key, s = s, e = i, vs = vs, ve = ve, value = text:sub(vs, ve - 1),
+          quoted = vs > s + #key + 1 }
       end
     end
   end
@@ -162,7 +183,7 @@ local function range_text(el)
     parts[#parts + 1] = lines[l]
     n = n + #lines[l] + 1
   end
-  local text = table.concat(parts, '\n')
+  local text = l1 == l2 and lines[l1] or table.concat(parts, '\n') -- no copy of a long line
   local s = starts[1] + byte_of(lines[l1], c1)
   local e = starts[#starts] + byte_of(lines[l2], c2) -- exclusive
   local function map(idx)
@@ -170,7 +191,7 @@ local function range_text(el)
     while k > 1 and starts[k] >= idx do k = k - 1 end
     return l1 + k - 1, idx - starts[k]
   end
-  return { text = text, s = s, e = e, map = map, lines = lines, l2 = l2, e_line_byte = byte_of(lines[l2], c2) }
+  return { text = text, s = s, e = e, map = map, lines = lines, l1 = l1, l2 = l2, e_line_byte = byte_of(lines[l2], c2) }
 end
 
 ---------------------------------------------------------------------------
@@ -461,15 +482,16 @@ end
 local function span_loc(el)
   local r = range_text(el)
   if not r or r.text:sub(r.e - 1, r.e - 1) ~= '}' then return {} end
-  local T, bo = r.text, nil
-  for i = r.e - 2, r.s + 1, -1 do
-    local ch = T:sub(i, i)
-    if ch == '}' or ch == '\n' then break end
-    if ch == '{' and T:sub(i - 1, i - 1) == ']' then bo = i break end
+  local T, block = r.text, nil
+  local i = T:find(']{', r.s, true) -- the leftmost `]{` whose block ends the span: a value may hold `]{` or `}`
+  while i and i < r.e and not block do
+    local b = block_at(T, i + 1)
+    if b and b.close == r.e then block = b end
+    i = T:find(']{', i + 1, true)
   end
-  if not bo then return {} end
+  if not block then return {} end
   return {
-    block = block_at(T, bo),
+    block = block,
     at = function(x, y) local l, bi = r.map(x); return at_bytes(l, bi, bi + (y - x)) end,
   }
 end
@@ -510,8 +532,9 @@ local function attr_loc(line, own)
   for l = line - 1, 1, -1 do
     local text = lines[l] or ''
     local i = 1
-    while true do
-      local e = text:match('^[ \t]*>()', i)
+    while true do -- quote, list and footnote markers
+      local e = text:match('^[ \t]*>()', i) or text:match('^[ \t]*[-*+][ \t]+()', i)
+        or text:match('^[ \t]*%d+[.)][ \t]+()', i) or text:match('^[ \t]*%[%^[^%]]*%]:[ \t]*()', i)
       if not e then break end
       i = e
     end
@@ -1227,6 +1250,228 @@ local function on_link_l3(el, loc, is_image)
 end
 
 ---------------------------------------------------------------------------
+-- Attribute values (R-L0-1): bare, or in double quotes. fwmd.attr.bad-value is found in what Pandoc parsed:
+-- in the attributes of its elements, and in the text where it left a block as text.
+---------------------------------------------------------------------------
+
+local refusals = {} -- reported in order of line and column; a line above a list item is on each of its blocks (R-L1-20)
+local function bad_value(line, why, at)
+  local d = { line = line, why = why, at = at, col = at and at.col or -1 }
+  local key = table.concat({ source_path or '', d.line, d.col, why }, ':')
+  if not refusals[key] then
+    refusals[key] = d
+    refusals[#refusals + 1] = d
+  end
+end
+
+-- Points source_lines at the file an element is from; returns the element's line.
+local function at_source(el)
+  source_path = (el.attributes and el.attributes['data-pos'] or ''):match('^(.-)@%d')
+  return pos_of(el) or 1
+end
+
+local function has_control(v)
+  return v:find('[%z\1-\31\127]') ~= nil or v:find('\194[\128-\159]') ~= nil
+end
+
+-- Why a value in quotes, or one with no source to look at, is refused whatever was written.
+local function refused_value(v)
+  if v == '' then return 'a quoted value is not empty' end
+  if has_control(v) then return 'a quoted value is on one line, with no tab or control character' end
+  if v:find('\\', 1, true) then return 'a quoted value has no escapes and no backslash' end
+  if v:find('"', 1, true) then return 'a quoted value holds no "' end
+end
+
+-- Pandoc composes what it reads (NFC), so what is written is compared in the same form.
+local composed_cache = {}
+local function composed(s)
+  if not s:find('[\128-\255]') then return s end
+  composed_cache[s] = composed_cache[s] or pandoc.read('    ' .. s, 'commonmark').blocks[1].text
+  return composed_cache[s]
+end
+
+-- Pandoc's columns count the composed line, so on a line written otherwise they do not fit it.
+local function composed_lines(lines, l1, l2)
+  for l = l1, l2 do
+    local text = lines[l]:gsub('\t', ' ')
+    if composed(text) ~= text then return false end
+  end
+  return true
+end
+
+-- Where the attributes of an element are written, as a list of { block, at }: the fence, div or attribute lines
+-- of a block; else every block in the element's source range and those that follow it.
+local function value_locs(el, line)
+  local lines = source_lines()
+  if not lines then return {} end
+  if el.t == 'Div' or el.t == 'Table' then
+    return { attr_loc(line, el.t == 'Div' and not el.attributes.wrapper and div_loc(el).block or nil) }
+  end
+  if el.t == 'CodeBlock' then
+    local brace = (lines[line] or ''):find('{', 1, true)
+    return { attr_loc(line, brace and block_at(lines[line], brace)) }
+  end
+  local out = el.t == 'Header' and { attr_loc(line) } or {}
+  local r = range_text(el)
+  if not r then return out end
+  local function at(x, y) local l, bi = r.map(x); return at_bytes(l, bi, bi + y - x) end
+  if not composed_lines(lines, r.l1, r.l2) then
+    r.s, r.e, at = 1, #r.text, function() end -- every block on the element's lines, and no column
+  end
+  local i, close = r.text:find('{', r.s, true), nil
+  while i and (i <= r.e or i == close) do
+    local b = block_at(r.text, i)
+    if b then out[#out + 1] = { block = b, at = at } end
+    close = b and b.close
+    i = r.text:find('{', close or i + 1, true)
+  end
+  return out
+end
+
+local function check_element(el)
+  local locs, line
+  for name, v in pairs(el.attributes) do
+    if name ~= 'data-pos' and name ~= 'wrapper' and not v:find('^[%w%-_.:#/]+$') then
+      line = line or at_source(el)
+      locs = locs or value_locs(el, line)
+      local found, written, control = nil, false, false
+      for _, loc in ipairs(locs) do
+        for _, t in ipairs(loc.block and loc.block.toks or {}) do
+          if t.kind == 'kv' and t.name == name then
+            local raw = t.value
+            if raw:find('\\|', 1, true) and not v:find('\\', 1, true) then raw = raw:gsub('\\|', '|') end
+            -- a bare value is never reported, character references and all; a quoted one is written as Pandoc read it
+            if (not t.quoted and (composed(t.value) == v or t.value:find('&', 1, true))) or (t.quoted and not refused_value(v) and not has_control(raw)
+                and composed(raw) == v) then
+              written = true
+            end
+            control = control or (t.quoted and has_control(raw))
+            found = { t = t, loc = loc }
+          end
+        end
+      end
+      local why = not written and (refused_value(control and '\t' or v)
+        or found and 'a quoted value holds no character reference, escape or line break')
+      if has_class(el, 'gloss') and v:find('`', 1, true) then why = 'a value on a gloss fence holds no backtick' end
+      if why then
+        local t, at = found and found.t, nil
+        if t and t.quoted then at = found.loc.at(t.vs - 1, t.ve + 1) end
+        bad_value(at and at.line or line, why, at)
+      end
+    end
+  end
+end
+
+-- A `{...}` that Pandoc left as text, at w[1]: the refused value in it as (from, to, why), when the block is
+-- otherwise well formed. nil when there is none or the case is unclear.
+local function literal_block(w)
+  local i, from, to, why = 2
+  while true do
+    i = w:match('^%s*()', i)
+    if w:sub(i, i) == '}' then return from, to, why, i end
+    local e = w:match('^[#.][^%s{}"\'=]+()', i)
+    if not e then
+      local v = w:match('^[^%s={}"\'#.]+=()', i)
+      if not v then return end
+      if w:sub(v, v) == "'" then
+        e = w:match("^'[^'}\n]*'()", v)
+        from, to, why = v, e, 'single quotes do not quote a value'
+      elseif w:sub(v, v) == '"' then
+        e = w:match('^"[^"\n]*"()', v)
+        if not (e and w:find('^[%s}]', e)) then
+          e = w:match('^"[^}\n]*"()%s*}', v) -- `"a"b"` holds a quote; `"a"k="b"` is only malformed
+          if not e then return end
+          local inner = w:sub(v + 1, e - 2)
+          if not inner:find('"', 1, true) or inner:find('"[^%s"=]*=') then return end
+          from, to, why = v, e, 'a quoted value holds no "'
+        end
+      else
+        e = w:match('^[^%s{}"\'=<>`]+()', v)
+      end
+    end
+    if not e or not w:find('^[%s}]', e) then return end
+    i = e
+  end
+end
+
+-- The text of a paragraph, plain block or heading, with where each piece is written. "\1" stands for the end of
+-- an element (a span, link, picture, code span or emphasis), "\2" for anything else that is not text.
+local function flatten(inlines, out, pos)
+  local function add(s)
+    out.parts[#out.parts + 1] = s
+    out.pieces[#out.pieces + 1] = { from = out.length + 1, text = s, pos = pos }
+    out.length = out.length + #s
+  end
+  for _, el in ipairs(inlines) do
+    if el.t == 'Str' then add(el.text)
+    elseif el.t == 'Space' then add(' ')
+    elseif el.t == 'SoftBreak' or el.t == 'LineBreak' then add('\n')
+    elseif el.t == 'Code' or el.t == 'Link' or el.t == 'Image' then add('\1')
+    elseif el.t == 'Span' and not has_own_attrs(el) then flatten(el.content, out, el.attributes['data-pos'])
+    elseif el.t == 'Span' or el.t == 'Emph' or el.t == 'Strong' or el.t == 'Strikeout' or el.t == 'Superscript'
+        or el.t == 'Subscript' then
+      add('\2'); flatten(el.content, out, pos); add('\1')
+    else add('\2') end
+  end
+end
+
+-- Where byte p of the flattened text is written: line, and byte in it when the source has the same text there.
+local function written_at(out, p)
+  local lo, hi = 1, #out.pieces
+  while lo < hi do
+    local mid = (lo + hi + 1) // 2
+    if out.pieces[mid].from <= p then lo = mid else hi = mid - 1 end
+  end
+  local piece = out.pieces[lo]
+  local path, l, c = (piece.pos or ''):match('^(.-)@(%d+):(%d+)')
+  if not l then return end
+  source_path, l = path, tonumber(l)
+  local text = (source_lines() or {})[l]
+  local b = text and byte_of(text, tonumber(c))
+  if b and text:sub(b, b + #piece.text - 1) == piece.text then return l, b + p - piece.from, text end
+  return l
+end
+
+local function check_text(block)
+  local plain = stringify(block) -- cheap, unlike the walk through the content below
+  if not (plain:find('{', 1, true) and plain:find('[\'"]')) then return end
+  local out = { parts = {}, pieces = {}, length = 0 }
+  flatten(block.content, out)
+  local s = table.concat(out.parts)
+  local last = #s:match('^(.-)%s*$')
+  local i = s:find('{', 1, true)
+  while i do
+    local before = s:sub(i - 1, i - 1)
+    local starts = i == 1 or before == ']' or before == '\1'
+    -- a window keeps the whole walk linear; a longer block is not looked at
+    local w = s:sub(i, i + 500)
+    if (starts or before:find('^[%s%.,:;!?%)]')) and w:find('^{[^{}]-[\'"]') then
+      local from, to, why, close = literal_block(w)
+      if why and (starts or i + close - 1 == last) then
+        local l, b, text = written_at(out, i)
+        if l and not (b and text:sub(b - 1, b - 1) == '\\') then
+          local l1, b1 = written_at(out, i + from - 1)
+          local l2, b2 = written_at(out, i + to - 2)
+          bad_value(l1, why, b1 and b2 and l1 == l2 and at_bytes(l1, b1, b2 + 1) or nil)
+        end
+      end
+    end
+    i = s:find('{', i + 1, true)
+  end
+end
+
+local function check_values(doc)
+  doc:walk({
+    Span = check_element, Div = check_element, Link = check_element, Image = check_element, Code = check_element,
+    CodeBlock = check_element, Table = check_element, Para = check_text, Plain = check_text,
+    Header = function(el) check_element(el); check_text(el) end,
+  })
+  table.sort(refusals, function(a, b) if a.line ~= b.line then return a.line < b.line end return a.col < b.col end)
+  for _, d in ipairs(refusals) do report('error', 'fwmd.attr.bad-value', d.line, d.why, d.at) end
+  source_path = nil
+end
+
+---------------------------------------------------------------------------
 -- Entry point
 ---------------------------------------------------------------------------
 
@@ -1252,6 +1497,7 @@ end
 function Pandoc(doc)
   check_mode = doc.meta['fwmd-check'] ~= nil and stringify(doc.meta['fwmd-check']) == 'true'
   read_meta(doc.meta)
+  if check_mode then check_values(doc) end
 
   -- pass 1: parse and number the gloss examples in document order, collect ids, report problems
   doc = doc:walk({ traverse = 'topdown', Div = number_div, CodeBlock = number_codeblock })
