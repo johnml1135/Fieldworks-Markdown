@@ -217,6 +217,9 @@ function step(state, rnd) {
     )
   )
     return null;
+  // A paragraph emptied a character at a time keeps its line, which the file then gives to the block below.
+  const emptied = (n, i, all) => n.type.name === 'attr_line' && all[i + 1]?.type.name === 'paragraph' && !all[i + 1].content.size;
+  if (out?.doc.content.content.some(emptied)) return null;
   return out && out.docChanged ? { at, tr: out, kind, carried } : null;
 }
 
