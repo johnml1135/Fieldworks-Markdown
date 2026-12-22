@@ -31,3 +31,20 @@ pris par le commentaire
 {lang=fr}
 
 coincé [u]
+
+dit[^m]
+
+[^m]: note
+{lang=fr}
+gardé sous une note
+
+{lang=it}
+
+<div>bloc</div>
+
+pris par le bloc HTML
+
+<div>bloc</div>
+{lang=fr}
+
+après le bloc

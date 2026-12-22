@@ -20,6 +20,18 @@ après la citation
 
 après la liste
 
+- premier
+
+  {lang=pt #deux}
+
+- deuxième
+
+  encore le deuxième
+
+  > dans le deuxième
+
+- troisième
+
 à la fin du fichier
 
 {lang=it}

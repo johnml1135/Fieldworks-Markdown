@@ -14,3 +14,11 @@ de texte{lang=fr}
 *emphase*{lang=fr} et `code`{lang=fr} et [lien](/lexicon/a){lang=fr} et [mot]{lang=fr}
 
 ![image](pictures/hut.jpg){lang=fr}
+
+ndi-na-pit-a{lang=seh}
+
+ng'ombe{lang=sw}
+
+fin.{lang=fr}
+
+[ndi-na-pit-a]{lang=seh}
