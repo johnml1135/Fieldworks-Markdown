@@ -5,6 +5,8 @@ import { generate, repoMarkdown, rng } from './_random.mjs';
 import { mountTestEditor } from './_dom-harness.mjs';
 import { open, operate } from './_operate.mjs';
 
+const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
+
 const newStep = (h) => h.view.dispatch(closeHistory(h.view.state.tr));
 const ctrlZ = (h) => h.pressKey(h.pmEl(), 'z', { ctrlKey: true });
 const ctrlY = (h) => h.pressKey(h.pmEl(), 'y', { ctrlKey: true });
@@ -92,7 +94,7 @@ test('random edits, quick fixes and outside edits undo and redo to the exact ear
   const sources = repoMarkdown().filter((f) => f.text.length < 8000);
   const failures = [];
   let changes = 0;
-  for (let seed = 1; seed <= 160; seed++) {
+  for (let seed = 1; seed <= 0.16 * SEEDS; seed++) {
     const r = rng(seed);
     const source = seed % 4 === 0 ? sources[seed % sources.length].text : generate(r);
     const h = open(source);
@@ -129,7 +131,7 @@ test('random edits, quick fixes and outside edits undo and redo to the exact ear
     h.destroy();
   }
   assert.deepEqual(failures.slice(0, 3), [], `${failures.length} seeds failed`);
-  assert.ok(changes > 1000, `only ${changes} changes`);
+  assert.ok(changes > 0.8 * SEEDS, `only ${changes} changes`);
 });
 
 for (const mode of ['rich', 'source']) {

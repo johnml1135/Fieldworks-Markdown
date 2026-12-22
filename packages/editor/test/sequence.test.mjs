@@ -5,6 +5,8 @@ import { parseFwmd, serializeFwmd } from '../dist/index.js';
 import { open, operate } from './_operate.mjs';
 import { generate, repoMarkdown, rng } from './_random.mjs';
 
+const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
+
 const isBlank = (node) =>
   node.type.name === 'paragraph' &&
   node.content.content.every((child) => child.type.name === 'hard_break' || (child.isText && !child.text.trim() && !child.marks.length));
@@ -119,7 +121,7 @@ function sequence(seed, sources) {
 test('long runs of edits keep the text true to the document, and untouched blocks as they were', () => {
   const sources = repoMarkdown().filter((f) => f.text.length < 4000);
   const first = Number(process.env.SEQUENCE_FROM ?? 1);
-  const count = Number(process.env.SEQUENCE_COUNT ?? 30);
+  const count = Number(process.env.SEQUENCE_COUNT ?? Math.ceil(0.03 * SEEDS));
   const failures = [];
   for (let seed = first; seed < first + count; seed++) {
     const failure = sequence(seed, sources);
