@@ -764,7 +764,7 @@ test('mountWebviewClient handles setCustomBlockLanguages remounts and custom blo
   h.send({ type: 'setCustomBlockLanguages', languages: ['Motif'] });
   assert.equal(h.mountCalls.length, 2);
   assert.equal(h.mountCalls[0].destroyed, true);
-  assert.deepEqual(h.posted.at(-1), { type: 'versionSync', version: 0 });
+  assert.deepEqual(h.posted.at(-1), { type: 'versionSync', version: 0, remounted: true });
 
   const ed = h.latestEditor();
   assert.equal(
