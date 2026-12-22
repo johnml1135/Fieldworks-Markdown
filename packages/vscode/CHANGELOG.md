@@ -4,6 +4,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- Rich Text Editor, **Current** mode: a click on any block opens its Markdown box where you clicked, so typing no longer changes another block. The arrow keys move on from one block's box to the next (#123).
 - Rich view: clicking **Current** puts the caret in the Markdown box. Before, typing could replace a whole gloss example (#117).
 - The preview shows footnotes (`[^a]` and `[^a]: ...`) as numbered notes at the end. Before, a one-word note showed as a link and its word disappeared (#74). The Rich Text Editor shows them as before.
 - Rich view, gloss cells: switching to another window or a picker and back keeps the caret where it was; typing at the end of `go=` gives `goq=`; an emptied cell gets its old value back.

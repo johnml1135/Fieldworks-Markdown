@@ -4,6 +4,7 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- In **Current** mode a click on any block opens that block's Markdown box with the caret at the clicked place; in a gloss cell or a picture caption too. Before, what you typed next could change another block. Down on the last line of the box goes to the next block's box, and Up on the first line to the previous one. A drag over several blocks still selects them (#123).
 - **Current** mode opens with the caret in the source box, at the matching place. Before, typing there could replace a whole gloss, picture, raw HTML or `{...}` line (#117). Text typed before a leading `-` or `=` in a gloss cell goes after it, and after Undo in an emptied cell the caret is at the end.
 - Shift+Enter in a heading now does what Enter does. A heading is one line in the file, so the line break it used to show was saved as a space.
 - A `:::` line typed in a code block inside a div no longer closes the div early. The div is written with a longer fence.
