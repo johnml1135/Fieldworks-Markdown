@@ -378,13 +378,16 @@ function serializeTableCell(cell: PmNode): string {
   return withAttrs(parts.join(' '), attrs);
 }
 
+/** Only spaces and hard breaks: nothing an attribute block could follow. */
+const BLANK_RE = /^[ \t\r\n]*$/;
+
 /** `text {attrs}`: the space keeps the block's attributes off the construct that ends the text. */
 function withAttrs(text: string, attrs: Record<string, unknown> | ElementAttrs): string {
   const block = formatElement(attrs as Record<string, unknown>);
   if (!block) return text;
   // A space left at the end of the text would become part of it before an attribute block.
   const body = text.replace(/[ \t]+$/, '');
-  return body ? `${body} ${block}` : block;
+  return BLANK_RE.test(body) ? block : `${body} ${block}`;
 }
 
 /** An item's attributes are written at the end of its first paragraph or heading. */
@@ -421,9 +424,11 @@ export function serializeBlock(node: PmNode): string {
     case 'front_matter':
       return String(node.attrs.raw || '');
 
-    case 'paragraph':
+    case 'paragraph': {
       // An attribute block on a line of its own would bind to the list or table above.
-      return node.content.size === 0 ? '' : withAttrs(serializeInline(node.content, true), node.attrs);
+      const text = serializeInline(node.content, true);
+      return BLANK_RE.test(text) ? '' : withAttrs(text, node.attrs);
+    }
 
     case 'heading': {
       const level = Math.max(1, Math.min(6, Number(node.attrs.level) || 1));
