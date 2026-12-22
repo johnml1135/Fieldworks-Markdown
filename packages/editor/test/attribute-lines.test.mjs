@@ -719,6 +719,16 @@ describe('a {...} line follows the block it marks (#97)', () => {
   });
 });
 
+test('typing ```gloss makes a gloss at once', () => {
+  const e = open('');
+  for (const c of '```gloss ') {
+    const { from, to } = e.view.state.selection;
+    if (!e.view.someProp('handleTextInput', (f) => f(e.view, from, to, c))) e.view.dispatch(e.view.state.tr.insertText(c));
+  }
+  assert.equal(e.view.state.doc.firstChild.type.name, 'gloss_block');
+  assert.match(e.text(), /^```gloss\n+```/);
+});
+
 test('a value that may not be bare is written in double quotes', () => {
   const src = [
     '[a]{custom-style="a}b *x* [e](f)"} and `c`{custom-style="Code In Text"} and ![p](a.png){width="50%"}.',

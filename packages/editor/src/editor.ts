@@ -196,6 +196,16 @@ function buildFwmdInputRules() {
         (match) => ({ order: +match[1] }),
         (match, node) => node.childCount + node.attrs.order === +match[1],
       ),
+      // ```gloss makes a gloss, as the file does when it is opened again.
+      new InputRule(/^```gloss\s$/, (state, _match, start, end) => {
+        const $start = state.doc.resolve(start);
+        const type = fwmdSchema.nodes.gloss_block;
+        if ($start.parent.content.size !== end - start) return null;
+        if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), type)) return null;
+        const gloss = type.create({ ...pickElementAttrs($start.parent.attrs), info: 'gloss' });
+        const tr = state.tr.replaceWith($start.before(), $start.after(), gloss);
+        return tr.setSelection(NodeSelection.create(tr.doc, $start.before()));
+      }),
       blockTypeInputRule(/^```([a-zA-Z0-9_-]*)\s$/, fwmdSchema.nodes.code_block, (match) => ({
         info: match[1] || '',
         fence: '```',
