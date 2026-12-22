@@ -280,6 +280,10 @@ l1-likely-script:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l1-likely-script-region:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l1-check-columns-order:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass

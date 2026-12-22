@@ -339,10 +339,10 @@ local SCRIPT_FONT = {
 }
 local IPA_FONT = 'Doulos SIL'
 
--- Step 3: the language's likely script from SIL langtags (generated: fwmd-likely-script.lua, next to this
+-- Step 3: the likely script of the language (in its region) from SIL langtags (generated: fwmd-likely-script.lua, next to this
 -- filter), turned into a lookup on first use.
 local likely
-local function likely_script(lang)
+local function likely_script(lang, region)
   if not likely then
     likely = {}
     local dir = (PANDOC_SCRIPT_FILE or ''):match('^(.*)[/\\][^/\\]*$') or '.'
@@ -350,7 +350,11 @@ local function likely_script(lang)
       for l in langs:gmatch('%S+') do likely[l] = script end
     end
   end
-  return likely[lang:lower()]
+  lang = lang:lower()
+  -- The region is the two letters or three digits directly after the language.
+  local r = (region or ''):upper()
+  local in_region = (r:match('^%u%u$') or r:match('^%d%d%d$')) and likely[lang .. '-' .. r]
+  return in_region or likely[lang]
 end
 
 -- Returns script (or nil) and whether the tag has the fonipa variant.
@@ -367,7 +371,7 @@ local function script_of(tag)
       ipa = true
     end
   end
-  if not script then script = likely_script(parts[1]) end
+  if not script then script = likely_script(parts[1], parts[2]) end
   return script, ipa
 end
 

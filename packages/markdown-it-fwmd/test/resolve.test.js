@@ -96,6 +96,17 @@ test('step 3: the likely script of the language (SIL langtags) gives script, dir
   assert.strictEqual(resolveWritingSystem('SEH').font, 'Charis SIL'); // case-insensitive
 });
 
+test('step 3: a region that changes the script of the language changes direction and font', () => {
+  const got = (tag) => { const r = resolveWritingSystem(tag); return [r.direction, r.font]; };
+  const arab = ['rtl', 'Scheherazade New'];
+  const guru = ['ltr', 'Noto Serif Gurmukhi'];
+  for (const tag of ['pa-PK', 'PA-pk', 'pa-PK-x-foo', 'pa-PK-fonxsamp', 'pan-PK', 'az-IR', 'aze-IR', 'uz-AF', 'pa-Arab', 'pa-Arab-IN']) assert.deepStrictEqual(got(tag), arab, tag);
+  for (const tag of ['pa', 'pa-IN', 'pa-Guru-PK', 'pa-x-PK']) assert.deepStrictEqual(got(tag), guru, tag);
+  for (const tag of ['zh-TW', 'zh-HK', 'cmn-TW']) assert.deepStrictEqual(got(tag), ['ltr', 'Noto Serif CJK TC'], tag);
+  for (const tag of ['sr-ME', 'es-419', 'da-001', 'eo-PL']) assert.deepStrictEqual(got(tag), ['ltr', 'Charis SIL'], tag); // no Runic or Braille by region
+  assert.deepStrictEqual(resolveWritingSystem('xx-PK'), { tag: 'xx-PK' });
+});
+
 test('unknown and private-use tags resolve to the tag only', () => {
   for (const tag of ['xx', 'x-foo', 'x-seh', 'qaa', '']) assert.deepStrictEqual(resolveWritingSystem(tag), { tag });
 });
