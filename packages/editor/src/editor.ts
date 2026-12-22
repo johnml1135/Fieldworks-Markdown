@@ -5,7 +5,6 @@ import { history, redo, undo } from 'prosemirror-history';
 import {
   InputRule,
   inputRules,
-  textblockTypeInputRule,
   wrappingInputRule,
 } from 'prosemirror-inputrules';
 import { keymap } from 'prosemirror-keymap';
@@ -17,7 +16,7 @@ import {
   TextSelection,
   type Transaction,
 } from 'prosemirror-state';
-import type { MarkType, Node as PmNode } from 'prosemirror-model';
+import type { MarkType, Node as PmNode, NodeType } from 'prosemirror-model';
 import { goToNextCell, tableEditing } from 'prosemirror-tables';
 import { EditorView } from 'prosemirror-view';
 import {
@@ -50,7 +49,9 @@ import {
   createHighlightedTextarea,
   type HighlightedTextareaHandle,
 } from './highlighted-textarea.js';
+import { pickElementAttrs } from './attrs.js';
 import { parseFwmd, type ParsedDoc } from './parse.js';
+import { scrollToReveal } from './reveal.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
 import {
   commitCurrentSourceOnView,
@@ -64,6 +65,7 @@ import {
   setDiagnosticsMeta,
   setIgnoreDiagnosticSourcesMeta,
 } from './plugins/diagnostics.js';
+import { keepAttrsPlugin } from './plugins/keep-attrs.js';
 import { exampleNumbersPlugin } from './plugins/example-numbers.js';
 import { slashMenuPlugin } from './plugins/slash-menu.js';
 import {
@@ -133,18 +135,36 @@ function markInputRule(regexp: RegExp, markType: MarkType): InputRule {
     const inner = match[3];
     if (!inner) return null;
     const from = start + prefix.length;
-    const marksAtFrom = state.doc.resolve(from).marks();
-    const nextMarks = markType.create().addToSet(marksAtFrom);
+    const open = (match[2].length - inner.length) / 2;
+    const to = from + open + inner.length;
+    if (to > end) return null;
+    // Only the delimiters go, so the text between them keeps its marks and their attributes.
     return state.tr
-      .replaceWith(from, end, fwmdSchema.text(inner, nextMarks))
+      .delete(to, end)
+      .delete(from, from + open)
+      .addMark(from, from + inner.length, markType.create())
       .removeStoredMark(markType);
+  });
+}
+
+/** As `textblockTypeInputRule`, but the block keeps its attributes. */
+function blockTypeInputRule(
+  regexp: RegExp,
+  type: NodeType,
+  getAttrs: (match: RegExpMatchArray) => Record<string, unknown>,
+): InputRule {
+  return new InputRule(regexp, (state, match, start, end) => {
+    const $start = state.doc.resolve(start);
+    if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), type)) return null;
+    const attrs = { ...pickElementAttrs($start.parent.attrs), ...getAttrs(match) };
+    return state.tr.delete(start, end).setBlockType(start, start, type, attrs);
   });
 }
 
 function buildFwmdInputRules() {
   return inputRules({
     rules: [
-      textblockTypeInputRule(/^(#{1,6})\s$/, fwmdSchema.nodes.heading, (match) => ({
+      blockTypeInputRule(/^(#{1,6})\s$/, fwmdSchema.nodes.heading, (match) => ({
         level: match[1].length,
       })),
       wrappingInputRule(/^\s*>\s$/, fwmdSchema.nodes.blockquote),
@@ -157,7 +177,7 @@ function buildFwmdInputRules() {
         (match) => ({ order: +match[1] }),
         (match, node) => node.childCount + node.attrs.order === +match[1],
       ),
-      textblockTypeInputRule(/^```([a-zA-Z0-9_-]*)\s$/, fwmdSchema.nodes.code_block, (match) => ({
+      blockTypeInputRule(/^```([a-zA-Z0-9_-]*)\s$/, fwmdSchema.nodes.code_block, (match) => ({
         info: match[1] || '',
         fence: '```',
       })),
@@ -165,7 +185,7 @@ function buildFwmdInputRules() {
         const $start = state.doc.resolve(start);
         if ($start.parent.type.name !== 'paragraph') return null;
         if ($start.parent.content.size !== end - start) return null;
-        const hrNode = fwmdSchema.nodes.horizontal_rule.create();
+        const hrNode = fwmdSchema.nodes.horizontal_rule.create(pickElementAttrs($start.parent.attrs));
         const para = fwmdSchema.nodes.paragraph.create();
         const bFrom = $start.before($start.depth);
         const bTo = $start.after($start.depth);
@@ -266,6 +286,7 @@ export function createFwmdEditorState(
     dropCursor(),
     gapCursor(),
     tableEditing(),
+    keepAttrsPlugin(),
     wsDecorationsPlugin({
       initialHostWs: options.hostWs,
       onActiveWritingSystemChange: options.onActiveWritingSystemChange,
@@ -619,6 +640,89 @@ export function createFwmdEditor(
         }
       : null;
 
+  /** `focus: false` changes the mode and leaves the keyboard focus alone. */
+  const switchMode = (nextMode: EditorMode, focus: boolean): void => {
+    if (destroyed || mode === nextMode) return;
+    const dispatchModeSwitch = (editorView: EditorView, targetMode: EditorMode) => {
+      let tr = editorView.state.tr.setMeta(setCurrentSourceModeMeta, targetMode);
+      if (targetMode === 'current') {
+        const focusedGlossPos = getFocusedGlossPosOnView(editorView);
+        if (focusedGlossPos !== null) {
+          tr = tr.setSelection(NodeSelection.create(editorView.state.doc, focusedGlossPos));
+        } else if (!getActiveTopLevelBlock(editorView.state)) {
+          const firstBody = getFirstBodyBlock(editorView.state.doc);
+          if (firstBody) {
+            const nextSel = firstBody.node.isAtom
+              ? NodeSelection.create(editorView.state.doc, firstBody.pos)
+              : Selection.near(
+                  editorView.state.doc.resolve(
+                    Math.min(firstBody.pos + 1, editorView.state.doc.content.size),
+                  ),
+                );
+            tr = tr.setSelection(nextSel);
+          }
+        }
+      }
+      editorView.dispatch(tr);
+      if (focus) editorView.focus();
+    };
+    if (nextMode === 'source' && host.onRequestNativeSource) {
+      if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
+        return;
+      }
+      host.onRequestNativeSource();
+      return;
+    }
+    if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
+      return;
+    }
+    if (mode === 'source' && fullSourceHandle) {
+      const nextText = fullSourceHandle.getValue();
+      const needsReparse = fullSourceDirty || nextText !== pmText;
+      flushFullSourceChange();
+      if (needsReparse) {
+        const parsed = parseFwmd(nextText);
+        if (!parsed.ok) {
+          reportError(parsed);
+          fullSourceHandle.textarea.focus();
+          if (view) syncToolbarOnView(view);
+          return;
+        }
+        clearErrorBanner();
+        fullSourceHandle.destroy();
+        fullSourceHandle = null;
+        fullSourceDirty = false;
+        prevSerialize = parsed;
+        currentText = nextText;
+        lastEmittedText = nextText;
+        pmText = nextText;
+        mode = nextMode;
+        syncWrapperClasses();
+        if (view) {
+          view.dom.style.display = '';
+          view.updateState(createEditorState(parsed.doc));
+          dispatchModeSwitch(view, nextMode);
+          syncToolbarOnView(view);
+        }
+        host.onModeChange?.(mode);
+        return;
+      }
+    }
+    const prevMode = mode;
+    mode = nextMode;
+    syncWrapperClasses();
+    if (view) {
+      if (prevMode === 'source' || nextMode === 'source') {
+        syncFullSourceDom();
+      }
+      if (nextMode !== 'source') {
+        dispatchModeSwitch(view, nextMode);
+      }
+      syncToolbarOnView(view);
+    }
+    host.onModeChange?.(mode);
+  };
+
   const editor: FwmdEditor = {
     getText(): string {
       if (!destroyed) {
@@ -680,85 +784,7 @@ export function createFwmdEditor(
     },
 
     setMode(nextMode: EditorMode): void {
-      if (destroyed || mode === nextMode) return;
-      const dispatchModeSwitch = (editorView: EditorView, targetMode: EditorMode) => {
-        let tr = editorView.state.tr.setMeta(setCurrentSourceModeMeta, targetMode);
-        if (targetMode === 'current') {
-          const focusedGlossPos = getFocusedGlossPosOnView(editorView);
-          if (focusedGlossPos !== null) {
-            tr = tr.setSelection(NodeSelection.create(editorView.state.doc, focusedGlossPos));
-          } else if (!getActiveTopLevelBlock(editorView.state)) {
-            const firstBody = getFirstBodyBlock(editorView.state.doc);
-            if (firstBody) {
-              const nextSel = firstBody.node.isAtom
-                ? NodeSelection.create(editorView.state.doc, firstBody.pos)
-                : Selection.near(
-                    editorView.state.doc.resolve(
-                      Math.min(firstBody.pos + 1, editorView.state.doc.content.size),
-                    ),
-                  );
-              tr = tr.setSelection(nextSel);
-            }
-          }
-        }
-        editorView.dispatch(tr);
-        editorView.focus();
-      };
-      if (nextMode === 'source' && host.onRequestNativeSource) {
-        if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
-          return;
-        }
-        host.onRequestNativeSource();
-        return;
-      }
-      if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
-        return;
-      }
-      if (mode === 'source' && fullSourceHandle) {
-        const nextText = fullSourceHandle.getValue();
-        const needsReparse = fullSourceDirty || nextText !== pmText;
-        flushFullSourceChange();
-        if (needsReparse) {
-          const parsed = parseFwmd(nextText);
-          if (!parsed.ok) {
-            reportError(parsed);
-            fullSourceHandle.textarea.focus();
-            if (view) syncToolbarOnView(view);
-            return;
-          }
-          clearErrorBanner();
-          fullSourceHandle.destroy();
-          fullSourceHandle = null;
-          fullSourceDirty = false;
-          prevSerialize = parsed;
-          currentText = nextText;
-          lastEmittedText = nextText;
-          pmText = nextText;
-          mode = nextMode;
-          syncWrapperClasses();
-          if (view) {
-            view.dom.style.display = '';
-            view.updateState(createEditorState(parsed.doc));
-            dispatchModeSwitch(view, nextMode);
-            syncToolbarOnView(view);
-          }
-          host.onModeChange?.(mode);
-          return;
-        }
-      }
-      const prevMode = mode;
-      mode = nextMode;
-      syncWrapperClasses();
-      if (view) {
-        if (prevMode === 'source' || nextMode === 'source') {
-          syncFullSourceDom();
-        }
-        if (nextMode !== 'source') {
-          dispatchModeSwitch(view, nextMode);
-        }
-        syncToolbarOnView(view);
-      }
-      host.onModeChange?.(mode);
+      switchMode(nextMode, true);
     },
 
     openMenuSearch(): void {
@@ -817,7 +843,7 @@ export function createFwmdEditor(
     revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void {
       if (destroyed || !view || !prevSerialize) return;
       if (mode === 'source') {
-        this.setMode('rich');
+        switchMode('rich', options?.focus !== false);
       }
       const range = prevSerialize.sourceMap.mdRangeToPm(mdFrom, mdTo ?? mdFrom);
       const max = view.state.doc.content.size;
@@ -850,22 +876,23 @@ export function createFwmdEditor(
       } else {
         sel = Selection.near($from);
       }
-      view.dispatch(view.state.tr.setSelection(sel).scrollIntoView());
-      if (options?.focus === false) {
+      view.dispatch(view.state.tr.setSelection(sel));
+      const focus = options?.focus !== false;
+      if (focus) {
+        view.focus();
+      } else {
         // A cell or textarea left focused would go on being reported as the caret.
         const focused = doc.activeElement as HTMLElement | null;
         if (focused && focused !== view.dom && view.dom.contains(focused)) focused.blur();
-        const ctx = viewStateContext();
-        if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus: false })) return;
-        // ProseMirror only scrolls to a selection the DOM already holds, which needs focus.
-        const at = view.domAtPos(sel.from).node;
-        const el = (at.nodeType === 1 ? at : at.parentElement) as Element | null;
-        el?.scrollIntoView?.({ block: 'nearest' });
+      }
+      const ctx = viewStateContext();
+      if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus })) return;
+      if (sel instanceof NodeSelection) {
+        scrollToReveal(view.nodeDOM(sel.from) as Element | null);
         return;
       }
-      view.focus();
-      const ctx = viewStateContext();
-      if (ctx) selectInSurface(ctx, mdFrom, mdTo ?? mdFrom);
+      const at = view.domAtPos(sel.from).node;
+      scrollToReveal((at.nodeType === 1 ? at : at.parentElement) as Element | null, () => view!.coordsAtPos(sel.from));
     },
 
     applyEdits(edits: TextChange[]): boolean {

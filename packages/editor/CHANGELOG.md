@@ -4,11 +4,17 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- `revealRange` scrolls to the range in an editor that has never had focus, clear of the toolbar, and with `focus: false` it leaves the focus alone when the editor is in Source mode (#76).
 - A tag whose region changes the script, such as `pa-PK`, `az-IR`, `uz-AF` or `zh-TW`, now gets the font and direction of that script, where SIL langtags and Unicode's likely subtags agree on it; writing the script in the tag (`pa-Arab`) always decides (#60).
 - Writing after a `:::` div that has no closing line now saves the closing line first, so what follows stays outside the div. The rest of the div is saved as it was written (#50).
 - A host can read the caret, selection and visible blocks as source offsets (`getViewState`, `onViewStateChange`), including gloss cells, picture captions and source boxes; `revealRange` reaches into them and takes `{ focus }`, and `setCaretAtPoint` serves a right click (#46, #47).
 - A code action with an `id` calls `runCodeAction(id)` after its edits, and `applyEdits` returns whether they applied (#45).
+- Editing a block no longer deletes `lang=`, `.v`, `.a`, `dir=`, ids, classes or other attributes on bold, italic, strikethrough, inline code, links, pictures, headings, paragraphs, lists, list items, tables, cells, horizontal rules and fences; the editor shows their language and reports it as the active writing system (#49).
+- Text keeps its language through splitting, joining, lifting, removing bold or a link, and copy and paste; a block keeps its attributes when its heading level or type changes; an id is never copied by a split or a paste (#49).
+- Changing one block in a large file rebuilds the writing-system highlighting of that block only (#49).
 - A picture caption keeps its formatting (emphasis, language spans) rendered while it is edited in Rich mode: it is now a small nested editor, so the Writer never sees markup (#36).
+- Source positions are right after every named HTML character reference, after inline code or an HTML tag that wraps a line, and after a doubled backslash (#51).
+- A line break in inline code and half of an emoji written as a reference no longer map to an empty range or inside the reference (#51).
 
 ## 0.2.0 - 2026-12-21
 
