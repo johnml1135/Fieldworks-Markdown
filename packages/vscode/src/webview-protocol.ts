@@ -65,6 +65,7 @@ export type WebviewToHost =
       editable: boolean;
     }
   | { type: 'openAsText' }
+  | { type: 'rewritten'; key: string; message: string }
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }
   | { type: 'error'; reason: string; message: string; line?: number }
   | { type: 'flushDone'; id: number; text: string }

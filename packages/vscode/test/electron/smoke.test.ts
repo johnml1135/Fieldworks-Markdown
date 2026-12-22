@@ -318,3 +318,162 @@ suite('FWMD VS Code Electron smoke', () => {
     }
   });
 });
+
+/** Presses keys in the VS Code window as a keyboard would, through Chromium's debugging port. */
+async function keyboard() {
+  const targets = (await (await fetch('http://127.0.0.1:9333/json/list')).json()) as {
+    type: string;
+    url: string;
+    webSocketDebuggerUrl: string;
+  }[];
+  const page = targets.find((t) => t.type === 'page' && t.url.includes('workbench'));
+  assert.ok(page, `no workbench page among ${targets.map((t) => t.url).join(', ')}`);
+  const socket = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+  let id = 0;
+  const send = (params: Record<string, unknown>) =>
+    new Promise<void>((resolve) => {
+      const mine = ++id;
+      const listen = (event: MessageEvent) => {
+        if (JSON.parse(String(event.data)).id !== mine) return;
+        socket.removeEventListener('message', listen);
+        resolve();
+      };
+      socket.addEventListener('message', listen);
+      socket.send(JSON.stringify({ id: mine, method: 'Input.dispatchKeyEvent', params }));
+    });
+  return {
+    async type(text: string) {
+      for (const key of text) {
+        await send({ type: 'keyDown', key, text: key });
+        await send({ type: 'keyUp', key });
+      }
+    },
+    /** Ctrl+Z or Ctrl+Y. */
+    async control(letter: 'z' | 'y') {
+      const key = { key: letter, code: `Key${letter.toUpperCase()}`, windowsVirtualKeyCode: letter.toUpperCase().charCodeAt(0) };
+      await send({ type: 'rawKeyDown', modifiers: 2, ...key });
+      await send({ type: 'keyUp', modifiers: 2, ...key });
+    },
+    close: () => socket.close(),
+  };
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+suite('FWMD undo in VS Code', () => {
+  suiteTeardown(async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  });
+
+  test('Ctrl+Z and Ctrl+Y in the Rich editor walk every change, and only the editor undoes', async function () {
+    this.timeout(120_000);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'undo.tmp.fw.md'));
+    const source = ['---', 'fwmd: 1', '---', '', 'First _line_.', '', 'A helo word here.', '', '[d]: /u', ''].join('\n');
+    await vscode.workspace.fs.writeFile(uri, Buffer.from(source));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const reasons: string[] = [];
+    const disposables = [
+      vscode.workspace.onDidChangeTextDocument((e) => {
+        if (e.document === doc && e.contentChanges.length) {
+          reasons.push(e.reason === undefined ? 'edit' : vscode.TextDocumentChangeReason[e.reason]!);
+          console.log(`change (${reasons.at(-1)}): ${JSON.stringify(doc.getText().slice(17))}`);
+        }
+      }),
+      vscode.languages.registerCodeActionsProvider(
+        { pattern: '**/undo.tmp.fw.md' },
+        {
+          provideCodeActions: () => {
+            const at = doc.getText().indexOf('helo');
+            if (at < 0) return [];
+            const fix = new vscode.CodeAction('Spell it', vscode.CodeActionKind.QuickFix);
+            fix.edit = new vscode.WorkspaceEdit();
+            fix.edit.replace(uri, new vscode.Range(doc.positionAt(at), doc.positionAt(at + 4)), 'hello');
+            return [fix];
+          },
+        },
+      ),
+    ];
+    const drive = (step: object) => vscode.commands.executeCommand('fwmd._drive', uri, step);
+    const keys = await keyboard();
+    const texts = [source];
+    const settle = async (expected: string, what: string) => {
+      await waitFor(() => doc.getText() === expected, 5_000).catch(() => undefined);
+      // Long enough for a second undo to show itself.
+      await pause(800);
+      assert.strictEqual(doc.getText(), expected, what);
+    };
+    const step = async (expected: string, what: string) => {
+      await settle(expected, what);
+      texts.push(expected);
+      // Past the history's grouping delay, so the next change is its own step.
+      await pause(700);
+    };
+
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor');
+      await waitFor(() => api.getActiveLiveEditor());
+      await pause(1_000);
+
+      await drive({ caretAfter: 'First' });
+      await keys.type(' one');
+      await step(source.replace('First', 'First one'), 'first burst of typing');
+      await keys.type(' two');
+      await step(texts.at(-1)!.replace('one', 'one two'), 'second burst of typing');
+
+      await drive({ caretAfter: 'A he' });
+      await drive({ quickFix: 'Spell it' });
+      await step(texts.at(-1)!.replace('helo', 'hello'), 'quick fix');
+
+      const outside = new vscode.WorkspaceEdit();
+      outside.insert(uri, doc.positionAt(doc.getText().length), '\nOutside.\n');
+      await vscode.workspace.applyEdit(outside);
+      await step(`${texts.at(-1)!}\nOutside.\n`, 'outside edit');
+
+      await drive({ caretAfter: 'here' });
+      reasons.length = 0;
+      for (let i = texts.length - 2; i >= 0; i--) {
+        await keys.control('z');
+        await settle(texts[i]!, `undo to step ${i}`);
+      }
+      for (let i = 1; i < texts.length; i++) {
+        await keys.control('y');
+        await settle(texts[i]!, `redo to step ${i}`);
+      }
+      assert.deepStrictEqual(
+        reasons.filter((r) => r !== 'edit'),
+        [],
+        "VS Code's own undo or redo ran as well as the editor's",
+      );
+    } finally {
+      keys.close();
+      for (const d of disposables) d.dispose();
+      await doc.save();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(uri);
+    }
+  });
+
+  test('the text editor can undo a reload from disk', async () => {
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'reload.tmp.md'));
+    await vscode.workspace.fs.writeFile(uri, Buffer.from('before\n'));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    await vscode.window.showTextDocument(doc);
+    try {
+      await vscode.workspace.fs.writeFile(uri, Buffer.from('after\n'));
+      await waitFor(() => doc.getText() === 'after\n');
+      await vscode.commands.executeCommand('undo');
+      await pause(500);
+      console.log(`after undoing a reload from disk the text is ${JSON.stringify(doc.getText())}`);
+      assert.strictEqual(doc.getText(), 'before\n');
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+      await vscode.workspace.fs.delete(uri);
+    }
+  });
+});

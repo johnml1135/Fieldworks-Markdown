@@ -18,6 +18,8 @@ export default defineConfig({
     '--no-sandbox',
     '--disable-gpu',
     '--disable-dev-shm-usage',
+    // The undo smoke test sends real key presses through this.
+    '--remote-debugging-port=9333',
     ...(process.env.WAYLAND_DISPLAY && !process.env.DISPLAY
       ? ['--ozone-platform=wayland', '--enable-features=UseOzonePlatform']
       : []),
