@@ -39,3 +39,10 @@ test('the exports map resolves ".", "./ws", "./check", "./gloss" and "./runs" fo
     assert.strictEqual(typeof glossMod[fn], 'function');
   }
 });
+
+test('the internals shared with runs are not part of check or gloss', () => {
+  const found = { ...require('markdown-it-fwmd/check'), ...require('markdown-it-fwmd/gloss') };
+  for (const name of ['checkTokens', 'checkFrontMatter', 'sortByLine', 'readGlossTiers']) {
+    assert.strictEqual(found[name], undefined, name);
+  }
+});

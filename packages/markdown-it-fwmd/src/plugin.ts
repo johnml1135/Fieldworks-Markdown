@@ -6,7 +6,8 @@ import bracketedSpans from 'markdown-it-bracketed-spans';
 import { Meta, splitFrontMatter, stripBom } from './yaml.js';
 type StateBlock = MarkdownIt.StateBlock;
 type StateCore = MarkdownIt.StateCore;
-type Token = MarkdownIt.Token;
+// not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
+type Token = ReturnType<MarkdownIt['parse']>[number];
 import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
 import { WsProps, resolveWs, wsEntries } from './ws.js';
 import { validAttrBody } from './locate.js';

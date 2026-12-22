@@ -199,9 +199,16 @@ test('readBlockSteps yields between paragraphs, items and cells, and returns wha
   assert.deepStrictEqual(step.value, readBlock(src, at));
 });
 
+test('readBlockSteps yields between the passes over the whole piece', () => {
+  const steps = readBlockSteps('a\n', { context: readContext('', { fwmd: true }), offset: 0 });
+  let count = 0;
+  while (!steps.next().done) count++;
+  assert.ok(count >= 8, String(count)); // 5 when the passes were one step
+});
+
 test('advanceDivs: fence lengths, containers, and a code fence left open', () => {
   const context = readContext('', { fwmd: true });
-  const after = (block, divs = [], fence) => advanceDivs(block, divs, context, fence);
+  const after = (block, divs = [], fence) => advanceDivs(block, { context, offset: 0, divs, fence });
   const outer = after(':::: {lang=ar}\n\n::: {.x}\n').divs;
   assert.deepStrictEqual(outer, [{ fence: 4, lang: 'ar' }, { fence: 3, lang: 'ar' }]);
   assert.deepStrictEqual(after('text\n:::\n', outer).divs, [outer[0]]);
@@ -213,7 +220,71 @@ test('advanceDivs: fence lengths, containers, and a code fence left open', () =>
   assert.deepStrictEqual(after('~~~\n::: {lang=ar}\n', [], { char: '~', length: 3 }).divs, [{ fence: 3, lang: 'ar' }]);
   assert.deepStrictEqual(after('::: {lang=ar}\n', [], { char: '`', length: 3 }), { divs: [], fence: { char: '`', length: 3 } });
   assert.deepStrictEqual(after(':::\n', outer, { char: '`', length: 3 }), { divs: [outer[0]] });
-  assert.deepStrictEqual(advanceDivs('::: {lang=ar}\n', [], readContext('', { fwmd: false })).divs, []);
+  assert.deepStrictEqual(advanceDivs('::: {lang=ar}\n', { context: readContext('', { fwmd: false }), offset: 0 }).divs, []);
+});
+
+// A piece read after the text before it: the languages of `word`, in the whole file and from the piece.
+function wordLang(before) {
+  const src = before + 'word\n';
+  const context = readContext(src, { fwmd: true });
+  const state = advanceDivs(before, { context, offset: 0 });
+  const piece = readBlock('word\n', { context, offset: before.length, divs: state.divs });
+  const lang = (result) => result.runs.find((x) => x.text.includes('word')).lang;
+  return { whole: lang(whole(src)), piece: lang(piece), fence: state.fence };
+}
+
+test('advanceDivs: a list or an HTML block given whole, up to a place to cut, opens nothing', () => {
+  for (const before of ['- a\n  ::: {lang=fr}\n\n', '<!--\n::: {lang=fr}\n-->\n\n', '- a\n\n  ```\n\n', '<pre>\n```\n</pre>\n\n']) {
+    assert.deepStrictEqual(wordLang(before), { whole: undefined, piece: undefined, fence: undefined }, JSON.stringify(before));
+  }
+});
+
+test('advanceDivs: a reported fence may be passed a line at a time', () => {
+  const src = '::: {lang=ar}\n\n```\n:::: {lang=fr}\n\n<!--\n- a\n```\n\nword\n';
+  const context = readContext(src, { fwmd: true });
+  const lines = src.match(/[^\n]*\n/g);
+  let state = advanceDivs(lines.slice(0, 3).join(''), { context, offset: 0 });
+  let offset = lines.slice(0, 3).join('').length;
+  for (const line of lines.slice(3)) {
+    state = advanceDivs(line, { context, offset, ...state });
+    offset += line.length;
+  }
+  assert.deepStrictEqual(state, advanceDivs(src, { context, offset: 0 }));
+  assert.deepStrictEqual(state, { divs: [{ fence: 3, lang: 'ar' }] });
+});
+
+test('advanceDivs: a fence left open with no final newline', () => {
+  const context = readContext('', { fwmd: true });
+  const open = advanceDivs('```\nfoo', { context, offset: 0 });
+  assert.deepStrictEqual(open, { divs: [], fence: { char: '`', length: 3 } });
+  assert.deepStrictEqual(advanceDivs('::: {lang=ar}', { context, offset: 7, ...open }), open);
+  assert.deepStrictEqual(advanceDivs('```', { context, offset: 7, ...open }), { divs: [] });
+});
+
+test('advanceDivs: only the start of the file has front matter, whatever a later piece looks like', () => {
+  const src = '---\nfwmd: 1\nx: yy\n---\na\n\n---\n::: {lang=ar}\n---\n\nin the div\n';
+  const context = readContext(src, { fwmd: true });
+  const cuts = [src.indexOf('---\n:::'), src.indexOf('in the')];
+  const first = advanceDivs(src.slice(0, cuts[0]), { context, offset: 0 });
+  const second = advanceDivs(src.slice(cuts[0], cuts[1]), { context, offset: cuts[0], ...first });
+  const piece = readBlock(src.slice(cuts[1]), { context, offset: cuts[1], divs: second.divs });
+  assert.strictEqual(piece.runs[0].lang, 'ar');
+  assert.strictEqual(whole(src).runs.find((x) => x.text === 'in the div').lang, 'ar');
+});
+
+test('readContext without options reads FWMD', () => {
+  assert.strictEqual(readContext('a').fwmd, true);
+  assert.strictEqual(readContext('a', {}).fwmd, true);
+});
+
+test('readDefinitions: the labels of a piece, which are the definitions of readBlock', () => {
+  const src = '---\nfwmd: 1\n---\n::: {lang=ar}\n\n```\n[not]: /u\n```\n\n[One  Two]: /u\n:::\n[three]: /u\n';
+  const context = readContext(src);
+  const labels = runs.readDefinitions(src, { context, offset: 0 });
+  assert.deepStrictEqual(labels, ['one two', 'three'].map(runs.normalizeLabel));
+  const at = src.indexOf('[One');
+  const { divs } = advanceDivs(src.slice(0, at), { context, offset: 0 });
+  assert.deepStrictEqual(runs.readDefinitions(src.slice(at), { context, offset: at, divs }), labels);
 });
 
 // ---- random documents ----------------------------------------------------------------------
@@ -363,7 +434,7 @@ function inPieces(src, cuts, choose, fwmdOn = true) {
   let used = 0;
   let fence;
   for (const cut of [...cuts, src.length]) {
-    ({ divs, fence } = advanceDivs(src.slice(at, cut), divs, context, fence));
+    ({ divs, fence } = advanceDivs(src.slice(at, cut), { context, offset: at, divs, fence }));
     at = cut;
     if (cut < src.length && (fence || !choose(cut))) continue;
     const block = src.slice(from, cut);

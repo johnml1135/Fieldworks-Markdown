@@ -3,13 +3,15 @@
 // has no DOM, Node or editor dependency.
 import MarkdownIt from 'markdown-it';
 import { Ctx, DivMeta, fwmdSyntax, readMeta, resolveToken, tierTag } from './plugin.js';
-import { Diagnostic, checkFrontMatter, checkTokens, sortByLine } from './check.js';
-import { readGlossTiers } from './gloss.js';
+import type { Diagnostic } from './check.js';
+import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
+import { readGlossTiers } from './gloss-tiers.js';
 import { WsProps, wsEntries } from './ws.js';
 import { splitFrontMatter } from './yaml.js';
 import { Tracked, followCuts, trackPositions } from './positions.js';
 
-type Token = MarkdownIt.Token;
+// not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
+type Token = ReturnType<MarkdownIt['parse']>[number];
 
 export type { Diagnostic } from './check.js';
 
@@ -72,6 +74,15 @@ export interface BlockAt {
   line?: number;
 }
 
+/** Where a piece starts, for advanceDivs() and readDefinitions(). */
+export interface PieceStart {
+  context: DocContext;
+  /** UTF-16 offset of the piece in the file, a byte order mark counted: 0 is the start of the file. */
+  offset: number;
+  /** The divs open where the piece starts. */
+  divs?: DivStack;
+}
+
 export interface ReadResult {
   runs: Run[];
   /**
@@ -84,13 +95,14 @@ export interface ReadResult {
 
 /**
  * Reads the front matter. `head` is the start of the file, with all of its front matter. `fwmd` turns FWMD syntax
- * on or off; `'marker'` turns it on only for `fwmd: 1`.
+ * on or off; `'marker'` turns it on only for `fwmd: 1`. The default is `true`, as the plugin reads.
  */
-export function readContext(head: string, options: { fwmd: boolean | 'marker' }): DocContext {
+export function readContext(head: string, options: { fwmd?: boolean | 'marker' } = {}): DocContext {
+  const on = options.fwmd ?? true;
   const { meta, body } = splitFrontMatter(head);
   const read = readMeta(meta);
   const context: DocContext = {
-    fwmd: options.fwmd === 'marker' ? read.version === '1' : options.fwmd,
+    fwmd: on === 'marker' ? read.version === '1' : on,
     bodyStart: head.length - body.length,
   };
   if (read.version !== undefined) context.version = read.version;
@@ -172,21 +184,44 @@ const ownLang = (t: Token, inherited: string | undefined): string | undefined =>
   return lang === null ? inherited : lang || undefined;
 };
 
+// How much of a piece is front matter or byte order mark. Only its offset tells: text in the body may look the same.
+function headLength(block: string, context: DocContext, offset: number): number {
+  let skip = Math.max(0, context.bodyStart - offset);
+  if (!skip && offset === 0 && block.charCodeAt(0) === 0xfeff) skip = 1;
+  return Math.min(skip, block.length);
+}
+
+// The block structure of a piece: its tokens, the lines parsed, and the link reference definitions found.
+function parseBlocks(block: string, at: PieceStart, fence?: FenceState) {
+  const { md } = parserFor(at.context.fwmd);
+  let body = block.slice(headLength(block, at.context, at.offset));
+  if (body && !/[\r\n]$/.test(body)) body += '\n'; // the last line counts, ended or not
+  const open = at.context.fwmd ? at.divs || [] : [];
+  const src = (reopen(open, fence) + body).replace(/\r\n?/g, '\n').replace(/\0/g, '\uFFFD');
+  const env: { references?: { [label: string]: unknown } } = {};
+  const tokens: Token[] = [];
+  md.block.parse(src, md, env, tokens);
+  return { tokens, src, open, env };
+}
+
 /**
- * The divs and code fence open after `block`, given those open before it. Where a fence is returned, the next line
- * is code: do not start a piece for readBlock() there.
+ * The labels of the link reference definitions in a piece, normalized: collected from all pieces, they are
+ * `definitions` for readBlock().
+ */
+export function readDefinitions(block: string, at: PieceStart): string[] {
+  return Object.keys(parseBlocks(block, at).env.references || {});
+}
+
+/**
+ * The divs and code fence open after `block`, given where it starts and what was open there. `block` ends where a
+ * caller may cut (see the README), or inside a fenced code block, which is then returned as `fence`: do not start a
+ * piece for readBlock() at the next line, but pass `fence` back with it.
  */
 export function advanceDivs(
-  block: string, divs: DivStack, context: DocContext, fence?: FenceState,
+  block: string, at: PieceStart & { fence?: FenceState },
 ): { divs: DivStack; fence?: FenceState } {
-  const front = splitFrontMatter(block);
-  if (front.meta && block.length - front.body.length === context.bodyStart) block = front.body;
-  else if (block.charCodeAt(0) === 0xfeff) block = block.slice(1);
-  const { md } = parserFor(context.fwmd);
-  const open = context.fwmd ? divs : [];
-  const src = (reopen(open, fence) + block).replace(/\r\n?/g, '\n').replace(/\0/g, '\uFFFD');
-  const tokens: Token[] = [];
-  md.block.parse(src, md, {}, tokens);
+  const { context } = at;
+  const { tokens, src, open } = parseBlocks(block, at, at.fence);
   const lines = src.split('\n').length - (src.endsWith('\n') ? 1 : 0);
   const ctx = toCtx(context);
   const stack: OpenDiv[] = [];
@@ -461,14 +496,12 @@ function emitGloss(p: Piece, token: Token, lines: Line[], ctx: Ctx, lang: string
 }
 
 /**
- * readBlock() a step at a time: it yields after finding the block structure and between paragraphs, list items and
- * table cells, so a caller can spread the work over time slices. The result is the value the generator returns.
+ * readBlock() a step at a time: it yields after finding the block structure, between paragraphs, list items and
+ * table cells, and between the passes over the whole piece, so a caller can spread the work over time slices. The result is the value the generator returns.
  */
 export function* readBlockSteps(block: string, at: BlockAt): Generator<void, ReadResult, void> {
   const { context } = at;
-  let skip = Math.max(0, context.bodyStart - at.offset);
-  if (!skip && at.offset === 0 && block.charCodeAt(0) === 0xfeff) skip = 1;
-  skip = Math.min(skip, block.length);
+  const skip = headLength(block, context, at.offset);
   const body = block.slice(skip);
   const head = block.slice(0, skip).replace(/^\uFEFF/, '');
   const headLines = head ? splitLines(head, 0).map((l) => l.text) : [];
@@ -492,8 +525,10 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
     followCuts(t.children as Tracked[]);
     yield;
   }
-  for (const rule of parser.after) rule(state);
-  yield;
+  for (const rule of parser.after) { // a step each: on a long list, markdown-it-attrs' rule is the longest step
+    rule(state);
+    yield;
+  }
 
   const ctx = toCtx(context);
   let diagnostics: Diagnostic[] = [];

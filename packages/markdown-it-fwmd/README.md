@@ -75,18 +75,25 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 
 - `text` is decoded. A line break inside a paragraph is `\n`.
 - `kind` is `prose` or a gloss tier: `tx`, `mb`, `ge`, `ps`, `ft`, `lt`, `nt`. Each tier line is its own run; `\sn` gives none. A gloss that is not valid still gives its well-formed tier lines.
-- Code, HTML, pictures (alt text too), link targets, bare URLs (`<http://…>`), attribute blocks and front matter give no text. A word never joins across them. It does join across bold, italic, strikethrough and links.
+- Code, HTML, pictures (alt text too), autolinks (`<http://…>`) and front matter give no text, and a word never joins across code, HTML, a picture or an autolink. A URL written without angle brackets is ordinary text.
+- Link targets and attribute blocks give no text either, but do not break a word: `[a](url)b` and `*a*{.x}b` give `ab`. Nor do bold, italic, strikethrough and links.
 - A run ends where the language, kind or group changes. Runs that follow each other with the same `group` may join into words.
 - `lang` is what the renderer gives the element: a `lang=` on any element, and `.v` or `.a` on a span or div. Text between raw HTML tags keeps the Markdown language around it.
 
-**Positions.** Offsets are UTF-16 code units in the file, a byte order mark counted. `map` is `[textIndex, sourceFrom, textLength, sourceLength]`, covering all of `text`. Where the two lengths are equal, the characters correspond one to one; where they differ (an entity, a CRLF), the whole stretch of text stands for the whole stretch of source. A `sourceFrom` of -1 means the position is not known; no position is ever guessed.
+**Positions.** Offsets are UTF-16 code units in the file, a byte order mark counted. `map` is `[textIndex, sourceFrom, textLength, sourceLength]`, covering all of `text`. Where the two lengths are equal, the characters correspond one to one; where they differ (an entity, a CRLF), the whole stretch of text stands for the whole stretch of source. A `sourceFrom` of -1 (with `sourceLength` 0) means the position is not known; no position is ever guessed. `from` and `to` are the start of the first placed entry and the end of the last, or -1.
 
-**FWMD on or off.** `fwmd: false` reads plain Markdown, where `{...}` and `:::` are text. `'marker'` is on only for `fwmd: 1`; `context.version` is the value as written. `context['writing-systems']` is the front matter's map, so `resolveWritingSystem(tag, context)` works.
+**To write the same JSON.**
+
+- Two entries of a run merge into one when both have equal lengths and the second's source starts where the first's ends. An entity, a backslash escape and a CRLF line break keep their own entry, and so does an unplaced stretch.
+- A new group starts at each paragraph, heading, table cell and gloss tier line, at each code span, inline HTML tag or comment, and picture, and before and after an autolink. Nothing else starts one: not links, emphasis, attribute blocks or line breaks, and not a change of language, which starts a new run in the same group.
+- `group` is the `sourceFrom` of the group's first entry. If that is unplaced, it is the offset of the start of the line where the paragraph or heading starts, of the table row's line, or of the tier line.
+
+**FWMD on or off.** `fwmd: false` reads plain Markdown, where `{...}` and `:::` are text. The default is `true`, as the plugin reads. `'marker'` is on only for `fwmd: 1`; `context.version` is the value as written. `context['writing-systems']` is the front matter's map, so `resolveWritingSystem(tag, context)` works.
 
 **A piece at a time.** A caller that keeps a file in pieces reads each with `readBlock(piece, { context, offset, divs, definitions, line })`, and gets the runs it would get from the whole file:
 
-- `divs` are the `:::` divs open where the piece starts: `divs = advanceDivs(previousPiece, divs, context).divs`, starting from `[]`.
-- `definitions` are the labels of all link reference definitions in the file. `normalizeLabel` is the matching markdown-it uses.
+- `divs` are the `:::` divs open where the piece starts: `advanceDivs(previousPiece, { context, offset: itsOffset, divs, fence })` returns `{ divs, fence? }`, starting from no divs. `offset` 0 is the start of the file, the only place with front matter.
+- `definitions` are the labels of all link reference definitions in the file: `readDefinitions(piece, { context, offset, divs })` for each piece. `normalizeLabel` is the matching markdown-it uses.
 - `line` is the line number the piece starts on, used only in `diagnostics`. These are the findings of `check()` for the piece, without the rules that need the whole document (duplicate ids, unknown references, empty example groups).
 
 **Where you may cut.** At the start of a line that meets all of these:
@@ -98,9 +105,9 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 - it is not between the items of one list, because the whole list decides whether it is loose, and so where a `{...}` in an item goes;
 - it is not inside a list or quote that a later line of only `{...}` gives attributes to.
 
-`advanceDivs` alone may be given any whole lines, for example to pass over a long code block in steps: hand the returned `fence` back with the next lines. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text.
+Each piece given to `advanceDivs` or `readDefinitions` must likewise end where you may cut, with one exception for `advanceDivs`: it may end at any line end inside a fenced code block that it then returns as `fence`, for example to pass over a long code block in steps. Pass that `fence` back with the next piece. A piece that ends anywhere else, such as inside a list or an HTML block, gives wrong divs and fences. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text.
 
-**Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure and between paragraphs, list items and table cells, and returns what `readBlock` returns.
+**Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure, between paragraphs, list items and table cells, and between the passes over the whole piece (the longest of which is usually markdown-it-attrs', one step for any length of list), and returns what `readBlock` returns.
 
 **Expected results.** Each case in [fixtures/](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/fixtures) has an `expected-runs.json`: the `runs` of `readBlock` for the whole of `input.md` at offset 0, with `fwmd: true`. It is plain JSON with UTF-16 offsets, for testing another reader. `node scripts/bless-runs.mjs` rewrites them.
 
