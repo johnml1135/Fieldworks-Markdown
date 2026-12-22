@@ -161,8 +161,13 @@ function changeBlockType(type: NodeType, attrs: Record<string, unknown> = {}): C
   return (state, dispatch) => {
     const { from, to } = state.selection;
     let applies = false;
+    /** The blocks to change. A footnote definition is source: as any other block it would no longer be one. */
+    const blocks: number[] = [];
     state.doc.nodesBetween(from, to, (node, pos) => {
-      if (applies || !node.isTextblock) return !applies;
+      if (!node.isTextblock) return true;
+      if (node.type === fwmdSchema.nodes.note_def) return false;
+      blocks.push(pos);
+      if (applies) return false;
       if (node.type === type && Object.entries(attrs).every(([k, v]) => node.attrs[k] === v)) return false;
       const $pos = state.doc.resolve(pos);
       applies = node.type === type || $pos.parent.canReplaceWith($pos.index(), $pos.index() + 1, type);
@@ -183,7 +188,11 @@ function changeBlockType(type: NodeType, attrs: Record<string, unknown> = {}): C
           return false;
         });
       }
-      const tr = state.tr.setBlockType(from, to, type, (node) => ({ ...pickElementAttrs(node.attrs), ...attrs }));
+      const tr = state.tr;
+      // From the end, so the positions before stay good.
+      for (const pos of blocks.reverse()) {
+        tr.setBlockType(pos + 1, pos + 1, type, (node) => ({ ...pickElementAttrs(node.attrs), ...attrs }));
+      }
       for (const { pos, raw } of lines.reverse()) {
         const $pos = tr.doc.resolve(pos);
         const line = fwmdSchema.nodes.attr_line;

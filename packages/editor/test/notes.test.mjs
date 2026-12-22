@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalizeLabel } from 'markdown-it-fwmd/runs';
 import { closeHistory, undo } from 'prosemirror-history';
-import { TextSelection } from 'prosemirror-state';
+import { AllSelection, TextSelection } from 'prosemirror-state';
+import { setHeading, toggleCodeBlock } from '../dist/commands.js';
 import { open } from './_operate.mjs';
 
 /** The positions of `word` in the text the editor shows. */
@@ -185,4 +186,16 @@ test('the plain text of a copy holds the references and other source, and pastes
     view.pasteText(text, new view.dom.ownerDocument.defaultView.Event('paste'));
   });
   assert.ok(out.text.includes('code alpha[^a] beta<br> ![pic](p.png)here'), out.text);
+});
+
+test('a definition is not made a heading or code, which would end it as a definition', () => {
+  const source = 'un[^a]\n\ndeux\n\n[^a]: note\n';
+  for (const [command, expected] of [[setHeading(2), '## un[^a]\n\n## deux'], [toggleCodeBlock(), '```\nun[^a]\n```\n\n```\ndeux\n```']]) {
+    const out = inside(source, (h) => {
+      h.view.dispatch(h.view.state.tr.setSelection(new AllSelection(h.view.state.doc)));
+      command(h.view.state, h.view.dispatch);
+    });
+    assert.ok(out.text.endsWith('\n\n[^a]: note\n'), `${expected}: ${JSON.stringify(out.text)}`);
+    assert.ok(out.text.startsWith(expected.slice(0, 3)), JSON.stringify(out.text));
+  }
 });
