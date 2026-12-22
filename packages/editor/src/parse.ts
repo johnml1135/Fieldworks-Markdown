@@ -481,13 +481,20 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
     case 'paragraph_open': {
       cur.idx++;
       let inlineNodes: PmNode[] = [];
+      let source = '';
       while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'paragraph_close') {
         const inner = cur.tokens[cur.idx++];
         if (inner.type === 'inline') {
           inlineNodes = parseInlineTokens(inner.children);
+          source = inner.content;
         }
       }
       if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === 'paragraph_close') cur.idx++;
+      // Nothing but blocks, as in `{.g} {lang=it}`: the ones before the space are dropped, so only the whole
+      // line says what was written. It marks no block.
+      if (inlineNodes.length && inlineNodes.every((n) => n.type.name === 'attr_space')) {
+        return fwmdSchema.nodes.attr_line.create({ raw: source, lost: true });
+      }
       return fwmdSchema.nodes.paragraph.create(null, inlineNodes);
     }
 

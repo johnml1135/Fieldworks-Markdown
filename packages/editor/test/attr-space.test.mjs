@@ -126,3 +126,17 @@ describe('a {...} that marks only a space', () => {
     assert.equal(shown, 0);
   });
 });
+
+test('a line of blocks apart from each other is kept whole, as a line that marks nothing', () => {
+  for (const source of ['{.g} {lang=it}\n\nfin', '- {.g} {lang=it}\n- fin']) {
+    const { out } = after(source, (e) => (e.select(e.at('fin')), e.type('A ')));
+    assert.equal(out, source.replace('fin', 'A fin'));
+  }
+  const h = open('{.g} {lang=it}\n\nfin');
+  try {
+    assert.equal(h.view.state.doc.firstChild.type.name, 'attr_line');
+    assert.equal(h.view.dom.querySelectorAll('[lang="it"]').length, 0);
+  } finally {
+    h.destroy();
+  }
+});
