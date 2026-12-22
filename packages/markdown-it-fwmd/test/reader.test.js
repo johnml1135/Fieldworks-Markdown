@@ -64,7 +64,7 @@ test('YAML comments: ` #` outside quotes only', () => {
 });
 
 test('many unclosed openers stay fast and lose no text', () => {
-  const n = 20000;
+  const n = process.env.CI ? 20000 : 4000; // the full size takes 3 CPU seconds, so only CI runs it
   const sources = {
     nested: Array.from({ length: n }, (_, i) => `::: x\n\nword${i}\n`).join('\n'),
     listItems: Array.from({ length: n }, (_, i) => `- ::: x\n  word${i}\n`).join(''),
@@ -75,7 +75,7 @@ test('many unclosed openers stay fast and lose no text', () => {
     const start = process.hrtime.bigint();
     const html = render(src);
     const ms = Number(process.hrtime.bigint() - start) / 1e6;
-    assert.ok(ms < 5000, `${name}: ${Math.round(ms)} ms`);
+    assert.ok(ms < n / 4, `${name}: ${Math.round(ms)} ms`);
     assert.strictEqual(html.match(/word\d+/g).length, n, name);
   }
 });

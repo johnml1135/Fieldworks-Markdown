@@ -47,9 +47,9 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "build": "node ../../scripts/build.mjs editor",
+    "typecheck": "node ../../scripts/build.mjs editor",
+    "test": "node ../../scripts/test.mjs editor"
   },
   "dependencies": {
     "entities": "^4.5.0",

@@ -1,0 +1,31 @@
+name: Build scripts
+
+# The incremental build's own tests. They cost about a minute of CPU, so they run only when their subject changes.
+on:
+  pull_request:
+    paths: &paths ["scripts/**", "package-lock.json", ".github/workflows/build-scripts.yml"]
+  push:
+    branches: [main]
+    paths: *paths
+
+concurrency:
+  group: build-scripts-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:scripts

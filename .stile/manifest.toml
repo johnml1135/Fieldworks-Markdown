@@ -1,6 +1,7 @@
 # Read by stile, the machine kit that manages this repo's worktrees (docs/worktree-state.md in stile).
-# Each package compiles into dist/ beside its package.json; a worktree may drop it on removal.
+# Each package compiles into dist/ beside its package.json, and scripts/build.mjs keeps its records and tsc's
+# incremental state in .build/ at the root; a worktree may drop both on removal.
 schema = 1
 
 [build]
-outputs = ["dist"]
+outputs = ["dist", ".build"]

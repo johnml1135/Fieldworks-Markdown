@@ -1,5 +1,5 @@
 // Writes THIRD-PARTY-NOTICES.md: the licence text of every npm package that esbuild bundles into the
-// extension (the same entry points as build.mjs), taken from the bundle's own metafile, plus the
+// extension (the same entry points as scripts/build.mjs in the repository root), taken from the bundle's own metafile, plus the
 // notice markdown-it-fwmd ships for the SIL langtags data. Run by `npm run package`; commit the result.
 import { build } from 'esbuild';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
