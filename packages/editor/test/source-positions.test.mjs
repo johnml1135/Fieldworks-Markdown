@@ -137,8 +137,8 @@ test('every character of generated documents maps to where it is written', () =>
 
 // #98, seed 820: the span sorts before the link and strikethrough around it, which do not close and open again.
 test('text after a span inside struck link text maps to where it is written', () => {
-  const src = '| a [~~b [c]{guid=a}~~{.v}](u) **![pic](p.jpg){.v}** word |\n|---|';
-  const { doc, sourceMap } = parseFwmd(src);
+  const src = 'w34 [~~w36 [w38]{guid=aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa}~~{.v}](u){lang=ar dir=rtl} **![w43](p.jpg){.v}** word {foo=bar}';
+  const { doc, sourceMap } = parse(src);
   let at = -1;
   doc.descendants((node, pos) => {
     if (node.isText && node.text.includes('word')) at = pos + node.text.indexOf('word');
