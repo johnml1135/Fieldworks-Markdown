@@ -195,8 +195,9 @@ function getChangedTopLevelRanges(tr: Transaction, newDoc: PmNode): [number, num
       const mTo = Math.max(0, Math.min(docSize, slice.map(newTo, 1)));
       const $from = newDoc.resolve(mFrom);
       const $to = newDoc.resolve(mTo);
-      const bFrom = $from.depth >= 1 ? $from.before(1) : 0;
-      const bTo = $to.depth >= 1 ? $to.after(1) : docSize;
+      // At the top level a position is already a block boundary.
+      const bFrom = $from.depth >= 1 ? $from.before(1) : mFrom;
+      const bTo = $to.depth >= 1 ? $to.after(1) : mTo;
       ranges.push([bFrom, bTo]);
     });
   }
