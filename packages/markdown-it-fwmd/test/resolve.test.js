@@ -103,7 +103,8 @@ test('step 3: a region that changes the script of the language changes direction
   for (const tag of ['pa-PK', 'PA-pk', 'pa-PK-x-foo', 'pa-PK-fonxsamp', 'pan-PK', 'az-IR', 'aze-IR', 'uz-AF', 'pa-Arab', 'pa-Arab-IN']) assert.deepStrictEqual(got(tag), arab, tag);
   for (const tag of ['pa', 'pa-IN', 'pa-Guru-PK', 'pa-x-PK']) assert.deepStrictEqual(got(tag), guru, tag);
   for (const tag of ['zh-TW', 'zh-HK', 'cmn-TW']) assert.deepStrictEqual(got(tag), ['ltr', 'Noto Serif CJK TC'], tag);
-  // Only one of langtags and Unicode gives these regions another script, so they keep the language's.
+  // sr-ME is Latn in both langtags and Unicode (Latn and Cyrl share the font and direction). For the others at
+  // most one of the two gives another script, so they keep the language's.
   for (const tag of ['sr-ME', 'sr-RU', 'tr-BG', 'es-419', 'da-001', 'eo-PL', 'ms-ID']) assert.deepStrictEqual(got(tag), ['ltr', 'Charis SIL'], tag);
   assert.deepStrictEqual(resolveWritingSystem('xx-PK'), { tag: 'xx-PK' });
 });
