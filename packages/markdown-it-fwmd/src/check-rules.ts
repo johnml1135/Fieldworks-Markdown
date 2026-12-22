@@ -241,12 +241,18 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
   // Spans and links of a paragraph are matched to its source text by order. A table row is one region for
   // all its cells, so the counters live with the region.
   const scans = new Map<string, ReturnType<typeof scanInline> & { region: Region; s: number; l: number; im: number }>();
-  const scanOf = (first: number, end: number) => {
-    const key = first + ':' + end;
+  // `[^a]` of a footnote reference is no span, link or picture
+  // Within its own footnote a label is not one (notes.ts).
+  const noteMarks = new Map<string, string>(); // as written -> label
+  for (const t of tokens) for (const c of t.children || []) if (c.type === 'fwmd_note_ref') noteMarks.set(c.meta.raw, c.meta.label);
+  let note: string | undefined; // the footnote being read
+  const isMark = (raw: string): boolean => noteMarks.has(raw) && noteMarks.get(raw) !== note;
+  const scanOf = (first: number, end: number, copy: number | undefined) => {
+    const key = first + ':' + end + ':' + copy;
     let sc = scans.get(key);
     if (!sc) {
       const region = new Region(srcLines, first, end);
-      sc = { region, ...scanInline(region.text), s: 0, l: 0, im: 0 };
+      sc = { region, ...scanInline(region.text, isMark), s: 0, l: 0, im: 0 };
       scans.set(key, sc);
     }
     return sc;
@@ -254,7 +260,16 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
 
   let blockMap: [number, number] = [ctx.offset, ctx.offset + 1]; // table cells have no map of their own: use the row's
   let blockStart = 1;
+  let outside: [number, [number, number]] = [blockStart, blockMap];
   for (const t of tokens) {
+    // a footnote read at its reference: the blocks after it are still those of the reference
+    if (t.type === 'fwmd_note_use_open') {
+      outside = [blockStart, blockMap];
+      note = (t.meta as { label: string }).label;
+    } else if (t.type === 'fwmd_note_use_close') {
+      [blockStart, blockMap] = outside;
+      note = undefined;
+    }
     if (t.map && t.type !== 'inline') {
       blockStart = lineOf(t);
       blockMap = [ctx.offset + t.map[0], ctx.offset + t.map[1]];
@@ -265,7 +280,7 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
     const ch = t.children;
     let line = t.map ? lineOf(t) : blockStart;
     const [first, end] = t.map ? [ctx.offset + t.map[0], ctx.offset + t.map[1]] : blockMap;
-    const sc = scanOf(first, end);
+    const sc = scanOf(first, end, (t.meta as { copy?: number } | null)?.copy);
     for (let i = 0; i < ch.length; i++) {
       const c = ch[i];
       if (c.type === 'softbreak' || c.type === 'hardbreak') line++;

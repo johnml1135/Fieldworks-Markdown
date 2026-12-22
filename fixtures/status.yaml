@@ -2,6 +2,18 @@
 # check-<impl> rows are the checker for fixtures with expected-errors.json (code, severity, line compared).
 # mystmd: xfail from the cmx-eval and myst-spike evidence (no bracketed spans, no div attributes,
 # no gloss fence); l0-plain is untested. Runs only when MYSTMD is set.
+l0-footnotes-refs:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l0-footnotes:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l0-footnotes-tabs:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l0-plain:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
@@ -64,11 +76,17 @@ l1-check-bad-value:
   mystmd: xfail
 l1-check-bad-value-nested:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # #52 part B
+  markdown-it-fwmd: pass
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: xfail # #52 part B
   mystmd: xfail
 l1-check-duplicate-lang:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l1-check-footnotes:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   check-pandoc-fwmd: pass
@@ -111,6 +129,10 @@ l1-fm-font:
   markdown-it-fwmd: pass
   mystmd: xfail
 l1-fm-font-hostile:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l1-footnote-lang:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
@@ -578,7 +600,7 @@ l1-block-attrs-own-wins:
   mystmd: xfail
 l1-block-attrs-refdef:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # footnotes, #74
+  markdown-it-fwmd: pass
   mystmd: xfail
 l1-block-attrs-roles:
   pandoc-fwmd: pass

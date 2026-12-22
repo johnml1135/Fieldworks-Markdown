@@ -1,0 +1,15 @@
+[
+  {"text":"item","from":2,"to":6,"map":[[0,2,4,4]],"kind":"prose","group":2},
+  {"text":"sous une liste","from":21,"to":35,"map":[[0,21,14,14]],"kind":"prose","group":21},
+  {"text":"après un tiret","from":48,"to":62,"map":[[0,48,14,14]],"kind":"prose","group":48},
+  {"text":"dans une citation","from":76,"to":93,"map":[[0,76,17,17]],"kind":"prose","group":76},
+  {"text":"Une","from":104,"to":107,"map":[[0,104,3,3]],"kind":"prose","group":104},
+  {"text":" deux","from":114,"to":119,"map":[[0,114,5,5]],"kind":"prose","group":114},
+  {"text":" trois","from":127,"to":133,"map":[[0,127,6,6]],"kind":"prose","group":127},
+  {"text":".","from":140,"to":141,"map":[[0,140,1,1]],"kind":"prose","group":140},
+  {"text":"deuxième","from":162,"to":170,"map":[[0,162,8,8]],"kind":"prose","group":162},
+  {"text":"en retrait","from":184,"to":194,"map":[[0,184,10,10]],"kind":"prose","group":184},
+  {"text":"Composé","from":196,"to":203,"map":[[0,196,7,7]],"kind":"prose","group":196},
+  {"text":" et décomposé.","from":209,"to":223,"map":[[0,209,14,14]],"kind":"prose","group":209},
+  {"text":"la même étiquette","from":235,"to":252,"map":[[0,235,17,17]],"kind":"prose","group":235}
+]

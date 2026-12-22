@@ -18,12 +18,12 @@ const whole = (src, fwmdOn = true, extra = {}) =>
   readBlock(src, { context: readContext(src, { fwmd: fwmdOn }), offset: 0, ...extra });
 const texts = (result) => result.runs.map((r) => r.text);
 
-// #74: the renderer has no footnotes. #52 part B: it does not read most quoted values yet. Such fixtures have no
+// #52 part B: the renderer does not read most quoted values yet. Such fixtures have no
 // expected runs. When one starts to pass, the conformance suite fails until fixtures/status.yaml says so, and then the
 // test below fails until the fixture has its expected-runs.json.
 const noRuns = new Set(
   [...fs.readFileSync(path.join(fixtures, 'status.yaml'), 'utf8')
-    .matchAll(/^(\S+):\r?\n(?:  .*\r?\n)*?  markdown-it-fwmd: xfail # (footnotes, #74|#52 part B)/gm)].map((m) => m[1]),
+    .matchAll(/^(\S+):\r?\n(?:  .*\r?\n)*?  markdown-it-fwmd: xfail # #52 part B/gm)].map((m) => m[1]),
 );
 
 // Every map covers its text, a literal stretch is the source itself, and positions only go forward.
@@ -171,6 +171,26 @@ test('definitions are labels, matched as markdown-it matches them', () => {
   assert.strictEqual(normalizeLabel(' The \n Thing '), normalizeLabel('the thing'));
 });
 
+test('footnotes: each note is its own text, in its place, once, used or not', () => {
+  const src = '---\nfwmd: 1\nvernacular: seh\n---\n::: {lang=ar}\nmwa[^a]na[^a]\n\n[^a]: one *two*\n\n    [three]{.v} [^a](u)\n\n[^unused]: four\n\n[^a]: five[^unused]\n:::\n';
+  const { runs: got } = whole(src);
+  assert.deepStrictEqual(got.map((r) => [r.text, r.lang]), [
+    ['mwa', 'ar'], ['na', 'ar'], ['one two', undefined], ['three', 'seh'], [' ^a', undefined], ['four', undefined], ['five', undefined],
+  ]);
+  for (const run of got) assert.strictEqual(src.slice(run.from, run.to).replace(/[*[\]]|\{\.v\}|\(u\)/g, ''), run.text);
+  assert.notStrictEqual(got[0].group, got[1].group); // no word joins across a reference
+});
+
+test('footnotes: definitions from another piece, and read with FWMD off too', () => {
+  const context = readContext('');
+  const labels = runs.readDefinitions('[^One  two]: x\n\n[r]: /u\n', { context, offset: 0 });
+  assert.deepStrictEqual(labels, [runs.normalizeLabel('r'), '^' + runs.normalizeLabel('one two')]);
+  const at = (definitions) => texts(readBlock('a[^one two]b\n', { context, offset: 0, definitions })).join('|');
+  assert.strictEqual(at(labels), 'a|b');
+  assert.strictEqual(at([]), 'a[^one two]b');
+  assert.deepStrictEqual(texts(whole('a[^x]\n\n[^x]: y\n', false)), ['a', 'y']);
+});
+
 test('isGlossFenceLine', () => {
   for (const line of ['```{.gloss}', '~~~~ {.gloss #a}', '  ```{#a .gloss x=y}', '> ```{.gloss}', '- ```{.gloss}']) {
     assert.ok(isGlossFenceLine(line), line);
@@ -193,9 +213,18 @@ const WHOLE_DOCUMENT = ['fwmd.gloss.duplicate-id', 'fwmd.ref.unknown', 'fwmd.exa
 for (const id of ids.filter((n) => n.includes('-check-'))) {
   test(`fixture ${id}: the diagnostics of check(), but for the rules that need the whole document`, () => {
     const src = read(id, 'input.md');
+    if (id === 'l1-check-footnotes') return; // a piece reports a footnote where it is defined: below
     assert.deepStrictEqual(whole(src).diagnostics, check(src).filter((d) => !WHOLE_DOCUMENT.includes(d.code)));
   });
 }
+
+test('a piece reports a footnote once, where it is defined, used or not', () => {
+  const src = read('l1-check-footnotes', 'input.md');
+  assert.deepStrictEqual(whole(src).diagnostics.map((d) => [d.code, d.line]), [
+    ['fwmd.lang.invalid-tag', 8], ['fwmd.lang.no-analysis', 8], ['fwmd.lang.invalid-tag', 10],
+    ['fwmd.gloss.unknown-tier', 14], ['fwmd.gloss.missing-tier', 23],
+  ]);
+});
 
 test('readBlockSteps yields between paragraphs, items and cells, and returns what readBlock does', () => {
   const src = 'a\n\n- b\n- c\n\n| d | e |\n|-|-|\n| f |\n';
@@ -360,8 +389,24 @@ function document(seed) {
     const tag = () => r.pick(['', '-seh', '-en', '-fr']);
     return `\`\`\`{.gloss}\n\\tx${tag()}  ${words()}\n\\mb${tag()} ${words()}\n\\ge${tag()} ${words()}\n\\ft${tag()} ${word()} *${word()}* &amp;  \n\`\`\``;
   };
+  // footnotes: each is referenced by a paragraph here and defined by a later block
+  const notes = [];
+  let count = 0;
+  const reference = () => {
+    const label = 'n' + count++;
+    // tabs and spaces indent and separate alike; a tab may also stand before the definition
+    const pad = r.pick(['    ', '    ', '\t']);
+    const indented = (text) => text.split('\n').join('\n' + pad);
+    const open = r.pick(['', '', '', '-\t', '>\t', `- ${word()}\n\n\t`, '>\t-\t']);
+    const after = r.pick([' ', ' ', '\t', ' \t']);
+    notes.push(`${open}[^${label}]:${after}${indented(para())}` + r.pick([
+      () => '', () => `\n\n${pad}${word()} ${line()}`, () => `\n\n${pad}{lang=fr}`, () => `\n\n${pad}\`\`\`\n${pad}${word()}\n${pad}\`\`\``,
+      () => `\n\n${pad}::: {lang=ar}\n${pad}${word()}\n${pad}:::`, () => `\n\n${indented(pad + gloss())}`,
+    ])());
+    return `${word()}[^${label}] ${line()}`;
+  };
   const block = () => r.pick([
-    para, para, para,
+    para, para, para, reference, reference, () => notes.shift() || word(),
     () => '#'.repeat(1 + r(3)) + ' ' + word() + ' ' + line() + r.pick(['', ' {lang=es}', ' ##', ' {.v}']),
     () => para() + '\n' + r.pick(['===', '---']),
     () => `- ${para().split('\n').join('\n  ')}\n- ${word()} ${line()}${r.pick(['', ' {lang=de}'])}\n  - ${word()}`,
@@ -384,6 +429,7 @@ function document(seed) {
     () => `- ${word()}\n\n  {lang=ar}\n\n- ${word()} ${line()}`,
   ])();
   const blocks = Array.from({ length: 4 + r(14) }, block);
+  blocks.push(...notes.splice(0));
   const front = r.pick(['---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n', '---\nvernacular: seh\n---\n', '']);
   const join = () => (r(8) === 0 ? '\n' : '\n\n'); // one newline: the two blocks may run together
   let body = '';
@@ -399,7 +445,7 @@ function document(seed) {
   const eol = (t) => (crlf ? t.replace(/\n/g, '\r\n') : t);
   const src = bom + eol(front + body + '\n');
   // where a block starts after a blank line, at column 0, and not at a list item that may go on an earlier list
-  const item = /^(?:[-*+]|\d+\.) /m;
+  const item = /^(?:[-*+]|\d+\.)[ \t]/m;
   const cuts = starts.filter((at) => !/^[ \t]/.test(body.slice(at)) && !marksWhatFollows(body.slice(0, at)))
     .filter((at) => !(item.exec(body.slice(at))?.index === 0 && item.test(body.slice(0, at)))).map((at) => (bom + eol(front + body.slice(0, at))).length);
   return { src, cuts, r };
@@ -454,16 +500,26 @@ test(`random documents: positions are sound, and text and languages are the rend
     const result = whole(src);
     sound(src, result, `seed ${seed} ${JSON.stringify(src)}`);
     sound(src, whole(src, false), `seed ${seed} off ${JSON.stringify(src)}`);
-    assert.deepStrictEqual(sorted(letters(result)), sorted(rendered(src)), `seed ${seed} ${JSON.stringify(src)}`);
+    const shown = rendered(src);
+    let got = letters(result);
+    // a note whose reference fell inside a code block is read and not shown
+    if (unusedNote(src)) got = new Map([...got].filter(([c]) => shown.has(c)));
+    assert.deepStrictEqual(sorted(got), sorted(shown), `seed ${seed} ${JSON.stringify(src)}`);
   }
 });
+
+function unusedNote(src) {
+  const env = {};
+  const html = new MarkdownIt({ html: true }).use(fwmd).render(src, env);
+  return Object.keys(env.fwmdNotes || {}).length > (html.match(/<li id="fn/g) || []).length;
+}
 
 // Read in pieces cut at some of `cuts`, the divs carried across by advanceDivs.
 function inPieces(src, cuts, choose, fwmdOn = true) {
   const context = readContext(src, { fwmd: fwmdOn });
   const env = {};
   new MarkdownIt({ html: true }).use(fwmd).parse(src.slice(context.bodyStart), env);
-  const definitions = Object.keys(env.references || {});
+  const definitions = Object.keys(env.references || {}).concat(Object.keys(env.fwmdNotes || {}));
   const out = { runs: [], diagnostics: [] };
   let at = 0;
   let divs = [];
@@ -536,6 +592,8 @@ test('the runs entry has no Node or DOM dependency and bundles for a browser', (
 for (const [name, before] of [
   ['behind a list marker', '- {lang=fr}\n\n'],
   ['behind a link definition in a div', '::: note\n{lang=fr}\n\n[r]: /u\n:::\n\n'],
+  ['at the end of a footnote', '[^n]: note\n\n    {lang=fr}\n\n'],
+  ['behind a footnote marker', '[^n]: {lang=fr}\n\n'],
 ]) {
   test(`a {...} line ${name}: the piece must keep it with the paragraph`, () => {
     const src = `x\n\n${before}para\n`;

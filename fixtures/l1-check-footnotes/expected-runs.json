@@ -1,0 +1,16 @@
+[
+  {"text":"Une note","from":33,"to":41,"map":[[0,33,8,8]],"kind":"prose","group":33},
+  {"text":" utilisée deux fois","from":45,"to":64,"map":[[0,45,19,19]],"kind":"prose","group":45},
+  {"text":".","from":68,"to":69,"map":[[0,68,1,1]],"kind":"prose","group":68},
+  {"text":"un ","from":77,"to":80,"map":[[0,77,3,3]],"kind":"prose","group":77},
+  {"text":"mot","from":81,"to":84,"map":[[0,81,3,3]],"kind":"prose","group":77,"lang":"nope_"},
+  {"text":" et deux","from":97,"to":106,"map":[[0,97,4,4],[4,102,4,4]],"kind":"prose","group":77},
+  {"text":"ceci","from":125,"to":129,"map":[[0,125,4,4]],"kind":"prose","group":125,"lang":"nope_"},
+  {"text":" n'est pas vérifié","from":142,"to":160,"map":[[0,142,18,18]],"kind":"prose","group":125},
+  {"text":"mwana","from":179,"to":184,"map":[[0,179,5,5]],"kind":"tx","group":179,"lang":"seh"},
+  {"text":"Une glose dans une note","from":196,"to":219,"map":[[0,196,23,23]],"kind":"prose","group":196},
+  {"text":".","from":223,"to":224,"map":[[0,223,1,1]],"kind":"prose","group":223},
+  {"text":"voici","from":232,"to":237,"map":[[0,232,5,5]],"kind":"prose","group":232},
+  {"text":"mwana mwana","from":268,"to":279,"map":[[0,268,11,11]],"kind":"tx","group":268,"lang":"seh"},
+  {"text":"mwana","from":288,"to":293,"map":[[0,288,5,5]],"kind":"mb","group":288,"lang":"seh"}
+]

@@ -11,6 +11,7 @@ import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
 import { WsProps, resolveWs, wsEntries } from './ws.js';
 import { attrBlocks, blockAt } from './locate.js';
 import { applyAttrLines, attrSyntax } from './attrs.js';
+import { NoteRef, noteSection, noteSyntax, takeNotes } from './notes.js';
 
 export interface Ctx {
   vernacular?: string;
@@ -410,16 +411,23 @@ function fwmdCore(state: StateCore): void {
   const env = state.env as { fwmd?: Ctx };
   const ctx = env.fwmd || { ws: {}, offset: 0 };
   applyAttrLines(state.tokens);
-  const tokens = state.tokens.filter((t) => t.type !== 'fwmd_attr_line' && t.type !== 'fwmd_refdef');
+  const notes = takeNotes(state.tokens, state.Token, state.src.length);
+  const hidden = (t: Token) => t.type === 'fwmd_attr_line' || t.type === 'fwmd_refdef';
+  for (const use of notes.uses) use.body = use.body!.filter((t) => !hidden(t));
+  const main = notes.main.filter((t) => !hidden(t));
   const numbers: { [id: string]: string } = {};
   const slots = new Map<Token, Slot>();
   const groups = new Map<Token, string>();
   const bodyOf = (t: Token) => t.content.replace(/\n$/, '');
   let n = 0;
 
-  // pass 1: number examples in document order. An invalid gloss takes no number.
-  for (let i = 0; i < tokens.length; i++) {
+  // pass 1: number examples in document order, a footnote's where it is referenced. An invalid gloss takes no number.
+  const number = (tokens: Token[]): void => { for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
+    for (const c of (t.type === 'inline' && t.children) || []) {
+      const body = c.type === 'fwmd_note_ref' ? (c.meta as NoteRef).body : undefined;
+      if (body) number(body);
+    }
     if (t.type === 'div_open' && hasClass(t, 'example')) {
       let j = i + 1;
       while (j < tokens.length && !(tokens[j].type === 'div_close' && tokens[j].level === t.level)) j++;
@@ -455,11 +463,12 @@ function fwmdCore(state: StateCore): void {
         slots.set(t, { gloss: null, member: false });
       }
     }
-  }
+  } };
+  number(main);
 
   // pass 2: render
   const out: Token[] = [];
-  for (const t of tokens) {
+  for (const t of main.concat(noteSection(notes.uses, state.Token))) {
     out.push(t);
     const slot = slots.get(t);
     if (slot) {
@@ -551,5 +560,6 @@ export function fwmdSyntax(md: MarkdownIt): void {
 
 export default function fwmd(md: MarkdownIt): void {
   fwmdSyntax(md);
-  md.core.ruler.after('fwmd_restore', 'fwmd', fwmdCore);
+  noteSyntax(md);
+  md.core.ruler.after('fwmd_nested_notes', 'fwmd', fwmdCore);
 }

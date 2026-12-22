@@ -1,0 +1,19 @@
+[
+  {"text":"Un appel","from":60,"to":68,"map":[[0,60,8,8]],"kind":"prose","group":60,"lang":"fr"},
+  {"text":" et un autre","from":72,"to":84,"map":[[0,72,12,12]],"kind":"prose","group":72,"lang":"fr"},
+  {"text":".","from":97,"to":98,"map":[[0,97,1,1]],"kind":"prose","group":97,"lang":"fr"},
+  {"text":"sans langue, ","from":106,"to":119,"map":[[0,106,13,13]],"kind":"prose","group":106},
+  {"text":"kit","from":120,"to":123,"map":[[0,120,3,3]],"kind":"prose","group":106,"lang":"seh"},
+  {"text":" et ","from":128,"to":132,"map":[[0,128,4,4]],"kind":"prose","group":106},
+  {"text":"mot","from":134,"to":137,"map":[[0,134,3,3]],"kind":"prose","group":106,"lang":"de"},
+  {"text":"um parágrafo","from":168,"to":180,"map":[[0,168,12,12]],"kind":"prose","group":168,"lang":"pt"},
+  {"text":"mwana","from":221,"to":226,"map":[[0,221,5,5]],"kind":"tx","group":221,"lang":"seh"},
+  {"text":"child","from":238,"to":243,"map":[[0,238,5,5]],"kind":"ft","group":238,"lang":"en"},
+  {"text":"nessuna lingua qui","from":273,"to":291,"map":[[0,273,18,18]],"kind":"prose","group":273},
+  {"text":"Voir @dans-la-note.","from":293,"to":329,"map":[[0,293,5,5],[5,299,13,13],[18,328,1,1]],"kind":"prose","group":293},
+  {"text":"nie benutzt","from":348,"to":359,"map":[[0,348,11,11]],"kind":"prose","group":348},
+  {"text":"sans langue non plus","from":361,"to":381,"map":[[0,361,20,20]],"kind":"prose","group":361},
+  {"text":"note","from":395,"to":399,"map":[[0,395,4,4]],"kind":"prose","group":395},
+  {"text":"\n","from":399,"to":400,"map":[[0,399,1,1]],"kind":"prose","group":395,"lang":"fr"},
+  {"text":"pris sous la note","from":415,"to":432,"map":[[0,415,17,17]],"kind":"prose","group":415}
+]

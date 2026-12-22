@@ -255,3 +255,102 @@ test('a } inside a quoted value does not end the block after a link or a span, a
   assert.equal(md.render('[w](u){k="a } b"}{.c}\n'), '<p><a href="u" data-k="a } b" class="c">w</a></p>\n');
   assert.equal(md.render('[w]{k="a } b"} x\n'), '<p><span data-k="a } b">w</span> x</p>\n');
 });
+
+test('footnotes: labels do not reach the HTML, and hostile input takes about linear time', () => {
+  const { default: fwmd, check } = require('markdown-it-fwmd');
+  const md = new MarkdownIt({ html: false }).use(fwmd);
+  const html = md.render('x[^<b>"]\n\n[^<b>"]: <script>\n');
+  assert.ok(!html.includes('<b>') && !html.includes('<script>') && html.includes('href="#fn1"'), html);
+  const n = 20000;
+  for (const src of [
+    '[^'.repeat(n), `${'[^a]: '.repeat(n)}x\n\nz[^a]\n`, `${'> [^a]: - '.repeat(n)}x\n`,
+    Array.from({ length: n / 4 }, (_, i) => `x[^${i}]\n\n[^${i}]: see [^${i + 1}] [^0]\n`).join('\n'),
+    `${'[^a] '.repeat(n)}\n\n[^a]: ${'word '.repeat(n)}\n`,
+  ]) {
+    const start = Date.now();
+    const out = md.render(src);
+    check(src);
+    assert.ok(Date.now() - start < 10000, src.slice(0, 40));
+    assert.ok(out.length < 100 * src.length + 1e6, String(out.length));
+  }
+});
+
+// Tabs before, in and after a definition: none of it may leak into the note.
+const TABBED = [
+  '- item[^1]\n\n\t[^1]: text here\n',
+  'x[^1]\n\n-\t[^1]: text here\n',
+  'x[^1]\n\n1.\t[^1]: text here\n',
+  'x[^1]\n\n>\t-\t[^1]: text here\n',
+  'x[^2]\n\n[^1]: body\n\n\t[^2]: text here\n',
+  '- a\n\t- b[^1]\n\n\t\t[^1]: text here\n',
+  'x[^ab\t]\n\n[^ab\t]: text here\n',
+  'x[^a]\n\n>\t[^a]: text here\n',
+  'x[^a]\n\n[^a]:\ttext here\n',
+  'x[^a]\n\n[^a]:\t- text here\n',
+  'x[^a]\n\n[^a]:\t> text here\n',
+];
+// The first block of a note after a tab: as Pandoc reads it, code keeps the columns past the fourth.
+const CODE_FIRST = [
+  ['x[^a]\n\n[^a]:\t\tcode\n', '<pre><code>   code\n</code></pre>'],
+  ['x[^a]\n\n[^a]: \tcode\n', '<p>code'],
+  ['x[^a]\n\n[^a]:      code\n', '<pre><code>  code\n</code></pre>'],
+  ['- i[^a]\n\n\t[^a]:\t\tcode\n', '<pre><code>   code\n</code></pre>'],
+  ['x[^a]\n\n-\t[^a]:\t\tcode\n', '<pre><code>   code\n</code></pre>'],
+  ['x[^a]\n\n> [^a]:\t\tcode\n', '<pre><code> code\n</code></pre>'],
+];
+
+test('footnotes: tabs do not leak the label into the note, and positions stay exact', async () => {
+  const fwmd = require('../dist/cjs/index.js').default;
+  const { readBlock, readContext } = await import('../dist/esm/runs.js');
+  for (const src of TABBED) {
+    const html = new MarkdownIt({ html: true }).use(fwmd).render(src);
+    const note = html.slice(html.indexOf('<li id="fn1">'), html.indexOf('footnote-back'));
+    assert.match(note, />\s*text here/, JSON.stringify(src));
+    assert.doesNotMatch(note.replace(/<[^>]*>/g, ''), /\]|:/, JSON.stringify(src));
+    const { runs } = readBlock(src, { context: readContext(src, { fwmd: true }), offset: 0 });
+    for (const run of runs) assert.strictEqual(src.slice(run.from, run.to), run.text, JSON.stringify(src));
+    assert.ok(runs.some((run) => run.text === 'text here'), JSON.stringify([src, runs.map((r) => r.text)]));
+    assert.ok(!runs.some((run) => /\]|:/.test(run.text)), JSON.stringify([src, runs.map((r) => r.text)]));
+  }
+  for (const [src, code] of CODE_FIRST) {
+    const html = new MarkdownIt({ html: true }).use(fwmd).render(src);
+    assert.ok(html.includes(code), JSON.stringify([src, html]));
+  }
+});
+
+test('footnotes: copies of a note are bounded by what they write, not only by its text', () => {
+  const fwmd = require('../dist/cjs/index.js').default;
+  const long = 'v'.repeat(50000);
+  for (const note of [`[x][r]\n\n[r]: ${long}`, `::: {k=${long}}\n    :::`, `\`\`\` ${long}`]) {
+    const src = `${'[^a]'.repeat(12000)}\n\n[^a]: ${note}\n`;
+    const html = new MarkdownIt({ html: true }).use(fwmd).render(src);
+    assert.ok(html.length < 40 * src.length, `${note.slice(0, 12)}: ${src.length} gives ${html.length}`);
+  }
+});
+
+test('footnotes: composed and decomposed labels match, also between pieces', async () => {
+  const fwmd = require('../dist/cjs/index.js').default;
+  const { normalizeLabel, readBlock, readContext, readDefinitions } = await import('../dist/esm/runs.js');
+  const nfc = '\u00e9';
+  const nfd = 'e\u0301';
+  for (const [used, defined] of [[nfc, nfd], [nfd, nfc], [nfd.toUpperCase(), nfc]]) {
+    const src = `w[^${used}]\n\n[^${defined}]: note\n`;
+    assert.match(new MarkdownIt().use(fwmd).render(src), /<li id="fn1">\s*<p>note/, JSON.stringify(src));
+    assert.strictEqual(normalizeLabel(`^${used}`), normalizeLabel(`^${defined}`));
+    const context = readContext(src, { fwmd: true });
+    const at = src.indexOf('[^', 3);
+    const definitions = readDefinitions(src.slice(at), { context, offset: at });
+    assert.deepStrictEqual(definitions, [normalizeLabel(`^${used}`)]);
+    const piece = readBlock(src.slice(0, at), { context, offset: 0, definitions: [`^${defined}`] });
+    assert.deepStrictEqual(piece.runs.map((r) => r.text), ['w']);
+  }
+});
+
+test('footnotes: a list nested in the item of a definition is not part of the note', () => {
+  const fwmd = require('../dist/cjs/index.js').default;
+  for (const src of ['- i[^a]\n\n-   [^a]: text\n    - sub\n', '- i[^a]\n\n-\t[^a]: text\n\t- sub\n']) {
+    const html = new MarkdownIt().use(fwmd).render(src);
+    assert.match(html, /<ul>\s*<li>sub<\/li>\s*<\/ul>/, JSON.stringify([src, html]));
+    assert.match(html, /<p>text<a href="#fnref1"/, JSON.stringify([src, html]));
+  }
+});

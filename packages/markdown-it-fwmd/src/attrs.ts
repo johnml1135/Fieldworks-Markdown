@@ -100,7 +100,7 @@ export function applyAttrLines(tokens: Token[]): void {
   // the attributes each open list item gives every one of its own blocks
   const items: { level: number; from: NonNullable<typeof pending> }[] = [];
   for (const t of tokens) {
-    if (t.type === 'fwmd_refdef') continue;
+    if (t.type === 'fwmd_refdef' || t.type === 'fwmd_note_open') continue;
     if (t.type === 'fwmd_attr_line') {
       pending = t.meta.lost ? undefined : { pairs: t.meta.pairs, lines: t.map! };
     } else if (t.nesting === -1) {
@@ -189,7 +189,7 @@ function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string):
     addAttrs(last, pairs);
     return true;
   }
-  if (last.type === 'softbreak' || last.type === 'hardbreak') {
+  if (last.type === 'softbreak' || last.type === 'hardbreak' || last.type === 'fwmd_note_ref') {
     wrap(state, out, i, pairs, raw);
     return true;
   }
@@ -285,6 +285,10 @@ function markLostLines(tokens: Token[]): void {
     if (t.type === 'fwmd_attr_line') line = t;
     else if (t.type === 'fwmd_refdef') {
       if (line && t.meta.blankAfter) line.meta.lost = true;
+    } else if (t.type === 'fwmd_note_open') {
+      // a footnote definition takes what the line says
+      if (line) line.meta.lost = true;
+      line = undefined;
     } else if (t.nesting !== -1 && t.type !== 'inline') line = undefined;
   }
 }

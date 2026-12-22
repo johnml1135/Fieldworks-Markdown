@@ -119,7 +119,7 @@ const LINE_START = /^(?:[ \t>#*+-]|\d{1,9}[.)])*$/;
  * Spans (`[..]{..}`) and inline links (`[..](..)`, with an optional block) of a text, each in order of its `[`, and
  * the blocks that follow none of these (`loose`), in order.
  */
-export function scanInline(text: string): { spans: SpanEntry[]; links: LinkEntry[]; images: LinkEntry[]; loose: Block[] } {
+export function scanInline(text: string, isNote?: (raw: string) => boolean): { spans: SpanEntry[]; links: LinkEntry[]; images: LinkEntry[]; loose: Block[] } {
   const spans: SpanEntry[] = [];
   const links: LinkEntry[] = [];
   const images: LinkEntry[] = [];
@@ -149,7 +149,7 @@ export function scanInline(text: string): { spans: SpanEntry[]; links: LinkEntry
       stack.push({ at: i, image: i > 0 && text[i - 1] === '!' });
     } else if (c === ']') {
       const o = stack.pop();
-      if (!o) continue;
+      if (!o || isNote?.(text.slice(o.at, i + 1))) continue;
       if (o.image) {
         if (text[i + 1] === '(') {
           const close = closeParen(text, i + 1);
