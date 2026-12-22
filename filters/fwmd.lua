@@ -841,6 +841,8 @@ local function morphs_of_token(tok)
     if e < n and is_sep(tok:sub(e + 1, e + 1)) then to = e + 1 end
     out[#out + 1] = tok:sub(from, to)
   end
+  -- a token of only "-" or "=" is one morpheme: the author wrote something there
+  if #out == 0 and n > 0 then out[1] = tok end
   return out
 end
 

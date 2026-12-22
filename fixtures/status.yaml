@@ -194,6 +194,10 @@ l2-gloss-bare-fence:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l2-gloss-separator-token:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l2-gloss-basic:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
