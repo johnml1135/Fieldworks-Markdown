@@ -3,7 +3,7 @@ import test, { describe } from 'node:test';
 
 import { baseKeymap, chainCommands } from 'prosemirror-commands';
 import { redo, undo } from 'prosemirror-history';
-import { DOMParser, DOMSerializer, Node, Slice } from 'prosemirror-model';
+import { DOMParser, DOMSerializer, Fragment, Node, Slice } from 'prosemirror-model';
 import { sinkListItem, splitListItem } from 'prosemirror-schema-list';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { JSDOM } from 'jsdom';
@@ -29,10 +29,46 @@ import { html, parse } from './_fwmd-html.mjs';
 
 const enter = chainCommands(splitListItem(fwmdSchema.nodes.list_item), baseKeymap.Enter);
 
+/**
+ * A `text {attrs}` in these sources stands for a paragraph that has the attributes itself, as one has after a
+ * heading is made a paragraph or a block is pasted; a file can only say it as `[text]{attrs}`.
+ */
+function asSpans(source) {
+  const texts = new Set();
+  const lines = source.split('\n').map((line) => {
+    if (/^(?: *(?:[-*>]|\d+\.) +)*(?:#|`|:::|---|$|\{)/.test(line)) return line;
+    const wrap = (text, attrs) => (texts.add(text), `[${text}]${attrs}`);
+    if (line.startsWith('|')) return line.replace(/(?<=\| )([^|]*?) (\{[^{}]*\})(?= \|)/g, (_all, t, a) => wrap(t, a));
+    return line.replace(/^((?: *(?:[-*>]|\d+\.) +)* *)(.*?) (\{[^{}]*\})$/, (_all, prefix, t, a) => prefix + wrap(t, a));
+  });
+  return { source: lines.join('\n'), texts };
+}
+
+/** The document with each of those spans as the attributes of its paragraph. */
+function onParagraphs(node, texts) {
+  if (node.type.name === 'paragraph' && node.childCount && texts.has(node.textContent.replace(/[*`]/g, ''))) {
+    const spans = node.firstChild.marks.filter((m) => m.type.name === 'ws');
+    const outer = spans.find((m) => !m.attrs.nest);
+    let whole = !!outer;
+    node.forEach((child) => (whole &&= !!outer?.isInSet(child.marks)));
+    if (whole) {
+      const { via, nest, ...attrs } = outer.attrs;
+      const content = [];
+      node.forEach((child) => content.push(child.mark(outer.removeFromSet(child.marks))));
+      return node.type.create({ ...attrs, classes: via ? [...attrs.classes, via] : attrs.classes }, content);
+    }
+  }
+  if (node.isTextblock || node.isLeaf) return node;
+  const children = [];
+  node.forEach((child) => children.push(onParagraphs(child, texts)));
+  return node.copy(Fragment.from(children));
+}
+
 /** An editor on `source`; `at('word', n)` is the position n characters into that word. */
-function edit(source) {
+function edit(written) {
+  const { source, texts } = asSpans(written);
   const parsed = parse(source);
-  let state = createFwmdEditorState(parsed.doc);
+  let state = createFwmdEditorState(onParagraphs(parsed.doc, new Set([...texts].map((t) => t.replace(/[*`]/g, '')))));
   const editor = {
     get state() {
       return state;
@@ -66,7 +102,7 @@ function edit(source) {
 }
 
 function renders(editor, expected) {
-  assert.equal(html(editor.text()), html(expected), editor.text());
+  assert.equal(html(asSpans(editor.text()).source), html(asSpans(expected).source), editor.text());
 }
 
 describe('splitting', () => {
@@ -86,7 +122,7 @@ describe('splitting', () => {
   test('Enter at the start leaves the attributes with the text', () => {
     const e = edit('one {#p lang=ar}\n');
     e.select(e.at('one')).run(enter);
-    assert.equal(e.text(), 'one {#p lang=ar}\n');
+    assert.equal(e.text(), '[one]{#p lang=ar}\n');
   });
 
   test('both halves of a bold run and of a list item keep their attributes', () => {
@@ -150,9 +186,9 @@ describe('changing the block', () => {
   });
 
   test('a list keeps its attributes when its kind changes', () => {
-    const e = edit('- one\n- two\n\n{.k lang=ar}\n');
+    const e = edit('{.k lang=ar}\n- one\n- two\n');
     e.select(e.at('one')).run(toggleOrderedList());
-    renders(e, '1. one\n2. two\n\n{.k lang=ar}\n');
+    renders(e, '{.k lang=ar}\n1. one\n2. two\n');
   });
 
   test('an item taken out of a list keeps its language', () => {
@@ -218,9 +254,9 @@ describe('copy and paste', () => {
   test('whole blocks of every kind arrive with their attributes', () => {
     const source = [
       '## h **b**{lang=ar .k foo="a b"} *i*{dir=rtl} ~~s~~{.v} `c`{.a} [l](u){lang=he guid=g} ![p](p.jpg){lang=fr #x} [s]{lang=de bold=on} {#h lang=ru}',
-      'para {lang=ar}',
-      '- item {lang=ar}\n- two\n\n{.list}',
-      '| a {lang=ar} | b |\n| --- | --- |\n| c {.k} | d |\n\n{.t}',
+      '[para]{lang=ar}',
+      '{.list}\n- [item]{lang=ar}\n- two',
+      '{.t}\n| [a]{lang=ar} | b |\n| --- | --- |\n| [c]{.k} | d |',
       '::: {#d .note lang=he foo=bar}\n\nin\n\n:::',
       '``` {.py lang=ar}\nx\n```',
     ].join('\n\n');
@@ -251,7 +287,7 @@ describe('copy and paste', () => {
     const slice = copy('one two {lang=ar}\n', ['two'], ['two', 3]);
     const e = edit('six ten {lang=ar}\n');
     paste(e.select(e.at('ten')), slice);
-    assert.equal(e.text(), 'six twoten {lang=ar}\n');
+    assert.equal(e.text(), '[six twoten]{lang=ar}\n');
   });
 });
 
@@ -285,7 +321,7 @@ describe('the editor shows the language', () => {
     ['a paragraph', 'kit {lang=ar}'],
     ['a heading', '## kit {.v}'],
     ['a list item', '- kit {lang=ar}'],
-    ['a list', '- kit\n\n{lang=ar}'],
+    ['a list', '{lang=ar}\n- kit'],
     ['a table cell', '| kit {lang=ar} |\n| --- |'],
     ['nested marks, innermost', '**[kit]{lang=ar}**{lang=fr}'],
     ['a span around bold, innermost', '[**kit**{lang=ar}]{lang=fr}'],
@@ -294,7 +330,7 @@ describe('the editor shows the language', () => {
       const e = edit(`${FM}${source}\n`);
       e.select(e.at('kit', 1));
       assert.equal(getActiveWritingSystemFromState(e.state)?.dir, 'rtl');
-      const decorations = wsDecorationsPluginKey.getState(e.state).baseDecorations.find();
+      const decorations = wsDecorationsPluginKey.getState(e.state).decorations.find().filter((d) => d.type.attrs.lang);
       const langs = decorations.map((d) => d.type.attrs.lang);
       assert.ok(langs.includes('ar') && !(name.includes('innermost') && langs.includes('fr')), String(langs));
     });
@@ -342,9 +378,9 @@ describe('review findings', () => {
   });
 
   test('3: taking one item out of a list leaves the other items alone', () => {
-    const e = edit('- one\n- two {lang=de}\n  - three\n\n{lang=fr}\n');
+    const e = edit('{lang=fr}\n- one\n- two {lang=de}\n  - three\n');
     e.select(e.at('one')).run(toggleBulletList());
-    renders(e, 'one {lang=fr}\n\n- two {lang=de}\n  - three\n\n{lang=fr}\n');
+    renders(e, '{lang=fr}\n\none\n\n- two {lang=de}\n  - three\n');
   });
 
   for (const [name, source] of [
@@ -487,7 +523,7 @@ describe('second review', () => {
     e.dispatch(e.state.tr.insertText('---', 1, 4));
     e.select(4);
     type(e, ' ');
-    assert.match(e.text(), /^--- \{#p lang=seh\}/);
+    assert.match(e.text(), /^\{#p lang=seh\}\n+---/);
   });
 
   test('closing bold around a span keeps its language', () => {
@@ -515,11 +551,12 @@ describe('second review', () => {
     ['list item', '- mbira {lang=seh}\n- b\n'],
     ['table cell', '| mbira {lang=seh} | b |\n| --- | --- |\n'],
   ]) {
-    test(`a ${name} left with only a hard break keeps its attributes on itself`, () => {
+    test(`a ${name} left with only a hard break writes no attribute block`, () => {
       const e = edit(source);
       const at = e.at('mbira');
       e.dispatch(e.state.tr.replaceWith(at, at + 5, fwmdSchema.nodes.hard_break.create()));
-      assert.match(e.text(), /^(- |\| )\{lang=seh\}/);
+      assert.doesNotMatch(e.text(), /\{/);
+      assert.equal(parse(e.text()).doc.childCount, 1, e.text());
     });
   }
 

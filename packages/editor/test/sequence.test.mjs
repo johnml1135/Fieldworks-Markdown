@@ -116,7 +116,7 @@ function sequence(seed, sources) {
       // No `{...}` line leaves the text, or changes places, while the document holds it.
       let at = 0;
       const textLines = written.split(/\r?\n/);
-      for (const raw of linesOf(next).filter((l) => l.startsWith('{lang=q'))) {
+      for (const raw of linesOf(next).flatMap((l) => l.split('\n')).filter((l) => l.startsWith('{lang=q'))) {
         at = textLines.findIndex((l, i) => i >= at && l.endsWith(raw)) + 1;
         assert.ok(at > 0, `the line ${raw} is where it was`);
       }

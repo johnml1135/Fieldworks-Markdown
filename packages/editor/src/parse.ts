@@ -6,8 +6,6 @@ import {
   type AttrPair,
   elementAttrs,
   extractFwmdAttrs,
-  hasElementAttrs,
-  languageOf,
   mergeElementAttrs,
   pickElementAttrs,
 } from './attrs.js';
@@ -69,28 +67,9 @@ const CONFLICT_OPEN_RE = /^<{7}(?:[ \t]|$)/;
 const CONFLICT_SEP_RE = /^={7}[ \t]*$/;
 const CONFLICT_CLOSE_RE = /^>{7}(?:[ \t]|$)/;
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const ATTR_LINE = /^[ \t]*\{[^{}\n]*\}[ \t]*$/;
-const TRAILING_ATTRS_RE = /^\n[ \t\n]*\{[^\n]*\}[ \t]*(?=\n|$)/;
 const FENCE_CLOSE_RE = /^ {0,3}(`+|~+)[ \t]*$/;
 
 let sharedParser: MarkdownIt | undefined;
-/**
- * The attributes of each paragraph, list item and cell read from the end of its text. A node keeps
- * the object while it is edited, so the writer can tell what the author wrote from what an edit added.
- */
-export const authoredAttrs = new WeakSet<object>();
-
-/**
- * The attributes of each list or table that stand apart from it, such as on a `{...}` line below a
- * link definition. They are not written again after it.
- */
-export const attrsElsewhere = new WeakSet<object>();
-
-function authored(node: PmNode): PmNode {
-  if (hasElementAttrs(pickElementAttrs(node.attrs))) authoredAttrs.add(node.attrs);
-  return node;
-}
-
 export function getParser(): MarkdownIt {
   if (!sharedParser) {
     sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax);
@@ -174,12 +153,36 @@ function delimiterMark(type: MarkType, pairs: AttrPair[] | null, stack: readonly
   return attributedMark(type, { ...attrs }, stack.filter((m) => m !== outer));
 }
 
+const EMPHASIS = new Set(['em_open', 'strong_open', 's_open']);
+
+/**
+ * The attributes after emphasis come as a span around it, as in Pandoc. The editor keeps them on the
+ * emphasis itself, which is written the same way.
+ */
+function onEmphasis(children: readonly Token[]): Token[] {
+  const out = [...children];
+  for (let i = 0; i < out.length; i++) {
+    const open = out[i];
+    if (open.type !== 'span_open' || !open.meta?.fwmdBlock) continue;
+    const first = out[i + 1];
+    if (!first || !EMPHASIS.has(first.type)) continue;
+    const closes = (type: string, level: number, from: number) => out.findIndex((t, j) => j > from && t.type === type && t.level === level);
+    const end = closes('span_close', open.level, i);
+    const last = closes(first.type.replace('open', 'close'), first.level, i + 1);
+    if (last !== end - 1) continue;
+    out[i + 1] = Object.assign(Object.create(Object.getPrototypeOf(first)) as Token, first, { attrs: open.attrs });
+    out.splice(end, 1);
+    out.splice(i, 1);
+  }
+  return out;
+}
+
 function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
   if (!children || children.length === 0) return [];
   const out: PmNode[] = [];
   const stack: Mark[] = [];
 
-  for (const c of children) {
+  for (const c of onEmphasis(children)) {
     switch (c.type) {
       case 'text': {
         if (c.content.length > 0) {
@@ -342,16 +345,7 @@ function parseContainerChildren(cur: TokenCursor, closeType: string): PmNode[] {
   return children;
 }
 
-/** A block token's attributes, less those markdown-it itself writes from the syntax. */
-function blockAttrs(t: Token) {
-  const pairs = (t.attrs ?? []).filter(
-    ([k, v]) => k !== 'start' && !(k === 'style' && /^text-align:(left|center|right)$/.test(v)),
-  ) as AttrPair[];
-  return elementAttrs(pairs);
-}
-
 function parseTable(cur: TokenCursor): PmNode {
-  const tableAttrs = blockAttrs(cur.tokens[cur.idx]);
   cur.idx++; // table_open
   const rows: PmNode[] = [];
 
@@ -391,7 +385,7 @@ function parseTable(cur: TokenCursor): PmNode {
           if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === cellClose) cur.idx++;
           const para = fwmdSchema.nodes.paragraph.create(null, inlineNodes);
           const cellType = isHeader ? fwmdSchema.nodes.table_header : fwmdSchema.nodes.table_cell;
-          cells.push(authored(cellType.create({ ...blockAttrs(ct), align }, para)));
+          cells.push(cellType.create({ align }, para));
         } else {
           cur.idx++;
         }
@@ -408,7 +402,7 @@ function parseTable(cur: TokenCursor): PmNode {
     const cell = fwmdSchema.nodes.table_cell.create(null, fwmdSchema.nodes.paragraph.create());
     rows.push(fwmdSchema.nodes.table_row.create(null, [cell]));
   }
-  return fwmdSchema.nodes.table.create(tableAttrs, rows);
+  return fwmdSchema.nodes.table.create(null, rows);
 }
 
 function parseList(cur: TokenCursor, ordered: boolean): PmNode {
@@ -424,7 +418,6 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
       break;
     }
     if (t.type === 'list_item_open') {
-      const itemAttrs = blockAttrs(t);
       cur.idx++;
       const itemBlocks: PmNode[] = [];
       while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'list_item_close') {
@@ -441,7 +434,7 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
       if (itemBlocks.length === 0) {
         itemBlocks.push(fwmdSchema.nodes.paragraph.create());
       }
-      items.push(authored(fwmdSchema.nodes.list_item.create(itemAttrs, itemBlocks)));
+      items.push(fwmdSchema.nodes.list_item.create(null, itemBlocks));
     } else {
       cur.idx++;
     }
@@ -454,33 +447,32 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
   if (ordered) {
     const startAttr = openTok.attrGet('start');
     const order = startAttr ? Number(startAttr) || 1 : 1;
-    return fwmdSchema.nodes.ordered_list.create({ ...blockAttrs(openTok), order, tight }, items);
+    return fwmdSchema.nodes.ordered_list.create({ order, tight }, items);
   }
   const bullet = openTok.markup === '*' || openTok.markup === '+' ? openTok.markup : '-';
-  return fwmdSchema.nodes.bullet_list.create({ ...blockAttrs(openTok), tight, bullet }, items);
+  return fwmdSchema.nodes.bullet_list.create({ tight, bullet }, items);
 }
 
 function parseBlockToken(cur: TokenCursor): PmNode | null {
   const t = cur.tokens[cur.idx];
   switch (t.type) {
     case 'paragraph_open': {
-      const paraAttrs = blockAttrs(t);
       cur.idx++;
       let inlineNodes: PmNode[] = [];
-      let source = '';
       while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'paragraph_close') {
         const inner = cur.tokens[cur.idx++];
         if (inner.type === 'inline') {
           inlineNodes = parseInlineTokens(inner.children);
-          source = inner.content;
         }
       }
       if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === 'paragraph_close') cur.idx++;
-      // Lines of only `{...}` that stand for themselves: the paragraph has attributes and no text.
-      if (t.attrs && inlineNodes.length === 0 && source.split('\n').every((line) => ATTR_LINE.test(line))) {
-        return fwmdSchema.nodes.attr_line.create({ raw: source });
-      }
-      return authored(fwmdSchema.nodes.paragraph.create(paraAttrs, inlineNodes));
+      return fwmdSchema.nodes.paragraph.create(null, inlineNodes);
+    }
+
+    // Lines of only `{...}`, which mark the block below. The block takes none of their attributes here.
+    case 'fwmd_attr_line': {
+      cur.idx++;
+      return fwmdSchema.nodes.attr_line.create({ raw: t.content });
     }
 
     case 'heading_open': {
@@ -539,7 +531,7 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
 
     case 'hr': {
       cur.idx++;
-      return fwmdSchema.nodes.horizontal_rule.create(blockAttrs(t));
+      return fwmdSchema.nodes.horizontal_rule.create();
     }
 
     case 'fence': {
@@ -678,15 +670,6 @@ export function parseFwmd(src: string, references?: References): ParseResult {
       }
       if (rawStart < normCursor) rawStart = normCursor;
       if (rawEnd < rawStart) rawEnd = rawStart;
-      // `{...}` on its own line after a list or table belongs to it, though its token map stops short.
-      const trailing = TRAILING_ATTRS_RE.exec(norm.slice(rawEnd));
-      if (trailing && /^(bullet_list|ordered_list|table)$/.test(node.type.name) && hasElementAttrs(pickElementAttrs(node.attrs))) {
-        rawEnd += trailing[0].length;
-      }
-      const list = /^(bullet_list|ordered_list|table)$/.test(node.type.name);
-      if (list && hasElementAttrs(pickElementAttrs(node.attrs)) && !/\n[ \t]*\{[^\n]*\}[ \t]*$/.test(norm.slice(rawStart, rawEnd))) {
-        attrsElsewhere.add(node.attrs);
-      }
     }
 
     const sepBefore = norm.slice(normCursor, rawStart);

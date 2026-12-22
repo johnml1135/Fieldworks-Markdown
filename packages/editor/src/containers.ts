@@ -16,8 +16,6 @@ export interface Patched {
 export interface ContainerTools {
   references: References;
   serialize(node: PmNode): string;
-  /** Whether the edit left `node` sharing its attributes with another block, as a split does. */
-  split(node: PmNode): boolean;
   /** Writes the blocks `next` over the blocks `old`, whose text is `origins` then `trailing`. */
   splice(
     old: readonly PmNode[],
@@ -133,7 +131,6 @@ function patchDiv(node: PmNode, raw: string, next: PmNode, tools: ContainerTools
 }
 
 const MARKER = /^( {0,3})([-+*]|\d{1,9}[.)])([ \t]{1,4}|$)/;
-const ATTR_LINE = /^ {0,3}\{[^{}\n]*\}[ \t]*$/;
 
 interface Item {
   marker: string;
@@ -180,14 +177,7 @@ const withMarker = (marker: string, content: readonly string[]): string[] => {
 };
 
 function patchList(node: PmNode, raw: string, next: PmNode, tools: ContainerTools): Patched | null {
-  if (JSON.stringify(node.attrs) !== JSON.stringify(next.attrs)) return null;
   const lines = raw.split('\n');
-  const tail: string[] = [];
-  if (lines.length > 1 && ATTR_LINE.test(lines[lines.length - 1])) {
-    tail.push(lines.pop()!);
-    // With the blank lines that part it from the list.
-    while (lines.length > 1 && !lines[lines.length - 1].trim()) tail.unshift(lines.pop()!);
-  }
   const items = splitItems(lines);
   const old = childrenOf(node);
   if (!items || items.length !== old.length) return null;
@@ -214,7 +204,7 @@ function patchList(node: PmNode, raw: string, next: PmNode, tools: ContainerTool
       }
       let content: string[] | null = null;
       written = [];
-      if (i >= 0 && !tools.split(child) && JSON.stringify(old[i].attrs) === JSON.stringify(child.attrs)) {
+      if (i >= 0 && JSON.stringify(old[i].attrs) === JSON.stringify(child.attrs)) {
         const width = items[i].marker.length;
         const inner = items[i].lines.map((l, n) => (n === 0 ? l.slice(width) : unindent(l, width)));
         const patched = patchBlocks(old[i], inner.join('\n'), child, tools);
@@ -233,7 +223,7 @@ function patchList(node: PmNode, raw: string, next: PmNode, tools: ContainerTool
     if (j > 0) out.push(...(i > 0 ? items[i - 1].gap : gap));
     out.push(...written);
   });
-  return { raw: [...out, ...tail].join('\n'), rewritten };
+  return { raw: out.join('\n'), rewritten };
 }
 
 /** One line of text changed as the canonical line did. */
@@ -267,12 +257,6 @@ function patchTable(node: PmNode, raw: string, next: PmNode, tools: ContainerToo
     else out.push(now[lineOf(j)]);
     if (j === 0) out.push(write(1, lines[1], 1));
   });
-  // Whatever follows the rows, such as an attribute line.
-  const rest = lines.slice(old.length + 1);
-  const wasRest = was.slice(old.length + 1).join('\n');
-  const nowRest = now.slice(rows.length + 1).join('\n');
-  if (wasRest === nowRest) out.push(...rest);
-  else if (nowRest) out.push(nowRest);
   return { raw: out.join('\n'), rewritten };
 }
 
@@ -286,9 +270,6 @@ const PATCHERS: Record<string, typeof patchQuote> = {
 
 /** `raw`, the text of `node`, changed into `next` by rewriting only what differs inside, or null. */
 export function patchContainer(node: PmNode, raw: string, next: PmNode, tools: ContainerTools): Patched | null {
-  if (node.type !== next.type) return null;
-  if (node.type.name !== 'bullet_list' && node.type.name !== 'ordered_list' && node.type.name !== 'table') {
-    if (JSON.stringify(node.attrs) !== JSON.stringify(next.attrs)) return null;
-  }
+  if (node.type !== next.type || JSON.stringify(node.attrs) !== JSON.stringify(next.attrs)) return null;
   return PATCHERS[node.type.name]?.(node, raw, next, tools) ?? null;
 }

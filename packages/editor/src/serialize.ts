@@ -9,7 +9,7 @@ import {
 import { type ContainerTools, type Patched, patchContainer } from './containers.js';
 import { LineIndex } from './lines.js';
 import { mergeEdit } from './patch.js';
-import { attrsElsewhere, authoredAttrs, type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
+import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
 
 export interface TextChange {
@@ -503,17 +503,17 @@ function serializeBlockList(fragment: Fragment): string {
 function serializeTableCell(cell: PmNode): string {
   const parts: string[] = [];
   let attrs: ElementAttrs = pickElementAttrs(cell.attrs);
-  let own = asWritten(cell);
   cell.forEach((child) => {
     if (child.type.name !== 'paragraph') return;
     attrs = mergeElementAttrs(attrs, pickElementAttrs(child.attrs));
-    own &&= asWritten(child);
   });
-  const span = !own && hasElementAttrs(attrs) && !BLANK_RE.test(cell.textContent);
+  const span = hasElementAttrs(attrs) && !BLANK_RE.test(cell.textContent);
   for (let i = 0; i < cell.childCount; i++) {
     const child = cell.child(i);
     if (child.type.name === 'paragraph') {
-      const text = serializeInline(child.content, false).replace(/\|/g, '\\|');
+      let text = serializeInline(child.content, false).replace(/\|/g, '\\|');
+      // A lone hard break would end the table's line.
+      if (BLANK_RE.test(text)) text = '';
       parts.push(span && text ? withSpan(text, attrs) : text);
     } else {
       // A cell holds one line of text: a heading or quote put in one keeps its text only.
@@ -524,29 +524,11 @@ function serializeTableCell(cell: PmNode): string {
       text(child);
     }
   }
-  return span ? parts.join(' ') : withAttrs(parts.join(' '), attrs);
+  return parts.join(' ');
 }
 
 /** Only spaces and hard breaks: nothing an attribute block could follow. */
 const BLANK_RE = /^[ \t\r\n]*$/;
-
-/** Attributes that two changed blocks share: the text they were written after is now divided. */
-let divided: ReadonlySet<object> = new Set();
-
-/** Whether `node` writes its attributes at the end of its text, as its author did. */
-const asWritten = (node: PmNode): boolean =>
-  !hasElementAttrs(pickElementAttrs(node.attrs)) || (authoredAttrs.has(node.attrs) && !divided.has(node.attrs));
-
-function dividedIn(nodes: readonly PmNode[]): ReadonlySet<object> {
-  const seen = new Set<object>();
-  const out = new Set(divided);
-  const look = (node: PmNode): boolean => {
-    if (authoredAttrs.has(node.attrs)) (seen.has(node.attrs) ? out : seen).add(node.attrs);
-    return !node.isTextblock;
-  };
-  for (const node of nodes) if (look(node)) node.descendants(look);
-  return out;
-}
 
 /** `paragraph` with a span around its text that says `attrs`, outside any span already there. */
 function spanned(paragraph: PmNode, attrs: ElementAttrs): PmNode {
@@ -593,29 +575,32 @@ function serializeListItem(item: PmNode, tight: boolean): string {
       const bare = child.type.create(name === 'heading' ? { level: child.attrs.level } : null, child.content);
       // A task box stays a task box, outside any span.
       const box = /^\[[ xX]\] /.exec(child.textContent)?.[0] ?? '';
-      const span =
-        name === 'paragraph' && hasElementAttrs(attrs) && !(asWritten(item) && asWritten(child)) &&
-        !BLANK_RE.test(child.textContent.slice(box.length));
+      const span = name === 'paragraph' && hasElementAttrs(attrs) && !BLANK_RE.test(child.textContent.slice(box.length));
       text = span
         ? box + withSpan(serializeBlock(bare.cut(box.length)), attrs)
-        : withAttrs(serializeBlock(bare), attrs).replace(/^\\\[([ xX])\\\](?= )/, '[$1]');
+        : (name === 'heading' ? withAttrs(serializeBlock(bare), attrs) : serializeBlock(bare)).replace(
+            /^\\\[([ xX])\\\](?= )/,
+            '[$1]',
+          );
     } else {
-      if (i === 0 && hasElementAttrs(attrs)) parts.push(formatElement({ ...attrs }), '\n\n');
+      if (i === 0 && hasElementAttrs(attrs)) parts.push(formatElement({ ...attrs }), '\n');
       text = serializeBlock(child);
     }
     // A nested list needs no blank line, and one would make a tight list loose. An empty first item
     // would without it underline the text above as a heading.
     const nested = (name === 'bullet_list' || name === 'ordered_list') && child.firstChild!.textContent !== '';
-    if (i > 0) parts.push(tight && nested ? '\n' : '\n\n');
+    // A `{...}` line stays with the block it marks.
+    const marked = item.child(i - 1 < 0 ? 0 : i - 1).type.name === 'attr_line' && name !== 'paragraph';
+    if (i > 0) parts.push(tight && (nested || marked) ? '\n' : '\n\n');
     parts.push(text);
   }
   return parts.join('');
 }
 
-/** A list's or table's attributes go on their own line after a blank one. */
-function withListAttrs(text: string, node: PmNode): string {
+/** A list's, table's or rule's attributes go on their own line above it. */
+function withLineAbove(text: string, node: PmNode): string {
   const block = formatElement(node.attrs);
-  return block && !attrsElsewhere.has(node.attrs) ? `${text}\n\n${block}` : text;
+  return block ? `${block}\n${text}` : text;
 }
 
 export function serializeBlock(node: PmNode): string {
@@ -624,11 +609,10 @@ export function serializeBlock(node: PmNode): string {
       return String(node.attrs.raw || '');
 
     case 'paragraph': {
-      // An attribute block on a line of its own would bind to the list or table above.
       const text = trimBreaks(serializeInline(node.content, true));
       if (BLANK_RE.test(text)) return '';
-      if (asWritten(node)) return withAttrs(text, node.attrs);
-      return withSpan(text, pickElementAttrs(node.attrs));
+      const attrs = pickElementAttrs(node.attrs);
+      return hasElementAttrs(attrs) ? withSpan(text, attrs) : text;
     }
 
     case 'attr_line':
@@ -642,7 +626,7 @@ export function serializeBlock(node: PmNode): string {
     }
 
     case 'horizontal_rule':
-      return withAttrs('---', node.attrs);
+      return withLineAbove('---', node);
 
     case 'raw_html_block':
       return String(node.attrs.raw || '');
@@ -709,7 +693,7 @@ export function serializeBlock(node: PmNode): string {
           lines.map((l, idx) => (idx === 0 ? `${bullet} ${l}` : l.length > 0 ? `  ${l}` : '')).join('\n'),
         );
       }
-      return withListAttrs(items.join(sep), node);
+      return withLineAbove(items.join(sep), node);
     }
 
     case 'ordered_list': {
@@ -727,7 +711,7 @@ export function serializeBlock(node: PmNode): string {
           lines.map((l, idx) => (idx === 0 ? `${prefix}${l}` : l.length > 0 ? `${pad}${l}` : '')).join('\n'),
         );
       }
-      return withListAttrs(items.join(sep), node);
+      return withLineAbove(items.join(sep), node);
     }
 
     case 'table': {
@@ -754,7 +738,7 @@ export function serializeBlock(node: PmNode): string {
           rows.push(`| ${seps.join(' | ')} |`);
         }
       }
-      return withListAttrs(rows.join('\n'), node);
+      return withLineAbove(rows.join('\n'), node);
     }
 
     default:
@@ -1152,8 +1136,6 @@ function rewrite(
   if (kept.length) end = carry(together(kept), end ?? '');
 
   const oldTexts = old.nodes.map((n, i) => (stays.has(n) ? old.origins[i]!.raw : serializeBlock(n)));
-  const outer = divided;
-  divided = dividedIn(next.nodes.filter((n) => !unchanged.has(n)));
   const newTexts = next.nodes.map((n) => unchanged.get(n)?.raw ?? hints?.get(n)?.raw ?? serializeBlock(n));
   const join = (texts: readonly string[], sepAt: (i: number) => string, after: string | null) =>
     texts.map((t, i) => sepAt(i) + t).join('') + (after ?? '');
@@ -1276,7 +1258,6 @@ function rewrite(
   });
   let trailing = end === null ? null : chosen ? chosen.trailing : apart;
   if (trailing !== null && end !== null && !trailing.trim() && !end.trim() && trailing.length > end.length) trailing = end;
-  divided = outer;
   return { blocks, trailing, rewritten };
 }
 
@@ -1351,7 +1332,6 @@ function closeOld(old: readonly PmNode[], next: readonly PmNode[], blocks: reado
 const containerTools = (references: References): ContainerTools => ({
   references,
   serialize: serializeBlock,
-  split: (node) => divided.has(node.attrs),
   splice: (old, origins, next, trailing) => {
     const result = splice(old, origins, next, trailing, undefined, references);
     return { ...result, rewritten: result.rewritten.length > 0 };

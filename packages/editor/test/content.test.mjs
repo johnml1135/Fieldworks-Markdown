@@ -7,7 +7,7 @@ import { joinBackward, splitBlock } from 'prosemirror-commands';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { addColumnAfter, deleteColumn, deleteRow } from 'prosemirror-tables';
 import { fwmdSchema, parseFwmd, serializeFwmd } from '../dist/index.js';
-import { AWAITING_73, readRepoFile, repoMarkdown } from './_random.mjs';
+import { repoMarkdown } from './_random.mjs';
 
 function load(source) {
   const parsed = parseFwmd(source);
@@ -158,14 +158,6 @@ function editBlocks(name, text, every, seen = { blocks: 0, edits: 0 }) {
   });
   return failures;
 }
-
-test('#73 part B: the editor still differs on the fixtures listed as awaiting it', () => {
-  for (const name of AWAITING_73.edit) {
-    assert.notDeepEqual(editBlocks(name, readRepoFile(name).text, 1), [], `${name} passes now: take it off AWAITING_73`);
-  }
-  const { state } = load(readRepoFile(AWAITING_73.endForm).text);
-  assert.equal(state.doc.firstChild.attrs.lang, 'fr', `${AWAITING_73.endForm} passes now: take it off AWAITING_73`);
-});
 
 test('one edit in any block of the repository Markdown leaves all other text and rendering as it was', () => {
   const extra = Object.values(ROWS).map(([text], i) => ({ name: `row ${i}`, text }));

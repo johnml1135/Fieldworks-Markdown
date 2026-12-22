@@ -50,39 +50,33 @@ describe('attributes the editor writes itself', () => {
     ['lifted out of a div', '::: {lang=fr}\nBonjour\n:::', (e) => (e.start('Bonjour'), e.key('Backspace')), '[Bonjour]{lang=fr}'],
     ['lifted out of a .v div', '::: {.v}\nBonjour\n:::', (e) => (e.start('Bonjour'), e.key('Backspace')), '[Bonjour]{.v}'],
     [
-      'an item lifted out of a list with a line below',
-      '- Bonjour\n- monde\n{lang=fr}',
+      'the last item lifted out of a list with a line above',
+      '{lang=fr}\n- Bonjour\n- monde',
       (e) => (e.start('monde'), e.key('Tab', { shiftKey: true })),
-      '- Bonjour\n\n{lang=fr}\n\n[monde]{lang=fr}',
+      '{lang=fr}\n- Bonjour\n\nmonde',
     ],
     [
-      'the first item lifted out',
-      '- Bonjour\n- monde\n{lang=fr}',
-      (e) => (e.start('Bonjour'), e.key('Tab', { shiftKey: true })),
-      '[Bonjour]{lang=fr}\n\n- monde\n{lang=fr}',
-    ],
-    [
-      'Enter in the middle of a paragraph with the end form',
-      'Bonjour monde {lang=fr}',
+      'Enter in the middle of a span',
+      '[Bonjour monde]{lang=fr}',
       (e) => (e.start('monde'), e.key('Enter')),
-      '[Bonjour]{lang=fr}\n\n[monde]{lang=fr}',
+      '[Bonjour ]{lang=fr}\n\n[monde]{lang=fr}',
     ],
     [
       'a list item split',
-      '- Bonjour monde {lang=fr}',
+      '- [Bonjour monde]{lang=fr}',
       (e) => (e.start('monde'), e.key('Enter')),
-      '- [Bonjour]{lang=fr}\n- [monde]{lang=fr}',
+      '- [Bonjour ]{lang=fr}\n- [monde]{lang=fr}',
     ],
     [
       'a whole block copied and pasted',
-      'Bonjour {lang=fr}\n\nfin',
+      '[Bonjour]{lang=fr}\n\nfin',
       (e) => {
         const { view } = e.h;
         const { dom } = view.serializeForClipboard(view.state.doc.slice(0, view.state.doc.child(0).nodeSize));
         e.end('fin');
         view.pasteHTML(dom.innerHTML, pasteEvent(view));
       },
-      'Bonjour {lang=fr}\n\nfin\n\n[Bonjour]{lang=fr}',
+      '[Bonjour]{lang=fr}\n\nfin\n\n[Bonjour]{lang=fr}',
     ],
     [
       'HTML pasted from another FWMD view',
@@ -103,7 +97,7 @@ describe('attributes the editor writes itself', () => {
   });
 
   test('an emptied paragraph writes nothing', () => {
-    const text = after('a\n\nb {lang=fr}\n\nc', (e) =>
+    const text = after('a\n\n[b]{lang=fr}\n\nc', (e) =>
       e.h.view.dispatch(e.h.view.state.tr.delete(e.at('b'), e.at('b', 1))),
     );
     assert.equal(text, 'a\n\nc');
@@ -136,7 +130,7 @@ describe('a line of only {...}', () => {
       'the block below made a paragraph',
       '{lang=fr}\n# Titre',
       (e) => (e.start('Titre'), e.paragraph()),
-      '{lang=fr}\n\nTitre',
+      '{lang=fr}\nTitre',
     ],
     [
       'the block below removed',
@@ -184,15 +178,41 @@ describe('a {...} line wherever it is', () => {
   };
   for (const [kind, block] of Object.entries(blocks)) {
     for (const [where, head] of Object.entries(above)) {
-      // A paragraph right under the line would take it in as text, so it stands apart.
-      const gap = kind === 'paragraph' ? '\n\n' : '\n';
-      const source = `${head}{lang=fr}${gap}${block}\n\nBelow it.\n`;
+      const source = `${head}{lang=fr}\n${block}\n\nBelow it.\n`;
       test(`${kind}, the line ${where}`, () => {
         for (const word of ['Titre', 'Below', ...(where.startsWith('after a') && source.includes('Above') ? ['Above'] : [])]) {
           assert.equal(after(source, (e) => e.type(word, 1, 'x')), source.replace(word, `${word[0]}x${word.slice(1)}`), word);
         }
       });
     }
+  }
+});
+
+describe('the block below a {...} line', () => {
+  /** The language each top-level block is shown in. */
+  const shown = (h) => {
+    const out = [];
+    h.view.state.doc.forEach((_node, pos) => out.push(h.view.nodeDOM(pos).getAttribute('lang')));
+    return out;
+  };
+  for (const [kind, block] of Object.entries({
+    heading: '## Titre',
+    list: '- Titre',
+    table: '| Titre |\n| --- |',
+    quote: '> Titre',
+    fence: '```\nTitre\n```',
+    paragraph: 'Titre',
+  })) {
+    test(`a ${kind} shows the language of the line, until the line is deleted`, () => {
+      const h = open(`{lang=fr}\n${block}\n\nBelow.`);
+      try {
+        assert.deepEqual(shown(h), [null, 'fr', null]);
+        h.view.dispatch(h.view.state.tr.delete(0, h.view.state.doc.child(0).nodeSize));
+        assert.deepEqual(shown(h), [null, null]);
+      } finally {
+        h.destroy();
+      }
+    });
   }
 });
 
