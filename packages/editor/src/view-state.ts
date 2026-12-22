@@ -415,7 +415,8 @@ export function selectInSurface(
       if (!span) return false;
       if (!focus) return hold(cell ?? (view.nodeDOM(pos) as Element | null));
       if (!cell) return false;
-      cell.focus();
+      // The browser's own scroll would not clear the toolbar, and may move a cell that is on screen.
+      cell.focus({ preventScroll: true });
       const text = cell.firstChild;
       const sel = cell.ownerDocument.getSelection();
       if (text && sel) {
