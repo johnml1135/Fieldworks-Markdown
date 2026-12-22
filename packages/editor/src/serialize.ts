@@ -127,7 +127,10 @@ function differingLines(a: string, b: string): [string, string] {
 
 export type SerializePrev = ParsedDoc | SerializedDoc;
 
-function escapeInlineText(text: string, isLineStart: boolean): string {
+function escapeInlineText(line: string, isLineStart: boolean): string {
+  // White space at the start of a line says nothing there, and would end a list item's indent early, or make
+  // the line code or hide the marker that must be escaped.
+  const text = isLineStart ? line.replace(/^[ \t]+/, '') : line;
   let out = '';
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -445,12 +448,11 @@ function serializeSpanNodes(
     }
 
     if (item.text !== undefined) {
-      if (item.isCode) {
-        out += escapeCodeSpan(item.text) + (item.codeAttrs ?? '');
-      } else {
-        out += escapeInlineText(item.text, escapeBlockStart && isAtBlockStart.value);
-      }
-      isAtBlockStart.value = false;
+      const written = item.isCode
+        ? escapeCodeSpan(item.text) + (item.codeAttrs ?? '')
+        : escapeInlineText(item.text, escapeBlockStart && isAtBlockStart.value);
+      out += written;
+      if (written) isAtBlockStart.value = false;
     } else if (item.node) {
       const child = item.node;
       if (child.type.name === 'hard_break') {
