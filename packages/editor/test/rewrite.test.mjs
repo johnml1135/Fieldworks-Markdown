@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { undo } from 'prosemirror-history';
-import { describeRewrite } from '../dist/index.js';
+import { TextSelection } from 'prosemirror-state';
+import { describeRewrite, parseFwmd } from '../dist/index.js';
 import { open } from './_operate.mjs';
 
 /** The position `offset` characters into the first text that holds `word`. */
@@ -202,4 +203,39 @@ test('removing the only block keeps the definition above it', () => {
     assert.equal(undone(h), source);
     h.destroy();
   }
+});
+
+test('a new first paragraph typed above definitions gives each of them once', () => {
+  for (const source of [
+    '[d]: /u\n\nsee [d] here\n',
+    '[a]: /a\n\n[b]: /b\n\ntext [a] [b]\n',
+    '---\nt: 1\n---\n\n[d]: /u\n\n# Head [d]\n',
+    '[^1]: Note.\r\n\r\ntext\r\n',
+  ]) {
+    for (const typed of ['N', 'New']) {
+      const h = open(source);
+      const { doc } = h.view.state;
+      const front = doc.child(0).type.name === 'front_matter' ? doc.child(0).nodeSize : 0;
+      h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(doc, front + 1)));
+      h.pressKey(h.pmEl(), 'Enter');
+      h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, front + 1)));
+      for (const letter of typed) {
+        h.view.dispatch(h.view.state.tr.insertText(letter));
+        for (const [definition] of source.matchAll(/^\[[^\]]*\]: [^\r\n]*/gm)) {
+          assert.equal(h.text().split(definition).length, 2, `${definition} in ${JSON.stringify(h.text())}`);
+        }
+        assert.ok(parseFwmd(h.text()).doc.textContent.includes(typed.slice(0, 1)), h.text());
+      }
+      h.destroy();
+    }
+  }
+});
+
+test('a break that comes to open the file is not written as the start of front matter', () => {
+  const source = '| a |\n|---|\n| 1 |\n\n---\n\n## Next\n\ntext\n\n---\n';
+  const h = open(source);
+  h.view.dispatch(h.view.state.tr.delete(0, h.view.state.doc.child(0).nodeSize));
+  assert.equal(h.text(), '***\n\n## Next\n\ntext\n\n---\n');
+  assert.equal(undone(h), source);
+  h.destroy();
 });

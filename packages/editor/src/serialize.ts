@@ -1056,6 +1056,8 @@ function rewrite(
     const from = partner.get(j);
     let sep = same ? same.sepBefore : from !== undefined ? old.origins[from]!.sepBefore : '\n\n';
     if (isBlank(node)) return '';
+    // What precedes the first block of the document stays above, with whichever block is now first.
+    if (head && j > firstSolid && (same ? node === old.nodes[firstOld] : from === firstOld)) sep = '\n\n';
     // The first block keeps what its own separator says, after that of the blocks removed above it.
     if (j === firstSolid && head) {
       const at = same ? old.nodes.indexOf(node) : (from ?? -1);
@@ -1313,6 +1315,12 @@ export function serializeFwmd(
   const first = body.findIndex((b) => b.raw);
   if (front.length && first >= 0 && !body[first].sepBefore.includes('\n')) {
     body[first] = { raw: body[first].raw, sepBefore: '\n\n' };
+  }
+  // A `---` break that comes to open the file would be read as the start of front matter.
+  if (!front.length && first >= 0 && !prev.norm.startsWith('---') && (body[first].sepBefore + body[first].raw).startsWith('---')) {
+    if (newNodes[first].type.name === 'horizontal_rule') {
+      body[first] = { ...body[first], raw: body[first].raw.replace(/^-{3,}/, '***') };
+    }
   }
 
   const next: TextState = { ...state, blocks: [...front, ...body], trailingSep, text: undefined };
