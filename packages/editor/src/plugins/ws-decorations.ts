@@ -2,6 +2,7 @@ import { type Meta, parseFrontMatter } from 'markdown-it-fwmd/ws';
 import type { Mark, Node as PmNode } from 'prosemirror-model';
 import { type EditorState, Plugin, PluginKey, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
+import { languageOf } from '../attrs.js';
 import type { ActiveSpanInfo, WritingSystemOverride } from '../host.js';
 import { createWsResolver, type WsResolver } from '../ws-resolve.js';
 
@@ -133,6 +134,15 @@ function buildFencedDivAttrs(
   };
 }
 
+/** The mark whose language applies to the text: the innermost of those that set one. */
+function languageMark(marks: readonly Mark[]): Mark | null {
+  let found: Mark | null = null;
+  for (const m of marks) {
+    if (languageOf(m.attrs) && (!found || (m.attrs.nest ?? 0) >= (found.attrs.nest ?? 0))) found = m;
+  }
+  return found;
+}
+
 function collectWsDecorations(
   doc: PmNode,
   from: number,
@@ -151,18 +161,18 @@ function collectWsDecorations(
       }
       return true;
     }
+    // A picture's own language is inside any around it.
+    const own = languageOf(node.attrs);
+    if (own) {
+      const attrs = buildWsAttrs(own, resolver, node.isInline ? 'fwmd-ws-span' : 'fwmd-ws-block');
+      if (attrs) {
+        decos.push(Decoration.node(pos, pos + node.nodeSize, attrs));
+      }
+    }
     if (node.isInline) {
-      const wsMark = node.marks.find((m) => m.type.name === 'ws');
-      if (wsMark) {
-        const attrs = buildWsAttrs(
-          {
-            lang: wsMark.attrs.lang as string | null,
-            via: wsMark.attrs.via as 'v' | 'a' | null,
-            dir: wsMark.attrs.dir as string | null,
-          },
-          resolver,
-          'fwmd-ws-span',
-        );
+      const mark = languageMark(node.marks);
+      if (mark) {
+        const attrs = buildWsAttrs(languageOf(mark.attrs)!, resolver, 'fwmd-ws-span');
         if (attrs) {
           decos.push(Decoration.inline(pos, pos + node.nodeSize, attrs));
         }
@@ -185,8 +195,9 @@ function getChangedTopLevelRanges(tr: Transaction, newDoc: PmNode): [number, num
       const mTo = Math.max(0, Math.min(docSize, slice.map(newTo, 1)));
       const $from = newDoc.resolve(mFrom);
       const $to = newDoc.resolve(mTo);
-      const bFrom = $from.depth >= 1 ? $from.before(1) : 0;
-      const bTo = $to.depth >= 1 ? $to.after(1) : docSize;
+      // At the top level a position is already a block boundary.
+      const bFrom = $from.depth >= 1 ? $from.before(1) : mFrom;
+      const bTo = $to.depth >= 1 ? $to.after(1) : mTo;
       ranges.push([bFrom, bTo]);
     });
   }
@@ -242,13 +253,8 @@ function findContiguousMarkSpan(
   return { from: parentStart + runStart, to: parentStart + runEnd };
 }
 
-function sameWsMark(a: Mark, b: Mark): boolean {
-  return (
-    a.type === b.type &&
-    (a.attrs.lang ?? null) === (b.attrs.lang ?? null) &&
-    (a.attrs.via ?? null) === (b.attrs.via ?? null) &&
-    (a.attrs.dir ?? null) === (b.attrs.dir ?? null)
-  );
+function sameLanguage(a: Mark | PmNode, b: Mark | PmNode): boolean {
+  return JSON.stringify(languageOf(a.attrs)) === JSON.stringify(languageOf(b.attrs));
 }
 
 function computeActiveWs(
@@ -260,20 +266,20 @@ function computeActiveWs(
   const $from = selection.$from;
 
   if (!selection.empty) {
-    let firstWs: Mark | null = null;
+    let firstWs: Mark | PmNode | null = null;
     let uniform = true;
     let sawInline = false;
     doc.nodesBetween(selection.from, selection.to, (node) => {
       if (!uniform) return false;
       if (node.isInline) {
         sawInline = true;
-        const m = node.marks.find((x) => x.type.name === 'ws') ?? null;
+        const m = languageOf(node.attrs) ? node : languageMark(node.marks);
         if (!m) {
           uniform = false;
           return false;
         }
         if (!firstWs) firstWs = m;
-        else if (!sameWsMark(firstWs, m)) {
+        else if (!sameLanguage(firstWs, m)) {
           uniform = false;
           return false;
         }
@@ -282,24 +288,14 @@ function computeActiveWs(
       return true;
     });
     if (sawInline && uniform && firstWs) {
-      const ws = firstWs as Mark;
-      const { active } = resolver.resolveElement({
-        lang: ws.attrs.lang as string | null,
-        via: ws.attrs.via as 'v' | 'a' | null,
-        dir: ws.attrs.dir as string | null,
-      });
+      const { active } = resolver.resolveElement(languageOf((firstWs as { attrs: Record<string, unknown> }).attrs)!);
       return { activeInfo: active, activeDecorations: [] };
     }
   } else {
-    const marks = storedMarks ?? $from.marks();
-    const wsMark = marks.find((m) => m.type.name === 'ws');
+    const wsMark = languageMark(storedMarks ?? $from.marks());
 
     if (wsMark) {
-      const { active } = resolver.resolveElement({
-        lang: wsMark.attrs.lang as string | null,
-        via: wsMark.attrs.via as 'v' | 'a' | null,
-        dir: wsMark.attrs.dir as string | null,
-      });
+      const { active } = resolver.resolveElement(languageOf(wsMark.attrs)!);
       const activeDecorations: Decoration[] = [];
       const span = findContiguousMarkSpan(doc, selection.from, wsMark);
       if (span && span.from < span.to) {
@@ -312,16 +308,9 @@ function computeActiveWs(
   }
 
   for (let d = $from.depth; d >= 1; d--) {
-    const node = $from.node(d);
-    if (
-      node.type.name === 'fenced_div' &&
-      (node.attrs.lang || node.attrs.via || node.attrs.dir)
-    ) {
-      const { active } = resolver.resolveElement({
-        lang: node.attrs.lang as string | null,
-        via: node.attrs.via as 'v' | 'a' | null,
-        dir: node.attrs.dir as string | null,
-      });
+    const own = languageOf($from.node(d).attrs);
+    if (own) {
+      const { active } = resolver.resolveElement(own);
       return { activeInfo: active, activeDecorations: [] };
     }
   }

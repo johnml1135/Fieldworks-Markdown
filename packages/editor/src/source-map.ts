@@ -1,3 +1,5 @@
+import { decodeHTMLStrict } from 'entities';
+import MarkdownIt from 'markdown-it';
 import type { Mark, Node as PmNode } from 'prosemirror-model';
 import { type LineChar, LineIndex, upperBound } from './lines.js';
 
@@ -6,6 +8,7 @@ export interface OffsetRun {
   pmRelTo: number;
   mdRelFrom: number;
   mdRelTo: number;
+  /** The source is one unit: no position inside it stands for a position in the text. */
   atom?: boolean;
 }
 
@@ -20,41 +23,29 @@ export interface SourceMapBlock {
 
 const runsCache = new WeakMap<PmNode, { raw: string; runs: OffsetRun[] }>();
 
-const NAMED_ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: '\u00A0',
-  ndash: '\u2013',
-  mdash: '\u2014',
-  lsquo: '\u2018',
-  rsquo: '\u2019',
-  ldquo: '\u201C',
-  rdquo: '\u201D',
-  hellip: '\u2026',
-};
+const { fromCodePoint, isValidEntityCode } = new MarkdownIt().utils;
+/** The character references markdown-it reads: a name from the HTML table, or a number. */
+const ENTITY_RE = /&(?:#([xX][0-9a-fA-F]{1,6}|[0-9]{1,7})|[a-zA-Z][a-zA-Z0-9]{1,31});/y;
 
 function decodeEntityAt(raw: string, pos: number): { decoded: string; length: number } | null {
-  if (raw[pos] !== '&') return null;
-  const semi = raw.indexOf(';', pos + 1);
-  if (semi < 0 || semi - pos > 16) return null;
-  const body = raw.slice(pos + 1, semi);
-  if (body.startsWith('#x') || body.startsWith('#X')) {
-    if (!/^#[xX][0-9a-fA-F]+$/.test(body)) return null;
-    const cp = parseInt(body.slice(2), 16);
-    if (cp <= 0 || cp > 0x10ffff) return null;
-    return { decoded: String.fromCodePoint(cp), length: semi - pos + 1 };
+  ENTITY_RE.lastIndex = pos;
+  const m = ENTITY_RE.exec(raw);
+  if (!m) return null;
+  const [entity, number] = m;
+  if (number === undefined) {
+    const decoded = decodeHTMLStrict(entity);
+    return decoded === entity ? null : { decoded, length: entity.length };
   }
-  if (body.startsWith('#')) {
-    if (!/^#[0-9]+$/.test(body)) return null;
-    const cp = parseInt(body.slice(1), 10);
-    if (cp <= 0 || cp > 0x10ffff) return null;
-    return { decoded: String.fromCodePoint(cp), length: semi - pos + 1 };
-  }
-  const named = NAMED_ENTITIES[body];
-  return named !== undefined ? { decoded: named, length: semi - pos + 1 } : null;
+  const code = /^x/i.test(number) ? parseInt(number.slice(1), 16) : parseInt(number, 10);
+  return { decoded: isValidEntityCode(code) ? fromCodePoint(code) : '\uFFFD', length: entity.length };
+}
+
+/** A line ending inside a block, with the quote markers and indentation that start the next line. */
+const LINE_END_RE = /\n(?:[ \t]*>)*[ \t]*/y;
+
+function lineEndAt(raw: string, pos: number): string | null {
+  LINE_END_RE.lastIndex = pos;
+  return LINE_END_RE.exec(raw)?.[0] ?? null;
 }
 
 const ESCAPABLE = /^[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
@@ -63,6 +54,7 @@ class BlockAligner {
   private mdPos = 0;
   readonly runs: OffsetRun[] = [];
   private activeMarks: readonly Mark[] = [];
+  private textAhead = '';
 
   constructor(private readonly raw: string) {}
 
@@ -123,6 +115,8 @@ class BlockAligner {
       this.skipLineContinuationWs();
       this.alignInlineChildren(node, pmBase + 1);
       this.flushMarks(this.raw.length);
+      // The block's own attributes, before whatever follows it.
+      this.skipAttrBlock();
       return;
     }
 
@@ -201,6 +195,8 @@ class BlockAligner {
             this.alignInlineChildren(para, pmCell + 2);
             this.flushMarks(this.mdPos);
           }
+          this.skipHorizontalWs();
+          this.skipAttrBlock();
           this.skipHorizontalWs();
           if (this.raw[this.mdPos] === '|') this.mdPos++;
           pmCell += cell.nodeSize;
@@ -308,6 +304,7 @@ class BlockAligner {
     let pmPos = pmStart;
     for (let i = 0; i < container.childCount; i++) {
       const child = container.child(i);
+      this.textAhead = child.text ?? '';
       this.transitionMarks(child.marks);
 
       if (child.isText && child.text) {
@@ -349,9 +346,11 @@ class BlockAligner {
       } else if (child.type.name === 'raw_html_inline') {
         const startMd = this.mdPos;
         const rawHtml = String(child.attrs.raw || '');
-        if (this.raw.startsWith(rawHtml, this.mdPos)) {
-          this.mdPos += rawHtml.length;
-        }
+        // A tag over two lines has the next line's quote markers inside it in the source.
+        const pattern = rawHtml.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\n/g, '\\n(?:[ \\t]*>)*[ \\t]*');
+        const found = new RegExp(pattern, 'y');
+        found.lastIndex = this.mdPos;
+        this.mdPos += found.exec(this.raw)?.[0].length ?? 0;
         this.runs.push({
           pmRelFrom: pmPos,
           pmRelTo: pmPos + 1,
@@ -362,6 +361,7 @@ class BlockAligner {
 
       pmPos += child.nodeSize;
     }
+    this.textAhead = '';
   }
 
   private flushMarks(limit: number): void {
@@ -375,9 +375,13 @@ class BlockAligner {
       common++;
     }
 
-    // Close marks from innermost (end of prev) back to `common`
-    for (let i = prev.length - 1; i >= common; i--) {
-      this.skipClosingMark(prev[i]);
+    // Close the marks that end here, innermost first: take whichever one's syntax comes next.
+    const closing = prev.slice(common);
+    while (closing.length > 0) {
+      let i = closing.length - 1;
+      while (i >= 0 && !this.closesHere(closing[i])) i--;
+      const [mark] = closing.splice(i < 0 ? closing.length - 1 : i, 1);
+      this.skipClosingMark(mark);
     }
 
     // Open new marks from `common` to end of `nextMarks`
@@ -388,11 +392,56 @@ class BlockAligner {
     this.activeMarks = nextMarks;
   }
 
+  private closesHere(mark: Mark): boolean {
+    const at = (s: string) => this.raw.startsWith(s, this.mdPos);
+    switch (mark.type.name) {
+      case 'link':
+      case 'ws':
+        return at(']') || at('>');
+      case 'strong':
+        return at('**') || at('__');
+      case 'em':
+        return at('*') || at('_');
+      case 'strike':
+        return at('~~');
+      default:
+        return this.codeClosing() !== null;
+    }
+  }
+
+  /** The end of a code span here: the backticks, after the padding space or line ending if any. */
+  private codeClosing(): string | null {
+    const re = /(?: |\n(?:[ \t]*>)*[ \t]*)?`+/y;
+    re.lastIndex = this.mdPos;
+    return re.exec(this.raw)?.[0] ?? null;
+  }
+
+  /** The backticks, and the padding markdown-it strips when the code has it at both ends. */
+  private skipCodeOpening(): void {
+    const ticks = /`*/y;
+    ticks.lastIndex = this.mdPos;
+    const fence = ticks.exec(this.raw)![0];
+    this.mdPos += fence.length;
+    const padding = this.raw[this.mdPos] === ' ' ? ' ' : lineEndAt(this.raw, this.mdPos);
+    if (padding === null) return;
+    const closer = new RegExp(`(?<!\`)${fence}(?!\`)`, 'g');
+    closer.lastIndex = this.mdPos + padding.length;
+    const close = closer.exec(this.raw);
+    if (!close) return;
+    const body = this.raw.slice(this.mdPos + padding.length, close.index);
+    // Padded at the end too, and not all spaces.
+    if (!/(?: |\n(?:[ \t]*>)*[ \t]*)$/.test(body) || !/[^ \n>]/.test(body)) return;
+    // After a line ending, indentation the text keeps is not padding.
+    const indent = padding === ' ' ? 0 : /[ \t]*$/.exec(padding)![0].length;
+    this.mdPos += padding.length - Math.min(indent, /^ */.exec(this.textAhead)![0].length);
+  }
+
   private skipClosingMark(mark: Mark): void {
     const name = mark.type.name;
     if (name === 'link') {
       if (this.raw[this.mdPos] === '>') {
         this.mdPos++;
+        this.skipAttrBlock();
       } else if (this.raw[this.mdPos] === ']') {
         this.mdPos++;
         this.skipLinkTail();
@@ -409,26 +458,27 @@ class BlockAligner {
       return;
     }
     if (name === 'code') {
-      if (this.raw[this.mdPos] === ' ' && this.raw[this.mdPos + 1] === '`') {
-        this.mdPos++;
-      }
-      while (this.mdPos < this.raw.length && this.raw[this.mdPos] === '`') this.mdPos++;
+      this.mdPos += this.codeClosing()?.length ?? 0;
+      this.skipAttrBlock();
       return;
     }
     if (name === 'strike') {
       if (this.raw.startsWith('~~', this.mdPos)) this.mdPos += 2;
+      this.skipAttrBlock();
       return;
     }
     if (name === 'strong') {
       if (this.raw.startsWith('**', this.mdPos) || this.raw.startsWith('__', this.mdPos)) {
         this.mdPos += 2;
       }
+      this.skipAttrBlock();
       return;
     }
     if (name === 'em') {
       if (this.raw[this.mdPos] === '*' || this.raw[this.mdPos] === '_') {
         this.mdPos++;
       }
+      this.skipAttrBlock();
     }
   }
 
@@ -490,14 +540,7 @@ class BlockAligner {
       if (ch === '`') {
         const idx = remaining.indexOf('code');
         if (idx >= 0) {
-          while (this.mdPos < this.raw.length && this.raw[this.mdPos] === '`') this.mdPos++;
-          if (this.raw[this.mdPos] === ' ' && this.raw[this.mdPos + 1] !== '`') {
-            // Check if markdown-it stripped symmetric leading/trailing space inside code span
-            const closeTicks = this.raw.indexOf('`', this.mdPos + 1);
-            if (closeTicks > this.mdPos + 1 && this.raw[closeTicks - 1] === ' ') {
-              this.mdPos++;
-            }
-          }
+          this.skipCodeOpening();
           remaining.splice(idx, 1);
           progressed = true;
         }
@@ -529,9 +572,15 @@ class BlockAligner {
   }
 
   private skipAttrBlock(): void {
-    if (this.raw[this.mdPos] !== '{') return;
-    const m = /^\{[^}\n]*\}/.exec(this.raw.slice(this.mdPos));
-    if (m) this.mdPos += m[0].length;
+    // A quoted value may hold a `}`. A line can carry a second block, for its paragraph.
+    const block = /\{(?:"(?:\\.|[^"\\\n])*"|[^}"\n])*\}/y;
+    for (;;) {
+      block.lastIndex = this.mdPos;
+      const m = block.exec(this.raw);
+      // Braces the parser left as text are not an attribute block.
+      if (!m || this.textAhead.startsWith(m[0])) return;
+      this.mdPos += m[0].length;
+    }
   }
 
   private alignText(text: string, pmBase: number, inCode = false): void {
@@ -565,6 +614,7 @@ class BlockAligner {
             pmRelTo: pmBase + i + ent.decoded.length,
             mdRelFrom: this.mdPos,
             mdRelTo: this.mdPos + ent.length,
+            atom: true,
           });
           this.mdPos += ent.length;
           i += ent.decoded.length;
@@ -572,16 +622,7 @@ class BlockAligner {
         }
       }
 
-      if (tc === mc) {
-        if (runPmStart < 0) {
-          runPmStart = i;
-          runMdStart = this.mdPos;
-        }
-        i++;
-        this.mdPos++;
-        continue;
-      }
-
+      // Before the plain match: `\\` writes one backslash with two.
       if (
         !inCode &&
         mc === '\\' &&
@@ -601,7 +642,43 @@ class BlockAligner {
         continue;
       }
 
-      if (!inCode && tc === ' ') {
+      if (tc === mc) {
+        if (runPmStart < 0) {
+          runPmStart = i;
+          runMdStart = this.mdPos;
+        }
+        i++;
+        this.mdPos++;
+        continue;
+      }
+
+      // In code a line ending reads as a space; what indents the next line beyond its container stays.
+      if (inCode && tc === ' ' && mc === '\n') {
+        flush();
+        const end = lineEndAt(this.raw, this.mdPos)!;
+        const indent = /[ \t]*$/.exec(end)![0].length;
+        let spaces = 0;
+        while (text[i + 1 + spaces] === ' ') spaces++;
+        const length = end.length - Math.min(indent, spaces);
+        this.runs.push({ pmRelFrom: pmBase + i, pmRelTo: pmBase + i + 1, mdRelFrom: this.mdPos, mdRelTo: this.mdPos + length });
+        this.mdPos += length;
+        i++;
+        continue;
+      }
+
+      // A table cell writes a `|` in code as `\|`.
+      if (inCode && tc === '|' && this.raw.startsWith('\\|', this.mdPos)) {
+        flush();
+        this.runs.push({ pmRelFrom: pmBase + i, pmRelTo: pmBase + i + 1, mdRelFrom: this.mdPos, mdRelTo: this.mdPos + 2, atom: true });
+        this.mdPos += 2;
+        i++;
+        continue;
+      }
+
+      if (!inCode && tc === ' ' && mc !== ' ') {
+        flush();
+        // The line's own attribute block, if it has one, comes before the line ending.
+        this.mdPos += /^(?:\{[^}\n]*\}(?=[ \t]*\n))?/.exec(this.raw.slice(this.mdPos))![0].length;
         const sb = /^[ \t]*\n(?:[ \t]*>[ \t]?)*[ \t]*/.exec(this.raw.slice(this.mdPos));
         if (sb) {
           flush();
@@ -715,6 +792,10 @@ export class SourceMap {
       return this.lineIndex.normToOrig(block.mdNormFrom + r.mdRelTo);
     }
     if (pmRel < r.pmRelTo) {
+      // Half of a two-unit character written as one reference: the whole reference.
+      if (r.atom && pmRel > r.pmRelFrom) {
+        return this.lineIndex.normToOrig(block.mdNormFrom + (assoc < 0 ? r.mdRelTo : r.mdRelFrom));
+      }
       const delta = pmRel - r.pmRelFrom;
       const mdRel = Math.min(r.mdRelTo, r.mdRelFrom + delta);
       return this.lineIndex.normToOrig(block.mdNormFrom + mdRel);
