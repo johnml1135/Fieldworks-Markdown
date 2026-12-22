@@ -629,6 +629,8 @@ export function serializeBlock(node: PmNode): string {
       return withLineAbove('---', node);
 
     case 'note_def':
+      return node.textContent;
+
     case 'raw_html_block':
       return String(node.attrs.raw || '');
 

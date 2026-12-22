@@ -366,19 +366,28 @@ const nodes: Record<string, NodeSpec> = {
     },
   },
 
-  /** A footnote definition, kept as written and not edited. */
+  /**
+   * A footnote definition as its source, `[^a]: ...`, edited as such. It is isolating, so that Backspace or
+   * Delete beside it cannot merge it into a paragraph, where it would be escaped.
+   */
   note_def: {
+    content: 'text*',
+    marks: '',
     group: 'block',
-    atom: true,
-    attrs: {
-      raw: { default: '' },
-    },
+    code: true,
+    defining: true,
+    isolating: true,
     // Above the code block's `pre` rule, which takes it when it is not this window's own.
     parseDOM: [
-      { tag: 'pre.fwmd-note-def', priority: 60, getAttrs: (dom) => (isOwn(dom) ? { raw: textOf(dom) } : false) },
+      {
+        tag: 'pre.fwmd-note-def',
+        priority: 60,
+        preserveWhitespace: 'full',
+        getAttrs: (dom) => (isOwn(dom) ? null : false),
+      },
     ],
-    toDOM(node) {
-      return ['pre', { class: 'fwmd-note-def', [OWN_ATTR]: OWN }, String(node.attrs.raw || '')];
+    toDOM() {
+      return ['pre', { class: 'fwmd-note-def', [OWN_ATTR]: OWN }, ['code', 0]];
     },
   },
 

@@ -18,7 +18,8 @@ function at(h, word) {
 function notes(h) {
   const out = [];
   h.view.state.doc.descendants((node) => {
-    if (/^note_/.test(node.type.name)) out.push(node.attrs.raw);
+    if (node.type.name === 'note_ref') out.push(node.attrs.raw);
+    if (node.type.name === 'note_def') out.push(node.textContent);
   });
   return out;
 }
@@ -36,10 +37,33 @@ function inside(source, act) {
 
 const typed = (word) => (h) => h.view.dispatch(h.view.state.tr.insertText('Q', at(h, word) + 1));
 
-test('a definition is not part of the text that can be edited, so Shift+Enter cannot reach it', () => {
+const shiftEnter = (word) => (h) => {
+  h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, at(h, word))));
+  h.pressKey(h.pmEl(), 'Enter', { shiftKey: true });
+};
+
+test('Shift+Enter in a definition leaves it a definition', () => {
   const source = 'un[^liste]\n\n[^liste]: - un\n    - deux\n';
-  const out = inside(source, (h) => assert.equal(at(h, 'deux'), -1));
+  const out = inside(source, shiftEnter('deux'));
   assert.deepEqual(out, { text: source, notes: ['[^liste]', '[^liste]: - un\n    - deux'] });
+});
+
+test('a definition is edited as its source', () => {
+  const source = 'un[^a]\n\n> [^a]: note\n>     suite\n';
+  const out = inside(source, typed('suite'));
+  assert.equal(out.text, source.replace('suite', 'sQuite'));
+});
+
+test('Delete and Backspace beside a definition do not merge it into a paragraph', () => {
+  const source = 'un[^a]\n\n[^a]: note\n\nfin\n';
+  for (const [word, offset, key] of [['fin', 0, 'Backspace'], ['un', 3, 'Delete']]) {
+    const out = inside(source, (h) => {
+      const pos = key === 'Delete' ? h.view.state.doc.child(0).nodeSize - 1 : at(h, word) + offset;
+      h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, pos)));
+      h.pressKey(h.pmEl(), key);
+    });
+    assert.ok(out.text.includes('\n[^a]: note\n'), `${key}: ${JSON.stringify(out.text)}`);
+  }
 });
 
 test('typing beside a reference leaves it and the others as written', () => {
@@ -82,7 +106,7 @@ test('a {...} line above a definition marks nothing, and deleting the definition
     h.view.state.doc.descendants((node, p) => {
       if (node.type.name === 'note_def') pos = p;
     });
-    h.view.dispatch(h.view.state.tr.delete(pos, pos + 1));
+    h.view.dispatch(h.view.state.tr.delete(pos, pos + h.view.state.doc.nodeAt(pos).nodeSize));
   });
   assert.match(out.text, /^\{lang=fr\}\n/);
 });

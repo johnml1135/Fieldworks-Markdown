@@ -61,7 +61,7 @@ class BlockAligner {
   alignBlock(node: PmNode, pmBase: number): void {
     const type = node.type.name;
 
-    if (type === 'front_matter' || type === 'gloss_block' || type === 'horizontal_rule' || type === 'raw_html_block' || type === 'note_def' || type === 'attr_line') {
+    if (type === 'front_matter' || type === 'gloss_block' || type === 'horizontal_rule' || type === 'raw_html_block' || type === 'attr_line') {
       if (pmBase === 0) {
         this.runs.push({
           pmRelFrom: 0,
@@ -93,11 +93,8 @@ class BlockAligner {
           this.mdPos = this.raw.length;
         }
       } else {
-        const lines = type === 'note_def' ? String(node.attrs.raw).split('\n').length : 1;
-        for (let i = 0; i < lines; i++) {
-          const nl = this.raw.indexOf('\n', this.mdPos);
-          this.mdPos = nl >= 0 ? nl + 1 : this.raw.length;
-        }
+        const nl = this.raw.indexOf('\n', this.mdPos);
+        this.mdPos = nl >= 0 ? nl + 1 : this.raw.length;
       }
       this.runs.push({
         pmRelFrom: pmBase,
@@ -111,6 +108,21 @@ class BlockAligner {
 
     if (type === 'code_block') {
       this.alignCodeBlock(node, pmBase);
+      return;
+    }
+
+    // A footnote definition is its source, line for line, behind the prefixes of its containers.
+    if (type === 'note_def') {
+      let pm = pmBase + 1;
+      for (const line of node.textContent.split('\n')) {
+        const found = this.raw.indexOf(line, this.mdPos);
+        if (found >= 0) {
+          this.runs.push({ pmRelFrom: pm, pmRelTo: pm + line.length, mdRelFrom: found, mdRelTo: found + line.length });
+          const nl = this.raw.indexOf('\n', found + line.length);
+          this.mdPos = nl >= 0 ? nl + 1 : this.raw.length;
+        }
+        pm += line.length + 1;
+      }
       return;
     }
 

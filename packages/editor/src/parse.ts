@@ -619,7 +619,7 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
 
     case 'fwmd_note_def': {
       cur.idx++;
-      return fwmdSchema.nodes.note_def.create({ raw: t.content });
+      return fwmdSchema.nodes.note_def.create(null, fwmdSchema.text(t.content));
     }
 
     case 'html_block': {
