@@ -24,6 +24,8 @@ import { hasMatchingCodeBlockFence } from './custom-block-match.js';
 import { testDrive } from './test-drive.js';
 
 const VIEW_STATE_THROTTLE_MS = 50;
+/** How long a reveal waits for the frame to get the keyboard; VS Code asks for it just before the reveal. */
+const REVEAL_FOCUS_WAIT_MS = 500;
 
 export interface WebviewClientHost {
   postMessage(message: WebviewToHost): void;
@@ -88,7 +90,7 @@ export function mountWebviewClient(
   const pendingRequests = new Map<number, PendingRequest>();
   let viewStateTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function postViewState(flags: { flush?: boolean; revealed?: boolean } = {}): void {
+  function postViewState(flags: { flush?: boolean; revealed?: number } = {}): void {
     if (viewStateTimer !== null) clearTimeout(viewStateTimer);
     viewStateTimer = null;
     if (disposed) return;
@@ -120,8 +122,25 @@ export function mountWebviewClient(
     const active = doc.activeElement;
     if (!disposed && doc.hasFocus?.() && (!active || active === doc.body)) editor?.focus();
   }
+  /** A reveal that wanted the keyboard before the frame had it: done again, and only then reported. */
+  let pendingReveal: { id: number | undefined; again: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
+
+  function finishReveal(gotFocus = false): void {
+    if (!pendingReveal) return;
+    const { id, again, timer } = pendingReveal;
+    clearTimeout(timer);
+    pendingReveal = null;
+    if (gotFocus) again();
+    // At once, not throttled: the host's revealRange waits for this.
+    postViewState({ revealed: id });
+  }
+
   // After the click or key that gave the frame the focus has placed it.
-  const onWindowFocus = () => setTimeout(focusText);
+  const onWindowFocus = () =>
+    setTimeout(() => {
+      if (pendingReveal) finishReveal(doc.hasFocus());
+      else focusText();
+    });
   doc.defaultView?.addEventListener('focus', onWindowFocus);
 
   const viewEvents = ['selectionchange', 'focusin', 'keyup', 'mouseup'] as const;
@@ -450,11 +469,15 @@ export function mountWebviewClient(
           host.postMessage({ type: 'error', reason: 'testDrive', message: String(error) }),
         );
         break;
-      case 'revealRange':
-        editor?.revealRange(msg.from, msg.to, { focus: msg.focus !== false });
-        // At once, not throttled: the host's revealRange waits for this.
-        postViewState({ revealed: true });
+      case 'revealRange': {
+        const focus = msg.focus !== false;
+        const reveal = () => editor?.revealRange(msg.from, msg.to, { focus });
+        if (pendingReveal) clearTimeout(pendingReveal.timer);
+        reveal();
+        pendingReveal = { id: msg.id, again: reveal, timer: setTimeout(() => finishReveal(), REVEAL_FOCUS_WAIT_MS) };
+        if (!focus || doc.hasFocus()) finishReveal();
         break;
+      }
       case 'command':
         if (!editor) break;
         if (msg.command === 'toggleVernacular') {
@@ -548,6 +571,7 @@ export function mountWebviewClient(
       unsubscribe();
       doc.removeEventListener('keydown', onHistoryKey);
       if (viewStateTimer !== null) clearTimeout(viewStateTimer);
+      if (pendingReveal) clearTimeout(pendingReveal.timer);
       for (const name of viewEvents) doc.removeEventListener(name, scheduleViewState);
       doc.removeEventListener('scroll', scheduleViewState, true);
       doc.defaultView?.removeEventListener('resize', scheduleViewState);

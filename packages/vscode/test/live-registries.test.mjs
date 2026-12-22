@@ -640,6 +640,22 @@ test('the text gets the keyboard when the frame does, and not from another field
   h.handle.dispose();
 });
 
+test('a reveal that wants the keyboard is reported once the frame has it', async () => {
+  const h = focusHarness(false);
+  h.editor.getViewState = () => ({ anchor: 3, head: 9, visible: [] });
+  const reports = () => h.posted.filter((m) => m.revealed);
+  h.send({ type: 'revealRange', from: 3, to: 9, focus: true, id: 7 });
+  assert.equal(reports().length, 0);
+  h.frame.focused = true;
+  h.focusFrame();
+  await later();
+  assert.deepEqual(reports().map((m) => m.revealed), [7]);
+  assert.equal(h.editor.revealed.length, 2, 'the reveal is done again, now that it can keep the focus');
+  h.send({ type: 'revealRange', from: 3, to: 9, focus: false, id: 8 });
+  assert.deepEqual(reports().map((m) => m.revealed), [7, 8]);
+  h.handle.dispose();
+});
+
 test('mountWebviewClient handles init, commands, diagnostics, writing systems, flushRequest, openAsText, and hoverCommand', () => {
   const h = createWebviewHarness();
 

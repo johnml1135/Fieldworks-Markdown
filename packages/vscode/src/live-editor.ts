@@ -209,7 +209,10 @@ class LiveSession {
   #applyQueue: Promise<void> = Promise.resolve();
   #codeActions = new Map<string, PendingCodeAction>();
   #codeActionRequests = 0;
-  #revealWaiters: (() => void)[] = [];
+  #revealWaiters: { id: number; done: () => void }[] = [];
+  #revealSeq = 0;
+  /** The newest reveal the webview has reported on; its waiters end once that report is published. */
+  #revealedUpTo = 0;
   #readyWaiters: (() => void)[] = [];
   #reported: (ViewOffsets & { version: number }) | undefined;
   #offsets: ViewOffsets | undefined;
@@ -314,10 +317,12 @@ class LiveSession {
     const state = this.#sync.viewVersionState(reported.version, this.document.getText());
     if (state === 'wait') return;
     this.#reported = undefined;
-    if (state === 'stale') return;
-    this.#offsets = { anchor: reported.anchor, head: reported.head, visible: reported.visible };
-    this.#snapshot = undefined;
-    this.announce();
+    if (state !== 'stale') {
+      this.#offsets = { anchor: reported.anchor, head: reported.head, visible: reported.visible };
+      this.#snapshot = undefined;
+      this.announce();
+    }
+    this.#endRevealWaits(this.#revealedUpTo);
   }
 
   post(msg: HostToWebview): void {
@@ -449,9 +454,9 @@ class LiveSession {
 
       case 'viewState': {
         this.#reported = msg;
+        this.#revealedUpTo = Math.max(this.#revealedUpTo, msg.revealed ?? 0);
         if (msg.flush) await this.#applyPendingEdits();
         this.#publishView();
-        if (msg.revealed) this.#endRevealWaits();
         break;
       }
 
@@ -561,10 +566,13 @@ class LiveSession {
     });
   }
 
-  revealRange(from: number, to: number, preserveFocus = false): void {
-    if (!this.ready || this.disposed) return;
+  /** The id the webview reports the reveal under; 0 when nothing was sent. */
+  revealRange(from: number, to: number, preserveFocus = false): number {
+    if (!this.ready || this.disposed) return 0;
     this.panel.reveal(this.panel.viewColumn, preserveFocus);
-    this.post({ type: 'revealRange', from, to, focus: !preserveFocus });
+    const id = ++this.#revealSeq;
+    this.post({ type: 'revealRange', from, to, focus: !preserveFocus, id });
+    return id;
   }
 
   async revealDocumentRange(range: vscode.Range, preserveFocus: boolean): Promise<boolean> {
@@ -574,24 +582,28 @@ class LiveSession {
     if (!(await this.whenReady(REVEAL_READY_TIMEOUT_MS))) return false;
     await this.#applyPendingEdits();
     const valid = this.document.validateRange(range);
-    const reported = this.#waitForRevealReport();
-    this.revealRange(this.document.offsetAt(valid.start), this.document.offsetAt(valid.end), preserveFocus);
-    await reported;
+    const id = this.revealRange(this.document.offsetAt(valid.start), this.document.offsetAt(valid.end), preserveFocus);
+    if (id) await this.#waitForRevealReport(id);
     return true;
   }
 
-  #waitForRevealReport(): Promise<void> {
+  #waitForRevealReport(id: number): Promise<void> {
     return new Promise((resolve) => {
       const timer = setTimeout(resolve, REVEAL_REPORT_TIMEOUT_MS);
-      this.#revealWaiters.push(() => {
-        clearTimeout(timer);
-        resolve();
+      this.#revealWaiters.push({
+        id,
+        done: () => {
+          clearTimeout(timer);
+          resolve();
+        },
       });
     });
   }
 
-  #endRevealWaits(): void {
-    for (const done of this.#revealWaiters.splice(0)) done();
+  #endRevealWaits(upTo: number): void {
+    const ended = this.#revealWaiters.filter((w) => w.id <= upTo);
+    this.#revealWaiters = this.#revealWaiters.filter((w) => w.id > upTo);
+    for (const waiter of ended) waiter.done();
   }
 
   async #runCodeAction(id: string): Promise<void> {
@@ -644,7 +656,7 @@ class LiveSession {
     if (this.disposed) return;
     clearTimeout(this.#debounceTimer);
     this.#debounceTimer = undefined;
-    this.#endRevealWaits();
+    this.#endRevealWaits(this.#revealSeq);
     if (this.#sync.dispose()) {
       void this.#applyPendingEdits();
     }

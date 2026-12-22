@@ -188,12 +188,12 @@ test('revealRange uses the active panel, else the most recently active one', asy
   const reveals = (p) => p.posted.filter((m) => m.type === 'revealRange');
 
   assert.equal(await h.provider.revealRange(doc.uri, range), true);
-  assert.deepEqual(reveals(first), [{ type: 'revealRange', from: 6, to: 11, focus: true }]);
+  assert.deepEqual(reveals(first), [{ type: 'revealRange', from: 6, to: 11, focus: true, id: 1 }]);
   assert.equal(reveals(second).length, 0, 'never active, so not chosen');
 
   second.setState({ active: true });
   assert.equal(await h.provider.revealRange(doc.uri, range, { preserveFocus: true }), true);
-  assert.deepEqual(reveals(second), [{ type: 'revealRange', from: 6, to: 11, focus: false }]);
+  assert.deepEqual(reveals(second), [{ type: 'revealRange', from: 6, to: 11, focus: false, id: 1 }]);
   assert.equal(second.reveals.at(-1), true);
   assert.equal(await h.provider.revealRange(Uri.file('/other.fw.md'), range), false);
 });
@@ -446,8 +446,25 @@ test('revealRange resolves once the new selection has been published', async () 
     .then(() => (done = true));
   await settle();
   assert.equal(done, false);
-  panel.send({ ...report(0, 6, 11), revealed: true });
+  panel.send({ ...report(0, 6, 11), revealed: 1 });
   await revealed;
+  assert.deepEqual(pos(provider.getActiveLiveEditor().selection.active), [1, 5]);
+});
+
+test('a reveal does not resolve on the report of the reveal before it', async () => {
+  const { doc, panel, provider, vscode } = await loaded();
+  const { Range, Position } = vscode;
+  const to = (line) => new Range(new Position(line, 0), new Position(line, 5));
+  let done = 0;
+  const first = provider.revealRange(doc.uri, to(0)).then(() => done++);
+  const second = provider.revealRange(doc.uri, to(1)).then(() => done++);
+  await settle();
+  panel.send({ ...report(0, 0, 5), revealed: 1 });
+  await first;
+  await settle();
+  assert.equal(done, 1);
+  panel.send({ ...report(0, 6, 11), revealed: 2 });
+  await second;
   assert.deepEqual(pos(provider.getActiveLiveEditor().selection.active), [1, 5]);
 });
 
