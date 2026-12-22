@@ -4,6 +4,8 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- `markdown-it-fwmd/runs` exports `canCutBefore(line, lineAt)`: whether a piece may start at a line, asked with only the lines near it (#99). Cases for it are in `fixtures/cut-points.json`.
+- `advanceDivs` no longer gives a div the attributes of a `{...}` line when a link or footnote definition stands between them: `readBlock` for the whole file does not.
 - Footnotes are read as Pandoc reads them: `[^a]` and `[^a]: ...` show as numbered notes at the end of the page. Before, a one-word note turned the reference into a link and its word disappeared (#74). `^[...]` is still text. A definition may be indented with a tab, and composed and decomposed letters in a label match.
 - `markdown-it-fwmd/runs` gives each note's text, with its language and position, also a note nothing refers to, and also with FWMD off. `readDefinitions` returns footnote labels too (starting with `^`): pass them all to `readBlock`.
 - `check()` checks a note each time it is referenced, as `filters/fwmd.lua` does, and not one that nothing refers to.

@@ -518,7 +518,9 @@ function unusedNote(src) {
 function inPieces(src, cuts, choose, fwmdOn = true) {
   const context = readContext(src, { fwmd: fwmdOn });
   const env = {};
-  new MarkdownIt({ html: true }).use(fwmd).parse(src.slice(context.bodyStart), env);
+  const md = new MarkdownIt({ html: true }).use(fwmd);
+  md.core.ruler.disable('fwmd_front_matter'); // the body may start with `---`, which is not front matter there
+  md.parse(src.slice(context.bodyStart), env);
   const definitions = Object.keys(env.references || {}).concat(Object.keys(env.fwmdNotes || {}));
   const out = { runs: [], diagnostics: [] };
   let at = 0;
@@ -604,3 +606,101 @@ for (const [name, before] of [
     assert.notStrictEqual(from(src.indexOf('para')), 'fr');
   });
 }
+
+// The whole read drops a line's attributes when a definition stands between it and the block, and so must a piece.
+for (const [name, between] of [['a link definition', '[r]: /u\n\n'], ['a footnote definition', '[^n]:\n\n']]) {
+  test(`a {...} line, ${name} and a div: the div of a later piece takes no attributes either`, () => {
+    const src = `---\nvernacular: seh\n---\n{lang=de}\n${between}::: note\n\ny\n`;
+    const context = readContext(src, { fwmd: true });
+    const got = inPieces(src, [src.length - 2], () => true);
+    assert.deepStrictEqual(got.runs, readBlock(src, { context, offset: 0 }).runs);
+    assert.strictEqual(got.runs[0].lang, undefined);
+  });
+}
+
+// ---- canCutBefore --------------------------------------------------------------------------
+
+test('canCutBefore: the cases shared with other users', () => {
+  const { cases } = JSON.parse(fs.readFileSync(path.join(fixtures, 'cut-points.json'), 'utf8'));
+  for (const { name, lines, line, held, answer } of cases) {
+    const got = runs.canCutBefore(line, (n) => (n < (held || 1) ? undefined : lines[n - 1]));
+    assert.strictEqual(got, answer, name);
+  }
+});
+
+test('canCutBefore: a long way back is answered no, without reading the whole file', () => {
+  const lines = ['text'];
+  for (let i = 0; i < 100000; i++) lines.push('', '    more');
+  lines.push('', 'last');
+  let asked = 0;
+  assert.strictEqual(runs.canCutBefore(lines.length, (n) => (asked++, lines[n - 1])), 'no');
+  assert.ok(asked < 3000, String(asked));
+});
+
+// Every place where canCutBefore() answers yes, outside code, HTML comments and front matter.
+function allowed(src) {
+  const lines = src.split('\n');
+  const { bodyStart } = readContext(src, { fwmd: true });
+  const cuts = [];
+  let at = 0;
+  for (let i = 0; i < lines.length - 1; i++) {
+    if (at > bodyStart && !insideComment(src, at) && runs.canCutBefore(i + 1, (n) => lines[n - 1]) === 'yes') cuts.push(at);
+    at += lines[i].length + 1;
+  }
+  return cuts;
+}
+
+// Pieces cut at every such place, and at some of them, read as the whole. inPieces() leaves out the places where
+// advanceDivs() says a fence is open, as a caller must.
+function sameInPieces(src, r, label) {
+  const context = readContext(src, { fwmd: true });
+  const expected = readBlock(src, { context, offset: 0 });
+  const cuts = allowed(src);
+  for (const choose of [() => true, () => r(2) === 0]) {
+    const got = inPieces(src, cuts, choose);
+    assert.deepStrictEqual(got.runs, expected.runs, `${label} ${JSON.stringify(src)}`);
+    assert.deepStrictEqual(got.diagnostics, expected.diagnostics, `${label} ${JSON.stringify(src)}`);
+  }
+  return cuts.length;
+}
+
+test('canCutBefore: random documents cut where it says yes read as the whole', () => {
+  let cuts = 0;
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { src, r } = document(seed);
+    // Known (#107, not about where to cut): a `]{` that no `}` closes on its line reads by what comes later in the file.
+    if (/\]\{[^{}\n]*$/m.test(src.replace(/\r/g, ''))) continue;
+    cuts += sameInPieces(src, r, `seed ${seed}`);
+  }
+  assert.ok(cuts > SEEDS * 3, String(cuts));
+});
+
+// Lines that bear on where a file may be cut, in any order: much denser in hard cases than a document.
+function scraps(seed) {
+  const r = random(seed);
+  let letter = 0x4e00;
+  const w = () => String.fromCharCode(letter++);
+  const line = () => r.pick([
+    () => '', () => '', () => '', () => '', w, w, () => `[${w()}]{.v}`, () => `${w()}[^n]`, () => `${w()} [${w()}][r]`,
+    () => `- ${w()}`, () => `-\t${w()}`, () => '-', () => `1. ${w()}`, () => `2) ${w()}`, () => `  - ${w()}`,
+    () => `  ${w()}`, () => `    ${w()}`, () => `\t${w()}`, () => `> ${w()}`, () => '>', () => `> - ${w()}`,
+    () => '{lang=fr}', () => '{.v}', () => '{#i}{lang=de}', () => '- {lang=fr}', () => '> {.a}', () => '  {lang=ar}',
+    () => '\t{.v}', () => '    {lang=es}', () => '[^n]: {lang=fr}', () => '1. {.v}', () => '-\t{lang=de}',
+    () => '::: {lang=ar}', () => '::: note', () => ':::', () => ':::', () => '> :::', () => '[r]: /u', () => '[r]:',
+    () => '/u', () => `"${w()}"`, () => `[^n]: ${w()}`, () => '[^n]:', () => `[^m]: - ${w()}`, () => `- [^k]: ${w()}`,
+    () => `## ${w()}`, () => '---', () => '***', () => '===', () => `| ${w()} |`, () => '|---|', () => `<b>${w()}</b>`,
+  ])();
+  const lines = Array.from({ length: 3 + r(25) }, line);
+  // `---` on the first line would be front matter
+  const src = (r(3) ? '---\nvernacular: seh\n---\n' : `${w()}\n`) + lines.join('\n') + '\n';
+  return { src: r(4) ? src : src.replace(/\n/g, '\r\n'), r };
+}
+
+test('canCutBefore: random lines cut where it says yes read as the whole', () => {
+  let cuts = 0;
+  for (let seed = 1; seed <= SEEDS * 10; seed++) {
+    const { src, r } = scraps(seed);
+    cuts += sameInPieces(src, r, `scraps ${seed}`);
+  }
+  assert.ok(cuts > SEEDS * 2, String(cuts));
+});

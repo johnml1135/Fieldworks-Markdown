@@ -109,6 +109,14 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 
 Each piece given to `advanceDivs` or `readDefinitions` must likewise end where you may cut, with one exception: it may end at any line end inside a fenced code block that it then returns as `fence`, for example to pass over a long code block in steps. Pass that `fence` back with the next piece, to `advanceDivs` and to `readDefinitions`. A piece that ends anywhere else, such as inside a list or an HTML block, gives wrong divs and fences. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text. It reads that one line, so it answers no for a bare ` ``` ` below a `{.gloss}` line, which does start a gloss.
 
+**Asking about one line.** `canCutBefore(line, lineAt)` of `markdown-it-fwmd/runs` checks the rules above for a caller that holds a file as lines. `line` counts from 1, and `lineAt(n)` returns the text of line `n` without its line end, or `undefined` when the caller does not have it. It answers:
+
+- `'yes'`: a piece may start at the line;
+- `'no'`: it may not, or the function cannot tell, which is always safe. It also says no when it would have to look back more than 1,000 lines;
+- `'need-earlier-lines'`: `lineAt` gave `undefined` for an earlier line that decides the answer. Ask again with more lines.
+
+It assumes that the line is outside any fenced code block, HTML block and front matter, and does not look for them: `advanceDivs` returns the fence that is open, and the caller knows the other two from its own reading. [fixtures/cut-points.json](https://github.com/johnml1135/Fieldworks-Markdown/blob/main/fixtures/cut-points.json) has cases for testing your use of it.
+
 **Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure, between paragraphs, list items and table cells, and between the passes over the whole piece, and returns what `readBlock` returns.
 
 **Expected results.** Each case in [fixtures/](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/fixtures) has an `expected-runs.json`: the `runs` of `readBlock` for the whole of `input.md` at offset 0, with `fwmd: true`. It is plain JSON with UTF-16 offsets, for testing another reader. `node scripts/bless-runs.mjs` rewrites them.

@@ -3,8 +3,9 @@
 // has no DOM, Node or editor dependency.
 import MarkdownIt from 'markdown-it';
 import { Ctx, DivMeta, fwmdSyntax, readMeta, resolvable, resolveToken, tierTag } from './plugin.js';
-import { applyAttrLines } from './attrs.js';
+import { applyAttrLines, markLostLines } from './attrs.js';
 import { NoteEnv, noteKey, noteSyntax } from './notes.js';
+export { canCutBefore, type CutAnswer, type LineAt } from './cut.js';
 import type { Diagnostic } from './check.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
 import { readGlossTiers } from './gloss-tiers.js';
@@ -232,6 +233,7 @@ export function advanceDivs(
   const { context } = at;
   const { tokens, src, open } = parseBlocks(block, at, at.fence);
   const lines = src.split('\n').length - (src.endsWith('\n') ? 1 : 0);
+  markLostLines(tokens); // a core rule of the whole read, which this block-only parse does not run
   applyAttrLines(tokens);
   const ctx = toCtx(context);
   const stack: OpenDiv[] = [];

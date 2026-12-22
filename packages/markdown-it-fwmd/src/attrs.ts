@@ -279,7 +279,7 @@ function fenceAttrs(t: Token): void {
 
 // A definition with a blank line after it, found between a line of attributes and the block, takes the line's
 // attributes. The line is marked, so that the renderer and the editor agree on it.
-function markLostLines(tokens: Token[]): void {
+export function markLostLines(tokens: Token[]): void {
   let line: Token | undefined;
   for (const t of tokens) {
     if (t.type === 'fwmd_attr_line') line = t;
