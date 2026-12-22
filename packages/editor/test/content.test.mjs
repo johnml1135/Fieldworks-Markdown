@@ -138,6 +138,9 @@ const MARK = 'Zqxj';
 
 test('one edit in any block of the repository Markdown leaves all other text and rendering as it was', () => {
   const extra = Object.values(ROWS).map(([text], i) => ({ name: `row ${i}`, text }));
+  // Every textblock in CI, every fifth by default.
+  const every = Math.max(1, Math.round(1000 / Number(process.env.FWMD_FUZZ_SEEDS ?? 200)));
+  let seen = 0;
   let edits = 0;
   const failures = [];
   for (const { name, text } of [...repoMarkdown(), ...extra]) {
@@ -147,6 +150,7 @@ test('one edit in any block of the repository Markdown leaves all other text and
     // Every textblock: cells, items and quoted lines as much as paragraphs.
     state.doc.descendants((node, pos) => {
       if (!node.isTextblock || node.content.size === 0 || !node.firstChild.isText) return true;
+      if (seen++ % every) return false;
       const at = pos + 1 + Math.ceil(node.firstChild.nodeSize / 2);
       const out = serializeFwmd(state.tr.insertText(MARK, at).doc, parsed);
       edits++;
@@ -159,5 +163,5 @@ test('one edit in any block of the repository Markdown leaves all other text and
     });
   }
   assert.deepEqual(failures.slice(0, 5), [], `${failures.length} of ${edits} edits`);
-  assert.ok(edits > 500, `${edits} edits`);
+  assert.ok(edits > 500 / every, `${edits} edits`);
 });

@@ -9,7 +9,7 @@ import {
 import { type ContainerTools, type Patched, patchContainer } from './containers.js';
 import { LineIndex } from './lines.js';
 import { mergeEdit } from './patch.js';
-import { type BlockOrigin, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
+import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
 
 export interface TextChange {
@@ -1316,11 +1316,11 @@ export function serializeFwmd(
   if (front.length && first >= 0 && !body[first].sepBefore.includes('\n')) {
     body[first] = { raw: body[first].raw, sepBefore: '\n\n' };
   }
-  // A `---` break that comes to open the file would be read as the start of front matter.
-  if (!front.length && first >= 0 && !prev.norm.startsWith('---') && (body[first].sepBefore + body[first].raw).startsWith('---')) {
-    if (newNodes[first].type.name === 'horizontal_rule') {
-      body[first] = { ...body[first], raw: body[first].raw.replace(/^-{3,}/, '***') };
-    }
+  // A `---` break that comes to open the file, with a line further down to close it, would be read
+  // as front matter.
+  if (!front.length && first === 0 && newNodes[0].type.name === 'horizontal_rule' && !body[0].sepBefore) {
+    const text = body.map((b) => b.sepBefore + b.raw).join('') + trailingSep;
+    if (FM_RE.test(text)) body[0] = { ...body[0], raw: body[0].raw.replace(/^-{3,}/, '***') };
   }
 
   const next: TextState = { ...state, blocks: [...front, ...body], trailingSep, text: undefined };

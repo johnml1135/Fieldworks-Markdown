@@ -64,7 +64,7 @@ export interface MergeConflictError {
 
 export type ParseResult = ParsedDoc | MergeConflictError;
 
-const FM_RE = /^---[ \t]*\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/;
+export const FM_RE = /^---[ \t]*\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/;
 const CONFLICT_OPEN_RE = /^<{7}(?:[ \t]|$)/;
 const CONFLICT_SEP_RE = /^={7}[ \t]*$/;
 const CONFLICT_CLOSE_RE = /^>{7}(?:[ \t]|$)/;

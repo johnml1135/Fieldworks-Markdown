@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { undo } from 'prosemirror-history';
+import { redo, undo } from 'prosemirror-history';
 import { TextSelection } from 'prosemirror-state';
 import { describeRewrite, parseFwmd } from '../dist/index.js';
 import { open } from './_operate.mjs';
@@ -39,11 +39,12 @@ test('a block that loses its own way of writing is reported once, and one undo g
       describeRewrite(block),
       `The paragraph at line ${block.line} was rewritten in its standard form: "_a_ <http://b>" became "*a* [hxttp://b](http://b)". Undo brings the earlier text back.`,
     );
+    assert.equal(undone(h), source);
+    redo(h.view.state, h.view.dispatch);
     const written = h.text();
     h.view.dispatch(h.view.state.tr.insertText('y', at(h.view, 'hxttp', 1)));
     assert.equal(h.rewrites.length, 1, 'typing on does not report again');
     assert.notEqual(h.text(), written);
-    assert.equal(undone(h), source);
     h.destroy();
   }
 });
@@ -237,5 +238,12 @@ test('a break that comes to open the file is not written as the start of front m
   h.view.dispatch(h.view.state.tr.delete(0, h.view.state.doc.child(0).nodeSize));
   assert.equal(h.text(), '***\n\n## Next\n\ntext\n\n---\n');
   assert.equal(undone(h), source);
+  h.destroy();
+});
+
+test('a break is written as `---` until a later line would make it front matter', () => {
+  const h = open('para\n\n---\n');
+  h.view.dispatch(h.view.state.tr.delete(0, h.view.state.doc.child(0).nodeSize));
+  assert.equal(h.text(), '---\n');
   h.destroy();
 });
