@@ -9,7 +9,7 @@ import {
 import { type ContainerTools, type Patched, patchContainer } from './containers.js';
 import { LineIndex } from './lines.js';
 import { mergeEdit } from './patch.js';
-import { authoredAttrs, type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
+import { attrsElsewhere, authoredAttrs, type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
 
 export interface TextChange {
@@ -615,7 +615,7 @@ function serializeListItem(item: PmNode, tight: boolean): string {
 /** A list's or table's attributes go on their own line after a blank one. */
 function withListAttrs(text: string, node: PmNode): string {
   const block = formatElement(node.attrs);
-  return block ? `${text}\n\n${block}` : text;
+  return block && !attrsElsewhere.has(node.attrs) ? `${text}\n\n${block}` : text;
 }
 
 export function serializeBlock(node: PmNode): string {

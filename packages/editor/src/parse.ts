@@ -80,6 +80,12 @@ let sharedParser: MarkdownIt | undefined;
  */
 export const authoredAttrs = new WeakSet<object>();
 
+/**
+ * The attributes of each list or table that stand apart from it, such as on a `{...}` line below a
+ * link definition. They are not written again after it.
+ */
+export const attrsElsewhere = new WeakSet<object>();
+
 function authored(node: PmNode): PmNode {
   if (hasElementAttrs(pickElementAttrs(node.attrs))) authoredAttrs.add(node.attrs);
   return node;
@@ -676,6 +682,10 @@ export function parseFwmd(src: string, references?: References): ParseResult {
       const trailing = TRAILING_ATTRS_RE.exec(norm.slice(rawEnd));
       if (trailing && /^(bullet_list|ordered_list|table)$/.test(node.type.name) && hasElementAttrs(pickElementAttrs(node.attrs))) {
         rawEnd += trailing[0].length;
+      }
+      const list = /^(bullet_list|ordered_list|table)$/.test(node.type.name);
+      if (list && hasElementAttrs(pickElementAttrs(node.attrs)) && !/\n[ \t]*\{[^\n]*\}[ \t]*$/.test(norm.slice(rawStart, rawEnd))) {
+        attrsElsewhere.add(node.attrs);
       }
     }
 

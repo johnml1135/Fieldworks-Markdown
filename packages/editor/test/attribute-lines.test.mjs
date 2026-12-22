@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 
+import { toggleHeaderRow } from 'prosemirror-tables';
 import { TextSelection } from 'prosemirror-state';
 
 import { open } from './_operate.mjs';
@@ -237,6 +238,12 @@ describe('the caret never starts on a {...} line', () => {
     assert.equal(text.startsWith('{lang=fr}\n# '), true, text);
     assert.equal(text.replace('Z', ''), '{lang=fr}\n# Titre\n');
   });
+});
+
+test('a table whose {...} line stands below a definition does not write it twice', () => {
+  const source = '|a|\n|-|\n\n[d]: /u\n\n{.x}\n';
+  const text = after(source, (e) => (e.start('a'), toggleHeaderRow(e.h.view.state, e.h.view.dispatch)));
+  assert.equal(text.match(/\{\.x\}/g).length, 1, text);
 });
 
 test('an outside change that takes away the caret’s text does not select the line', () => {
