@@ -1081,6 +1081,13 @@ interface Run {
  * Writes the blocks `next` in place of the blocks `old`. What the edit changed is applied to the old
  * text; the result is used only if it reads back as the new blocks.
  */
+/** Whether a list comes before block `j`, with nothing but `{...}` lines between. */
+function afterList(nodes: readonly PmNode[], j: number): boolean {
+  let i = j - 1;
+  while (i >= 0 && nodes[i].type.name === 'attr_line') i--;
+  return !!nodes[i]?.type.name.endsWith('_list');
+}
+
 function rewrite(
   old: Run,
   next: Run,
@@ -1111,6 +1118,7 @@ function rewrite(
     .filter(({ text }) => text);
   const together = (all: typeof kept) => all.map(({ text }) => text).join('\n\n');
 
+  const dedent = new Set<number>();
   const seps = next.nodes.map((node, j) => {
     const same = unchanged.get(node);
     const from = partner.get(j);
@@ -1134,13 +1142,21 @@ function rewrite(
     // A block whose `{...}` line has gone from above it must not run into the text now there.
     const was = same ? old.nodes[old.nodes.indexOf(node) - 1] : undefined;
     if (was?.type.name === 'attr_line' && next.nodes[j - 1] !== was && !/^\r?\n[ \t]*\r?\n/.test(sep)) sep = `\n${sep}`;
+    // Nor keep an indent that would now put it into a list above.
+    if (was?.type.name === 'attr_line' && next.nodes[j - 1] !== was && afterList(next.nodes, j)) {
+      sep = sep.replace(/[ \t]+$/, '');
+      dedent.add(j);
+    }
     return sep.includes('\n') ? sep : '\n\n';
   });
   let end = tail;
   if (kept.length) end = carry(together(kept), end ?? '');
 
   const oldTexts = old.nodes.map((n, i) => (stays.has(n) ? old.origins[i]!.raw : serializeBlock(n)));
-  const newTexts = next.nodes.map((n) => unchanged.get(n)?.raw ?? hints?.get(n)?.raw ?? serializeBlock(n));
+  const newTexts = next.nodes.map((n, j) => {
+    const text = unchanged.get(n)?.raw ?? hints?.get(n)?.raw ?? serializeBlock(n);
+    return dedent.has(j) ? text.replace(/^ {1,3}(?! )/, '') : text;
+  });
   const join = (texts: readonly string[], sepAt: (i: number) => string, after: string | null) =>
     texts.map((t, i) => sepAt(i) + t).join('') + (after ?? '');
   const base = join(oldTexts, (i) => old.origins[i]!.sepBefore, tail);

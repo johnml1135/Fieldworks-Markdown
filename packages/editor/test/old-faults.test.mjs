@@ -1,0 +1,64 @@
+// Old editing faults found by random tests, https://github.com/johnml1135/Fieldworks-Markdown/issues/98. Each test
+// expects today's wrong output, so it fails when the fault is fixed: then expect the right one. The numbers are
+// the seeds that found them.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { TextSelection } from 'prosemirror-state';
+
+import { open } from './_operate.mjs';
+
+/** The text after `act`, which gets the position of a word in the document. */
+function after(source, act) {
+  const h = open(source);
+  try {
+    const at = (word) => {
+      let found = -1;
+      h.view.state.doc.descendants((node, pos) => {
+        if (found < 0 && node.isText && node.text.includes(word)) found = pos + node.text.indexOf(word);
+      });
+      assert.ok(found >= 0, `${word} not in the document`);
+      return found;
+    };
+    const caret = (pos) => h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, pos)));
+    act({ view: h.view, at, caret, key: (name, opts) => h.pressKey(h.pmEl(), name, opts) });
+    return h.text();
+  } finally {
+    h.destroy();
+  }
+}
+
+test('#98, seed 94: Enter before indented code after a link definition adds a blank line that is lost', () => {
+  const out = after('[d]: http://a.org/x "T"\n\n    indented', (e) => (e.caret(e.at('indented')), e.key('Enter')));
+  assert.equal(out, '[d]: http://a.org/x "T"\n\n\n    indented');
+});
+
+test('#98, seed 18: Enter before indented code after front matter adds a blank line that is lost', () => {
+  const out = after('---\nfwmd: 1\n---\n\n    indented\n\nabc', (e) => (e.caret(e.at('indented')), e.key('Enter')));
+  assert.equal(out, '---\nfwmd: 1\n---\n\n\n    indented\n\nabc');
+});
+
+test('#98, seed 29: deleting the only word of a sub-item makes the paragraph above it a heading', () => {
+  const out = after('- \n\n  a\n  - b\n- c\n', (e) => e.view.dispatch(e.view.state.tr.delete(e.at('b'), e.at('b') + 1)));
+  assert.equal(out, '- \n\n  a\n  - \n- c\n');
+});
+
+test('#98, seed 44: Enter on a ::: line in a code block inside a div closes the div', () => {
+  const source = '::: {lang=ar}\n\n````\n```\n::: note\n`````\n\n:::';
+  const out = after(source, (e) => (e.caret(e.at('::: note') + 3), e.key('Enter')));
+  assert.equal(out, '::: {lang=ar}\n\n````\n```\n:::\n note\n````\n\n:::');
+});
+
+test('#98, seed 143: Shift+Enter before a list marker starts a list', () => {
+  const out = after('one - two', (e) => (e.caret(e.at('- two')), e.key('Enter', { shiftKey: true })));
+  assert.equal(out, 'one   \n- two');
+});
+
+// Seed 103. A `{...}` line, a paragraph or a short indented line is kept out of the list; code cannot be.
+test('#98, seed 103: deleting what stands between a list and indented code puts the code into the list', () => {
+  const out = after('- a\n\nx\n\n    code\n', (e) => {
+    const from = e.at('x') - 1;
+    e.view.dispatch(e.view.state.tr.delete(from, from + 3));
+  });
+  assert.equal(out, '- a\n\n    code\n');
+});

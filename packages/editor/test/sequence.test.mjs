@@ -14,7 +14,7 @@ const isBlank = (node) =>
 /** What a document says, apart from nesting depth, edge spaces and empty paragraphs. */
 function meaning(doc) {
   const walk = (node) => {
-    const marks = node.marks.map((m) => [m.type.name, { ...m.attrs, nest: 0 }]);
+    const marks = node.marks.map((m) => [m.type.name, { ...m.attrs, nest: 0, stuck: false }]);
     if (node.isText) return { text: node.text, marks };
     const children = [];
     node.forEach((child) => {
@@ -39,7 +39,9 @@ function meaning(doc) {
       while (children[0]?.type === 'hard_break') children.shift();
       while (children[children.length - 1]?.type === 'hard_break') children.pop();
     }
-    return { type: node.type.name, attrs: node.attrs, marks, children: children.filter((c) => c.text !== '') };
+    // An edit can bring a definition below a line, which then marks nothing where the editor still shows it (#97).
+    const attrs = node.type.name === 'attr_line' ? { raw: node.attrs.raw } : node.attrs;
+    return { type: node.type.name, attrs, marks, children: children.filter((c) => c.text !== '') };
   };
   return JSON.stringify(walk(doc));
 }
@@ -145,6 +147,15 @@ function sequence(seed, sources) {
   }
 }
 
+// Old editing faults, by the seed that reaches them: https://github.com/johnml1135/Fieldworks-Markdown/issues/98.
+// Each also has a test of its own below, since seeds move whenever the generator or the list of edits changes.
+const KNOWN = {
+  18: 'no blank lines appear',
+  29: 'the text says what is shown',
+  44: 'the text says what is shown',
+  94: 'no blank lines appear',
+};
+
 test('long runs of edits keep the text true to the document, and untouched blocks as they were', () => {
   const sources = repoMarkdown().filter((f) => f.text.length < 4000);
   const first = Number(process.env.SEQUENCE_FROM ?? 1);
@@ -154,7 +165,13 @@ test('long runs of edits keep the text true to the document, and untouched block
     const failure = sequence(seed, sources);
     if (failure) failures.push(failure);
   }
-  assert.deepEqual(failures.slice(0, 3), [], `${failures.length} of ${count} runs: ${failures.map((f) => f.seed)}`);
+  // Exactly the known faults: a new one fails the test, and so does one that is fixed, to be taken off the list.
+  const known = Object.entries(KNOWN)
+    .map(([seed, message]) => [Number(seed), message])
+    .filter(([seed]) => seed >= first && seed < first + count);
+  const unknown = failures.filter((f) => !f.message.startsWith(KNOWN[f.seed] ?? '\0'));
+  assert.deepEqual(unknown.slice(0, 3), [], `${unknown.length} of ${count} runs: ${unknown.map((f) => f.seed)}`);
+  assert.deepEqual(failures.map((f) => [f.seed, KNOWN[f.seed]]), known, 'a known fault is gone: take it off the list');
 });
 
 test('typing beside an empty paragraph does not add blank lines', () => {

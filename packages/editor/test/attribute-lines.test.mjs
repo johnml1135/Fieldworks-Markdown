@@ -321,3 +321,22 @@ describe('a {...} line with a definition beside it', () => {
     test(JSON.stringify(source), () => assert.equal(shown(source), rendered(source)));
   }
 });
+
+describe('deleting a {...} line between a list and an indented line', () => {
+  for (const [name, source, expected] of [
+    ['another line', '- a\n\n{lang=fr}\n\n  {lang=it}\n\n- next\n', '- a\n\n{lang=it}\n\n- next\n'],
+    ['a paragraph', '- a\n\n{lang=fr}\n\n  b\n', '- a\n\nb\n'],
+  ]) {
+    test(`keeps ${name} out of the list`, () => {
+      const out = after(source, (e) => {
+        const { view } = e.h;
+        let at = -1;
+        view.state.doc.forEach((node, pos) => {
+          if (at < 0 && node.type.name === 'attr_line') at = pos;
+        });
+        view.dispatch(view.state.tr.delete(at, at + 1));
+      });
+      assert.equal(out, expected);
+    });
+  }
+});
