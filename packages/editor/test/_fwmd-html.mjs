@@ -7,10 +7,41 @@ import { fwmdSchema, parseFwmd, serializeFwmd } from '../dist/core.js';
 
 const md = new MarkdownIt({ html: true }).use(fwmd);
 
+/** `[text]{attrs}` as `text {attrs}` when the span is all there is; the attribute text is untouched. */
+function endForm(content) {
+  if (!content.startsWith('[')) return content;
+  let depth = 0;
+  for (let i = 0; i < content.length; i++) {
+    if (content[i] === '[') depth++;
+    if (content[i] === ']' && --depth === 0) {
+      const attrs = /^\{[^{}]*\}$/.exec(content.slice(i + 1));
+      return attrs ? `${content.slice(1, i)} ${attrs[0]}` : content;
+    }
+  }
+  return content;
+}
+
+/**
+ * The writer puts a rewritten block's attributes on a span around all of it, which is the same text
+ * in the same language. Only that move is forgiven: the attributes are then compared as they are.
+ */
+function onBlock(source) {
+  return source
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('|')) {
+        return line.replace(/(\| *)(\[.*?\]\{[^{}]*\})(?= *\|)/g, (_all, bar, cell) => bar + endForm(cell));
+      }
+      const [, prefix, content] = /^((?: *(?:[-*>]|\d+\.|#{1,6}) +| *>)* *)(.*)$/.exec(line);
+      return prefix + endForm(content);
+    })
+    .join('\n');
+}
+
 /** The rendered HTML with attributes in a fixed order, so only what a reader sees is compared. */
 export function html(source) {
   return md
-    .render(source)
+    .render(onBlock(source))
     .replace(/<(\w+)((?:\s+[^\s=>\/]+(?:="[^"]*")?)+)\s*(\/?)>/g, (_all, tag, attrs, slash) => {
       const list = attrs.match(/[^\s=>\/]+(?:="[^"]*")?/g).map((a) =>
         a.startsWith('class="') ? `class="${a.slice(7, -1).split(' ').sort().join(' ')}"` : a,

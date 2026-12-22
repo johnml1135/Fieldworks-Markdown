@@ -636,6 +636,18 @@ body.vscode-dark,
   user-select: none;
 }
 
+/* A line of only {...}, shown quietly as the source it is. */
+.fwmd-pm pre.fwmd-attr-line {
+  margin: 0;
+  font-family: var(--fwmd-font-mono);
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.fwmd-pm pre.fwmd-attr-line.ProseMirror-selectednode {
+  outline: 2px solid currentColor;
+}
+
 .fwmd-code-pre {
   margin: 0;
   padding: 10px 12px;

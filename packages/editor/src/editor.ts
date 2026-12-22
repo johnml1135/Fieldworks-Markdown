@@ -52,6 +52,7 @@ import {
 import { pickElementAttrs } from './attrs.js';
 import { parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal } from './reveal.js';
+import { keepLines } from './plugins/keep-lines.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
 import {
   commitCurrentSourceOnView,
@@ -90,6 +91,7 @@ import {
 } from './serialize.js';
 import { SourceStep } from './history-source.js';
 import { APPLY_EDITS_META, loadCountPlugin, SOURCE_HINTS_META } from './meta.js';
+import { offLine } from './first-caret.js';
 import { replaceDocument } from './replace-document.js';
 
 function isHighSurrogate(code: number): boolean {
@@ -296,6 +298,7 @@ export function createFwmdEditorState(
       : []),
     buildFwmdInputRules(),
     buildFwmdKeymap(),
+    keepLines(),
     keymap(baseKeymap),
     dropCursor(),
     gapCursor(),
@@ -351,6 +354,7 @@ export function createFwmdEditorState(
   return EditorState.create({
     schema: fwmdSchema,
     doc: docNode,
+    selection: offLine(docNode, Selection.atStart(docNode)) ?? undefined,
     plugins,
   });
 }

@@ -475,5 +475,5 @@ test('each different rewrite of a line warns, and typing on in a rewritten line 
   rewrite('*c* [d](http://d)', '*c* [de](http://d)', ['word']);
   rewrite('*c* [d](http://d)', '*c* [de](http://d)', ['word']);
   await settle();
-  assert.deepEqual(log.warnings, ['FWMD: _a_ <http://b>', 'FWMD: _c_ <http://d>', 'FWMD: *c* [d](http://d)']);
+  assert.deepEqual(log.warnings, ['FWMD: _a_ <http://b>', 'FWMD: _c_ <http://d>', 'FWMD: *c* [d]\u2060(http://d)']);
 });

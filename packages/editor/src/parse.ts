@@ -69,10 +69,28 @@ const CONFLICT_OPEN_RE = /^<{7}(?:[ \t]|$)/;
 const CONFLICT_SEP_RE = /^={7}[ \t]*$/;
 const CONFLICT_CLOSE_RE = /^>{7}(?:[ \t]|$)/;
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const ATTR_LINE = /^[ \t]*\{[^{}\n]*\}[ \t]*$/;
 const TRAILING_ATTRS_RE = /^\n[ \t\n]*\{[^\n]*\}[ \t]*(?=\n|$)/;
 const FENCE_CLOSE_RE = /^ {0,3}(`+|~+)[ \t]*$/;
 
 let sharedParser: MarkdownIt | undefined;
+/**
+ * The attributes of each paragraph, list item and cell read from the end of its text. A node keeps
+ * the object while it is edited, so the writer can tell what the author wrote from what an edit added.
+ */
+export const authoredAttrs = new WeakSet<object>();
+
+/**
+ * The attributes of each list or table that stand apart from it, such as on a `{...}` line below a
+ * link definition. They are not written again after it.
+ */
+export const attrsElsewhere = new WeakSet<object>();
+
+function authored(node: PmNode): PmNode {
+  if (hasElementAttrs(pickElementAttrs(node.attrs))) authoredAttrs.add(node.attrs);
+  return node;
+}
+
 export function getParser(): MarkdownIt {
   if (!sharedParser) {
     sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax);
@@ -373,7 +391,7 @@ function parseTable(cur: TokenCursor): PmNode {
           if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === cellClose) cur.idx++;
           const para = fwmdSchema.nodes.paragraph.create(null, inlineNodes);
           const cellType = isHeader ? fwmdSchema.nodes.table_header : fwmdSchema.nodes.table_cell;
-          cells.push(cellType.create({ ...blockAttrs(ct), align }, para));
+          cells.push(authored(cellType.create({ ...blockAttrs(ct), align }, para)));
         } else {
           cur.idx++;
         }
@@ -423,7 +441,7 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
       if (itemBlocks.length === 0) {
         itemBlocks.push(fwmdSchema.nodes.paragraph.create());
       }
-      items.push(fwmdSchema.nodes.list_item.create(itemAttrs, itemBlocks));
+      items.push(authored(fwmdSchema.nodes.list_item.create(itemAttrs, itemBlocks)));
     } else {
       cur.idx++;
     }
@@ -449,14 +467,20 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
       const paraAttrs = blockAttrs(t);
       cur.idx++;
       let inlineNodes: PmNode[] = [];
+      let source = '';
       while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'paragraph_close') {
         const inner = cur.tokens[cur.idx++];
         if (inner.type === 'inline') {
           inlineNodes = parseInlineTokens(inner.children);
+          source = inner.content;
         }
       }
       if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === 'paragraph_close') cur.idx++;
-      return fwmdSchema.nodes.paragraph.create(paraAttrs, inlineNodes);
+      // Lines of only `{...}` that stand for themselves: the paragraph has attributes and no text.
+      if (t.attrs && inlineNodes.length === 0 && source.split('\n').every((line) => ATTR_LINE.test(line))) {
+        return fwmdSchema.nodes.attr_line.create({ raw: source });
+      }
+      return authored(fwmdSchema.nodes.paragraph.create(paraAttrs, inlineNodes));
     }
 
     case 'heading_open': {
@@ -658,6 +682,10 @@ export function parseFwmd(src: string, references?: References): ParseResult {
       const trailing = TRAILING_ATTRS_RE.exec(norm.slice(rawEnd));
       if (trailing && /^(bullet_list|ordered_list|table)$/.test(node.type.name) && hasElementAttrs(pickElementAttrs(node.attrs))) {
         rawEnd += trailing[0].length;
+      }
+      const list = /^(bullet_list|ordered_list|table)$/.test(node.type.name);
+      if (list && hasElementAttrs(pickElementAttrs(node.attrs)) && !/\n[ \t]*\{[^\n]*\}[ \t]*$/.test(norm.slice(rawStart, rawEnd))) {
+        attrsElsewhere.add(node.attrs);
       }
     }
 
