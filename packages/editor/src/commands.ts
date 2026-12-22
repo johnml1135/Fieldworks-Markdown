@@ -167,11 +167,30 @@ function changeBlockType(type: NodeType, attrs: Record<string, unknown> = {}): C
       return false;
     });
     if (!applies) return false;
-    dispatch?.(
-      state.tr
-        .setBlockType(from, to, type, (node) => ({ ...pickElementAttrs(node.attrs), ...attrs }))
-        .scrollIntoView(),
-    );
+    if (dispatch) {
+      // Code holds no `{...}`, so one that marked a space goes on a line above, where it marks the block.
+      const lines: { pos: number; raw: string }[] = [];
+      if (type.spec.code) {
+        state.doc.nodesBetween(from, to, (node, pos) => {
+          if (!node.isTextblock) return true;
+          const raws: string[] = [];
+          node.forEach((child) => {
+            if (child.type.name === 'attr_space') raws.push(String(child.attrs.raw).trim());
+          });
+          if (raws.length) lines.push({ pos, raw: raws.join(' ') });
+          return false;
+        });
+      }
+      const tr = state.tr.setBlockType(from, to, type, (node) => ({ ...pickElementAttrs(node.attrs), ...attrs }));
+      for (const { pos, raw } of lines.reverse()) {
+        const $pos = tr.doc.resolve(pos);
+        const line = fwmdSchema.nodes.attr_line;
+        if ($pos.nodeAfter?.type === type && $pos.parent.canReplaceWith($pos.index(), $pos.index(), line)) {
+          tr.insert(pos, line.create({ raw }));
+        }
+      }
+      dispatch(tr.scrollIntoView());
+    }
     return true;
   };
 }

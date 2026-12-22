@@ -5,6 +5,7 @@ import test, { describe } from 'node:test';
 
 import { NodeSelection, TextSelection } from 'prosemirror-state';
 
+import { toggleCodeBlock } from '../dist/index.js';
 import { open } from './_operate.mjs';
 
 const PLACES = {
@@ -208,4 +209,17 @@ describe('Enter with text selected before the {...}', () => {
     const { out } = after('Bonjour {lang=fr}\n\nfin', (e) => (e.select(e.at('Bonjour'), e.at('Bonjour', 7)), e.key('Enter')));
     assert.ok(!out.includes('{'), out);
   });
+});
+
+test('a paragraph made a code block and back keeps the id and language of its {...}', () => {
+  const toggle = (e) => toggleCodeBlock()(e.view.state, e.view.dispatch);
+  for (const [place, wrap] of Object.entries(PLACES)) {
+    if (place === 'cell') continue;
+    const source = wrap('Bonjour {#k lang=fr}');
+    const code = after(source, (e) => (e.select(e.at('Bonjour')), toggle(e))).out;
+    assert.match(code, /\{#k lang=fr\}\n([> ]*\n)?[> ]*```/, `${place}: ${code}`);
+    const back = after(source, (e) => (e.select(e.at('Bonjour')), toggle(e), toggle(e))).out;
+    assert.match(back, /\{#k lang=fr\}/, place);
+    assert.ok(back.includes('Bonjour') && !back.includes('```'), back);
+  }
 });
