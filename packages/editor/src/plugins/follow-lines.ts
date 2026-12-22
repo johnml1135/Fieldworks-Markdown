@@ -3,7 +3,7 @@
  * block goes, moves with it, and where an edit takes text out of the block the text keeps what the line
  * said, without the id, on a line of its own or a span. A line that marks nothing stays where it is.
  */
-import { Fragment, Slice, type Node as PmNode } from 'prosemirror-model';
+import { Fragment, Slice, type Node as PmNode, type ResolvedPos } from 'prosemirror-model';
 import { type EditorState, NodeSelection, type Transaction } from 'prosemirror-state';
 import { CellSelection } from 'prosemirror-tables';
 import { Mapping } from 'prosemirror-transform';
@@ -349,10 +349,40 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
   );
 }
 
-/** The inline content of `node` in the language of `attrs`, except where a span says its own. */
+type Language = ReturnType<typeof languageOf>;
+
+/** What the block at depth `d` around `$pos` says of its language: its own attributes, or the line above it. */
+function saidAt($pos: ResolvedPos, d: number): Language {
+  const index = $pos.index(d - 1);
+  const above = index > 0 ? $pos.node(d - 1).child(index - 1) : null;
+  const line = above && isLine(above) && !above.attrs.lost ? lineAttrs(String(above.attrs.raw)) : null;
+  return languageOf($pos.node(d).attrs) ?? (line ? languageOf({ ...line }) : null);
+}
+
+/** The language of the innermost block around `$pos` that says one. */
+export function languageAround($pos: ResolvedPos): Language {
+  for (let d = $pos.depth; d > 0; d--) {
+    const found = saidAt($pos, d);
+    if (found) return found;
+  }
+  return null;
+}
+
+const attrsOf = (language: NonNullable<Language>): ElementAttrs => ({
+  id: null,
+  classes: language.via ? [language.via] : [],
+  lang: language.lang,
+  dir: language.dir,
+  extraAttrs: [],
+});
+
+const sameLanguage = (a: Language, b: Language): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** The inline content of `node` in the language of `attrs`, except where a span or a block says its own. */
 function inLanguage(node: PmNode, attrs: ElementAttrs): PmNode {
+  if (languageOf(node.attrs)) return node;
   if (node.isTextblock) {
-    if (!node.type.allowsMarkType(fwmdSchema.marks.ws) || languageOf(node.attrs)) return node;
+    if (!node.type.allowsMarkType(fwmdSchema.marks.ws)) return node;
     const lang = languageOf({ ...attrs });
     if (!lang) return node;
     const mark = fwmdSchema.marks.ws.create({ lang: lang.lang, via: lang.via, dir: lang.dir });
@@ -363,15 +393,76 @@ function inLanguage(node: PmNode, attrs: ElementAttrs): PmNode {
     return node.copy(Fragment.from(content));
   }
   const content: PmNode[] = [];
-  node.forEach((child) => content.push(inLanguage(child, attrs)));
+  node.forEach((child, _offset, i) => {
+    const above = i > 0 ? node.child(i - 1) : null;
+    const line = above && isLine(above) ? lineAttrs(String(above.attrs.raw)) : null;
+    content.push(line && languageOf({ ...line }) ? child : inLanguage(child, attrs));
+  });
   return node.copy(Fragment.from(content));
+}
+
+/** Where a drag lands. */
+export interface Drop {
+  language: Language;
+}
+
+/**
+ * A div that the copy cuts does not come along, where it would nest in the text it lands in or be left
+ * behind: its text says the language itself. So does the text a drag cuts out of a block with attributes of
+ * its own, which the text it is dropped into would drop. A drag into the same language needs neither.
+ */
+function sayLanguage(slice: Slice, state: EditorState, drop?: Drop): Slice {
+  const { doc, selection } = state;
+  const { from, to, $from, $to } = selection;
+  const { openStart, openEnd } = slice;
+  let startCut = 0;
+  let endCut = 0;
+  const said = (node: PmNode, language: NonNullable<Language>): PmNode =>
+    drop && sameLanguage(drop.language, language) ? node : inLanguage(node, attrsOf(language));
+  const walk = (fragment: Fragment, depth: number, first: boolean, last: boolean): PmNode[] => {
+    const out: PmNode[] = [];
+    fragment.forEach((child, _offset, i) => {
+      const atStart = first && i === 0 && depth < openStart;
+      const atEnd = last && i === fragment.childCount - 1 && depth < openEnd;
+      if (!atStart && !atEnd) return void out.push(child);
+      const $pos = atStart ? $from : $to;
+      const pos = $pos.before(depth + 1);
+      const original = $pos.node(depth + 1);
+      const partial =
+        doc.textBetween(pos, Math.max(pos, from), '', '\ufffc') !== '' ||
+        doc.textBetween(Math.min(to, pos + original.nodeSize), pos + original.nodeSize, '', '\ufffc') !== '';
+      // whole, a div moves as it is; a paste strips the attributes of one it cuts open, whole or not
+      const language = partial || (!drop && !child.isTextblock) ? languageOf(original.attrs) : null;
+      if (child.isTextblock) {
+        if (!drop || !language) return void out.push(child);
+        const bare = {
+          ...child.attrs,
+          lang: null,
+          dir: null,
+          classes: (child.attrs.classes as string[]).filter((c) => c !== 'v' && c !== 'a'),
+        };
+        return void out.push(said(child.type.create(bare, child.content, child.marks), language));
+      }
+      const inner = walk(child.content, depth + 1, atStart, atEnd);
+      if (language && child.type.name === 'fenced_div') {
+        out.push(...inner.map((node) => said(node, language)));
+        if (atStart) startCut++;
+        if (atEnd) endCut++;
+      } else {
+        out.push(child.copy(Fragment.from(inner)));
+      }
+    });
+    return out;
+  };
+  const content = walk(slice.content, 0, true, true);
+  return new Slice(Fragment.from(content), openStart - startCut, openEnd - endCut);
 }
 
 /**
  * What is put on the clipboard: a marked block copied whole comes with its line, and part of its text
  * with the line's language on a span.
  */
-export function copyWithLines(slice: Slice, state: EditorState): Slice {
+export function copyWithLines(slice: Slice, state: EditorState, drop?: Drop): Slice {
   const { selection, doc } = state;
   // Only the selection says where the slice came from.
   if (!slice.content.eq(selection.content().content)) return slice;
@@ -379,7 +470,11 @@ export function copyWithLines(slice: Slice, state: EditorState): Slice {
   const { from, to, $from } = selection;
   if (selection instanceof NodeSelection) {
     const own = owned.get(from);
-    return own ? new Slice(Fragment.from([own.lineNode, selection.node]), 0, 0) : slice;
+    if (own) return new Slice(Fragment.from([own.lineNode, selection.node]), 0, 0);
+    // a block copied out of a div or list comes in its language
+    const around = selection.node.isBlock ? languageAround($from) : null;
+    if (!around || (drop && sameLanguage(drop.language, around))) return slice;
+    return new Slice(Fragment.from(inLanguage(selection.node, attrsOf(around))), 0, 0);
   }
   // Cells are copied, and the table stays, so the whole of it is a copy: its line goes along without the id.
   if (selection instanceof CellSelection) {
@@ -415,7 +510,7 @@ export function copyWithLines(slice: Slice, state: EditorState): Slice {
             out.push(own.lineNode);
             if (cut) openStart = Math.min(openStart, depth);
           }
-        } else if (hasElementAttrs(own.attrs)) {
+        } else if (hasElementAttrs(own.attrs) && !(drop && sameLanguage(drop.language, languageOf({ ...own.attrs })))) {
           node = inLanguage(node, own.attrs);
         }
       }
@@ -426,7 +521,7 @@ export function copyWithLines(slice: Slice, state: EditorState): Slice {
   };
   const first = slice.openStart > 0 ? $from.before(1) : from;
   const content = walk(slice.content, doc, $from.index(0), first, 0, true);
-  return new Slice(content, openStart, slice.openEnd);
+  return sayLanguage(new Slice(content, openStart, slice.openEnd), state, drop);
 }
 
 /**

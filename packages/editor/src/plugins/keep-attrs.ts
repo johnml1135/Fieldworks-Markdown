@@ -8,8 +8,8 @@
  */
 import { Fragment, Slice, type Mark, type Node as PmNode } from 'prosemirror-model';
 import { isHistoryTransaction } from 'prosemirror-history';
-import { type EditorState, Plugin, type Transaction } from 'prosemirror-state';
-import { Mapping, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from 'prosemirror-transform';
+import { type EditorState, Plugin, Selection, type Transaction } from 'prosemirror-state';
+import { AddMarkStep, Mapping, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from 'prosemirror-transform';
 import {
   type ElementAttrs,
   elementAttrs,
@@ -24,13 +24,14 @@ import { APPLY_EDITS_META } from '../meta.js';
 import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
 import { serializeBlock } from '../serialize.js';
-import { copyWithLines, followLines, linesOutOfCells, languageAt, placePastedLine } from './follow-lines.js';
+import { copyWithLines, followLines, linesOutOfCells, languageAt, languageAround, placePastedLine } from './follow-lines.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */
 export const attrsChangedOnPurpose = 'fwmd-attrs-on-purpose';
 
 const NONE: ElementAttrs = elementAttrs([]);
-const CARRIED_MARKS = new Set(['em', 'strong', 'strike', 'code', 'link']);
+const DELIMITED = new Set(['em', 'strong', 'strike']);
+const CARRIED_MARKS = new Set([...DELIMITED, 'code', 'link']);
 const HOLDERS = /^(list_item|table_cell|table_header)$/;
 const LINED = /^(bullet_list|ordered_list|table|horizontal_rule)$/;
 
@@ -340,6 +341,32 @@ function dropCopiedIds(before: PmNode, tr: Transaction, ranges: Ranges): void {
   }
 }
 
+/**
+ * Bold, italic or strikethrough typed or set again around some that has attributes takes its place and says
+ * nothing: what the old one said goes on a span.
+ */
+function keepReplacedAttrs(trs: readonly Transaction[], tr: Transaction): void {
+  const all = new Mapping();
+  for (const t of trs) all.appendMapping(t.mapping);
+  let offset = 0;
+  for (const t of trs) {
+    t.steps.forEach((step, i) => {
+      if (!(step instanceof AddMarkStep) || !DELIMITED.has(step.mark.type.name) || t.getMeta(attrsChangedOnPurpose)) return;
+      if (hasElementAttrs(pickElementAttrs(step.mark.attrs))) return;
+      const rest = all.slice(offset + i + 1);
+      t.docs[i].nodesBetween(step.from, step.to, (node, pos) => {
+        const old = node.isInline ? step.mark.type.isInSet(node.marks) : undefined;
+        if (!old || !hasElementAttrs(pickElementAttrs(old.attrs))) return !node.isInline;
+        const from = rest.map(Math.max(step.from, pos), 1);
+        const to = rest.map(Math.min(step.to, pos + node.nodeSize), -1);
+        if (from < to) addSpan(tr, from, to, pickElementAttrs(old.attrs), old.attrs.nest ?? 0);
+        return false;
+      });
+    });
+    offset += t.steps.length;
+  }
+}
+
 /** Removing bold, italic, strikethrough, code or a link leaves its attributes on a span. */
 function keepMarkAttrs(trs: readonly Transaction[], tr: Transaction): void {
   const all = new Mapping();
@@ -514,6 +541,8 @@ function plainText(slice: Slice): string {
 export function keepAttrsPlugin(): Plugin {
   // Ctrl (Alt on a Mac) may go down after the drag starts, so the drop event has the last word.
   let copyDrop: boolean | null = null;
+  // Only the drop event says where, and the pasted slice is read before ProseMirror puts it there.
+  let dropAt: number | null = null;
   return new Plugin({
     appendTransaction(trs, before, after) {
       if (!trs.some((t) => t.docChanged) || trs.some((t) => isHistoryTransaction(t))) return null;
@@ -534,6 +563,7 @@ export function keepAttrsPlugin(): Plugin {
         clearEmptyCopies(tr, moved.now);
       }
       keepMarkAttrs(trs, tr);
+      keepReplacedAttrs(trs, tr);
       if (split.now.length > 0) dropCopiedIds(before.doc, tr, split);
       const start = tr.mapping.maps.length;
       if (!trs.some((t) => t.getMeta(attrsChangedOnPurpose))) {
@@ -548,8 +578,13 @@ export function keepAttrsPlugin(): Plugin {
     },
     props: {
       handleDOMEvents: {
-        drop: (_view, event) => {
+        drop: (view, event) => {
           copyDrop = event[/Mac/.test(globalThis.navigator?.platform ?? '') ? 'altKey' : 'ctrlKey'];
+          dropAt = view.posAtCoords?.({ left: event.clientX, top: event.clientY })?.pos ?? null;
+          return false;
+        },
+        paste: () => {
+          dropAt = null;
           return false;
         },
       },
@@ -557,9 +592,21 @@ export function keepAttrsPlugin(): Plugin {
       clipboardTextSerializer: plainText,
       transformPasted: (slice, view) => {
         const copy = copyDrop ?? !view.dragging?.move;
+        const at = dropAt;
         copyDrop = null;
-        const kept = keepPastedAttrs(slice, view.state, view.dragging ? (copy ? 'copy' : 'move') : undefined);
-        return view.dragging ? kept : placePastedLine(kept, view.state);
+        dropAt = null;
+        const { doc, selection } = view.state;
+        if (view.dragging) {
+          let dragged = slice;
+          // the selection is what is dragged, unless a whole node is dragged without being selected
+          if (at !== null && copyWithLines(selection.content(), view.state).content.eq(slice.content)) {
+            dragged = copyWithLines(selection.content(), view.state, { language: languageAround(doc.resolve(at)) });
+          }
+          return keepPastedAttrs(dragged, view.state, copy ? 'copy' : 'move');
+        }
+        // dropped from another window: it lands there, not at the caret
+        const there = at === null ? view.state : ({ doc, selection: Selection.near(doc.resolve(at)) } as EditorState);
+        return placePastedLine(keepPastedAttrs(slice, there), there);
       },
     },
   });

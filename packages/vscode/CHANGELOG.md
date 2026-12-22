@@ -11,6 +11,8 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - Rich Text Editor: after a quick fix or any edit that changes a length, the underlines on later words stay on their words until new diagnostics arrive (#87).
 - Rich Text Editor: `revealRange` without `preserveFocus` resolves once the editor has the keyboard, so a letter typed at once is no longer lost, for example after File > Revert File. A second reveal no longer resolves on the report of the first (#90, #64).
 - Rich Text Editor: a file just opened takes what you type, with no click first. An editor opened in the background leaves the keyboard where it is (#93).
+- Text dragged out of a div, list or heading with a language, or copied out of one, keeps its language; a drag within it no longer nests a second div. Text dropped from another window is read where it lands, not where the caret is (#79).
+- Typing `**`, `*` or `~~` around a word that has a language keeps the language, and bold across the edge of a span with an id no longer writes the id twice (#79).
 - A space or tab typed at the start of a list item or paragraph is not written to the file, where it could end a list's nesting or turn the line into code (#67).
 - Copying as plain text keeps glosses, raw HTML, front matter, horizontal rules and line breaks (#130).
 - **Current** mode: when the Markdown box leaves a code block, gloss, comment or HTML tag open, or closes one, the page now shows the file as it will open again. One Undo restores it. Before, the blocks below looked unchanged although the file had taken them into the open block (#126).

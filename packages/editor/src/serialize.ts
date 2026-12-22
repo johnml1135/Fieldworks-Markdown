@@ -322,6 +322,15 @@ function buildSpanTree(fragment: Fragment): SpanGroup {
         break;
       }
     }
+    // A span with an id is written once: bold, italic or strikethrough that ends inside one that starts here
+    // closes before it and opens again within it.
+    const id = nextMarks.find((m) => m.type.name === 'ws' && m.attrs.id && !stack.some((g) => g.mark && hasMark([g.mark], m)));
+    if (id) {
+      const cut = stack.findIndex(
+        (g) => g.mark && DELIM_MARK_NAMES.has(g.mark.type.name) && markRunLength(children, i, g.mark) < markRunLength(children, i, id),
+      );
+      if (cut > 0 && (popTo === -1 || cut < popTo)) popTo = cut;
+    }
     if (popTo !== -1) {
       stack.length = popTo;
     }
