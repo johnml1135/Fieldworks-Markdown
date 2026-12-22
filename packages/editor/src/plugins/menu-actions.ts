@@ -30,6 +30,7 @@ import {
   toggleStrike,
   toggleWritingSystem,
 } from '../commands.js';
+import { canInsertFootnote, insertFootnote } from '../footnotes.js';
 import type { EditorMode, WritingSystemOverride } from '../host.js';
 import { getMetaFromState, wsDecorationsPluginKey } from './ws-decorations.js';
 
@@ -75,6 +76,8 @@ export interface MenuActionContext {
   toggleFormatRow: () => void;
   toggleMetaDrawer: () => void;
   openLink?: () => void;
+  /** The keyboard is in a gloss cell, a caption or a field, not in the document's text. */
+  inField?: boolean;
 }
 
 export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
@@ -85,6 +88,9 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
   const availableWs = getAvailableWritingSystems(meta, overrides);
   const inTable = isRichOrCurrent && isInTable(state);
   const activeBlock = isRichOrCurrent ? getActiveBlockType(state) : null;
+
+  // The other views do not show the place where the note would be typed.
+  const footnote = mode === 'rich' && !ctx.inField && (view?.editable ?? true) && canInsertFootnote(state);
 
   const runPm = (cmd: Command) => {
     cmd(state, dispatch, view);
@@ -475,6 +481,25 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
   }
 
   actions.push(
+    pmAction({
+      id: 'ins-footnote',
+      title: 'Insert footnote',
+      category: 'Insert',
+      keywords: ['footnote', 'note', 'reference', '[^'],
+      enabled: footnote,
+      ...(footnote
+        ? {
+            slash: {
+              id: 'footnote',
+              description: 'A numbered note at the end of the document',
+              keywords: ['footnote', 'note', 'reference', '[^'],
+              group: 'Basic' as const,
+              order: 6.5,
+            },
+          }
+        : {}),
+      command: insertFootnote,
+    }),
     pmAction({
       id: 'ins-gloss',
       title: 'Insert interlinear gloss',

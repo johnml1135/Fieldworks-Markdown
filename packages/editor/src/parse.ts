@@ -634,6 +634,9 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
   }
 }
 
+/** The parser that reads documents, for what must match it, such as footnote labels. */
+export const fwmdParser = () => getParser();
+
 /** `references` are definitions found elsewhere in the document that `src` is a piece of. */
 export function parseFwmd(src: string, references?: References): ParseResult {
   const conflictLine = detectMergeConflict(src);

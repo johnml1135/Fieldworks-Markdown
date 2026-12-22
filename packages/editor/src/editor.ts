@@ -31,6 +31,7 @@ import {
   toggleOrderedList,
   toggleWritingSystem,
 } from './commands.js';
+import { footnoteInputRules } from './footnotes.js';
 import type {
   ActiveSpanInfo,
   EditorDiagnostic,
@@ -52,7 +53,7 @@ import {
   type HighlightedTextareaHandle,
 } from './highlighted-textarea.js';
 import { pickElementAttrs } from './attrs.js';
-import { parseFwmd, type ParsedDoc } from './parse.js';
+import { fwmdParser, parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal } from './reveal.js';
 import { headingsOnOneLine, keepLines } from './plugins/keep-lines.js';
 import { attrSpacePlugin } from './plugins/attr-space.js';
@@ -215,6 +216,7 @@ function buildFwmdInputRules() {
       markInputRule(/(^|[^*])(\*([^*]+)\*)$/, fwmdSchema.marks.em),
       markInputRule(/(^|[^`])(`([^`]+)`)$/, fwmdSchema.marks.code),
       markInputRule(/(^|[^~])(~~([^~]+)~~)$/, fwmdSchema.marks.strike),
+      ...footnoteInputRules(fwmdParser()),
     ],
   });
 }

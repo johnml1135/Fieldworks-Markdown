@@ -44,6 +44,7 @@ export function createMenuSearchController(options: {
 
   let selectedIndex = 0;
   let filtered: MenuAction[] = [];
+  let inField = false;
 
   const overlay = createFloatingOverlay({
     doc,
@@ -80,6 +81,7 @@ export function createMenuSearchController(options: {
     const ctx = getContext();
     const all = buildMenuActions({
       ...ctx,
+      inField,
       state: view.state,
       dispatch: view.dispatch,
       view,
@@ -146,6 +148,8 @@ export function createMenuSearchController(options: {
     }
     input.value = '';
     selectedIndex = 0;
+    const active = doc.activeElement;
+    inField = !!active && active !== view.dom && view.dom.contains(active);
     renderList();
     overlay.open(() => {
       const target = anchorEl ?? getDefaultAnchor?.();
