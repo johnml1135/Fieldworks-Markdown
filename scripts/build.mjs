@@ -97,7 +97,7 @@ function configOf(target) {
   };
 }
 
-const libFiles = new Map(); // parsed lib.*.d.ts, shared by the programs of one run
+const installed = new Map(); // parsed .d.ts files of installed packages, shared by the programs of one run
 
 async function runTsc(target, dir, name) {
   const { default: ts } = await import('typescript');
@@ -113,10 +113,11 @@ async function runTsc(target, dir, name) {
     );
     const host = ts.createIncrementalCompilerHost(parsed.options);
     const getSourceFile = host.getSourceFile;
-    host.getSourceFile = (file, ...args) => {
-      if (!/\/typescript\/lib\/lib\.[^/]*d\.ts$/.test(file)) return getSourceFile(file, ...args);
-      if (!libFiles.has(file)) libFiles.set(file, getSourceFile(file, ...args));
-      return libFiles.get(file);
+    host.getSourceFile = (file, options, ...rest) => {
+      if (!/\/node_modules\/.*\.d\.[cm]?ts$/.test(file)) return getSourceFile(file, options, ...rest);
+      const key = `${file} ${options.languageVersion} ${options.impliedNodeFormat}`; // what parsing depends on
+      if (!installed.has(key)) installed.set(key, getSourceFile(file, options, ...rest));
+      return installed.get(key);
     };
     const writeFile = host.writeFile;
     host.writeFile = (file, text, ...args) => {
@@ -147,11 +148,12 @@ async function runTsc(target, dir, name) {
   return { ok, read, written };
 }
 
-/** Writes a package's ES modules and nothing else; there is no stamp, so a normal build starts this package afresh. */
+/** Writes a package's ES modules and nothing else. */
 async function transpile(target, dir) {
   const { default: ts } = await import('typescript');
   const { options } = ts.getParsedCommandLineOfConfigFile(join(dir, target.tsc[0]), {}, { ...ts.sys });
   const src = join(dir, 'src');
+  const written = {};
   for (const file of filesIn(src)) {
     if (!file.endsWith('.ts') || file.endsWith('.d.ts')) continue;
     const { outputText } = ts.transpileModule(readFileSync(file, 'utf8'), {
@@ -161,7 +163,9 @@ async function transpile(target, dir) {
     const out = join(options.outDir, relative(src, file)).replace(/\.ts$/, '.js');
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, outputText);
+    written[rel(out)] = sha(outputText);
   }
+  return { ok: true, read: new Set(), written };
 }
 
 async function runEsbuild(target, dir) {
@@ -187,49 +191,54 @@ async function bringUpToDate(name) {
   const dir = join(root, target.dir);
   const dist = join(dir, 'dist');
   const ownsDist = target.tsc && !target.noEmit; // nothing else writes there, so a stray file is a stale one
-  const stampFile = join(cache, `${name}.json`);
-
-  let stamp;
-  try {
-    stamp = JSON.parse(readFileSync(stampFile, 'utf8'));
-  } catch {
-    // never built, or the build was interrupted
-  }
   const config = configOf(target);
   const sources = hashes((target.sources ?? ['src']).flatMap((s) => filesIn(join(dir, s))));
-  const reusable =
-    stamp &&
-    same(stamp.config, config) &&
-    same(Object.keys(stamp.sources), Object.keys(sources)) &&
-    unchanged(stamp.outputs) &&
-    (!ownsDist || filesIn(dist).every((f) => rel(f) in stamp.outputs));
-  if (reusable && stamp.ok && same(stamp.sources, sources) && unchanged(stamp.read)) return true;
+
+  /** The record of the last build in a file, if it says the outputs as they stand can be kept or built upon. */
+  const recordIn = (file) => {
+    let record;
+    try {
+      record = JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+      return undefined; // never built, or the build was interrupted
+    }
+    const usable =
+      same(record.config, config) &&
+      same(Object.keys(record.sources), Object.keys(sources)) &&
+      unchanged(record.outputs) &&
+      (!ownsDist || filesIn(dist).every((f) => rel(f) in record.outputs));
+    return usable ? record : undefined;
+  };
+  const upToDate = (record) => record?.ok && same(record.sources, sources) && unchanged(record.read);
+
+  const recordFile = join(cache, `${name}.json`);
+  const jsRecordFile = join(cache, `${name}.js.json`); // of a --no-check build, which a normal build never relies on
+  const record = recordIn(recordFile);
+  if (upToDate(record)) return true;
+  const jsOnly = noCheck && ownsDist;
+  if (jsOnly && upToDate(recordIn(jsRecordFile))) return true;
 
   const started = performance.now();
-  rmSync(stampFile, { force: true }); // an interrupted build leaves no stamp, so the next one starts from nothing
+  // An interrupted build leaves no record, so the next one starts from nothing.
+  for (const f of [recordFile, jsRecordFile]) rmSync(f, { force: true });
   mkdirSync(cache, { recursive: true });
-  if ((!reusable || noCheck) && target.tsc) {
+  const incremental = record && !jsOnly;
+  if (!incremental && target.tsc) {
     for (const f of readdirSync(cache)) if (f.startsWith(`${name}.`)) rmSync(join(cache, f));
     if (ownsDist) rmSync(dist, { recursive: true, force: true });
   }
-  if (noCheck && ownsDist) {
-    await transpile(target, dir);
-    for (const [file, text] of Object.entries(target.files ?? {})) {
-      if (existsSync(dirname(join(dir, file)))) writeFileSync(join(dir, file), text);
-    }
-    console.log(`${name}: transpiled, ${Math.round(performance.now() - started)} ms`);
-    return true;
-  }
-  const { ok, read, written } = await (target.tsc ? runTsc(target, dir, name) : runEsbuild(target, dir));
+  const { ok, read, written } = await (jsOnly ? transpile : target.tsc ? runTsc : runEsbuild)(target, dir, name);
   for (const [file, text] of Object.entries(target.files ?? {})) {
+    if (!existsSync(dirname(join(dir, file)))) continue; // --no-check makes no CommonJS build
     writeFileSync(join(dir, file), text);
     written[rel(join(dir, file))] = sha(text);
   }
-  const outputs = { ...(reusable ? stamp.outputs : {}), ...written };
+  const outputs = { ...(incremental ? record.outputs : {}), ...written };
   const others = [...read].filter((f) => !(rel(f) in sources)).sort();
-  writeFileSync(`${stampFile}.tmp`, JSON.stringify({ ok, config, sources, read: hashes(others), outputs }));
-  renameSync(`${stampFile}.tmp`, stampFile);
-  const how = target.tsc ? (reusable ? 'incremental' : 'full') : 'bundled';
+  const file = jsOnly ? jsRecordFile : recordFile;
+  writeFileSync(`${file}.tmp`, JSON.stringify({ ok, config, sources, read: hashes(others), outputs }));
+  renameSync(`${file}.tmp`, file);
+  const how = jsOnly ? 'transpiled' : !target.tsc ? 'bundled' : incremental ? 'incremental' : 'full';
   console.log(`${name}: ${ok ? how : 'failed'}, ${Math.round(performance.now() - started)} ms`);
   return ok;
 }
