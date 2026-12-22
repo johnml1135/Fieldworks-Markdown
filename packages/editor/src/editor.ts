@@ -51,6 +51,7 @@ import {
   type HighlightedTextareaHandle,
 } from './highlighted-textarea.js';
 import { parseFwmd, type ParsedDoc } from './parse.js';
+import { scrollToReveal } from './reveal.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
 import {
   commitCurrentSourceOnView,
@@ -619,6 +620,89 @@ export function createFwmdEditor(
         }
       : null;
 
+  /** `focus: false` changes the mode and leaves the keyboard focus alone. */
+  const switchMode = (nextMode: EditorMode, focus: boolean): void => {
+    if (destroyed || mode === nextMode) return;
+    const dispatchModeSwitch = (editorView: EditorView, targetMode: EditorMode) => {
+      let tr = editorView.state.tr.setMeta(setCurrentSourceModeMeta, targetMode);
+      if (targetMode === 'current') {
+        const focusedGlossPos = getFocusedGlossPosOnView(editorView);
+        if (focusedGlossPos !== null) {
+          tr = tr.setSelection(NodeSelection.create(editorView.state.doc, focusedGlossPos));
+        } else if (!getActiveTopLevelBlock(editorView.state)) {
+          const firstBody = getFirstBodyBlock(editorView.state.doc);
+          if (firstBody) {
+            const nextSel = firstBody.node.isAtom
+              ? NodeSelection.create(editorView.state.doc, firstBody.pos)
+              : Selection.near(
+                  editorView.state.doc.resolve(
+                    Math.min(firstBody.pos + 1, editorView.state.doc.content.size),
+                  ),
+                );
+            tr = tr.setSelection(nextSel);
+          }
+        }
+      }
+      editorView.dispatch(tr);
+      if (focus) editorView.focus();
+    };
+    if (nextMode === 'source' && host.onRequestNativeSource) {
+      if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
+        return;
+      }
+      host.onRequestNativeSource();
+      return;
+    }
+    if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
+      return;
+    }
+    if (mode === 'source' && fullSourceHandle) {
+      const nextText = fullSourceHandle.getValue();
+      const needsReparse = fullSourceDirty || nextText !== pmText;
+      flushFullSourceChange();
+      if (needsReparse) {
+        const parsed = parseFwmd(nextText);
+        if (!parsed.ok) {
+          reportError(parsed);
+          fullSourceHandle.textarea.focus();
+          if (view) syncToolbarOnView(view);
+          return;
+        }
+        clearErrorBanner();
+        fullSourceHandle.destroy();
+        fullSourceHandle = null;
+        fullSourceDirty = false;
+        prevSerialize = parsed;
+        currentText = nextText;
+        lastEmittedText = nextText;
+        pmText = nextText;
+        mode = nextMode;
+        syncWrapperClasses();
+        if (view) {
+          view.dom.style.display = '';
+          view.updateState(createEditorState(parsed.doc));
+          dispatchModeSwitch(view, nextMode);
+          syncToolbarOnView(view);
+        }
+        host.onModeChange?.(mode);
+        return;
+      }
+    }
+    const prevMode = mode;
+    mode = nextMode;
+    syncWrapperClasses();
+    if (view) {
+      if (prevMode === 'source' || nextMode === 'source') {
+        syncFullSourceDom();
+      }
+      if (nextMode !== 'source') {
+        dispatchModeSwitch(view, nextMode);
+      }
+      syncToolbarOnView(view);
+    }
+    host.onModeChange?.(mode);
+  };
+
   const editor: FwmdEditor = {
     getText(): string {
       if (!destroyed) {
@@ -680,85 +764,7 @@ export function createFwmdEditor(
     },
 
     setMode(nextMode: EditorMode): void {
-      if (destroyed || mode === nextMode) return;
-      const dispatchModeSwitch = (editorView: EditorView, targetMode: EditorMode) => {
-        let tr = editorView.state.tr.setMeta(setCurrentSourceModeMeta, targetMode);
-        if (targetMode === 'current') {
-          const focusedGlossPos = getFocusedGlossPosOnView(editorView);
-          if (focusedGlossPos !== null) {
-            tr = tr.setSelection(NodeSelection.create(editorView.state.doc, focusedGlossPos));
-          } else if (!getActiveTopLevelBlock(editorView.state)) {
-            const firstBody = getFirstBodyBlock(editorView.state.doc);
-            if (firstBody) {
-              const nextSel = firstBody.node.isAtom
-                ? NodeSelection.create(editorView.state.doc, firstBody.pos)
-                : Selection.near(
-                    editorView.state.doc.resolve(
-                      Math.min(firstBody.pos + 1, editorView.state.doc.content.size),
-                    ),
-                  );
-              tr = tr.setSelection(nextSel);
-            }
-          }
-        }
-        editorView.dispatch(tr);
-        editorView.focus();
-      };
-      if (nextMode === 'source' && host.onRequestNativeSource) {
-        if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
-          return;
-        }
-        host.onRequestNativeSource();
-        return;
-      }
-      if (mode === 'current' && view && !commitCurrentSourceOnView(view)) {
-        return;
-      }
-      if (mode === 'source' && fullSourceHandle) {
-        const nextText = fullSourceHandle.getValue();
-        const needsReparse = fullSourceDirty || nextText !== pmText;
-        flushFullSourceChange();
-        if (needsReparse) {
-          const parsed = parseFwmd(nextText);
-          if (!parsed.ok) {
-            reportError(parsed);
-            fullSourceHandle.textarea.focus();
-            if (view) syncToolbarOnView(view);
-            return;
-          }
-          clearErrorBanner();
-          fullSourceHandle.destroy();
-          fullSourceHandle = null;
-          fullSourceDirty = false;
-          prevSerialize = parsed;
-          currentText = nextText;
-          lastEmittedText = nextText;
-          pmText = nextText;
-          mode = nextMode;
-          syncWrapperClasses();
-          if (view) {
-            view.dom.style.display = '';
-            view.updateState(createEditorState(parsed.doc));
-            dispatchModeSwitch(view, nextMode);
-            syncToolbarOnView(view);
-          }
-          host.onModeChange?.(mode);
-          return;
-        }
-      }
-      const prevMode = mode;
-      mode = nextMode;
-      syncWrapperClasses();
-      if (view) {
-        if (prevMode === 'source' || nextMode === 'source') {
-          syncFullSourceDom();
-        }
-        if (nextMode !== 'source') {
-          dispatchModeSwitch(view, nextMode);
-        }
-        syncToolbarOnView(view);
-      }
-      host.onModeChange?.(mode);
+      switchMode(nextMode, true);
     },
 
     openMenuSearch(): void {
@@ -817,7 +823,7 @@ export function createFwmdEditor(
     revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void {
       if (destroyed || !view || !prevSerialize) return;
       if (mode === 'source') {
-        this.setMode('rich');
+        switchMode('rich', options?.focus !== false);
       }
       const range = prevSerialize.sourceMap.mdRangeToPm(mdFrom, mdTo ?? mdFrom);
       const max = view.state.doc.content.size;
@@ -850,22 +856,23 @@ export function createFwmdEditor(
       } else {
         sel = Selection.near($from);
       }
-      view.dispatch(view.state.tr.setSelection(sel).scrollIntoView());
-      if (options?.focus === false) {
+      view.dispatch(view.state.tr.setSelection(sel));
+      const focus = options?.focus !== false;
+      if (focus) {
+        view.focus();
+      } else {
         // A cell or textarea left focused would go on being reported as the caret.
         const focused = doc.activeElement as HTMLElement | null;
         if (focused && focused !== view.dom && view.dom.contains(focused)) focused.blur();
-        const ctx = viewStateContext();
-        if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus: false })) return;
-        // ProseMirror only scrolls to a selection the DOM already holds, which needs focus.
-        const at = view.domAtPos(sel.from).node;
-        const el = (at.nodeType === 1 ? at : at.parentElement) as Element | null;
-        el?.scrollIntoView?.({ block: 'nearest' });
+      }
+      const ctx = viewStateContext();
+      if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus })) return;
+      if (sel instanceof NodeSelection) {
+        scrollToReveal(view.nodeDOM(sel.from) as Element | null);
         return;
       }
-      view.focus();
-      const ctx = viewStateContext();
-      if (ctx) selectInSurface(ctx, mdFrom, mdTo ?? mdFrom);
+      const at = view.domAtPos(sel.from).node;
+      scrollToReveal((at.nodeType === 1 ? at : at.parentElement) as Element | null, () => view!.coordsAtPos(sel.from));
     },
 
     applyEdits(edits: TextChange[]): boolean {

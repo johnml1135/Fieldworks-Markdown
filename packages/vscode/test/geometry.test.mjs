@@ -89,7 +89,41 @@ const SAMPLE_DOC = [
   '',
 ].join('\n');
 
-function buildHarnessHtml({ editable = true, nativeSource = false } = {}) {
+const filler = (label) => Array.from({ length: 40 }, (_, i) => `${label} paragraph ${i} with a few words in it.`).join('\n\n');
+
+/** Longer than the window, with a target of each kind far from the top. */
+const LONG_DOC = [
+  '---',
+  'fwmd: 1',
+  'vernacular: seh',
+  '---',
+  '',
+  filler('First'),
+  '',
+  '| one | two |',
+  '| --- | --- |',
+  '| plain | cellword |',
+  '',
+  filler('Second'),
+  '',
+  '```{.gloss #ex}',
+  '\\tx-seh   ndi-buku',
+  '\\mb-seh   ndi -buku',
+  '\\ge-en    be  -glossword',
+  "\\ft-en   'It is a book.'",
+  '```',
+  '',
+  filler('Third'),
+  '',
+  '![a picture](missing.png)',
+  '',
+  filler('Fourth'),
+  '',
+  'The last line ends in needle',
+  '',
+].join('\n');
+
+function buildHarnessHtml({ editable = true, nativeSource = false, text = SAMPLE_DOC } = {}) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -119,7 +153,7 @@ function buildHarnessHtml({ editable = true, nativeSource = false } = {}) {
         setTimeout(() => {
           window.postMessage({
             type: 'init',
-            text: ${JSON.stringify(SAMPLE_DOC)},
+            text: ${JSON.stringify(text)},
             editable: ${editable},
             nativeSource: ${nativeSource},
             writingSystems: { ar: { fontSizeScale: 1.2 } },
@@ -311,6 +345,7 @@ let browserWsUrl;
 let editUrl;
 let readonlyUrl;
 let nativeSourceUrl;
+let longUrl;
 
 before(async () => {
   if (skipReason) return;
@@ -326,6 +361,9 @@ before(async () => {
   editUrl = pathToFileURL(editFile).href;
   readonlyUrl = pathToFileURL(roFile).href;
   nativeSourceUrl = pathToFileURL(nsFile).href;
+  const longFile = join(tmpDir, 'long.html');
+  writeFileSync(longFile, buildHarnessHtml({ text: LONG_DOC }));
+  longUrl = pathToFileURL(longFile).href;
   const launched = await launchChrome(chromePath, homeDir);
   chromeProc = launched.proc;
   browserWsUrl = launched.browserWsUrl;
@@ -975,6 +1013,101 @@ test('diagnostics: cSpell suppressed on vernacular span, kept on English prose, 
     `);
     assert.equal(tip.visible, true);
     assert.ok(tip.text.includes('(cSpell)'), `expected tooltip to display (cSpell) source, got: ${tip.text}`);
+  } finally {
+    await close();
+  }
+});
+
+/** Sends `revealRange` as the extension does and reads what is then on screen. */
+async function reveal(page, needle, focus) {
+  const from = LONG_DOC.indexOf(needle);
+  const to = from + needle.length;
+  const result = await page.eval(`
+    ${HELPERS}
+    window.__sent.length = 0;
+    window.postMessage({ type: 'revealRange', from: ${from}, to: ${to}, focus: ${focus} }, '*');
+    await wait(400);
+    const needle = ${JSON.stringify(needle)};
+    const pm = document.querySelector('.fwmd-pm');
+    let target = null;
+    const walker = document.createTreeWalker(pm, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n && !target; n = walker.nextNode()) {
+      const at = n.textContent.indexOf(needle);
+      if (at >= 0) {
+        const range = document.createRange();
+        range.setStart(n, at);
+        range.setEnd(n, at + needle.length);
+        target = range;
+      }
+    }
+    if (needle === 'a picture') target = pm.querySelector('figure, img');
+    const r = target?.getBoundingClientRect();
+    const reports = window.__sent.filter((m) => m.type === 'viewState');
+    const active = document.activeElement;
+    return {
+      top: r?.top,
+      bottom: r?.bottom,
+      toolbar: document.querySelector('.fwmd-toolbar').getBoundingClientRect().bottom,
+      height: innerHeight,
+      scrollY,
+      focusInEditor: pm.contains(active),
+      first: reports.find((m) => m.revealed),
+      last: reports.at(-1),
+      // The report the scroll itself causes, which is what a host waiting for visible ranges gets.
+      scrolled: reports.find((m) => !m.revealed),
+    };
+  `);
+  return { from, to, ...result };
+}
+
+for (const focus of [true, false]) {
+  for (const needle of ['needle', 'cellword', 'glossword', 'a picture', 'Third paragraph 20', 'vernacular']) {
+    test(`revealRange scrolls an editor that never had focus to "${needle}" (focus: ${focus})`, { skip: skipReason }, async () => {
+      const { page, close } = await openPage(browserWsUrl, longUrl, 900, 600);
+      try {
+        // The front matter is at the top: start it from the bottom.
+        if (needle === 'vernacular') await page.eval('scrollTo(0, document.body.scrollHeight);');
+        const r = await reveal(page, needle, focus);
+        if (needle === 'vernacular') assert.equal(r.scrollY, 0, JSON.stringify(r));
+        else assert.ok(r.top >= r.toolbar - 1 && r.bottom <= r.height + 1, `not on screen: ${JSON.stringify(r)}`);
+        if (!focus) assert.equal(r.focusInEditor, false, 'focus moved');
+        // Front matter is selected as a whole.
+        if (needle !== 'vernacular') assert.deepEqual([r.last.anchor, r.last.head], [r.from, r.to]);
+        // Front matter is hidden behind the toolbar, so no visible range holds it.
+        if (needle !== 'vernacular') {
+          assert.ok(
+            r.scrolled?.visible.some((v) => v.from <= r.from && v.to >= r.to),
+            `no visible-ranges report after the scroll: ${JSON.stringify(r)}`,
+          );
+        }
+        if (needle === 'needle') {
+          for (const report of [r.first, r.last]) {
+            assert.ok(report.visible.at(-1).to >= LONG_DOC.trimEnd().length, `last block not visible: ${JSON.stringify(report)}`);
+          }
+        }
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('revealRange from source mode with focus: false leaves the focus where it was', { skip: skipReason }, async () => {
+  const { page, close } = await openPage(browserWsUrl, longUrl, 900, 600);
+  try {
+    await page.eval(`
+      ${HELPERS}
+      [...document.querySelectorAll('.fwmd-toolbar button')].find((b) => b.innerText?.trim() === 'Source').click();
+      await wait(80);
+      const other = document.body.appendChild(document.createElement('input'));
+      other.id = 'elsewhere';
+      other.style.position = 'fixed';
+      other.focus();
+    `);
+    const r = await reveal(page, 'needle', false);
+    assert.equal(await page.eval('return document.activeElement.id;'), 'elsewhere');
+    assert.ok(r.top >= r.toolbar - 1 && r.bottom <= r.height + 1, `not on screen: ${JSON.stringify(r)}`);
+    assert.deepEqual([r.last.anchor, r.last.head], [r.from, r.to]);
   } finally {
     await close();
   }
