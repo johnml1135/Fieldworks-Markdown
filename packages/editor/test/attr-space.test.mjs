@@ -120,9 +120,9 @@ describe('a {...} that marks only a space', () => {
     after('Bonjour {lang=fr}', (e) => assert.ok(!(e.view.state.selection instanceof NodeSelection)));
   });
 
-  test('keeps its place when the paragraph becomes a heading, whose own it then is', () => {
-    const { out, shown } = after('Bonjour {lang=fr}', (e) => (e.end('Bonjour'), e.key('1', { ctrlKey: true, altKey: true, code: 'Digit1' })));
-    assert.equal(out, '# Bonjour {lang=fr}');
+  test('gives a heading its id but not a language its text did not have', () => {
+    const { out, shown } = after('Bonjour {#k lang=fr}', (e) => (e.end('Bonjour'), e.key('1', { ctrlKey: true, altKey: true, code: 'Digit1' })));
+    assert.equal(out, '# Bonjour {#k}');
     assert.equal(shown, 0);
   });
 });

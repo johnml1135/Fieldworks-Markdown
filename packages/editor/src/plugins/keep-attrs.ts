@@ -21,6 +21,7 @@ import {
 } from '../attrs.js';
 import { SourceStep } from '../history-source.js';
 import { APPLY_EDITS_META } from '../meta.js';
+import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */
@@ -395,9 +396,14 @@ function linesAbove(tr: Transaction, nodes: Map<number, PmNode>): void {
 }
 
 /** A pasted copy does not take an id the document keeps outside `replaced`. */
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function withoutTakenIds(slice: Slice, state: EditorState, replaced: { from: number; to: number }): Slice {
+  // a `{...}` that marks only a space holds its id in the text of it
+  const spaceId = (node: PmNode): string | null =>
+    node.type.name === 'attr_space' ? (lineAttrs(String(node.attrs.raw).trim())?.id ?? null) : null;
   const idsOf = (node: PmNode): string[] =>
-    [node, ...node.marks].flatMap((x) => (x.attrs.id ? [String(x.attrs.id)] : []));
+    [...[node, ...node.marks].flatMap((x) => (x.attrs.id ? [String(x.attrs.id)] : [])), ...[spaceId(node) ?? []].flat()];
   let any = false;
   slice.content.descendants((node) => {
     any ||= idsOf(node).length > 0;
@@ -415,7 +421,9 @@ function withoutTakenIds(slice: Slice, state: EditorState, replaced: { from: num
     if (node.isText) return node.mark(marks);
     const children: PmNode[] = [];
     node.forEach((child) => children.push(clean(child)));
-    const attrs = taken.has(node.attrs.id) ? { ...node.attrs, id: null } : node.attrs;
+    const id = spaceId(node);
+    let attrs = taken.has(node.attrs.id) ? { ...node.attrs, id: null } : node.attrs;
+    if (id && taken.has(id)) attrs = { raw: String(node.attrs.raw).replace(new RegExp(`(#|\\bid="?)${escapeRegExp(id)}"? ?`), '') };
     return node.type.create(attrs, children, marks);
   };
   const content: PmNode[] = [];

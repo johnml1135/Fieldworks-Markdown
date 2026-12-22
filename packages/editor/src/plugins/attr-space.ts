@@ -75,13 +75,19 @@ function keepApart(tr: Transaction, change: Change): void {
   if (caret) tr.setSelection(TextSelection.create(tr.doc, at + typed.size));
 }
 
-/** A heading's `{...}` at its end is the heading's own, so it shows as such. */
+/**
+ * A heading takes a `{...}` at its end as its own. Its id and classes go to the heading; its language would
+ * change the language of the heading's text, so that goes.
+ */
 function toHeading(tr: Transaction, pos: number, heading: PmNode): void {
   const last = heading.lastChild!;
   const own = lineAttrs(String(last.attrs.raw).trim());
   const end = pos + heading.nodeSize - 1;
   tr.delete(end - last.nodeSize, end);
-  if (own) tr.setNodeMarkup(pos, undefined, { ...heading.attrs, ...mergeElementAttrs(pickElementAttrs(heading.attrs), own) });
+  if (!own) return;
+  // `.v` and `.a` name a language too
+  const kept = { ...own, lang: null, dir: null, classes: own.classes.filter((c) => c !== 'v' && c !== 'a') };
+  tr.setNodeMarkup(pos, undefined, { ...heading.attrs, ...mergeElementAttrs(pickElementAttrs(heading.attrs), kept) });
 }
 
 function tidy(trs: readonly Transaction[], state: EditorState): Transaction | null {
@@ -118,7 +124,8 @@ function pastSpace(state: EditorState): TextSelection | null {
   const { selection } = state;
   if (!(selection instanceof TextSelection) || !selection.$cursor) return null;
   const { parent, parentOffset } = selection.$cursor;
-  if (!parentOffset) return null;
+  // nothing to leave behind, or the slash menu is taking the key
+  if (!parentOffset || /(^|\s)\/\S*$/.test(parent.textBetween(0, parentOffset))) return null;
   const rest = parent.content.cut(parentOffset);
   let marks = false;
   for (let i = 0; i < rest.childCount; i++) {
@@ -140,11 +147,14 @@ export function attrSpacePlugin(): Plugin {
       return reload ? null : tidy(trs, after);
     },
     props: {
-      handleKeyDown(view, event) {
-        if (event.key !== 'Enter' || !view.editable) return false;
-        const past = pastSpace(view.state);
-        if (past) view.dispatch(view.state.tr.setSelection(past));
-        return false;
+      // ahead of the keymaps, which then act on the moved caret
+      handleDOMEvents: {
+        keydown(view, event) {
+          if (event.key !== 'Enter' || !view.editable) return false;
+          const past = pastSpace(view.state);
+          if (past) view.dispatch(view.state.tr.setSelection(past));
+          return false;
+        },
       },
     },
   });
