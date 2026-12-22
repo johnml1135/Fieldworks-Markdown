@@ -473,10 +473,16 @@ function serializeSpanNodes(
   return out;
 }
 
+/** A footnote reference that starts a line, with up to three spaces before it, and the `:` after it. */
+const COLON_AFTER_NOTE = /((?:^|\n) {0,3}\[\^(?:\\.|[^\\[\]\n])*\]):/g;
+
 function serializeInline(fragment: Fragment, escapeBlockStart: boolean): string {
   const tree = buildSpanTree(breaksOutsideMarks(fragment));
   const normalized = normalizeSpanChildren(tree.children);
-  return serializeSpanNodes(normalized, escapeBlockStart, { value: true });
+  const text = serializeSpanNodes(normalized, escapeBlockStart, { value: true });
+  // A line that starts with `[^a]:` is a definition. Only a reference can be written so: typed text has its
+  // `[` escaped.
+  return escapeBlockStart ? text.replace(COLON_AFTER_NOTE, '$1\\:') : text;
 }
 
 /** Emphasis cannot end or start at a line break, so a break keeps only the marks around both sides. */

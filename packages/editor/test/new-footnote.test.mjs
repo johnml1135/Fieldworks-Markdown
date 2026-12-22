@@ -203,3 +203,69 @@ for (const [where, source] of [
     });
   });
 }
+
+// A reference that comes to start a block, directly before a `:`, must not be written as a definition.
+const DEF = '\n\n[^a]: note\n';
+for (const [where, before] of [
+  ['a paragraph', ''],
+  ['a list item', '- '],
+  ['a quote', '> '],
+  ['a div', '::: x\n'],
+  ['a second line', 'un\\\n'],
+]) {
+  for (const eol of ['\n', '\r\n']) {
+    const end = where === 'a div' ? '\n:::' : '';
+    test(`a reference that starts ${where} before a colon stays a reference (${JSON.stringify(eol)})`, () => {
+      // By Insert footnote.
+      run(`${before}: colon first${end}\n`, ({ view, insert, read }) => {
+        let at = -1;
+        view.state.doc.descendants((node, pos) => {
+          if (at < 0 && node.isText && node.text.includes(':')) at = pos + node.text.indexOf(':');
+        });
+        view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at)));
+        insert();
+        assert.match(read(), /\[\^1\]\\: colon first/);
+      }, eol);
+      // By deleting the words between them.
+      run(`${before}mot[^a]: colon${end}${DEF}`, ({ view, read }) => {
+        let at = -1;
+        view.state.doc.descendants((node, pos) => {
+          if (at < 0 && node.isText && node.text.includes('mot')) at = pos + node.text.indexOf('mot');
+        });
+        view.dispatch(view.state.tr.delete(at, at + 3));
+        assert.match(read(), /\[\^a\]\\: colon/);
+      }, eol);
+      // By putting a reference before the colon, as a paste or drag does, after up to three spaces.
+      for (const indent of ['', '   ']) {
+        run(`${before}: colon${end}${DEF}`, ({ h, view, read }) => {
+          let at = -1;
+          view.state.doc.descendants((node, pos) => {
+            if (at < 0 && node.isText && node.text.includes(':')) at = pos + node.text.indexOf(':');
+          });
+          const { schema } = view.state;
+          const ref = schema.nodes.note_ref.create({ raw: '[^a]' });
+          view.dispatch(view.state.tr.insert(at, indent ? [schema.text(indent), ref] : ref));
+          // The spaces are not read back, as before this change.
+          const text = indent ? h.text() : read();
+          assert.match(text, /\[\^a\]\\: colon/);
+          const blocks = shown(parseFwmd(text).doc).join(' ');
+          assert.match(blocks, /note_ref, ": colon"/);
+          assert.equal(blocks.match(/note_def/g).length, 1);
+        }, eol);
+      }
+    });
+  }
+}
+
+test('a definition the user wrote, and a colon after a reference in mid-line, are left as they are', () => {
+  run(`see[^a]: this${DEF}`, ({ after, type, read }) => {
+    after('this');
+    type('!');
+    assert.equal(read(), `see[^a]: this!${DEF}`);
+  });
+  run(`[^a]\\: typed${DEF}`, ({ after, type, read }) => {
+    after('typed');
+    type('!');
+    assert.equal(read(), `[^a]\\: typed!${DEF}`);
+  });
+});
