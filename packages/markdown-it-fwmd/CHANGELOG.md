@@ -4,7 +4,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
-- Footnotes are read as Pandoc reads them: `[^a]` and `[^a]: ...` show as numbered notes at the end of the page. Before, a one-word note turned the reference into a link and its word disappeared (#74). `^[...]` is still text.
+- Footnotes are read as Pandoc reads them: `[^a]` and `[^a]: ...` show as numbered notes at the end of the page. Before, a one-word note turned the reference into a link and its word disappeared (#74). `^[...]` is still text. A definition may be indented with a tab, and composed and decomposed letters in a label match.
 - `markdown-it-fwmd/runs` gives each note's text, with its language and position, also a note nothing refers to, and also with FWMD off. `readDefinitions` returns footnote labels too (starting with `^`): pass them all to `readBlock`.
 - `check()` checks a note each time it is referenced, as `filters/fwmd.lua` does, and not one that nothing refers to.
 - Spec: R-L0-5 to R-L0-8, R-L1-26 and R-L1-27 on footnotes.

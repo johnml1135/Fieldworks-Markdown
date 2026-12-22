@@ -10,6 +10,10 @@ l0-footnotes:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l0-footnotes-tabs:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l0-plain:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass

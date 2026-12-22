@@ -95,7 +95,7 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 **A piece at a time.** A caller that keeps a file in pieces reads each with `readBlock(piece, { context, offset, divs, definitions, line })`, and gets the runs it would get from the whole file:
 
 - `divs` are the `:::` divs open where the piece starts: `advanceDivs(previousPiece, { context, offset: itsOffset, divs, fence })` returns `{ divs, fence? }`, starting from no divs. `offset` 0 is the start of the file, the only place with front matter.
-- `definitions` are the labels of all link reference and footnote definitions in the file (a footnote's starts with `^`): `readDefinitions(piece, { context, offset, divs, fence })` for each piece. `normalizeLabel` is the matching markdown-it uses.
+- `definitions` are the labels of all link reference and footnote definitions in the file (a footnote's starts with `^`): `readDefinitions(piece, { context, offset, divs, fence })` for each piece. `normalizeLabel` is the matching the reader uses; composed and decomposed footnote labels are one label, so compare labels only through it.
 - `line` is the line number the piece starts on, used only in `diagnostics`. These are the findings of `check()` for the piece, without the rules that need the whole document (duplicate ids, unknown references, empty example groups). A footnote differs: its findings are given once, where it is defined, also when nothing refers to it, while `check()` gives them once for each reference.
 
 **Where you may cut.** At the start of a line that meets all of these:

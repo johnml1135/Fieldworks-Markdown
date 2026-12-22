@@ -4,7 +4,7 @@
 import MarkdownIt from 'markdown-it';
 import { Ctx, DivMeta, fwmdSyntax, readMeta, resolvable, resolveToken, tierTag } from './plugin.js';
 import { applyAttrLines } from './attrs.js';
-import { NoteEnv, noteSyntax } from './notes.js';
+import { NoteEnv, noteKey, noteSyntax } from './notes.js';
 import type { Diagnostic } from './check.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
 import { readGlossTiers } from './gloss-tiers.js';
@@ -140,9 +140,14 @@ function makeParser(fwmd: boolean): Parser {
 const parsers: Parser[] = [];
 const parserFor = (fwmd: boolean): Parser => parsers[+fwmd] || (parsers[+fwmd] = makeParser(fwmd));
 
-/** A link label as markdown-it matches it: the same key for a definition and a reference. */
+/**
+ * A label as it is matched: the same key for a definition and a reference. A footnote's label starts with `^`, and
+ * its composed and decomposed letters are the same.
+ */
 export function normalizeLabel(label: string): string {
-  return parserFor(false).md.utils.normalizeReference(label);
+  const { md } = parserFor(false);
+  const key = md.utils.normalizeReference(label);
+  return key.length > 1 && key.startsWith('^') ? noteKey(md, label) : key;
 }
 
 const hasClass = (t: Token, c: string) => (t.attrGet('class') || '').split(/\s+/).includes(c);
@@ -513,7 +518,7 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
   const references: { [label: string]: { href: string; title: string } } = {};
   const notes: { [label: string]: true } = {};
   for (const label of at.definitions || []) {
-    const key = md.utils.normalizeReference(label);
+    const key = normalizeLabel(label);
     if (key.length > 1 && key.startsWith('^')) notes[key] = true;
     else references[key] = { href: '', title: '' };
   }

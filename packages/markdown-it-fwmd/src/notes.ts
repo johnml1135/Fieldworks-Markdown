@@ -40,8 +40,37 @@ function labelEnd(src: string, at: number, max: number): number {
   return -1;
 }
 
-// `label` starts with `^`; spaces beside it do not count, as in Pandoc.
-const keyOf = (md: MarkdownIt, label: string): string => '^' + md.utils.normalizeReference(label.slice(1));
+/**
+ * The key a definition and a reference share. `label` starts with `^`; spaces beside it do not count, and composed
+ * and decomposed letters are the same, as in Pandoc, which composes its input.
+ */
+export const noteKey = (md: MarkdownIt, label: string): string =>
+  '^' + md.utils.normalizeReference(label.slice(1).normalize('NFC')).normalize('NFC');
+
+// The first line of a note starts after its colon, `indent` columns short of the lines below. Until the returned
+// function is called, getLines() cuts that line as if those columns stood before it: none of them is a character of
+// the source, where the label or a tab would be counted wrongly. A block inside that moves the line's start (a
+// quote) is cut as usual.
+function indentFirstLine(state: StateBlock, line: number, from: number, indent: number): () => void {
+  const read = state.getLines;
+  state.getLines = (begin, end, strip, keepLastLF) => {
+    if (begin !== line || end <= begin || state.bMarks[line] !== from) {
+      return read.call(state, begin, end, strip, keepLastLF);
+    }
+    const last = state.eMarks[line] + (line + 1 < end || keepLastLF ? 1 : 0);
+    let pos = from;
+    let column = indent;
+    for (; pos < last && column < strip; pos++) {
+      const c = state.src.charCodeAt(pos);
+      if (c === 0x09) column += 4 - ((column + state.bsCount[line]) % 4);
+      else if (c === 0x20 || pos - from < state.tShift[line]) column++; // a list marker counts as a space
+      else break;
+    }
+    const first = ' '.repeat(Math.max(0, column - strip)) + state.src.slice(pos, last);
+    return first + read.call(state, begin + 1, end, strip, keepLastLF);
+  };
+  return () => { state.getLines = read; };
+}
 
 function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
@@ -52,34 +81,41 @@ function definitionRule(state: StateBlock, startLine: number, endLine: number, s
   // markdown-it drops whatever is nested past maxNesting, so a deeper definition stays text.
   if (state.level >= (state.md.options as { maxNesting: number }).maxNesting * 0.8) return false;
   if (silent) return true;
-  const label = keyOf(state.md, state.src.slice(start + 1, close));
+  const label = noteKey(state.md, state.src.slice(start + 1, close));
   const env = state.env as NoteEnv;
   (env.fwmdNotes || (env.fwmdNotes = {}))[label] = true;
 
   const after = close + 2;
-  const column = state.sCount[startLine] + after - start;
+  const { blkIndent, listIndent, parentType, tight } = state;
+  const bMark = state.bMarks[startLine];
+  const tShift = state.tShift[startLine];
+  const sCount = state.sCount[startLine];
+  const bsCount = state.bsCount[startLine];
+  // the column of the character after the colon, and of the content
+  const tab = (at: number) => 4 - ((at + bsCount) % 4);
+  let column = sCount;
+  for (let i = start; i < after; i++) column += state.src.charCodeAt(i) === 0x09 ? tab(column) : 1;
   let pos = after;
   let offset = column;
   for (; pos < max; pos++) {
     const c = state.src.charCodeAt(pos);
-    if (c === 0x09) offset += 4 - ((offset + state.bsCount[startLine]) % 4);
+    if (c === 0x09) offset += tab(offset);
     else if (c === 0x20) offset++;
     else break;
   }
 
   // The content starts after the colon, and the lines below belong to it when indented four columns. The first line
-  // is given that indent too: markdown-it counts the characters before `tShift` as columns.
-  const { blkIndent, parentType, tight } = state;
-  const bMark = state.bMarks[startLine];
-  const tShift = state.tShift[startLine];
-  const sCount = state.sCount[startLine];
+  // is moved to that indent, and bsCount with it, so that its tabs keep their width.
   const indent = blkIndent + 4;
-  const from = Math.max(bMark, after - indent);
-  state.bMarks[startLine] = from;
-  state.tShift[startLine] = pos - from;
+  state.bMarks[startLine] = after;
+  state.tShift[startLine] = pos - after;
   state.sCount[startLine] = indent + offset - column;
+  state.bsCount[startLine] = (((column + bsCount - indent) % 4) + 4) % 4;
   state.blkIndent = indent;
+  // a list around the note must not keep a list inside or after it from ending the note's paragraph
+  state.listIndent = -1;
   (state as { parentType: string }).parentType = 'fwmd_note';
+  const restoreLines = indentFirstLine(state, startLine, after, indent);
 
   const open = state.push('fwmd_note_open', 'div', 1);
   open.meta = { label };
@@ -90,10 +126,13 @@ function definitionRule(state: StateBlock, startLine: number, endLine: number, s
   if (last > startLine && state.isEmpty(last)) state.eMarks[last] = state.bMarks[last] + state.tShift[last] + 1;
   state.push('fwmd_note_close', 'div', -1);
 
+  restoreLines();
+  state.bsCount[startLine] = bsCount;
   state.bMarks[startLine] = bMark;
   state.tShift[startLine] = tShift;
   state.sCount[startLine] = sCount;
   state.blkIndent = blkIndent;
+  state.listIndent = listIndent;
   state.parentType = parentType;
   state.tight = tight;
   return true;
@@ -119,7 +158,7 @@ function referenceRule(state: StateInline, silent: boolean): boolean {
   const at = bang ? state.pos + 1 : state.pos;
   const close = labelEnd(state.src, at, state.posMax);
   if (close < 0) return false;
-  const label = keyOf(state.md, state.src.slice(at + 1, close));
+  const label = noteKey(state.md, state.src.slice(at + 1, close));
   if (!Object.prototype.hasOwnProperty.call(notes, label) || owners.get(state.tokens) === label) return false;
   // markdown-it asks this way whether a link's text holds another link, which a note is not: one character, so
   // the `[` and the `]` are counted as a pair
@@ -197,8 +236,18 @@ function copy(Token: TokenType, t: Token, use: number): Token {
   return out;
 }
 
+// The characters in the strings of a value: an attribute list, or what a token keeps in `meta`.
+function lengthOf(value: unknown): number {
+  if (typeof value === 'string') return value.length;
+  if (!value || typeof value !== 'object') return 0;
+  return Object.values(value).reduce((n: number, v) => n + lengthOf(v), 0);
+}
+
+// What a copy of a note can write: its text, and what a token holds beside it (a link's address and title, the
+// attributes of a div, the info of a code block).
 const sizeOf = (tokens: Token[]): number =>
-  tokens.reduce((n, t) => n + 1 + t.content.length + (t.children ? sizeOf(t.children) : 0), 0);
+  tokens.reduce((n, t) => n + 1 + t.content.length + t.info.length + lengthOf(t.attrs) + lengthOf(t.meta) +
+    (t.children ? sizeOf(t.children) : 0), 0);
 
 // The tokens of a paragraph that may be references, in order; `pictures` also looks in a picture's text.
 function referencesOf(inline: Token, pictures: boolean): Token[] {

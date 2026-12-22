@@ -394,10 +394,14 @@ function document(seed) {
   let count = 0;
   const reference = () => {
     const label = 'n' + count++;
-    const indented = (text) => text.split('\n').join('\n    ');
-    notes.push(`[^${label}]: ${indented(para())}` + r.pick([
-      () => '', () => `\n\n    ${word()} ${line()}`, () => '\n\n    {lang=fr}', () => '\n\n    ```\n    ' + word() + '\n    ```',
-      () => `\n\n    ::: {lang=ar}\n    ${word()}\n    :::`, () => `\n\n${indented('    ' + gloss())}`,
+    // tabs and spaces indent and separate alike; a tab may also stand before the definition
+    const pad = r.pick(['    ', '    ', '\t']);
+    const indented = (text) => text.split('\n').join('\n' + pad);
+    const open = r.pick(['', '', '', '-\t', '>\t', `- ${word()}\n\n\t`, '>\t-\t']);
+    const after = r.pick([' ', ' ', '\t', ' \t']);
+    notes.push(`${open}[^${label}]:${after}${indented(para())}` + r.pick([
+      () => '', () => `\n\n${pad}${word()} ${line()}`, () => `\n\n${pad}{lang=fr}`, () => `\n\n${pad}\`\`\`\n${pad}${word()}\n${pad}\`\`\``,
+      () => `\n\n${pad}::: {lang=ar}\n${pad}${word()}\n${pad}:::`, () => `\n\n${indented(pad + gloss())}`,
     ])());
     return `${word()}[^${label}] ${line()}`;
   };
@@ -441,7 +445,7 @@ function document(seed) {
   const eol = (t) => (crlf ? t.replace(/\n/g, '\r\n') : t);
   const src = bom + eol(front + body + '\n');
   // where a block starts after a blank line, at column 0, and not at a list item that may go on an earlier list
-  const item = /^(?:[-*+]|\d+\.) /m;
+  const item = /^(?:[-*+]|\d+\.)[ \t]/m;
   const cuts = starts.filter((at) => !/^[ \t]/.test(body.slice(at)) && !marksWhatFollows(body.slice(0, at)))
     .filter((at) => !(item.exec(body.slice(at))?.index === 0 && item.test(body.slice(0, at)))).map((at) => (bom + eol(front + body.slice(0, at))).length);
   return { src, cuts, r };
