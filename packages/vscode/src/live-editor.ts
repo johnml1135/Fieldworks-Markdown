@@ -32,6 +32,7 @@ const DEBOUNCE_MS = 250;
 const SAVE_FLUSH_TIMEOUT_MS = 1_000;
 const REVEAL_READY_TIMEOUT_MS = 5_000;
 const CODE_ACTION_RESOLVE_COUNT = 50;
+const REVEAL_REPORT_TIMEOUT_MS = 1_000;
 
 function toEditorSeverity(severity: vscode.DiagnosticSeverity): EditorDiagnostic['severity'] {
   switch (severity) {
@@ -80,6 +81,7 @@ function extractCodeActions(
 ): { actions: EditorCodeAction[]; pending: Map<string, PendingCodeAction> } {
   const actions: EditorCodeAction[] = [];
   const pending = new Map<string, PendingCodeAction>();
+  const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
   for (const item of items) {
     const plain = typeof item.command === 'string';
     const action = plain ? undefined : (item as vscode.CodeAction);
@@ -90,11 +92,12 @@ function extractCodeActions(
     const edits: TextChange[] = textEdits.map((te) => ({
       from: document.offsetAt(te.range.start),
       to: document.offsetAt(te.range.end),
-      insert: te.newText,
+      // The webview splices this as it is, and VS Code would rewrite any other line ending on apply.
+      insert: te.newText.replace(/\r\n|\r|\n/g, eol),
     }));
     // Leave only what the webview does not apply. `undefined` removes this document's text edits.
     if (textEdits.length > 0) edit?.set(document.uri, undefined as unknown as vscode.TextEdit[]);
-    const rest = edit && edit.size > 0 ? edit : undefined;
+    const rest = edit && hasEdits(edit) ? edit : undefined;
     if (edits.length === 0 && !rest && !command) continue;
     const id = rest || command ? String(nextCodeActionId++) : undefined;
     if (id) pending.set(id, { title: item.title, edit: rest, command });
@@ -108,8 +111,19 @@ function extractCodeActions(
   return { actions, pending };
 }
 
+/** `size` counts text edits only, so a create, rename or delete shows only in the host's own entry list. */
+function hasEdits(edit: vscode.WorkspaceEdit): boolean {
+  const all = (edit as unknown as { _allEntries?: () => unknown[] })._allEntries?.();
+  return all ? all.length > 0 : edit.size > 0;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Notifications render `[text](command:...)` as a link; provider text must not. */
+function showError(message: string): void {
+  void vscode.window.showErrorMessage(message.replace(/\]\(/g, '] ('));
 }
 
 /** Moves an offset across one document change, the way an editor moves its caret. */
@@ -195,6 +209,8 @@ class LiveSession {
   #debounceTimer: ReturnType<typeof setTimeout> | undefined;
   #applyQueue: Promise<void> = Promise.resolve();
   #codeActions = new Map<string, PendingCodeAction>();
+  #codeActionRequests = 0;
+  #revealWaiters: (() => void)[] = [];
   #readyWaiters: (() => void)[] = [];
   #reported: (ViewOffsets & { version: number }) | undefined;
   #offsets: ViewOffsets | undefined;
@@ -382,6 +398,7 @@ class LiveSession {
       case 'codeActionsRequest': {
         let actions: EditorCodeAction[] = [];
         this.#codeActions = new Map();
+        const request = ++this.#codeActionRequests;
         try {
           // The providers read the document, so it must hold the text the offsets were measured on.
           await this.#applyPendingEdits();
@@ -399,7 +416,8 @@ class LiveSession {
             )) ?? [];
           const extracted = extractCodeActions(raw, this.document);
           actions = extracted.actions;
-          this.#codeActions = extracted.pending;
+          // A slower earlier reply must not replace the ids of the menu now shown.
+          if (request === this.#codeActionRequests) this.#codeActions = extracted.pending;
         } catch {
           actions = [];
         }
@@ -416,6 +434,7 @@ class LiveSession {
         this.#reported = msg;
         if (msg.flush) await this.#applyPendingEdits();
         this.#publishView();
+        if (msg.revealed) this.#endRevealWaits();
         break;
       }
 
@@ -424,7 +443,7 @@ class LiveSession {
         try {
           result = await this.deps.pickerRegistry.resolve(msg.request, { documentUri: this.uriKey });
         } catch (error) {
-          void vscode.window.showErrorMessage(errorMessage(error));
+          showError(errorMessage(error));
         }
         this.post({ type: 'pickerReply', id: msg.id, result });
         break;
@@ -464,7 +483,7 @@ class LiveSession {
       }
 
       case 'versionSync': {
-        this.#sync.syncWebviewVersion(msg.version);
+        this.#sync.syncWebviewVersion(msg.version, msg.remounted);
         this.sendDiagnostics();
         this.#publishView();
         break;
@@ -533,18 +552,35 @@ class LiveSession {
     if (!(await this.whenReady(REVEAL_READY_TIMEOUT_MS))) return false;
     await this.#applyPendingEdits();
     const valid = this.document.validateRange(range);
+    const reported = this.#waitForRevealReport();
     this.revealRange(this.document.offsetAt(valid.start), this.document.offsetAt(valid.end), preserveFocus);
+    await reported;
     return true;
+  }
+
+  #waitForRevealReport(): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, REVEAL_REPORT_TIMEOUT_MS);
+      this.#revealWaiters.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  }
+
+  #endRevealWaits(): void {
+    for (const done of this.#revealWaiters.splice(0)) done();
   }
 
   async #runCodeAction(id: string): Promise<void> {
     const action = this.#codeActions.get(id);
     if (!action) return;
-    const fail = (why: string) => void vscode.window.showErrorMessage(`${action.title}: ${why}`);
+    const fail = (why: string) => showError(`${action.title}: ${why}`);
     try {
-      const expected = this.#sync.webviewText;
+      // Typing during the apply is applied too, so only text that was thrown away means the edit is missing.
+      const discards = this.#sync.discards;
       await this.#applyPendingEdits();
-      if (this.document.getText() !== expected) {
+      if (this.#sync.discards !== discards) {
         fail('the edit did not reach the document.');
         return;
       }
@@ -586,6 +622,7 @@ class LiveSession {
     if (this.disposed) return;
     clearTimeout(this.#debounceTimer);
     this.#debounceTimer = undefined;
+    this.#endRevealWaits();
     if (this.#sync.dispose()) {
       void this.#applyPendingEdits();
     }

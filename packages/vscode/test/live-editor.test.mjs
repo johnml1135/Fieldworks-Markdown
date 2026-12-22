@@ -304,3 +304,160 @@ test('a right click publishes the caret without waiting for the typing debounce'
   assert.equal(doc.getText(), 'hello!\nworld\n');
   assert.deepEqual(pos(take().find((e) => e[0] === 'selection')[1].selection.active), [0, 6]);
 });
+
+test('a failed applyEdit runs nothing and publishes no caret from the rejected text', async () => {
+  const h = await quickFixes(() => [{ title: 'Add', command: { title: 'Add', command: 'vern.add' } }]);
+  const ran = [];
+  h.commands.set('vern.add', () => ran.push(1));
+  h.take();
+  h.faults.rejectApply = true;
+  const text = 'helo and much more\nworld\n';
+  h.panel.send({ type: 'change', text, changes: [{ from: 4, to: 4, insert: ' and much more' }], version: 1 });
+  h.panel.send(report(1, 18));
+  h.panel.send({ type: 'runCodeAction', id: h.actions[0].id });
+  await sleep(300);
+  assert.deepEqual(ran, []);
+  assert.deepEqual(h.log.errors, ['Add: the edit did not reach the document.']);
+  assert.deepEqual(h.take(), []);
+  assert.deepEqual(pos(h.provider.getActiveLiveEditor().selection.active), [0, 0]);
+});
+
+test('a multi-line quick fix on a CRLF file reaches the document and runs its command', async () => {
+  const h = await loaded('helo\r\n');
+  h.commands.set('vscode.executeCodeActionProvider', () => [
+    { title: 'Both', edit: textEdit(h, h.doc.uri, 0, 4, 'hello\n\nmore'), command: { title: 'Both', command: 'vern.after' } },
+  ]);
+  const ran = [];
+  h.commands.set('vern.after', () => ran.push(1));
+  h.panel.send({ type: 'codeActionsRequest', id: 1, from: 0, to: 4 });
+  await settle();
+  const action = h.panel.posted.find((m) => m.type === 'codeActionsReply').actions[0];
+  // The webview splices the edit's text as it is.
+  const [{ from, to, insert }] = action.edits;
+  const text = h.doc.getText().slice(0, from) + insert + h.doc.getText().slice(to);
+  h.panel.send({ type: 'change', text, changes: action.edits, version: 1 });
+  h.panel.send({ type: 'runCodeAction', id: action.id });
+  await settle();
+  assert.equal(h.doc.getText(), 'hello\r\n\r\nmore\r\n');
+  assert.deepEqual(h.log.errors, []);
+  assert.deepEqual(ran, [1]);
+});
+
+test('typing while a quick fix applies neither fails it nor skips its command', async () => {
+  const h = await quickFixes(() => [{ title: 'Ignore', command: 'vern.ignore' }]);
+  const ran = [];
+  h.commands.set('vern.ignore', () => ran.push(1));
+  const apply = h.vscode.workspace.applyEdit;
+  h.vscode.workspace.applyEdit = (edit) => {
+    h.vscode.workspace.applyEdit = apply;
+    h.panel.send({ type: 'change', text: 'hello x world\n', changes: [{ from: 5, to: 5, insert: ' x' }], version: 2 });
+    return apply(edit);
+  };
+  h.panel.send({ type: 'change', text: 'hello world\n', changes: [{ from: 3, to: 3, insert: 'l' }], version: 1 });
+  h.panel.send({ type: 'runCodeAction', id: h.actions[0].id });
+  await settle();
+  assert.deepEqual(h.log.errors, []);
+  assert.deepEqual(ran, [1]);
+});
+
+test('a slow earlier code action reply does not take over the newer menu', async () => {
+  const h = await loaded('helo world\n');
+  let release;
+  let calls = 0;
+  h.commands.set('vscode.executeCodeActionProvider', () => {
+    const n = ++calls;
+    const list = [{ title: `c${n}`, command: `vern.c${n}` }];
+    return n === 1 ? new Promise((resolve) => (release = () => resolve(list))) : list;
+  });
+  const ran = [];
+  h.commands.set('vern.c2', () => ran.push(2));
+  h.panel.send({ type: 'codeActionsRequest', id: 1, from: 0, to: 4 });
+  await settle();
+  h.panel.send({ type: 'codeActionsRequest', id: 2, from: 0, to: 4 });
+  await settle();
+  release();
+  await settle();
+  const second = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 2);
+  h.panel.send({ type: 'runCodeAction', id: second.actions[0].id });
+  await settle();
+  assert.deepEqual(ran, [2]);
+});
+
+test('a quick fix whose edit only creates a file is listed and applied before its command', async () => {
+  const h = await quickFixes((h) => {
+    const edit = new h.vscode.WorkspaceEdit();
+    edit.createFile(h.vscode.Uri.file('/words.txt'));
+    return [{ title: 'Create', edit, command: { title: 'Create', command: 'vern.after' } }];
+  });
+  const seen = [];
+  h.commands.set('vern.after', () => seen.push(h.log.fileOperations.length));
+  h.panel.send({ type: 'runCodeAction', id: h.actions[0].id });
+  await settle();
+  assert.deepEqual(seen, [1]);
+  assert.deepEqual(h.log.errors, []);
+});
+
+test('a text-only fix leaves no empty edit for the host to apply', async () => {
+  const h = await quickFixes((h) => [
+    { title: 'Fix', edit: textEdit(h, h.vscode.Uri.file('/a.fw.md'), 0, 4, 'hello'), command: { title: 'F', command: 'vern.f' } },
+  ]);
+  const ran = [];
+  h.commands.set('vern.f', () => ran.push(1));
+  h.panel.send({ type: 'change', text: 'hello world\n', changes: h.actions[0].edits, version: 1 });
+  h.panel.send({ type: 'runCodeAction', id: h.actions[0].id });
+  await settle();
+  assert.deepEqual(h.log.errors, []);
+  assert.deepEqual(ran, [1]);
+});
+
+test('a report from a webview that is still one outside edit behind is dropped', async () => {
+  const h = await loaded('abc\ndef\n');
+  h.doc.edit([{ from: 0, to: 0, insert: '1\n' }]);
+  h.doc.edit([{ from: 0, to: 0, insert: '2\n2\n2\n' }]);
+  h.take();
+  h.panel.send({ type: 'versionSync', version: 1 });
+  h.panel.send(report(1, 6));
+  await settle();
+  assert.deepEqual(h.take(), []);
+  h.panel.send({ type: 'versionSync', version: 2 });
+  h.panel.send(report(2, 14));
+  await settle();
+  const selection = h.take().find((e) => e[0] === 'selection');
+  assert.deepEqual(pos(selection[1].selection.active), [5, 2]);
+});
+
+test('a rebuilt webview that counts from zero again is followed', async () => {
+  const { panel, take } = await loaded();
+  panel.send({ type: 'change', text: 'hello!\nworld\n', changes: [{ from: 5, to: 5, insert: '!' }], version: 1 });
+  await sleep(300);
+  take();
+  panel.send({ type: 'versionSync', version: 0, remounted: true });
+  panel.send(report(0, 2));
+  await settle();
+  assert.deepEqual(pos(take().find((e) => e[0] === 'selection')[1].selection.active), [0, 2]);
+});
+
+test('revealRange resolves once the new selection has been published', async () => {
+  const { doc, panel, provider, vscode } = await loaded();
+  const { Range, Position } = vscode;
+  let done = false;
+  const revealed = provider
+    .revealRange(doc.uri, new Range(new Position(1, 0), new Position(1, 5)))
+    .then(() => (done = true));
+  await settle();
+  assert.equal(done, false);
+  panel.send({ ...report(0, 6, 11), revealed: true });
+  await revealed;
+  assert.deepEqual(pos(provider.getActiveLiveEditor().selection.active), [1, 5]);
+});
+
+test('provider error text cannot become a link in a notification', async () => {
+  const h = await quickFixes(() => [{ title: '[t](command:a)', command: 'vern.details' }]);
+  h.commands.set('vern.details', () => {
+    throw new Error('see [here](command:workbench.action.reloadWindow)');
+  });
+  h.panel.send({ type: 'runCodeAction', id: h.actions[0].id });
+  await settle();
+  assert.equal(h.log.errors.length, 1);
+  assert.doesNotMatch(h.log.errors[0], /\]\(/);
+});

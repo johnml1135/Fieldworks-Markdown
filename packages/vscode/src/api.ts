@@ -89,7 +89,9 @@ export interface FwmdApi {
   readonly onDidChangeLiveEditorVisibleRanges: vscode.Event<LiveEditor>;
   /**
    * Selects and scrolls to `range` in the active (or most recently active) Rich editor showing `uri`, waiting
-   * a few seconds for a panel that is still loading. False when no Rich editor shows this file.
+   * a few seconds for a panel that is still loading. False when no Rich editor shows this file. Resolves once
+   * the editor has reported the new selection, so `getActiveLiveEditor()` shows it; after a second without a
+   * report it resolves anyway.
    */
   revealRange(uri: vscode.Uri, range: vscode.Range, options?: RevealRangeOptions): Promise<boolean>;
 }
