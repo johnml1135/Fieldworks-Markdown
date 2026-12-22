@@ -168,3 +168,23 @@ describe('a pasted copy does not repeat an id', () => {
     });
   }
 });
+
+describe('removing a {...} line above an indented block leaves what the block says', () => {
+  const removeLine = (e) => {
+    let line = null;
+    e.view.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'attr_line') line = [pos, pos + node.nodeSize];
+    });
+    e.view.dispatch(e.view.state.tr.delete(...line));
+  };
+  for (const [name, block, expected] of [
+    ['an indented fence', '  ```\n  x\n    y\n  ```', '```\nx\n  y\n```'],
+    ['a fence indented less than its code', '  ~~~\n x\n    y\n  ~~~', '~~~\nx\n  y\n~~~'],
+    ['an indented list', '  * b\n\n    c', '* b\n\n  c'],
+  ]) {
+    test(name, () => {
+      const { out } = after(`- a\n\n{lang=fr}\n\n${block}`, removeLine);
+      assert.ok(out.endsWith(expected), JSON.stringify(out));
+    });
+  }
+});
