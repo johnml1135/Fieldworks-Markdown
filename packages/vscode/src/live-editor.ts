@@ -9,6 +9,7 @@ import type {
   WritingSystemOverride,
 } from '@fwmd/editor';
 import * as vscode from 'vscode';
+import { notify } from './notify.js';
 import type { LiveEditor, RevealRangeOptions } from './api.js';
 import {
   FWMD_LIVE_MARKDOWN_VIEW_TYPE,
@@ -119,11 +120,6 @@ function hasEdits(edit: vscode.WorkspaceEdit): boolean {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/** Notifications render `[text](command:...)` as a link; provider text must not. */
-function showError(message: string): void {
-  void vscode.window.showErrorMessage(message.replace(/\]\(/g, '] ('));
 }
 
 /** Moves an offset across one document change, the way an editor moves its caret. */
@@ -366,7 +362,7 @@ class LiveSession {
         this.#rewrittenTexts.add(msg.after);
         if (!goingOn && !this.#warnedRewrites.has(key)) {
           this.#warnedRewrites.add(key);
-          void vscode.window.showWarningMessage(`FWMD: ${msg.message}`);
+          notify('warning', `FWMD: ${msg.message}`);
         }
         break;
       }
@@ -458,7 +454,7 @@ class LiveSession {
         try {
           result = await this.deps.pickerRegistry.resolve(msg.request, { documentUri: this.uriKey });
         } catch (error) {
-          showError(errorMessage(error));
+          notify('error', errorMessage(error));
         }
         this.post({ type: 'pickerReply', id: msg.id, result });
         break;
@@ -590,7 +586,7 @@ class LiveSession {
   async #runCodeAction(id: string): Promise<void> {
     const action = this.#codeActions.get(id);
     if (!action) return;
-    const fail = (why: string) => showError(`${action.title}: ${why}`);
+    const fail = (why: string) => notify('error', `${action.title}: ${why}`);
     try {
       // Typing during the apply is applied too, so only text that was thrown away means the edit is missing.
       const discards = this.#sync.discards;

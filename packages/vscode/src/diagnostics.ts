@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import * as vscode from 'vscode';
+import { notify } from './notify.js';
 import { FwmdCheckClient } from './check-client.js';
 import { MaxWaitDebouncer } from './debounce-max-wait.js';
 import type { Diagnostic } from './check-protocol.js';
@@ -160,7 +161,7 @@ export class FwmdDiagnostics implements vscode.Disposable {
   #notifyFailure(message: string): void {
     if (this.#warnedFailure) return;
     this.#warnedFailure = true;
-    void vscode.window.showWarningMessage(`FWMD checker failed: ${message}`);
+    notify('warning', `FWMD checker failed: ${message}`);
   }
 
   #clear(document: vscode.TextDocument): void {
