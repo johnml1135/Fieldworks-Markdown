@@ -334,7 +334,8 @@ const letters = (result) => {
   return out;
 };
 
-const SEEDS = Number(process.env.FWMD_RUNS_SEEDS || 600);
+// A few seconds by default. For a long run set FWMD_RUNS_SEEDS, for example to 20000, and use a background class.
+const SEEDS = Number(process.env.FWMD_RUNS_SEEDS || 200);
 const sorted = (map) => [...map].sort();
 
 test(`random documents: positions are sound, and text and languages are the renderer's`, () => {
