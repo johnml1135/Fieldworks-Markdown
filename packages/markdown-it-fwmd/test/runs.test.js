@@ -296,8 +296,10 @@ function document(seed) {
   const crlf = r(3) === 0;
   const eol = (t) => (crlf ? t.replace(/\n/g, '\r\n') : t);
   const src = bom + eol(front + body + '\n');
-  // where a block starts after a blank line, at column 0
-  const cuts = starts.filter((at) => !/^[ \t{]/.test(body.slice(at))).map((at) => (bom + eol(front + body.slice(0, at))).length);
+  // where a block starts after a blank line, at column 0, and not at a list item that may go on an earlier list
+  const item = /^(?:[-*+]|\d+\.) /m;
+  const cuts = starts.filter((at) => !/^[ \t{]/.test(body.slice(at)))
+    .filter((at) => !(item.exec(body.slice(at))?.index === 0 && item.test(body.slice(0, at)))).map((at) => (bom + eol(front + body.slice(0, at))).length);
   return { src, cuts, r };
 }
 

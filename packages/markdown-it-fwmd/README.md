@@ -95,6 +95,7 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 - it is not blank, and does not start with a space, a tab or `{` (an indented line may continue a list, and a `{...}` line gives attributes to the list or table above it);
 - it is not inside a fenced code block, gloss blocks included, so `advanceDivs` returned no `fence` for the text before it;
 - it is not inside the front matter, or an HTML block that may hold blank lines (`<!--`, `<pre>`, `<script>`, `<style>`, `<textarea>`, `<?`, `<!`);
+- it is not between the items of one list, because the whole list decides whether it is loose, and so where a `{...}` in an item goes;
 - it is not inside a list or quote that a later line of only `{...}` gives attributes to.
 
 `advanceDivs` alone may be given any whole lines, for example to pass over a long code block in steps: hand the returned `fence` back with the next lines. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text.

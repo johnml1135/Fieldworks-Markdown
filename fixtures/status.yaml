@@ -440,3 +440,11 @@ l1-yaml-ws-list:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: untested
+l0-source-positions:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-crlf:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
