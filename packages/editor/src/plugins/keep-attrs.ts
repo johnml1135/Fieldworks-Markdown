@@ -4,7 +4,7 @@
  * its attributes on the block that held its text; an id that was copied stays on one part; and
  * removing bold (or italic, strikethrough, code, a link) leaves its attributes on a span.
  * A list, table or rule that arrives with attributes, as from the clipboard, gets them on a `{...}` line
- * above it, which is where the file says them.
+ * above it, which is where the file says them. Such a line follows its block (`follow-lines.ts`).
  */
 import { Fragment, Slice, type Mark, type Node as PmNode } from 'prosemirror-model';
 import { isHistoryTransaction } from 'prosemirror-history';

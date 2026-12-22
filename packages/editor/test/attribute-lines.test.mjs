@@ -550,8 +550,24 @@ describe('a {...} line follows the block it marks (#97)', () => {
       },
       `{#k}\n# un\n\nfin\n\n# un`,
     ],
+    [
+      'a selection across a marked paragraph copied',
+      `aa bb\n\n${L}\ncc dd\n\nfin`,
+      (e) => {
+        e.select(e.at('bb'), e.at('dd') + 2);
+        const clip = e.copy();
+        e.end('fin');
+        e.paste(clip);
+      },
+      `aa bb\n\n${L}\ncc dd\n\nfinbb\n\n${F}\n\ncc dd`,
+    ],
   ];
   for (const [name, source, act, expected] of cases) {
     test(name, () => follows(source, act, expected));
   }
+
+  test('Backspace after Enter at the start of a marked block takes the empty paragraph away', () => {
+    const text = after(`aa\n\n${L}\n# un`, (e) => (e.start('un'), e.key('Enter'), e.key('Backspace'), e.type('un', 2, '!')));
+    assert.equal(text, `aa\n\n${L}\n# un!`);
+  });
 });

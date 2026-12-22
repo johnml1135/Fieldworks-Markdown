@@ -144,7 +144,10 @@ function sequence(seed, sources) {
       if (got !== meaning(next)) assert.equal(got, canonical(next), 'the text says what is shown');
 
       // Taking a line away on purpose takes the language it said.
-      const lineTaken = name === 'removeBlock' && doc.content.content.some((n) => n.type.name === 'attr_line' && !next.content.content.includes(n));
+      const lineTaken = doc.content.content.some(
+        (n, i, all) =>
+          n.type.name === 'attr_line' && !next.content.content.includes(n) && next.content.content.includes(all.slice(i + 1).find((b) => !isBlank(b) && b.type.name !== 'attr_line')),
+      );
       if (KEEPS_LANGUAGES.has(name) && !lineTaken) {
         const had = languages(doc);
         for (const [word, now] of languages(next)) {
