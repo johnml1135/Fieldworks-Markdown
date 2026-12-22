@@ -217,6 +217,37 @@ function buildFwmdInputRules() {
   });
 }
 
+/**
+ * Enter in a footnote definition, which is edited as its source: the new line starts with the note's indent, so
+ * that what the screen shows in the note is in it in the file. Enter on an empty last line leaves the note.
+ */
+const enterInNote: Command = (state, dispatch) => {
+  const { $from, $to, empty } = state.selection;
+  if ($from.parent.type !== fwmdSchema.nodes.note_def || !$from.sameParent($to)) return false;
+  const text = $from.parent.textContent;
+  const marker = /^\[\^(?:\\.|[^\\\]\n])*\]:/.exec(text)?.[0].length ?? 0;
+  const kept = text.replace(/(\n[ \t]*)+$/, '');
+  const leaving = empty && $from.parentOffset === text.length && kept !== text;
+  let tr = state.tr;
+  if (leaving || $from.parentOffset < marker) {
+    // Before the `[^label]:` that opens it there is room for a paragraph above; inside it, for nothing.
+    if (!leaving && (!empty || $from.parentOffset)) return true;
+    const paragraph = fwmdSchema.nodes.paragraph.create();
+    if (leaving) {
+      tr = tr.delete($from.start() + kept.length, $from.end());
+      const after = tr.mapping.map($from.after());
+      tr = tr.insert(after, paragraph).setSelection(TextSelection.create(tr.doc, after + 1));
+    } else {
+      tr = tr.insert($from.before(), paragraph);
+    }
+  } else {
+    const lead = /^[ \t]*/.exec(text.slice(0, $from.parentOffset).split('\n').pop()!)![0];
+    tr = tr.insertText('\n' + (/^(?:\t| {4})/.test(lead) ? lead : '    '));
+  }
+  dispatch?.(tr.scrollIntoView());
+  return true;
+};
+
 function buildFwmdKeymap() {
   const enter = chainCommands(splitListItem(fwmdSchema.nodes.list_item), baseKeymap.Enter);
   // A `#` heading is one line, so there Shift+Enter does what Enter does.
@@ -245,7 +276,7 @@ function buildFwmdKeymap() {
     'Mod-Alt-4': setHeading(4),
     'Mod-Shift-8': toggleBulletList(),
     'Mod-Shift-9': toggleOrderedList(),
-    Enter: splitListItem(fwmdSchema.nodes.list_item),
+    Enter: chainCommands(enterInNote, splitListItem(fwmdSchema.nodes.list_item)),
     'Shift-Enter': hardBreakCmd,
     Tab: chainCommands(goToNextCell(1), sinkListItem(fwmdSchema.nodes.list_item)),
     'Shift-Tab': chainCommands(goToNextCell(-1), liftListItem(fwmdSchema.nodes.list_item)),

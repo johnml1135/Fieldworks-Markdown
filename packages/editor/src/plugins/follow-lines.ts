@@ -291,7 +291,9 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
     // the line said, for the text typed next.
     if (here && !found.length && left && !left.content.size) {
       marked ??= new Set(markedBlocks(before).map((m) => m.pos));
-      if (marked.has(o.block)) {
+      // The paragraph of a tight list item takes nothing from its line, but the text typed next is given what
+      // the line says all the same, on a span.
+      if (marked.has(o.block) || after.resolve(line.pos).parent.type.name === 'list_item') {
         emptied.push({ line: line.pos, block: block.pos, attrs: o.attrs });
         continue;
       }

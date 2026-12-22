@@ -2,6 +2,8 @@
 // whatever is edited around them (#98).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { normalizeLabel } from 'markdown-it-fwmd/runs';
+import { closeHistory, undo } from 'prosemirror-history';
 import { TextSelection } from 'prosemirror-state';
 import { open } from './_operate.mjs';
 
@@ -77,7 +79,6 @@ for (const [name, source] of Object.entries({
   'in a list item': '- mot[^a]\n\n  [^a]: note\n\n      seconde\n- fin\n',
   'in a div': '::: {lang=fr}\nmot[^a]\n\n[^a]: note\n:::\n',
   'straight under a paragraph': 'mot[^a]\n[^a]: note\n',
-  'with no definition': 'mot[^a] fin\n',
   'with attributes on the reference': 'mot[^a]{lang=fr} fin\n\n[^a]: note\n',
   'in a heading and a table': '# mot[^a]\n\n| mot[^a] |\n|---|\n| x[^b c] |\n\n[^a]: n\n[^b c]: m\n',
 })) {
@@ -109,4 +110,79 @@ test('a {...} line above a definition marks nothing, and deleting the definition
     h.view.dispatch(h.view.state.tr.delete(pos, pos + h.view.state.doc.nodeAt(pos).nodeSize));
   });
   assert.match(out.text, /^\{lang=fr\}\n/);
+});
+
+test('a [^...] with no definition is text that can be edited, and gets no escapes', () => {
+  const source = 'x regex [^abc]+ and [^0-9] y\n\n> q [^abc] *r*\n';
+  const out = inside(source, typed('abc'));
+  assert.deepEqual(out, { text: source.replace('abc', 'aQbc'), notes: [] });
+});
+
+test('labels are matched as markdown-it-fwmd matches them, composed and decomposed letters alike', () => {
+  for (const [ref, def] of [['\u00e9', 'e\u0301'], ['e\u0301', '\u00e9'], ['A  b', 'a b'], [' a ', 'A'], ['a', 'b']]) {
+    const source = `mot[^${ref}] fin\n\n[^${def}]: n\n`;
+    const read = inside(source, () => {}).notes.includes(`[^${ref}]`);
+    assert.equal(read, normalizeLabel(`^${ref}`) === normalizeLabel(`^${def}`), JSON.stringify([ref, def]));
+  }
+});
+
+test('references keep their text when their definition is deleted or relabelled, and Undo is exact', () => {
+  const source = 'a[^n] b\n\n[^n]: note\n\nfin\n';
+  const acts = {
+    deleted: (h) => {
+      const start = h.view.state.doc.child(0).nodeSize;
+      h.view.dispatch(h.view.state.tr.delete(start, start + h.view.state.doc.child(1).nodeSize));
+    },
+    relabelled: (h) => h.view.dispatch(h.view.state.tr.insertText('m', at(h, '[^n]:') + 2)),
+  };
+  for (const [name, act] of Object.entries(acts)) {
+    inside(source, (h) => {
+      h.view.dispatch(closeHistory(h.view.state.tr));
+      act(h);
+      typed('b')(h);
+      assert.ok(h.text().startsWith('a[^n] bQ\n'), `${name}: ${JSON.stringify(h.text())}`);
+      while (h.text() !== source && undo(h.view.state, h.view.dispatch));
+      assert.equal(h.text(), source, name);
+    });
+  }
+});
+
+/** Enter `times` times at `offset` in the definition that holds `word`, then `text` typed. */
+const enter = (word, offset, times, text) => (h) => {
+  h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, at(h, word) + offset)));
+  for (let i = 0; i < times; i++) h.pressKey(h.pmEl(), 'Enter');
+  if (text) h.view.dispatch(h.view.state.tr.insertText(text));
+};
+
+test('a new line in a definition is in the note in the file, and Enter on an empty last line leaves it', () => {
+  const source = 'x[^a]\n\n[^a]: note a\n\nlast\n';
+  const one = inside(source, enter('note a', 6, 1, 'more'));
+  assert.equal(one.text, source.replace('note a', 'note a\n    more'));
+  assert.deepEqual(one.notes, ['[^a]', '[^a]: note a\n    more']);
+  const two = inside(source, enter('note a', 6, 2, 'more'));
+  assert.equal(two.text, source.replace('note a', 'note a\n\nmore'));
+  assert.deepEqual(two.notes, ['[^a]', '[^a]: note a']);
+  const middle = inside(source, enter('note a', 4, 2, 'Q'));
+  assert.equal(middle.text, source.replace('note a', 'note\n    \n    Q a'));
+  // at the marker: nothing inside it, and nothing written before it
+  for (const offset of [0, 3]) assert.equal(inside(source, enter('[^a]:', offset, 1)).text, source);
+});
+
+test('Enter in a definition in a quote stays in the quote', () => {
+  const source = 'x[^a]\n\n> [^a]: note a\n\nlast\n';
+  const out = inside(source, enter('note a', 6, 1, 'more'));
+  assert.equal(out.text, source.replace('note a', 'note a\n>     more'));
+});
+
+test('the plain text of a copy holds the references and other source, and pastes into code as written', () => {
+  const source = 'alpha[^a] beta<br> ![pic](p.png)\n\n```\ncode here\n```\n\n[^a]: note a\n';
+  const out = inside(source, (h) => {
+    const { view } = h;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, view.state.doc.child(0).nodeSize - 1)));
+    const { text } = view.serializeForClipboard(view.state.selection.content());
+    assert.equal(text, 'alpha[^a] beta<br> ![pic](p.png)');
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at(h, 'here'))));
+    view.pasteText(text, new view.dom.ownerDocument.defaultView.Event('paste'));
+  });
+  assert.ok(out.text.includes('code alpha[^a] beta<br> ![pic](p.png)here'), out.text);
 });

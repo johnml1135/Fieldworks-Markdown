@@ -416,6 +416,8 @@ const nodes: Record<string, NodeSpec> = {
     group: 'inline',
     inline: true,
     atom: true,
+    // What is copied as plain text, and what textContent holds.
+    leafText: (node) => String(node.attrs.raw),
     attrs: {
       raw: { default: '' },
     },
@@ -439,6 +441,8 @@ const nodes: Record<string, NodeSpec> = {
     group: 'inline',
     inline: true,
     atom: true,
+    // What is copied as plain text, and what textContent holds.
+    leafText: (node) => String(node.attrs.raw),
     attrs: {
       raw: { default: '' },
     },
@@ -455,6 +459,8 @@ const nodes: Record<string, NodeSpec> = {
     group: 'inline',
     inline: true,
     atom: true,
+    // What is copied as plain text, and what textContent holds.
+    leafText: (node) => String(node.attrs.raw),
     attrs: {
       raw: { default: '' },
     },
@@ -470,6 +476,7 @@ const nodes: Record<string, NodeSpec> = {
     group: 'inline',
     inline: true,
     atom: true,
+    leafText: (node) => `![${String(node.attrs.alt ?? '')}](${String(node.attrs.src ?? '')})`,
     draggable: true,
     attrs: {
       src: { default: '' },

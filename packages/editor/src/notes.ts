@@ -22,8 +22,10 @@ function labelEnd(src: string, at: number, max: number): number {
 }
 
 // Defined labels are kept with the link reference definitions, so that a piece of a document can be read with
-// them. A link label cannot hold a line break, so these never answer to a link.
-const keyOf = (md: MarkdownIt, label: string): string => '\n^' + md.utils.normalizeReference(label);
+// them. A link label cannot hold a line break, so these never answer to a link. `label` is without its `^`. Labels
+// are matched as markdown-it-fwmd matches them (normalizeLabel of its runs), composed and decomposed letters alike.
+const keyOf = (md: MarkdownIt, label: string): string =>
+  '\n^' + md.utils.normalizeReference(label.normalize('NFC')).normalize('NFC');
 
 function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
@@ -82,10 +84,9 @@ function referenceRule(state: StateInline, silent: boolean): boolean {
   const at = bang ? state.pos + 1 : state.pos;
   const close = labelEnd(state.src, at, state.posMax);
   if (close < 0) return false;
+  // With no definition it is text (R-L0-7), or the link or span that follows, and stays text to be edited.
   const references = (state.env as { references?: Record<string, unknown> }).references;
-  const defined = !!references?.[keyOf(state.md, state.src.slice(at + 2, close))];
-  // With no definition it is a link or a span when one follows, as before.
-  if (!defined && (bang || /[([{]/.test(state.src[close + 1] ?? ''))) return false;
+  if (!references?.[keyOf(state.md, state.src.slice(at + 2, close))]) return false;
   if (silent || bang) {
     if (!silent) state.pending += '!';
     state.pos++;

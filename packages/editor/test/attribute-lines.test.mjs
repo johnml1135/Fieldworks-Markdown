@@ -619,6 +619,11 @@ describe('a {...} line follows the block it marks (#97)', () => {
       e.view.dispatch(e.view.state.tr.deleteSelection());
       e.view.dispatch(e.view.state.tr.insertText('\u0b95'));
     }, '[\u0b95]{lang=fr}\n\nfin'],
+    ['the first paragraph of an item deleted and typed again', '- {lang=fr}\n  un\n- b', (e) => {
+      e.text('un');
+      e.view.dispatch(e.view.state.tr.deleteSelection());
+      e.view.dispatch(e.view.state.tr.insertText('la'));
+    }, '- [la]{lang=fr}\n- b'],
     ['typed over', `${L}\nun deux\n\nfin`, (e) => (e.text('un deux'), e.insert('la')), `${L}\nla\n\nfin`],
     // the line stays inside the div or quote: above it, the div's own language would override the line's
     ['Enter at the start of a marked block in a div', `::: {lang=fr}\n\n${L}\n# un\n\n:::`, (e) => (e.start('un'), e.key('Enter')), `::: {lang=fr}\n\n${L}\n# un\n\n:::`],
