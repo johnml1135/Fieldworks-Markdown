@@ -46,18 +46,42 @@ function toEditorSeverity(severity: vscode.DiagnosticSeverity): EditorDiagnostic
   }
 }
 
-function mapDiagnostics(document: vscode.TextDocument): EditorDiagnostic[] {
-  return vscode.languages.getDiagnostics(document.uri).map((d) => ({
-    code:
-      d.code !== undefined
-        ? String(typeof d.code === 'object' ? d.code.value : d.code)
-        : undefined,
-    severity: toEditorSeverity(d.severity),
-    message: d.message,
-    from: document.offsetAt(d.range.start),
-    to: document.offsetAt(d.range.end),
-    source: d.source,
-  }));
+/** Where a diagnostic published with `range` is now. */
+interface MovedRange {
+  range: vscode.Range;
+  from: number;
+  to: number;
+}
+
+/**
+ * The document's diagnostics in offsets of its text. VS Code goes on giving a diagnostic the range it was
+ * published with after the text has moved, so `moved` holds where each one is until it gets a new range.
+ */
+function mapDiagnostics(
+  document: vscode.TextDocument,
+  moved: Map<vscode.Diagnostic, MovedRange>,
+): EditorDiagnostic[] {
+  const current = vscode.languages.getDiagnostics(document.uri);
+  const before = new Map(moved);
+  moved.clear();
+  return current.map((d) => {
+    let at = before.get(d);
+    if (!at?.range.isEqual(d.range)) {
+      at = { range: d.range, from: document.offsetAt(d.range.start), to: document.offsetAt(d.range.end) };
+    }
+    moved.set(d, at);
+    return {
+      code:
+        d.code !== undefined
+          ? String(typeof d.code === 'object' ? d.code.value : d.code)
+          : undefined,
+      severity: toEditorSeverity(d.severity),
+      message: d.message,
+      from: at.from,
+      to: at.to,
+      source: d.source,
+    };
+  });
 }
 
 function extractHoverText(
@@ -129,6 +153,16 @@ function mapOffset(offset: number, changes: readonly vscode.TextDocumentContentC
     if (offset <= c.rangeOffset) continue;
     if (offset >= c.rangeOffset + c.rangeLength) out += c.text.length - c.rangeLength;
     else out += c.rangeOffset + c.text.length - offset;
+  }
+  return out;
+}
+
+/** Where a diagnostic's start goes: unlike a caret, past what is typed at it. */
+function mapStart(offset: number, changes: readonly vscode.TextDocumentContentChangeEvent[]): number {
+  let out = offset;
+  for (const c of [...changes].sort((a, b) => b.rangeOffset - a.rangeOffset)) {
+    if (offset >= c.rangeOffset + c.rangeLength) out += c.text.length - c.rangeLength;
+    else if (offset > c.rangeOffset) out += c.rangeOffset + c.text.length - offset;
   }
   return out;
 }
@@ -216,6 +250,7 @@ class LiveSession {
   #readyWaiters: (() => void)[] = [];
   #reported: (ViewOffsets & { version: number }) | undefined;
   #offsets: ViewOffsets | undefined;
+  readonly #diagnostics = new Map<vscode.Diagnostic, MovedRange>();
   #snapshot: LiveEditor | undefined;
   /** The snapshot the last events told about. */
   #announced: LiveEditor | undefined;
@@ -289,6 +324,10 @@ class LiveSession {
   }
 
   moveWithEdits(changes: readonly vscode.TextDocumentContentChangeEvent[]): void {
+    for (const at of this.#diagnostics.values()) {
+      at.from = mapStart(at.from, changes);
+      at.to = Math.max(at.from, mapOffset(at.to, changes));
+    }
     if (!this.#offsets) return;
     const map = (offset: number) => mapOffset(offset, changes);
     this.#offsets = {
@@ -342,7 +381,7 @@ class LiveSession {
           text,
           editable: isDocumentWritable(this.document),
           writingSystems: this.deps.getWritingSystems(this.uriKey),
-          diagnostics: mapDiagnostics(this.document),
+          diagnostics: mapDiagnostics(this.document, this.#diagnostics),
           diagnosticsVersion: 0,
           customBlockLanguages: this.deps.customBlockRegistry.languages(),
           pickerKinds: this.deps.pickerRegistry.kinds(),
@@ -561,7 +600,7 @@ class LiveSession {
     if (!this.ready || this.disposed) return;
     this.post({
       type: 'setDiagnostics',
-      diagnostics: mapDiagnostics(this.document),
+      diagnostics: mapDiagnostics(this.document, this.#diagnostics),
       version: this.#sync.diagnosticsVersion,
     });
   }

@@ -494,3 +494,27 @@ test('each different rewrite of a line warns, and typing on in a rewritten line 
   await settle();
   assert.deepEqual(log.warnings, ['FWMD: _a_ <http://b>', 'FWMD: _c_ <http://d>', 'FWMD: *c* [d]\u2060(http://d)']);
 });
+
+test('underlines move with an edit until their source publishes new ranges', async () => {
+  const h = setup();
+  const { Range, Position } = h.vscode;
+  const doc = h.open('/a.fw.md', 'a helo wrd\n');
+  const diag = (from, to) => ({ message: 'spelling', severity: 1, range: new Range(new Position(0, from), new Position(0, to)) });
+  let published = [diag(2, 6), diag(7, 10)];
+  h.vscode.languages.getDiagnostics = () => published;
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  const sent = () => {
+    panel.send({ type: 'versionSync', version: 1 });
+    return panel.posted.findLast((m) => m.type === 'setDiagnostics').diagnostics.map((d) => [d.from, d.to]);
+  };
+  assert.deepEqual(sent(), [[2, 6], [7, 10]]);
+  // A quick fix that lengthens the first word, before the checker has looked again.
+  doc.edit([{ from: 2, to: 6, insert: 'hello' }]);
+  assert.deepEqual(sent(), [[2, 7], [8, 11]]);
+  // Typing at the start of a marked word stays outside its underline.
+  doc.edit([{ from: 8, to: 8, insert: 'x' }]);
+  assert.deepEqual(sent(), [[2, 7], [9, 12]]);
+  published = [diag(9, 12)];
+  assert.deepEqual(sent(), [[9, 12]]);
+});
