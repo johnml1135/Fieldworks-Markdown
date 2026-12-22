@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closeHistory, redo, undo } from 'prosemirror-history';
-import { markedBlocks } from '../dist/line-attrs.js';
+import { lineAttrs, markedBlocks } from '../dist/line-attrs.js';
 import { parseFwmd, serializeFwmd } from '../dist/index.js';
 import { open, operate } from './_operate.mjs';
 import { generate, repoMarkdown, rng } from './_random.mjs';
@@ -95,7 +95,10 @@ function languages(doc) {
     node.forEach((child) => {
       const own = child.marks.map((m) => said(m.attrs)).filter(Boolean).pop();
       for (const [word] of (child.text ?? '').matchAll(/\p{L}{2,}/gu)) {
-        out.set(word, (out.get(word) ?? new Set()).add(own ?? around ?? ''));
+        const seen = out.get(word) ?? { count: 0, langs: new Set() };
+        seen.count++;
+        seen.langs.add(own ?? around ?? '');
+        out.set(word, seen);
       }
     });
     return false;
@@ -150,10 +153,21 @@ function sequence(seed, sources) {
       );
       if (KEEPS_LANGUAGES.has(name) && !lineTaken) {
         const had = languages(doc);
+        // A `{...}` at the end of a section marks what comes after it, not a block of its own section: it goes
+        // with the section, and marks another block when that one goes (#97).
+        const along = new Set();
+        next.descendants((n) => {
+          if (n !== next && n.lastChild?.type.name === 'attr_line') along.add(lineAttrs(n.lastChild.attrs.raw)?.lang);
+        });
+        doc.forEach((n) => {
+          if (!next.content.content.includes(n)) linesOf(n).forEach((raw) => along.add(lineAttrs(raw)?.lang));
+        });
         for (const [word, now] of languages(next)) {
-          const was = had.get(word);
-          if (!was) continue;
-          for (const lang of now) {
+          // More of a word than there was is new text, which may be anywhere.
+          if (!had.has(word) || now.count > had.get(word).count) continue;
+          const was = had.get(word).langs;
+          for (const lang of now.langs) {
+            if (name === 'removeBlock' && (along.has(lang) || [...was].some((l) => along.has(l)))) continue;
             // text joined to a marked block takes its language: it cannot say that it has none
             const joined = was.has('') && (name === 'join' || name === 'delete');
             assert.ok(was.has(lang) || joined, `the language of ${word} stays: ${[...was]} became ${lang}`);

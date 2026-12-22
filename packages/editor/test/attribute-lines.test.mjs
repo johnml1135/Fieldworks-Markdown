@@ -566,6 +566,12 @@ describe('a {...} line follows the block it marks (#97)', () => {
     test(name, () => follows(source, act, expected));
   }
 
+  test('text joined from a block with its own language keeps that, not the line above', () => {
+    const source = `aa\n\n${L}\n::: {lang=ar}\n# un\n\n# deux\n:::`;
+    const text = after(source, (e) => e.h.view.dispatch(e.h.view.state.tr.delete(e.at('aa') + 1, e.at('deux') + 1)));
+    assert.ok(text.includes('lang=ar') && !text.includes('lang=fr'), text);
+  });
+
   test('Backspace after Enter at the start of a marked block takes the empty paragraph away', () => {
     const text = after(`aa\n\n${L}\n# un`, (e) => (e.start('un'), e.key('Enter'), e.key('Backspace'), e.type('un', 2, '!')));
     assert.equal(text, `aa\n\n${L}\n# un!`);

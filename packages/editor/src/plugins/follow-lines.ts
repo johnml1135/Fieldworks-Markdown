@@ -91,6 +91,24 @@ const graphemes = (text: string): number => [...new Intl.Segmenter().segment(tex
 
 const withoutId = (attrs: ElementAttrs): ElementAttrs => ({ ...attrs, id: null });
 
+/**
+ * What `o`'s line says of the textblock at `pos`: not its language where a block in between, or a line
+ * of its own, says another.
+ */
+function saidOf(doc: PmNode, pos: number, o: Owned): ElementAttrs {
+  const attrs = withoutId(o.attrs);
+  const $pos = doc.resolve(pos + 1);
+  for (let d = $pos.depth; d > 0 && $pos.before(d) >= o.block; d--) {
+    const index = $pos.index(d - 1);
+    const above = $pos.before(d) > o.block && index > 0 ? $pos.node(d - 1).child(index - 1) : null;
+    const line = above && isLine(above) ? lineAttrs(String(above.attrs.raw)) : null;
+    if (languageOf($pos.node(d).attrs) || (line && languageOf({ ...line }))) {
+      return { ...attrs, lang: null, dir: null, classes: attrs.classes.filter((c) => c !== 'v' && c !== 'a') };
+    }
+  }
+  return attrs;
+}
+
 /** Whether `node` holds text that was there before the edit, and not in `[from, to]` then. */
 function foreign(node: PmNode, pos: number, back: Mapping, from: number, to: number): boolean {
   return textblocks(node, pos).some((t) => {
@@ -210,7 +228,7 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
     for (const t of textblocks(o.node, o.block)) {
       const from = mapping.map(t.pos + 1, 1);
       const to = mapping.map(t.pos + t.node.nodeSize - 1, -1);
-      if (from < to) found.push({ from, to, attrs: withoutId(o.attrs) });
+      if (from < to) found.push({ from, to, attrs: saidOf(before, t.pos, o) });
     }
     // A paragraph with nothing left writes nothing. One emptied a character at a time is still being
     // written; text typed over it is its new text.

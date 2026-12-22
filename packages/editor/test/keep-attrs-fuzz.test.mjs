@@ -207,9 +207,16 @@ function step(state, rnd) {
     const pasted = keepPastedAttrs(slice, holding.apply(holding.tr.setSelection(TextSelection.create(holding.doc, caret.from))));
     if (pasted.openStart === 0) out = tr.insert(target, pasted.content);
   }
-  // Backspace after a `{...}` line removes the line, which takes its language away on purpose.
-  const lines = (doc) => doc.content.content.filter((n) => n.type.name === 'attr_line').length;
-  if (kind === 'joinBack' && out && out.doc.textContent === at.doc.textContent && lines(out.doc) < lines(at.doc)) return null;
+  // An edit that takes a `{...}` line away and leaves the block below as it was, as Backspace after the
+  // line does, takes its language away on purpose.
+  const lineAlone = ['joinBack', 'delete'].includes(kind) && out?.doc.content.content;
+  if (
+    lineAlone &&
+    at.doc.content.content.some(
+      (n, i, all) => n.type.name === 'attr_line' && !lineAlone.includes(n) && lineAlone.includes(all[i + 1]),
+    )
+  )
+    return null;
   return out && out.docChanged ? { at, tr: out, kind, carried } : null;
 }
 
