@@ -384,7 +384,7 @@ describe('review findings', () => {
       cut.dispatch(cut.state.tr.replace(0, 0, keepPastedAttrs(whole, cut.state)));
       assert.equal(cut.text().match(/#s1/g).length, 1, cut.text());
       // A move keeps it too.
-      assert.equal(keepPastedAttrs(whole, e.state, true), whole);
+      assert.equal(keepPastedAttrs(whole, e.state, 'move'), whole);
     }
   });
 
@@ -455,5 +455,105 @@ describe('text that a step carries with it', () => {
     const first = e.state.doc.firstChild.nodeSize;
     e.dispatch(e.state.tr.join(first));
     renders(e, '::: {lang=ar}\n\none\n\ntwo {lang=de}\n\nsix {lang=de}\n\n:::\n');
+  });
+});
+
+describe('second review', () => {
+  /** Types at the selection, letting the input rules see each character. */
+  function type(e, text) {
+    const rules = e.state.plugins.find((p) => p.spec.isInputRules);
+    const view = { composing: false, dispatch: (tr) => e.dispatch(tr), get state() { return e.state; } };
+    for (const ch of text) {
+      const { from, to } = e.state.selection;
+      if (!rules.props.handleTextInput.call(rules, view, from, to, ch)) e.dispatch(e.state.tr.insertText(ch, from, to));
+    }
+  }
+
+  for (const [source, typed, expected] of [
+    ['mbira {#p .k lang=seh}\n', '## ', '## mbira {#p .k lang=seh}\n'],
+    ['## mbira {#p lang=seh}\n', '# ', '# mbira {#p lang=seh}\n'],
+    ['mbira {#p .k lang=seh}\n', '``` ', '``` {#p .k lang=seh}\nmbira\n```\n'],
+  ]) {
+    test(`typing "${typed}" before ${JSON.stringify(source)} keeps its attributes`, () => {
+      const e = edit(source);
+      e.select(1);
+      type(e, typed);
+      renders(e, expected);
+    });
+  }
+
+  test('typing "--- " keeps the attributes on the rule', () => {
+    const e = edit('abc {#p lang=seh}\n');
+    e.dispatch(e.state.tr.insertText('---', 1, 4));
+    e.select(4);
+    type(e, ' ');
+    assert.match(e.text(), /^--- \{#p lang=seh\}/);
+  });
+
+  test('closing bold around a span keeps its language', () => {
+    const e = edit('a [mbira]{lang=seh} z\n');
+    const from = e.at('mbira');
+    e.dispatch(e.state.tr.insert(from + 5, fwmdSchema.text('*')).insert(from, fwmdSchema.text('**')));
+    e.select(from + 8);
+    type(e, '*');
+    renders(e, 'a [**mbira**]{lang=seh} z\n');
+  });
+
+  for (const [name, source, change] of [
+    ['a space', '- apple\n\nmbira {#p lang=seh}\n', (s, at) => s.tr.insertText(' ', at, at + 5)],
+    ['a space under a table', '| a |\n| --- |\n\nmbira {#p lang=seh}\n', (s, at) => s.tr.insertText(' ', at, at + 5)],
+    ['a hard break', '- apple\n\nmbira {lang=seh}\n', (s, at) => s.tr.replaceWith(at, at + 5, fwmdSchema.nodes.hard_break.create())],
+  ]) {
+    test(`a paragraph left with only ${name} writes no attribute line`, () => {
+      const e = edit(source);
+      e.dispatch(change(e.state, e.at('mbira')));
+      assert.doesNotMatch(e.text(), /\{/);
+    });
+  }
+
+  for (const [name, source] of [
+    ['list item', '- mbira {lang=seh}\n- b\n'],
+    ['table cell', '| mbira {lang=seh} | b |\n| --- | --- |\n'],
+  ]) {
+    test(`a ${name} left with only a hard break keeps its attributes on itself`, () => {
+      const e = edit(source);
+      const at = e.at('mbira');
+      e.dispatch(e.state.tr.replaceWith(at, at + 5, fwmdSchema.nodes.hard_break.create()));
+      assert.match(e.text(), /^(- |\| )\{lang=seh\}/);
+    });
+  }
+
+  test('changing one block leaves the decorations of the blocks above it alone', () => {
+    const e = edit('one {lang=seh}\n\ntwo {lang=seh}\n\nthree {lang=seh}\n');
+    const above = () => wsDecorationsPluginKey.getState(e.state).decorations.find(0, 5)[0];
+    const before = above();
+    const second = e.state.doc.child(0).nodeSize;
+    e.dispatch(e.state.tr.setNodeMarkup(second, undefined, { ...e.state.doc.child(1).attrs, id: 'x' }));
+    assert.equal(above().type, before.type);
+    assert.equal(wsDecorationsPluginKey.getState(e.state).decorations.find().length, 3);
+  });
+
+  test('a pasted copy of a span that only had an id is plain text', () => {
+    const e = edit('[word]{#s1} and more\n');
+    const copied = e.state.doc.slice(e.at('word'), e.at('word', 4));
+    e.select(e.at('more', 4));
+    e.dispatch(e.state.tr.replaceSelection(keepPastedAttrs(copied, e.state)));
+    assert.equal(e.text(), '[word]{#s1} and moreword\n');
+  });
+
+  test('a drag leaves the slice alone, and a copying drag drops the ids', () => {
+    const e = edit('mbira [yedu]{#s1 lang=seh}\n\nplain target\n');
+    e.selectWord('yedu');
+    const slice = e.state.selection.content();
+    const plugin = keepAttrsPlugin();
+    const drag = (move) => plugin.props.transformPasted.call(plugin, slice, { state: e.state, dragging: { move } });
+    const ids = (s) => JSON.stringify(s.toJSON()).includes('"s1"');
+    assert.equal(drag(true), slice);
+    assert.equal(ids(drag(false)), false);
+    assert.equal(drag(false).openStart, slice.openStart);
+    // Ctrl (Alt on a Mac) pressed after the drag began.
+    plugin.props.handleDOMEvents.drop.call(plugin, {}, { ctrlKey: true, altKey: true });
+    assert.equal(ids(drag(true)), false);
+    assert.equal(drag(true), slice);
   });
 });
