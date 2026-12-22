@@ -1,0 +1,6 @@
+[
+  {"text":"Tiếng Việt được viết","from":98,"to":127,"map":[[0,98,29,29]],"kind":"tx","group":98,"lang":"seh"},
+  {"text":"கொடி போது கௌ","from":135,"to":150,"map":[[0,135,15,15]],"kind":"ft","group":135,"lang":"fr"},
+  {"text":"கொடி போது கௌ","from":230,"to":245,"map":[[0,230,15,15]],"kind":"tx","group":230,"lang":"seh"},
+  {"text":"Tiếng Việt được viết","from":255,"to":284,"map":[[0,255,29,29]],"kind":"ft","group":255}
+]

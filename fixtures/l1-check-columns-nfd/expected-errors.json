@@ -1,0 +1,16 @@
+[
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 7, "column": 37, "endColumn": 39},
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 7, "column": 50, "endColumn": 52},
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 9, "column": 68, "endColumn": 70},
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 9, "column": 111, "endColumn": 113},
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 11, "column": 34, "endColumn": 36},
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 11, "column": 59, "endColumn": 61},
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 13, "column": 50, "endColumn": 52},
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 13, "column": 100, "endColumn": 102},
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 15, "column": 44, "endColumn": 46},
+  {"severity": "error", "code": "fwmd.lang.no-vernacular", "line": 17, "column": 35, "endColumn": 37},
+  {"severity": "error", "code": "fwmd.lang.no-analysis", "line": 17, "column": 47, "endColumn": 49},
+  {"severity": "error", "code": "fwmd.lang.invalid-tag", "line": 19, "column": 40, "endColumn": 42},
+  {"severity": "error", "code": "fwmd.lang.duplicate", "line": 19, "column": 63, "endColumn": 75},
+  {"severity": "warning", "code": "fwmd.ws.undeclared", "line": 21, "column": 106, "endColumn": 108}
+]

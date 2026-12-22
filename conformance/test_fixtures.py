@@ -98,12 +98,12 @@ def test_filter_keeps_what_pandoc_read(case):
     assert normalize(html("sourcepos", DIALECT + "+sourcepos", "-L", FILTER)) == normalize(filtered)
 
 
-def test_decomposed_fixture():
-    """Pandoc composes its input, so this fixture tests something only while its bytes are not NFC. Its one error
-    has no column, which expected-errors.json cannot say."""
-    path = FIX / "l1-check-attr-value-nfd" / "input.md"
-    assert not unicodedata.is_normalized("NFC", path.read_text(encoding="utf-8"))
-    assert [sorted(d.keys() & {"column", "endColumn"}) for d in CHECKERS["pandoc-fwmd"](path)] == [[]]
+@pytest.mark.parametrize("case", ["l1-check-attr-value-nfd", "l1-check-attr-value-nfd-columns",
+                                  "l1-check-columns-nfd", "l2-check-columns-nfd"])
+def test_decomposed_fixture(case):
+    """Pandoc composes its input, so these fixtures test something only while their bytes are not NFC."""
+    text = (FIX / case / "input.md").read_text(encoding="utf-8")
+    assert not unicodedata.is_normalized("NFC", text)
 
 
 @pytest.mark.parametrize("flag,case", [("--html", "l2-gloss-basic"), ("--check", "l2-gloss-basic"),
