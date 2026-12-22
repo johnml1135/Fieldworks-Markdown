@@ -290,6 +290,12 @@ interface Holding {
   mark: Mark | null;
 }
 
+/** The mark without its id, or null for a span that had nothing else, which is no span. */
+function withoutId(mark: Mark): Mark | null {
+  const bare = mark.type.create({ ...mark.attrs, id: null });
+  return mark.type.name !== 'ws' || hasElementAttrs(pickElementAttrs(bare.attrs)) ? bare : null;
+}
+
 /** Where each id is, among the blocks and the text of the nodes an edit touched. */
 function idsIn(nodes: Map<number, PmNode>): Map<string, Holding[]> {
   const ids = new Map<string, Holding[]>();
@@ -325,9 +331,8 @@ function dropCopiedIds(before: PmNode, tr: Transaction, ranges: Ranges): void {
       if (h === keep) continue;
       if (h.mark) {
         tr.removeMark(h.from, h.to, h.mark);
-        const bare = h.mark.type.create({ ...h.mark.attrs, id: null });
-        // A span that had nothing but the id is no span.
-        if (h.mark.type.name !== 'ws' || hasElementAttrs(pickElementAttrs(bare.attrs))) tr.addMark(h.from, h.to, bare);
+        const bare = withoutId(h.mark);
+        if (bare) tr.addMark(h.from, h.to, bare);
       } else {
         const node = tr.doc.nodeAt(h.from)!;
         setAttrs(tr, h.from, { ...pickElementAttrs(node.attrs), id: null });
@@ -372,8 +377,8 @@ function keepMarkAttrs(trs: readonly Transaction[], tr: Transaction): void {
   }
 }
 
-/** A pasted copy of something still in the document does not take its id. */
-function withoutTakenIds(slice: Slice, state: EditorState): Slice {
+/** A pasted copy does not take an id the document keeps outside `replaced`. */
+function withoutTakenIds(slice: Slice, state: EditorState, replaced: { from: number; to: number }): Slice {
   const idsOf = (node: PmNode): string[] =>
     [node, ...node.marks].flatMap((x) => (x.attrs.id ? [String(x.attrs.id)] : []));
   let any = false;
@@ -382,14 +387,14 @@ function withoutTakenIds(slice: Slice, state: EditorState): Slice {
     return !any;
   });
   if (!any) return slice;
-  const { from, to } = state.selection;
+  const { from, to } = replaced;
   const taken = new Set<string>();
   state.doc.descendants((node, pos) => {
     // What the paste replaces gives its ids up.
     if (!(pos >= from && pos + node.nodeSize <= to)) for (const id of idsOf(node)) taken.add(id);
   });
   const clean = (node: PmNode): PmNode => {
-    const marks = node.marks.map((m) => (taken.has(m.attrs.id) ? m.type.create({ ...m.attrs, id: null }) : m));
+    const marks = node.marks.flatMap((m) => (taken.has(m.attrs.id) ? (withoutId(m) ?? []) : m));
     if (node.isText) return node.mark(marks);
     const children: PmNode[] = [];
     node.forEach((child) => children.push(clean(child)));
@@ -405,9 +410,11 @@ function withoutTakenIds(slice: Slice, state: EditorState): Slice {
  * The open sides of a pasted slice merge into the block they land in, which would drop their
  * attributes; put them on a span first. Into an empty block the whole pasted block goes instead.
  */
-export function keepPastedAttrs(pasted: Slice, state: EditorState, moving = false): Slice {
+export function keepPastedAttrs(pasted: Slice, state: EditorState, drag?: 'move' | 'copy'): Slice {
+  // A drag does not say where it will drop, so only a copy's ids can be settled now.
+  if (drag) return drag === 'move' ? pasted : withoutTakenIds(pasted, state, { from: 0, to: 0 });
   const { $from, $to } = state.selection;
-  const slice = moving ? pasted : withoutTakenIds(pasted, state);
+  const slice = withoutTakenIds(pasted, state, state.selection);
   if (!$from.parent.isTextblock || (slice.openStart === 0 && slice.openEnd === 0)) return slice;
   const empty = $from.sameParent($to) && $from.parentOffset === 0 && $to.parentOffset === $to.parent.content.size;
   if (empty && slice.content.childCount === 1 && slice.content.firstChild!.isTextblock) {
@@ -450,6 +457,8 @@ export function keepPastedAttrs(pasted: Slice, state: EditorState, moving = fals
 }
 
 export function keepAttrsPlugin(): Plugin {
+  // Ctrl (Alt on a Mac) may go down after the drag starts, so the drop event has the last word.
+  let copyDrop: boolean | null = null;
   return new Plugin({
     appendTransaction(trs, before, after) {
       if (!trs.some((t) => t.docChanged) || trs.some((t) => isHistoryTransaction(t))) return null;
@@ -469,7 +478,17 @@ export function keepAttrsPlugin(): Plugin {
       return tr.docChanged ? tr : null;
     },
     props: {
-      transformPasted: (slice, view) => keepPastedAttrs(slice, view.state, !!view.dragging?.move),
+      handleDOMEvents: {
+        drop: (_view, event) => {
+          copyDrop = event[/Mac/.test(globalThis.navigator?.platform ?? '') ? 'altKey' : 'ctrlKey'];
+          return false;
+        },
+      },
+      transformPasted: (slice, view) => {
+        const copy = copyDrop ?? !view.dragging?.move;
+        copyDrop = null;
+        return keepPastedAttrs(slice, view.state, view.dragging ? (copy ? 'copy' : 'move') : undefined);
+      },
     },
   });
 }
