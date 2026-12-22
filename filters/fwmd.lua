@@ -98,9 +98,78 @@ local function text_map(text)
   return m
 end
 
--- 1-based byte index in text of the character at pandoc column col (1-based). #text + 1 when past the end.
+-- Pandoc composes what it reads (NFC).
+local composed_cache = {}
+local function composed(s)
+  if not s:find('[\128-\255]') then return s end
+  -- the `|` keeps a text that starts with a space or a mark as it is
+  composed_cache[s] = composed_cache[s] or pandoc.read('    |' .. s, 'commonmark').blocks[1].text:sub(2)
+  return composed_cache[s]
+end
+
+-- Pandoc turns tabs into spaces (to the next multiple of 4 characters as written), then composes. Its columns
+-- and text are of that line. Returns the line with tabs expanded and, when it has tabs, the written byte of each
+-- of its bytes.
+local function expand_tabs(text)
+  if not text:find('\t', 1, true) then return text end
+  local out, src, n = {}, {}, 0
+  for p, cp in utf8.codes(text, true) do
+    local ch = cp == 9 and string.rep(' ', 4 - n % 4) or utf8.char(cp)
+    n = n + (cp == 9 and #ch or 1)
+    for k = 1, #ch do src[#src + 1] = cp == 9 and p or p + k - 1 end
+    out[#out + 1] = ch
+  end
+  src[#src + 1] = #text + 1
+  return table.concat(out), src
+end
+
+-- For a source line: { composed, to }, where composed is the line as Pandoc counts it and to[b] is the byte of
+-- the source line at byte b of composed (nil inside what has no exact place). `composed` is the line itself and
+-- `to` is nil when the line is written composed. false when the two forms cannot be matched.
+local line_maps = {}
+local function line_map(text)
+  local m = line_maps[text]
+  if m ~= nil then return m end
+  local plain, src = expand_tabs(text)
+  local whole = composed(plain)
+  if whole == plain then
+    m = { composed = text }
+  else
+    -- Walk both forms together: each step is the shortest run of source characters that composes to what comes
+    -- next. One character mostly; more where marks join a letter or change places (Unicode allows 30 marks).
+    local to, i, j = {}, 1, 1
+    while i <= #plain do
+      local stop, n, c, found = i, 0, nil, false
+      repeat
+        stop, n = utf8.offset(plain, 2, stop), n + 1
+        c = composed(plain:sub(i, stop - 1))
+        found = whole:sub(j, j + #c - 1) == c
+      until found or n == 32 or stop > #plain
+      if not found then break end
+      to[j] = src and src[i] or i
+      i, j = stop, j + #c
+    end
+    to[j] = #text + 1
+    m = i > #plain and j == #whole + 1 and { composed = whole, to = to }
+  end
+  line_maps[text] = m
+  return m
+end
+
+-- The byte of the source line at byte b of its composed form; nil when there is no exact one.
+local function source_byte(m, b)
+  if not m.to then return b end
+  return m.to[b]
+end
+
+-- 1-based byte index in the source line `text` of the character at pandoc column col (1-based). #text + 1 when
+-- past the end; nil when the column has no exact place in the line.
 local function byte_of(text, col)
-  return text_map(text).cols[col] or #text + 1
+  local m = line_map(text)
+  if not m then return nil end
+  local b = text_map(m.composed).cols[col]
+  if not b then return #text + 1 end
+  return source_byte(m, b)
 end
 
 -- UTF-16 code units in the first n bytes of text (n may be 0).
@@ -184,14 +253,16 @@ local function range_text(el)
     n = n + #lines[l] + 1
   end
   local text = l1 == l2 and lines[l1] or table.concat(parts, '\n') -- no copy of a long line
-  local s = starts[1] + byte_of(lines[l1], c1)
-  local e = starts[#starts] + byte_of(lines[l2], c2) -- exclusive
+  local b1, b2 = byte_of(lines[l1], c1), byte_of(lines[l2], c2)
+  if not b1 or not b2 then return nil end
+  local s = starts[1] + b1
+  local e = starts[#starts] + b2 -- exclusive
   local function map(idx)
     local k = #starts
     while k > 1 and starts[k] >= idx do k = k - 1 end
     return l1 + k - 1, idx - starts[k]
   end
-  return { text = text, s = s, e = e, map = map, lines = lines, l1 = l1, l2 = l2, e_line_byte = byte_of(lines[l2], c2) }
+  return { text = text, s = s, e = e, map = map, lines = lines, l1 = l1, l2 = l2, e_line_byte = b2 }
 end
 
 ---------------------------------------------------------------------------
@@ -455,9 +526,11 @@ local function lc_eq(a, b) return a ~= nil and b ~= nil and a:lower() == b:lower
 local function gloss_at(line, raw, b1, b2)
   local lines = source_lines()
   local text = lines and lines[line]
-  if not text or raw == nil or text:sub(#text - #raw + 1) ~= raw then return nil end
-  local base = #text - #raw
-  return at_bytes(line, base + b1, base + b2)
+  local m = text and line_map(text)
+  if not m or raw == nil or m.composed:sub(#m.composed - #raw + 1) ~= raw then return nil end
+  local base = #m.composed - #raw
+  local x, y = source_byte(m, base + b1), source_byte(m, base + b2)
+  return x and y and at_bytes(line, x, y)
 end
 
 -- Position of the opening fence of a code block: the backticks (or tildes) to the end of the line.
@@ -645,7 +718,7 @@ local function resolve_element(el, line, loc)
     drop_class(el, 'a')
   elseif tag and loc.block then
     for _, t in ipairs(loc.block.toks) do
-      if t.kind == 'kv' and t.name == 'lang' and t.value == tag then tag_at = loc.at(t.vs, t.ve) break end
+      if t.kind == 'kv' and t.name == 'lang' and composed(t.value) == tag then tag_at = loc.at(t.vs, t.ve) break end
     end
   end
   if not tag then return nil end
@@ -1059,7 +1132,7 @@ local function id_at(line, id)
     local b = block_at(text, i)
     if b then
       for _, t in ipairs(b.toks) do
-        if t.kind == 'id' and t.name == id then return at_bytes(line, t.s, t.e) end
+        if t.kind == 'id' and composed(t.name) == id then return at_bytes(line, t.s, t.e) end
       end
     end
     i = text:find('{', i + 1, true)
@@ -1232,7 +1305,7 @@ local function on_link_l3(el, loc, is_image)
     local at
     if loc.block then
       for _, t in ipairs(loc.block.toks) do
-        if t.kind == 'kv' and t.name == 'guid' and t.value == g then at = loc.block_at(t.vs, t.ve) break end
+        if t.kind == 'kv' and t.name == 'guid' and composed(t.value) == g then at = loc.block_at(t.vs, t.ve) break end
       end
     end
     report('error', 'fwmd.link.bad-guid', pos_of(el) or 1, 'guid= is not a GUID: ' .. g, at)
@@ -1282,23 +1355,6 @@ local function refused_value(v)
   if v:find('"', 1, true) then return 'a quoted value holds no "' end
 end
 
--- Pandoc composes what it reads (NFC), so what is written is compared in the same form.
-local composed_cache = {}
-local function composed(s)
-  if not s:find('[\128-\255]') then return s end
-  composed_cache[s] = composed_cache[s] or pandoc.read('    ' .. s, 'commonmark').blocks[1].text
-  return composed_cache[s]
-end
-
--- Pandoc's columns count the composed line, so on a line written otherwise they do not fit it.
-local function composed_lines(lines, l1, l2)
-  for l = l1, l2 do
-    local text = lines[l]:gsub('\t', ' ')
-    if composed(text) ~= text then return false end
-  end
-  return true
-end
-
 -- Where the attributes of an element are written, as a list of { block, at }: the fence, div or attribute lines
 -- of a block; else every block in the element's source range and those that follow it.
 local function value_locs(el, line)
@@ -1315,9 +1371,6 @@ local function value_locs(el, line)
   local r = range_text(el)
   if not r then return out end
   local function at(x, y) local l, bi = r.map(x); return at_bytes(l, bi, bi + y - x) end
-  if not composed_lines(lines, r.l1, r.l2) then
-    r.s, r.e, at = 1, #r.text, function() end -- every block on the element's lines, and no column
-  end
   local i, close = r.text:find('{', r.s, true), nil
   while i and (i <= r.e or i == close) do
     local b = block_at(r.text, i)
@@ -1427,8 +1480,11 @@ local function written_at(out, p)
   if not l then return end
   source_path, l = path, tonumber(l)
   local text = (source_lines() or {})[l]
-  local b = text and byte_of(text, tonumber(c))
-  if b and text:sub(b, b + #piece.text - 1) == piece.text then return l, b + p - piece.from, text end
+  local m = text and line_map(text)
+  local b = m and text_map(m.composed).cols[tonumber(c)]
+  if b and m.composed:sub(b, b + #piece.text - 1) == piece.text then
+    return l, source_byte(m, b + p - piece.from), text
+  end
   return l
 end
 
