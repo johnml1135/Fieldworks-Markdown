@@ -1,0 +1,151 @@
+// What a node keeps in its attributes rather than as text goes through copy, cut and drag too, and a web
+// page that imitates the editor's own HTML brings in no more than the text it shows.
+import assert from 'node:assert/strict';
+import test, { describe } from 'node:test';
+
+import { AllSelection, NodeSelection, TextSelection } from 'prosemirror-state';
+
+import { open } from './_operate.mjs';
+
+const event = (view, name) => new view.dom.ownerDocument.defaultView.Event(name);
+const all = (view) => view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)));
+const copy = (view) => view.serializeForClipboard(view.state.selection.content()).dom.innerHTML;
+
+/** The file an editor holding `source` has after `act`. */
+function after(source, act) {
+  const h = open(source);
+  try {
+    act(h.view);
+    return h.text();
+  } finally {
+    h.destroy();
+  }
+}
+
+/** Everything in `source`, copied into another, empty editor. */
+function carried(source) {
+  let html;
+  after(source, (view) => (all(view), (html = copy(view))));
+  return after('', (view) => (all(view), view.pasteHTML(html, event(view, 'paste'))));
+}
+
+const end = (view) => view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
+const pasteHtml = (html) => after('', (view) => (all(view), view.pasteHTML(html, event(view, 'paste'))));
+
+/** Where the first node of a type is. */
+function find(view, type) {
+  let at = -1;
+  view.state.doc.descendants((node, pos) => {
+    if (at < 0 && node.type.name === type) at = pos;
+  });
+  assert.ok(at >= 0, `no ${type}`);
+  return at;
+}
+
+// Leading spaces, tabs, blank lines, trailing spaces, Tamil and what HTML would escape.
+const BODY = '\n  \\lx a\tb  \n\n\n\t\\ge தமிழ் <x> &amp; & y\n\n';
+
+describe('copy and paste keep what a node holds in its attributes', () => {
+  const cases = {
+    'a gloss block with attributes': `\`\`\`{#g1 .gloss lang=ta k="a b"}\n${BODY}\n\`\`\``,
+    'a fenced gloss': `\`\`\`gloss\n${BODY}\n\`\`\``,
+    'a fenced gloss with more on its first line': '~~~~gloss extra info\nx\n~~~~',
+    'a gloss block with a tilde fence': '~~~~{.gloss}\n  x\n~~~~',
+    'a gloss block in a quote': '> ```{.gloss}\n>   a\n>\n> b\n> ```',
+    'a gloss block in a list item': '- ```{.gloss}\n    a\n  ```',
+    'a gloss block in a div': '::: {.box}\n\n```{.gloss}\n  a\n```\n\n:::',
+    'text, gloss and text': 'un\n\n```{.gloss}\n  a\n\n  b\n```\n\ndeux',
+    'a code block': '~~~~py title\n  x\n\n\ty\n~~~~',
+    'an indented code block': '    x\n\n    y',
+    'a raw HTML block': '<div class="x">\n  a &amp; <b>b</b>\n</div>',
+    'an HTML comment': '<!-- c\n  d -->',
+    'raw HTML in a line': 'a <kbd>x</kbd> b <!-- c --> d',
+    'front matter': '---\ntitle: "<T> & தமிழ்"\n\n  k:\t1\n---\n\nbody',
+    'a line of attributes': '{#k lang=fr .z}\n\n- a\n\nfin',
+    'attributes after a space': 'Bonjour {lang=fr}\n\nfin',
+    'an image with a GUID': '![al *t*](a.png "ti"){#i .c guid=1234 width=3}',
+    'an image with a FieldWorks address': '![a](silfw://localhost/a.png){guid=12}',
+    'a link with a GUID': '[go](silfw://localhost/link?x=1&y=2){guid=99}',
+  };
+  for (const [name, source] of Object.entries(cases)) {
+    test(name, () => {
+      const written = after(source, () => {});
+      assert.equal(written, source);
+      assert.equal(carried(source), source);
+    });
+  }
+
+  const gloss = `\`\`\`{#g1 .gloss lang=ta}\n${BODY}\n\`\`\``;
+
+  test('a gloss block cut and pasted', () => {
+    const text = after(`${gloss}\n\nfin`, (view) => {
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, find(view, 'gloss_block'))));
+      const html = copy(view);
+      view.dispatch(view.state.tr.deleteSelection());
+      end(view);
+      view.pasteHTML(html, event(view, 'paste'));
+    });
+    assert.equal(text, `fin\n\n${gloss}`);
+  });
+
+  test('a gloss block copied in the same document does not repeat its id', () => {
+    const text = after(`${gloss}\n\nfin`, (view) => {
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, find(view, 'gloss_block'))));
+      const html = copy(view);
+      end(view);
+      view.pasteHTML(html, event(view, 'paste'));
+    });
+    assert.equal(text, `${gloss}\n\nfin\n\n${gloss.replace('#g1 ', '')}`);
+  });
+
+  test('a dragged gloss block', () => {
+    const text = after(`${gloss}\n\nfin`, (view) => {
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, find(view, 'gloss_block'))));
+      const slice = view.state.selection.content();
+      view.dragging = { slice, move: true };
+      const moved = view.someProp('transformPasted', (f) => f(slice, view)) ?? slice;
+      const tr = view.state.tr.deleteSelection();
+      view.dispatch(tr.replaceRange(tr.doc.content.size, tr.doc.content.size, moved));
+      view.dragging = null;
+    });
+    assert.equal(text, `fin\n\n${gloss}`);
+  });
+
+  test('part of the text, a gloss block and part of the text', () => {
+    let html;
+    after('one two\n\n```{.gloss}\n  a\n```\n\nthree four', (view) => {
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 5, view.state.doc.content.size - 6)));
+      html = copy(view);
+    });
+    assert.equal(after('', (view) => (all(view), view.pasteHTML(html, event(view, 'paste')))), 'two\n\n```{.gloss}\n  a\n```\n\nthree');
+  });
+
+  test('a gloss block whose text holds its own fence stays one block', () => {
+    const html = '<pre class="fwmd-gloss"><code>a\n```\n&lt;script&gt;x&lt;/script&gt;</code></pre>';
+    assert.equal(pasteHtml(html), '````{.gloss}\na\n```\n<script>x</script>\n````');
+  });
+});
+
+describe('a web page that imitates the editor brings in only its text', () => {
+  const cases = [
+    ['a gloss block', '<pre class="fwmd-gloss"><code>  a</code></pre>', '```{.gloss}\n  a\n```'],
+    ['raw HTML', '<pre class="fwmd-raw-html">&lt;script&gt;x&lt;/script&gt;</pre>', '```\n<script>x</script>\n```'],
+    ['raw HTML in a line', '<p> <span class="fwmd-raw-html-inline">&lt;script&gt;</span></p>', /^\\?<script\\?>$/],
+    ['front matter', '<div data-fwmd-front-matter="true"><pre>---\na: 1\n---</pre></div>', '```\n---\na: 1\n---\n```'],
+    ['a line of attributes that is not one', '<pre class="fwmd-attr-line">&lt;script&gt;x&lt;/script&gt;</pre>', '```\n<script>x</script>\n```'],
+    ['code with an info line of attributes', '<pre data-info="{=html}"><code>&lt;b&gt;</code></pre>', '```\n<b>\n```'],
+    ['code with a broken fence', '<pre data-fence="x\n&lt;b&gt;"><code>a</code></pre>', '```\na\n```'],
+  ];
+  for (const [name, html, expected] of cases) {
+    test(name, () => {
+      const text = pasteHtml(html);
+      if (expected instanceof RegExp) assert.match(text, expected);
+      else assert.equal(text, expected);
+    });
+  }
+
+  test('attributes after a space that are not', () => {
+    const text = pasteHtml('<p>a<span class="fwmd-attr-space" data-raw="&lt;script&gt;">s</span></p>');
+    assert.ok(!text.includes('<script>'), text);
+  });
+});

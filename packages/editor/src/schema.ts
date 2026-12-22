@@ -90,6 +90,39 @@ function storedWithGuid(dom: unknown) {
   return { ...stored, guid, extraAttrs: stored.extraAttrs.filter(([k]) => k !== 'guid') };
 }
 
+/*
+ * The clipboard is HTML, which any web page can imitate. What would go into the file as markup, not as text
+ * (raw HTML, front matter, an info line such as `{=html}`, any link target), is taken back only from HTML that
+ * carries this window's own mark. Elsewhere it arrives as the text it shows.
+ */
+const OWN_ATTR = 'data-fwmd-own';
+const OWN = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
+const isOwn = (dom: unknown) => (dom as DomAttrReader).getAttribute?.(OWN_ATTR) === OWN;
+
+/** A code or gloss block's fence and info line; from elsewhere only ones that cannot mean markup. */
+function fenceAttrs(dom: unknown) {
+  const el = dom as DomAttrReader;
+  const fence = el.getAttribute?.('data-fence') ?? null;
+  const info = el.getAttribute?.('data-info') ?? '';
+  return {
+    ...(fence !== null && /^(|`{3,}|~{3,})$/.test(fence) ? { fence } : {}),
+    ...(isOwn(dom) || /^[\w.+#-]*( [\w.+#-]+)*$/.test(info) ? { info } : {}),
+  };
+}
+
+function fenceDom(out: Record<string, string>, attrs: Record<string, unknown>) {
+  out['data-fence'] = String(attrs.fence ?? '');
+  if (attrs.info) out['data-info'] = String(attrs.info);
+  out[OWN_ATTR] = OWN;
+  return out;
+}
+
+const textOf = (dom: unknown) => (dom as { textContent: string | null }).textContent ?? '';
+
+/** Lines of only `{...}`, and a `{...}` after a space. Anything else is not one, whatever its class says. */
+const ATTR_LINES = /^[ \t]*\{.*\}[ \t]*(\n[ \t]*\{.*\}[ \t]*)*$/;
+const ATTR_SPACE = /^[ \t]*\n?[ \t]*\{.*\}[ \t]*$/;
+
 const tables = tableNodes({
   tableGroup: 'block',
   cellContent: 'block+',
@@ -136,9 +169,12 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       raw: { default: '' },
     },
-    parseDOM: [{ tag: 'div[data-fwmd-front-matter]' }],
-    toDOM() {
-      return ['div', { class: 'fwmd-front-matter', 'data-fwmd-front-matter': 'true' }];
+    parseDOM: [
+      { tag: 'div[data-fwmd-front-matter]', getAttrs: (dom) => (isOwn(dom) ? { raw: textOf(dom) } : false) },
+    ],
+    toDOM(node) {
+      const domAttrs = { class: 'fwmd-front-matter', 'data-fwmd-front-matter': 'true', [OWN_ATTR]: OWN };
+      return ['div', domAttrs, ['pre', String(node.attrs.raw || '')]];
     },
   },
 
@@ -279,9 +315,14 @@ const nodes: Record<string, NodeSpec> = {
       fence: { default: '```' },
       raw: { default: '' },
     },
-    parseDOM: [withStored('pre.fwmd-gloss')],
+    parseDOM: [
+      {
+        tag: 'pre.fwmd-gloss',
+        getAttrs: (dom) => ({ ...readElementDomAttrs(dom), ...fenceAttrs(dom), raw: textOf(dom) }),
+      },
+    ],
     toDOM(node) {
-      const domAttrs = elementDomAttrs(node.attrs, 'fwmd-gloss');
+      const domAttrs = fenceDom(elementDomAttrs(node.attrs, 'fwmd-gloss'), node.attrs);
       return ['pre', domAttrs, ['code', String(node.attrs.raw || '')]];
     },
   },
@@ -297,10 +338,15 @@ const nodes: Record<string, NodeSpec> = {
       fence: { default: '```' },
       ...elementAttrSpec(),
     },
-    parseDOM: [{ ...withStored('pre'), preserveWhitespace: 'full' }],
+    parseDOM: [
+      {
+        tag: 'pre',
+        preserveWhitespace: 'full',
+        getAttrs: (dom) => ({ ...readElementDomAttrs(dom), ...fenceAttrs(dom) }),
+      },
+    ],
     toDOM(node) {
-      const domAttrs = elementDomAttrs(node.attrs);
-      if (node.attrs.info) domAttrs['data-info'] = String(node.attrs.info);
+      const domAttrs = fenceDom(elementDomAttrs(node.attrs), node.attrs);
       return ['pre', domAttrs, ['code', 0]];
     },
   },
@@ -311,9 +357,12 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       raw: { default: '' },
     },
-    parseDOM: [{ tag: 'pre.fwmd-raw-html' }],
+    // Above the code block's `pre` rule, which takes it when it is not this window's own.
+    parseDOM: [
+      { tag: 'pre.fwmd-raw-html', priority: 60, getAttrs: (dom) => (isOwn(dom) ? { raw: textOf(dom) } : false) },
+    ],
     toDOM(node) {
-      return ['pre', { class: 'fwmd-raw-html' }, String(node.attrs.raw || '')];
+      return ['pre', { class: 'fwmd-raw-html', [OWN_ATTR]: OWN }, String(node.attrs.raw || '')];
     },
   },
 
@@ -326,7 +375,9 @@ const nodes: Record<string, NodeSpec> = {
       /** A link or footnote definition takes what the line says, so it marks no block. */
       lost: { default: false },
     },
-    parseDOM: [{ tag: 'pre.fwmd-attr-line', priority: 60, getAttrs: (dom) => ({ raw: (dom as HTMLElement).textContent ?? '' }) }],
+    parseDOM: [
+      { tag: 'pre.fwmd-attr-line', priority: 60, getAttrs: (dom) => (ATTR_LINES.test(textOf(dom)) ? { raw: textOf(dom) } : false) },
+    ],
     toDOM(node) {
       return ['pre', { class: 'fwmd-attr-line' }, String(node.attrs.raw || '')];
     },
@@ -343,7 +394,16 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       raw: { default: '' },
     },
-    parseDOM: [{ tag: 'span.fwmd-attr-space', priority: 60, getAttrs: (dom) => ({ raw: (dom as HTMLElement).getAttribute('data-raw') ?? '' }) }],
+    parseDOM: [
+      {
+        tag: 'span.fwmd-attr-space',
+        priority: 60,
+        getAttrs(dom) {
+          const raw = (dom as HTMLElement).getAttribute('data-raw') ?? '';
+          return ATTR_SPACE.test(raw) ? { raw } : false;
+        },
+      },
+    ],
     toDOM(node) {
       const raw = String(node.attrs.raw || '');
       return ['span', { class: 'fwmd-attr-space', contenteditable: 'false', 'data-raw': raw }, raw.replace(/\s+/, ' ')];
@@ -357,9 +417,11 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       raw: { default: '' },
     },
-    parseDOM: [{ tag: 'span.fwmd-raw-html-inline' }],
+    parseDOM: [
+      { tag: 'span.fwmd-raw-html-inline', getAttrs: (dom) => (isOwn(dom) ? { raw: textOf(dom) } : false) },
+    ],
     toDOM(node) {
-      return ['span', { class: 'fwmd-raw-html-inline' }, String(node.attrs.raw || '')];
+      return ['span', { class: 'fwmd-raw-html-inline', [OWN_ATTR]: OWN }, String(node.attrs.raw || '')];
     },
   },
 
@@ -382,11 +444,8 @@ const nodes: Record<string, NodeSpec> = {
         tag: 'img[src]',
         getAttrs(dom) {
           const el = dom as DomAttrReader;
-          const safeSrc = sanitizeUrl(
-            el.getAttribute?.('src') ?? '',
-            'src',
-            CUSTOM_BLOCK_HTML_POLICY,
-          );
+          const src = el.getAttribute?.('src') ?? '';
+          const safeSrc = isOwn(dom) ? src : sanitizeUrl(src, 'src', CUSTOM_BLOCK_HTML_POLICY);
           if (!safeSrc) return false;
           return {
             src: safeSrc,
@@ -404,6 +463,7 @@ const nodes: Record<string, NodeSpec> = {
       const domAttrs = elementDomAttrs(node.attrs);
       domAttrs['src'] = String(node.attrs.src || '');
       domAttrs['alt'] = String(node.attrs.alt || '');
+      domAttrs[OWN_ATTR] = OWN;
       if (node.attrs.title) domAttrs['title'] = String(node.attrs.title);
       return ['img', domAttrs];
     },
@@ -468,11 +528,8 @@ const marks: Record<string, MarkSpec> = {
         tag: 'a[href]',
         getAttrs(dom) {
           const el = dom as DomAttrReader;
-          const safeHref = sanitizeUrl(
-            el.getAttribute?.('href') ?? '',
-            'href',
-            CUSTOM_BLOCK_HTML_POLICY,
-          );
+          const href = el.getAttribute?.('href') ?? '';
+          const safeHref = isOwn(dom) ? href : sanitizeUrl(href, 'href', CUSTOM_BLOCK_HTML_POLICY);
           if (!safeHref) return false;
           return {
             href: safeHref,
@@ -488,6 +545,7 @@ const marks: Record<string, MarkSpec> = {
     toDOM(mark) {
       const domAttrs = elementDomAttrs(mark.attrs);
       domAttrs['href'] = String(mark.attrs.href || '');
+      domAttrs[OWN_ATTR] = OWN;
       if (mark.attrs.title) domAttrs['title'] = String(mark.attrs.title);
       return ['a', domAttrs, 0];
     },
