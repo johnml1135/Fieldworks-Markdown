@@ -159,7 +159,8 @@ function joinParts(parts: readonly string[]): string {
 /**
  * The written form of what a cell is to hold (R-L2-13): one token that reads back as one word (`tx`) or one
  * morpheme (`mb`, `ge`, `ps`). White space joins with a period, and so do `-` and `=` inside a morpheme. A `-`
- * or `=` at a morpheme's edge stays, unless it would join the neighbouring word. Nothing left gives `?`.
+ * or `=` at a morpheme's edge stays, unless it would join the neighbouring word. An empty value, or one of only
+ * `-` and `=`, is written `?`: Pandoc reads no morpheme in a token of only marks.
  */
 export function glossCellText(tier: GlossCellTier, value: string, edges: GlossWordEdges = {}): string {
   // NEL is a line break that \s does not know.
@@ -173,8 +174,7 @@ export function glossCellText(tier: GlossCellTier, value: string, edges: GlossWo
   const trail = /[-=\s\u0085]*$/u.exec(rest)![0];
   const body = joinParts(rest.slice(0, rest.length - trail.length).split(/[-=\s\u0085]+/u));
   const mark = (run: string): string => /[-=]/.exec(run)?.[0] ?? '';
-  // A value of only marks, such as `---`, is a morpheme as it stands.
-  let out = body ? mark(lead) + body + mark(trail) : text.replace(/[\s\u0085]+/gu, '');
+  let out = body ? mark(lead) + body + mark(trail) : '';
   if (edges.wordBefore) out = out.replace(/^[-=]+/, '');
   if (edges.wordAfter) out = out.replace(/[-=]+$/, '');
   return out || '?';
@@ -250,9 +250,11 @@ function tierPrefix(marker: TierMarker, tag: string | null): string {
 
 /** The written tokens of one tier of one word, its morphemes joined under Leipzig rule 2. */
 function wordTokens(model: GlossModel, wordIdx: number, field: 'mb' | 'ge' | 'ps'): string[] {
-  const cleaned = model.words[wordIdx].morphs.map((m, j) =>
-    glossCellText(field, m[field] ?? '?', morphEdges(model, wordIdx, j)),
-  );
+  const cleaned = model.words[wordIdx].morphs.map((m, j) => {
+    const value = m[field] ?? '?';
+    // A cell of only marks that the source already has is kept; an edit never writes one.
+    return /^[-=]+$/.test(value) ? value : glossCellText(field, value, morphEdges(model, wordIdx, j));
+  });
   for (let j = 0; j < cleaned.length - 1; j++) {
     const cur = cleaned[j];
     const next = cleaned[j + 1];

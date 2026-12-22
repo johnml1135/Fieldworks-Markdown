@@ -26,6 +26,8 @@ const TABLE = [
   ['``` code ```', '```.code.```'],
   ['...', '...'],
   ['?', '?'],
+  ['-', '?'],
+  [' = - ', '?'],
   ['', '?'],
   [' \t ', '?'],
   ['உலக மக்கள்', 'உலக.மக்கள்'],
@@ -219,6 +221,26 @@ test('typing a gloss key by key writes the joined form and shows it on leaving t
     assert.equal(read().words[0].morphs[0].ge, 'mother.in.law');
     ge.dispatchEvent(new h.window.Event('blur', { bubbles: true }));
     assert.equal(ge.textContent, 'mother.in.law');
+  } finally {
+    h.destroy();
+  }
+});
+
+test('pasting into a cell is written the same way, and a note stays one line', () => {
+  const { h, block, cell, read } = open(() => null);
+  const paste = (el, text) => {
+    const e = new h.window.Event('paste', { bubbles: true, cancelable: true });
+    e.clipboardData = { getData: () => text };
+    el.focus();
+    el.textContent = '';
+    el.dispatchEvent(e);
+  };
+  try {
+    paste(cell('ge'), 'mother-in-law\r\nof mine\t');
+    assert.equal(read().words[0].morphs[0].ge, 'mother.in.law.of.mine');
+    paste(block.querySelector('.fwmd-flex-free-val'), 'one\u2028two\r\nthree\u0000');
+    assert.equal(read().freeTiers[0].text, 'one two three');
+    assert.equal(read().words.length, 2);
   } finally {
     h.destroy();
   }

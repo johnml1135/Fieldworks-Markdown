@@ -7,7 +7,7 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import { type Selection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { morphsOfToken } from './gloss-model.js';
+import { glossCellText, morphsOfToken } from './gloss-model.js';
 import { LineIndex } from './lines.js';
 import { parseFwmd } from './parse.js';
 import { currentSourcePluginKey } from './plugins/current-source.js';
@@ -88,26 +88,6 @@ export function glossSpans(raw: string): GlossSpan[] {
     }
   });
   return spans;
-}
-
-/**
- * The source a cell shows now. Typing a hyphen splits its token and can regroup the words after it, so cells
- * are counted by the morphemes they hold; their `data-word` and `data-morph` date from the last render.
- */
-function cellSpan(gloss: Element, cell: HTMLElement, spans: GlossSpan[]): GlossSpan | undefined {
-  const kind = cell.getAttribute('data-fwmd-cell');
-  if (kind === 'free') return spans.find((s) => cell.matches(cellSelector(s)));
-  const pieces = spans.filter((s) => s.kind === kind);
-  const count = (el: Element) =>
-    kind === 'tx' ? 1 : Math.max(1, morphsOfToken((el.textContent ?? '').replace(/\s+/g, '')).length);
-  let index = 0;
-  for (const other of gloss.querySelectorAll(`[data-fwmd-cell="${kind}"]`)) {
-    if (other === cell) break;
-    index += count(other);
-  }
-  const first = pieces[index];
-  const last = pieces[index + count(cell) - 1];
-  return first && last && first.line === last.line ? { ...first, to: last.to } : undefined;
 }
 
 /** A range revealed inside a surface that was not given the focus, held until the caret next moves. */
@@ -215,14 +195,15 @@ function surfaceSelection(ctx: ViewStateContext): Offsets | null | undefined {
     }
     const cell = active.closest('[data-fwmd-cell]') as HTMLElement | null;
     if (!cell) return undefined;
-    const span = cellSpan(gloss, cell, glossSpans(raw));
+    // An edit never splits or joins words or morphemes (R-L2-13), so the cell's own indexes hold.
+    const span = glossSpans(raw).find((s) => cell.matches(cellSelector(s)));
     if (!span) return undefined;
     const domSel = view.dom.ownerDocument.getSelection();
     const at = (n: Node | null, o: number) => {
       const before = (cell.textContent ?? '').slice(0, textOffset(cell, n, o));
-      // The source drops whitespace typed into a word or morpheme.
-      const typed = span.kind === 'free' ? before : before.replace(/\s+/g, '');
-      return Math.min(typed.length, span.to - span.from);
+      // The source holds the written form of the cell. The `x` keeps the period before the next word.
+      const length = span.kind === 'free' ? before.trimStart().length : glossCellText(span.kind, `${before}x`).length - 1;
+      return Math.min(length, span.to - span.from);
     };
     const base = starts[span.line] + span.from;
     return toMd(
