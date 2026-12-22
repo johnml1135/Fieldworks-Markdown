@@ -572,7 +572,6 @@ export function serializeBlock(node: PmNode): string {
 
     case 'paragraph': {
       // An attribute block on a line of its own would bind to the list or table above.
-      // An attribute block on a line of its own would bind to the list or table above.
       const text = trimBreaks(serializeInline(node.content, true));
       return BLANK_RE.test(text) ? '' : withAttrs(text, node.attrs);
     }
@@ -1047,7 +1046,7 @@ function rewrite(
   let kept = replaced
     .slice(added.length)
     // What precedes the first block of the document stays with whichever block is first.
-    .filter((i) => !head || i !== firstOld)
+    .filter((i) => !head || firstSolid < 0 || i !== firstOld)
     .map((i) => ({ i, text: old.origins[i]!.sepBefore.trim() }))
     .filter(({ text }) => text);
   const together = (all: typeof kept) => all.map(({ text }) => text).join('\n\n');
