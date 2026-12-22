@@ -4,6 +4,7 @@ import MarkdownIt from 'markdown-it';
 import { Ctx, fwmdSyntax } from './plugin.js';
 import { Where, parseGloss, validTag } from './gloss.js';
 import { parseKeyboard, scanKeyboards } from './ws.js';
+import { stripBom } from './yaml.js';
 import { Block, Region, blockAt, scanInline } from './locate.js';
 
 type Token = MarkdownIt.Token;
@@ -49,6 +50,7 @@ function letter(i: number): string {
 
 export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
   parser = parser || new MarkdownIt({ html: true }).use(fwmdSyntax);
+  src = stripBom(src);
   const env: { fwmd?: Ctx } = {};
   const tokens = parser.parse(src, env);
   const ctx: Ctx = env.fwmd || { ws: {}, offset: 0 };

@@ -360,3 +360,79 @@ l2-check-gloss-sn-duplicate:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
+l1-div-code-fence-close:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-code-fence:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-check-columns-fence:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: untested
+l1-bom:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-check-bom:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: untested
+l1-check-bom-first-line:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: untested
+l1-yaml-comments:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-check-yaml-comments:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-unclosed:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-unclosed-nested:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-unclosed-containers:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-unclosed-fence:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-fence-length:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-unclosed-after:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-html-blocks:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-yaml-tags:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-yaml-ws-list:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested

@@ -227,7 +227,7 @@ function runPluginSuite(label, load) {
     assert.match(html, /<span class="v" lang="en">w<\/span>/);
     assert.match(html, /<span lang="a_b">bad<\/span>/);
     assert.match(html, /<span lang="x-unk">unk<\/span>/);
-    assert.match(html, /<p>::: unclosed<\/p>/);
+    assert.match(html, /<div class="unclosed">/); // no closer: runs to the end
     assert.match(html, /<pre><code>::: indented\n<\/code><\/pre>/);
     assert.match(html, /<a href="\/lexicon\/palit" data-guid="7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d">palit<\/a>/);
     assert.match(html, /<img src="a\.png" alt="pic" data-custom="ok">/);

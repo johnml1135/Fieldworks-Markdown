@@ -1,0 +1,26 @@
+[
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.bad-keyboard",
+    "line": 7
+  },
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.bad-keyboard",
+    "line": 8
+  },
+  {
+    "severity": "error",
+    "code": "fwmd.lang.invalid-tag",
+    "line": 14,
+    "column": 7,
+    "endColumn": 9
+  },
+  {
+    "severity": "error",
+    "code": "fwmd.lang.invalid-tag",
+    "line": 16,
+    "column": 7,
+    "endColumn": 9
+  }
+]

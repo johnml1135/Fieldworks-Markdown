@@ -50,7 +50,8 @@ local function source_lines()
   local f = io.open(path, 'rb')
   if not f then return nil end
   local lines = {}
-  for l in (f:read('a') .. '\n'):gmatch('(.-)\r?\n') do lines[#lines + 1] = l end
+  -- Pandoc drops a byte order mark before it counts columns, so drop it here too.
+  for l in (f:read('a'):gsub('^\239\187\191', '') .. '\n'):gmatch('(.-)\r?\n') do lines[#lines + 1] = l end
   f:close()
   source_cache = lines
   return lines
@@ -192,10 +193,40 @@ end
 
 local function unquote(v)
   v = v:match('^%s*(.-)%s*$')
+  while v:match('^[!&]') do v = v:gsub('^%S+%s*', '') end -- tags and anchors say nothing here
   if #v > 1 and ((v:sub(1, 1) == '"' and v:sub(-1) == '"') or (v:sub(1, 1) == "'" and v:sub(-1) == "'")) then
     return v:sub(2, -2)
   end
   return v
+end
+
+-- A front matter line without its YAML comment: `#` at the start or after whitespace, outside a quoted scalar.
+-- A quote opens a scalar only where one can start, so `it's` stays plain text. Twin of stripComment in yaml.ts.
+local function strip_comment(line)
+  local quote, prev, flow, i = nil, '', false, 1 -- prev: the last character that is not a space
+  while i <= #line do
+    local c = line:sub(i, i)
+    local spaced = i > 1 and line:sub(i - 1, i - 1):match('[ \t]') ~= nil
+    if quote then
+      if quote == '"' and c == '\\' then i = i + 1
+      elseif c == quote then
+        if quote == "'" and line:sub(i + 1, i + 1) == "'" then i = i + 1 else quote = nil end
+      end
+    elseif c == '#' and (i == 1 or spaced) then
+      return (line:sub(1, i - 1):gsub('%s+$', ''))
+    elseif (c == '!' or c == '&') and (prev == '' or prev == ':' or (flow and prev:match('[{,%[]'))) then
+      while i < #line and not line:sub(i + 1, i + 1):match('[ \t]') do i = i + 1 end -- a tag or anchor
+      goto continue
+    elseif (c == '"' or c == "'") and (prev == '' or (prev == ':' and (flow or spaced)) or (flow and prev:match('[{,%[]'))) then
+      quote = c
+    elseif (c == '{' or c == '[') and (prev == '' or prev == ':') then
+      flow = true
+    end
+    if not c:match('%s') then prev = c end
+    ::continue::
+    i = i + 1
+  end
+  return line
 end
 
 -- The keyboard values under front matter writing-systems: with their line, in document order (block maps and
@@ -207,7 +238,8 @@ local function scan_keyboards(lines)
   for i = 2, #lines do
     local raw = lines[i]
     if raw:match('^%-%-%-[ \t]*$') or raw:match('^%.%.%.[ \t]*$') then break end
-    if raw:match('%S') and not raw:match('^%s*#') then
+    raw = strip_comment(raw)
+    if raw:match('%S') then
       local indent = #raw:match('^%s*')
       if indent == 0 then
         in_ws = raw:match('^writing%-systems%s*:%s*$') ~= nil
@@ -242,13 +274,16 @@ local function read_meta(meta)
   local wsm = meta['writing-systems']
   if wsm and type(wsm) == 'table' then
     for tag, props in pairs(wsm) do
-      ctx.ws_declared = true
-      ctx.ws[tag:lower()] = {
-        name = meta_str(props.name),
-        font = meta_str(props.font),
-        keyboard = meta_str(props.keyboard),
-        direction = meta_str(props.direction),
-      }
+      -- a list or a scalar in place of the map has numbers for keys
+      if type(tag) == 'string' then
+        ctx.ws_declared = true
+        ctx.ws[tag:lower()] = {
+          name = meta_str(props.name),
+          font = meta_str(props.font),
+          keyboard = meta_str(props.keyboard),
+          direction = meta_str(props.direction),
+        }
+      end
     end
   end
   local lines = source_lines()

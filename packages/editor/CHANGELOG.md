@@ -4,6 +4,7 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- Writing after a `:::` div that has no closing line now saves the closing line first, so what follows stays outside the div. The rest of the div is saved as it was written (#50).
 - A host can read the caret, selection and visible blocks as source offsets (`getViewState`, `onViewStateChange`), including gloss cells, picture captions and source boxes; `revealRange` reaches into them and takes `{ focus }`, and `setCaretAtPoint` serves a right click (#46, #47).
 - A code action with an `id` calls `runCodeAction(id)` after its edits, and `applyEdits` returns whether they applied (#45).
 - A picture caption keeps its formatting (emphasis, language spans) rendered while it is edited in Rich mode: it is now a small nested editor, so the Writer never sees markup (#36).

@@ -58,7 +58,7 @@ const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const FENCE_CLOSE_RE = /^ {0,3}(`+|~+)[ \t]*$/;
 
 let sharedParser: MarkdownIt | undefined;
-function getParser(): MarkdownIt {
+export function getParser(): MarkdownIt {
   if (!sharedParser) {
     sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax);
   }

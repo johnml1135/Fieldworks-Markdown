@@ -1,0 +1,19 @@
+[
+  {
+    "severity": "error",
+    "code": "fwmd.version.unsupported",
+    "line": 1
+  },
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.bad-keyboard",
+    "line": 5
+  },
+  {
+    "severity": "error",
+    "code": "fwmd.lang.invalid-tag",
+    "line": 8,
+    "column": 10,
+    "endColumn": 11
+  }
+]
