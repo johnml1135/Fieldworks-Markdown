@@ -651,9 +651,9 @@ test('gloss-nodeview: cell editing, paste cleaning, blank restore, Source<->Grid
 
     const md = h.editor.getText();
     assert.ok(md.includes('nyumba'));
-    assert.ok(md.includes('ny-umba'));
-    assert.ok(md.includes('CL9-house'));
-    assert.ok(md.includes('pre-n'));
+    assert.ok(md.includes('ny.umba'));
+    assert.ok(md.includes('CL9.house'));
+    assert.ok(md.includes('pre.n'));
     assert.ok(md.includes("'a house'"));
     h.assertValidMarkdown('gloss cell edits');
 
@@ -661,12 +661,15 @@ test('gloss-nodeview: cell editing, paste cleaning, blank restore, Source<->Grid
     txCell().focus();
     txCell().textContent = '';
     txCell().dispatchEvent(makePasteEvent(h.window, 'ka\n la '));
-    assert.equal(txCell().textContent, 'kala');
+    assert.ok(h.editor.getText().includes('ka.la'));
+    txCell().dispatchEvent(new h.window.Event('blur', { bubbles: true }));
+    assert.equal(txCell().textContent, 'ka.la');
 
     mbCell().focus();
     mbCell().textContent = '';
     mbCell().dispatchEvent(makePasteEvent(h.window, 'ka-\n la '));
-    assert.equal(mbCell().textContent, 'ka-la');
+    mbCell().dispatchEvent(new h.window.Event('blur', { bubbles: true }));
+    assert.equal(mbCell().textContent, 'ka.la');
 
     ftCell().focus();
     ftCell().textContent = '';
@@ -678,13 +681,13 @@ test('gloss-nodeview: cell editing, paste cleaning, blank restore, Source<->Grid
     txCell().textContent = '   ';
     txCell().dispatchEvent(new h.window.Event('input', { bubbles: true }));
     txCell().dispatchEvent(new h.window.Event('blur', { bubbles: true }));
-    assert.equal(txCell().textContent, 'kala');
+    assert.equal(txCell().textContent, 'ka.la');
 
     mbCell().focus();
     mbCell().textContent = '';
     mbCell().dispatchEvent(new h.window.Event('input', { bubbles: true }));
     mbCell().dispatchEvent(new h.window.Event('blur', { bubbles: true }));
-    assert.equal(mbCell().textContent, 'ka-la');
+    assert.equal(mbCell().textContent, 'ka.la');
     h.assertValidMarkdown('gloss blank restore');
 
     // Click Source <-> Grid toggle on gloss block

@@ -49,6 +49,10 @@ export interface PickerRequest {
   currentGuid?: string;
 }
 
+/**
+ * What a picker returns. Give `text`, `gloss` and `pos` as the dictionary has them: the editor writes each as one
+ * morpheme, so `some people` becomes `some.people` and `mother-in-law` becomes `mother.in.law` (spec R-L2-13).
+ */
 export interface PickerResult {
   text?: string;
   gloss?: string;

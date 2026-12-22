@@ -1,0 +1,6 @@
+[
+  {"text":"wanthu          wathu","from":78,"to":99,"map":[[0,78,21,21]],"kind":"tx","group":78,"lang":"seh"},
+  {"text":"wa- nthu        wa- thu","from":109,"to":132,"map":[[0,109,23,23]],"kind":"mb","group":109,"lang":"seh"},
+  {"text":"PL- some.people CL2- mother.in.law","from":142,"to":176,"map":[[0,142,34,34]],"kind":"ge","group":142,"lang":"en"},
+  {"text":"'Some people, their in-laws.'","from":186,"to":215,"map":[[0,186,29,29]],"kind":"ft","group":186,"lang":"en"}
+]

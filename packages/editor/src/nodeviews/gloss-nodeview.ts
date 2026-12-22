@@ -4,9 +4,11 @@ import {
   type FreeTier,
   type GlossModel,
   editMorphCell,
+  glossCellText,
+  glossFreeText,
   parseGlossTiers,
-  serializeGlossTiers,
   setMorphSense,
+  writeGlossTiers,
 } from '../gloss-model.js';
 import { highlightGlossBody } from '../highlight.js';
 import {
@@ -256,6 +258,26 @@ export class GlossNodeView implements NodeView {
     }
 
     this.syncRawValidity(newRaw);
+  }
+
+  /** Edits a copy of the model and commits it only if the result reads back; else the example stays as it was. */
+  private applyEdit(edit: (model: GlossModel) => void): boolean {
+    if (!this.model) return false;
+    const next = structuredClone(this.model);
+    edit(next);
+    const written = writeGlossTiers(next, this.lastResolver.defaults);
+    this.bodyEl.querySelector('.fwmd-gloss-refused-note')?.remove();
+    if (!written.ok) {
+      const note = this.view.dom.ownerDocument.createElement('div');
+      note.className = 'fwmd-gloss-invalid-note fwmd-gloss-refused-note';
+      note.setAttribute('role', 'alert');
+      note.textContent = `Not changed: ${written.message}`;
+      this.bodyEl.prepend(note);
+      return false;
+    }
+    this.model = next;
+    this.commitRaw(written.raw);
+    return true;
   }
 
   private captureFocus(doc: Document): SavedFocus | null {
@@ -612,17 +634,17 @@ export class GlossNodeView implements NodeView {
         lang,
       });
       if (!result || !this.model) return;
-      if (result.text !== undefined) editMorphCell(this.model, wordIdx, morphIdx, 'mb', result.text);
-      if (result.gloss !== undefined) editMorphCell(this.model, wordIdx, morphIdx, 'ge', result.gloss);
-      if (result.pos !== undefined && this.model.hasPs) editMorphCell(this.model, wordIdx, morphIdx, 'ps', result.pos);
-      // A pick that returns only a guid, with no gloss or text, is ignored: the sense would then disagree with
-      // the visible morpheme and gloss.
-      if (result.gloss !== undefined || result.text !== undefined) {
-        setMorphSense(this.model, wordIdx, morphIdx, result.guid);
-      }
-      const newRaw = serializeGlossTiers(this.model);
-      this.commitRaw(newRaw);
-      this.renderBody();
+      const applied = this.applyEdit((model) => {
+        if (typeof result.text === 'string') editMorphCell(model, wordIdx, morphIdx, 'mb', result.text);
+        if (typeof result.gloss === 'string') editMorphCell(model, wordIdx, morphIdx, 'ge', result.gloss);
+        if (typeof result.pos === 'string' && model.hasPs) editMorphCell(model, wordIdx, morphIdx, 'ps', result.pos);
+        // A pick that returns only a guid, with no gloss or text, is ignored: the sense would then disagree with
+        // the visible morpheme and gloss.
+        if (typeof result.gloss === 'string' || typeof result.text === 'string') {
+          setMorphSense(model, wordIdx, morphIdx, result.guid);
+        }
+      });
+      if (applied) this.renderBody();
     });
     return btn;
   }
@@ -669,12 +691,11 @@ export class GlossNodeView implements NodeView {
     });
 
     span.addEventListener('blur', () => {
-      // Restore previous value if user left a word/morpheme cell completely blank
-      if (kind !== 'free' && (span.textContent ?? '').trim() === '' && this.model) {
-        if (kind === 'tx') span.textContent = this.model.words[wordIdx]?.tx ?? '?';
-        else if (kind === 'mb') span.textContent = this.model.words[wordIdx]?.morphs[morphIdx]?.mb ?? '?';
-        else if (kind === 'ge') span.textContent = this.model.words[wordIdx]?.morphs[morphIdx]?.ge ?? '?';
-        else if (kind === 'ps') span.textContent = this.model.words[wordIdx]?.morphs[morphIdx]?.ps ?? '?';
+      // Show what was written: the joined form of what was typed, or the previous value of a cell left blank.
+      if (kind !== 'free' && this.model) {
+        const word = this.model.words[wordIdx];
+        const written = kind === 'tx' ? word?.tx : word?.morphs[morphIdx]?.[kind];
+        if (span.textContent !== (written ?? '?')) span.textContent = written ?? '?';
       }
       setTimeout(() => {
         const active = doc.activeElement;
@@ -689,19 +710,18 @@ export class GlossNodeView implements NodeView {
     span.addEventListener('paste', (e) => {
       e.preventDefault();
       const plain = (e.clipboardData?.getData('text/plain') ?? '').replace(/[\r\n]+/g, ' ');
-      const cleaned = kind === 'free' ? plain : plain.replace(/\s+/g, '');
       const sel = doc.getSelection();
       if (sel && sel.rangeCount > 0) {
         const range = sel.getRangeAt(0);
         range.deleteContents();
-        const tn = doc.createTextNode(cleaned);
+        const tn = doc.createTextNode(plain);
         range.insertNode(tn);
         range.setStartAfter(tn);
         range.collapse(true);
         sel.removeAllRanges();
         sel.addRange(range);
       } else {
-        span.textContent = (span.textContent ?? '') + cleaned;
+        span.textContent = (span.textContent ?? '') + plain;
       }
       this.handleCellInput(entry, span.textContent ?? '');
     });
@@ -740,31 +760,19 @@ export class GlossNodeView implements NodeView {
   }
 
   private handleCellInput(entry: CellEntry, rawValue: string): void {
-    if (!this.model) return;
-    if (entry.kind === 'free') {
-      const cleaned = rawValue.replace(/[\r\n]+/g, ' ').replace(/\s+$/, '');
-      const ft = this.model.freeTiers[entry.freeIdx];
-      if (!ft) return;
-      ft.text = cleaned;
-      this.commitRaw(serializeGlossTiers(this.model));
-      return;
-    }
-
-    const cleaned = rawValue.replace(/\s+/g, '');
-    if (cleaned === '') return;
-
-    const word = this.model.words[entry.wordIdx];
-    if (!word) return;
-    if (entry.kind === 'tx') {
-      word.tx = cleaned;
-    } else {
-      const morph = word.morphs[entry.morphIdx];
-      if (!morph) return;
-      if (entry.kind === 'mb' || entry.kind === 'ge' || entry.kind === 'ps') {
-        editMorphCell(this.model, entry.wordIdx, entry.morphIdx, entry.kind, cleaned);
+    const { kind, wordIdx, morphIdx, freeIdx } = entry;
+    if (kind !== 'free' && rawValue.trim() === '') return; // blur puts the previous value back
+    this.applyEdit((model) => {
+      if (kind === 'free') {
+        const ft = model.freeTiers[freeIdx];
+        if (ft) ft.text = glossFreeText(rawValue);
+      } else if (kind === 'tx') {
+        const word = model.words[wordIdx];
+        if (word) word.tx = glossCellText('tx', rawValue);
+      } else {
+        editMorphCell(model, wordIdx, morphIdx, kind, rawValue);
       }
-    }
-    this.commitRaw(serializeGlossTiers(this.model));
+    });
   }
 
   private focusCell(entry: CellEntry | undefined): void {

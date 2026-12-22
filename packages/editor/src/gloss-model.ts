@@ -137,10 +137,60 @@ export function parseGlossTiers(
   };
 }
 
+export type GlossCellTier = 'tx' | 'mb' | 'ge' | 'ps';
+
+/** The neighbouring words a morpheme's edge mark would join: one before (first morpheme) or after (last). */
+export interface GlossWordEdges {
+  wordBefore?: boolean;
+  wordAfter?: boolean;
+}
+
+/** Nothing is added where one of these already stands (`prob. yes`, `run, flee`). */
+const MARK_AT_END = /[.,;:/=-]$/;
+const MARK_AT_START = /^[.,;:/=-]/;
+
+/** Parts of one gloss or word, kept apart by a period (Leipzig rule 4). */
+function joinParts(parts: readonly string[]): string {
+  return parts
+    .filter(Boolean)
+    .reduce((out, part) => out + (!out || MARK_AT_END.test(out) || MARK_AT_START.test(part) ? '' : '.') + part, '');
+}
+
 /**
- * Applies a hand edit to one morpheme cell. Editing `mb` or `ge` makes the morpheme a typed gloss, so its
- * `\sn` token becomes `*`; a kept GUID would claim a sense the text no longer shows. Editing `ps` leaves `sn`
- * alone. */
+ * The written form of what a cell is to hold (R-L2-13): one token that reads back as one word (`tx`) or one
+ * morpheme (`mb`, `ge`, `ps`). White space joins with a period, and so do `-` and `=` inside a morpheme. A `-`
+ * or `=` at a morpheme's edge stays, unless it would join the neighbouring word. Nothing left gives `?`.
+ */
+export function glossCellText(tier: GlossCellTier, value: string, edges: GlossWordEdges = {}): string {
+  // NEL is a line break that \s does not know.
+  const text = value
+    .replace(/\uFEFF|(?![\s\u0085])\p{Cc}/gu, '')
+    .replace(/^[\s\u0085]+|[\s\u0085]+$/gu, '');
+  if (tier === 'tx') return joinParts(text.split(/[\s\u0085]+/u)) || '?';
+
+  const lead = /^[-=\s\u0085]*/u.exec(text)![0];
+  const rest = text.slice(lead.length);
+  const trail = /[-=\s\u0085]*$/u.exec(rest)![0];
+  const body = joinParts(rest.slice(0, rest.length - trail.length).split(/[-=\s\u0085]+/u));
+  const mark = (run: string): string => /[-=]/.exec(run)?.[0] ?? '';
+  // A value of only marks, such as `---`, is a morpheme as it stands.
+  let out = body ? mark(lead) + body + mark(trail) : text.replace(/[\s\u0085]+/gu, '');
+  if (edges.wordBefore) out = out.replace(/^[-=]+/, '');
+  if (edges.wordAfter) out = out.replace(/[-=]+$/, '');
+  return out || '?';
+}
+
+function morphEdges(model: GlossModel, wordIdx: number, morphIdx: number): GlossWordEdges {
+  return {
+    wordBefore: wordIdx > 0 && morphIdx === 0,
+    wordAfter: wordIdx < model.words.length - 1 && morphIdx === model.words[wordIdx].morphs.length - 1,
+  };
+}
+
+/**
+ * Applies a hand edit to one morpheme cell, in its written form (`glossCellText`). Editing `mb` or `ge` makes the
+ * morpheme a typed gloss, so its `\sn` token becomes `*`; a kept GUID would claim a sense the text no longer
+ * shows. Editing `ps` leaves `sn` alone. */
 export function editMorphCell(
   model: GlossModel,
   wordIdx: number,
@@ -151,13 +201,22 @@ export function editMorphCell(
   const word = model.words[wordIdx];
   const morph = word?.morphs[morphIdx];
   if (!word || !morph) return;
+  const text = glossCellText(field, value, morphEdges(model, wordIdx, morphIdx));
   if (field === 'ps') {
-    morph.ps = value;
+    morph.ps = text;
     return;
   }
-  if (morph[field] === value) return; // no change: the sense still matches the text
+  if (morph[field] === text) return; // no change: the sense still matches the text
   morph.sn = '*';
-  morph[field] = value;
+  morph[field] = text;
+}
+
+/** A free translation or note is one line. The reader drops the white space around it. */
+export function glossFreeText(value: string): string {
+  return value
+    .replace(/[\r\n\u0085\u2028\u2029]+/g, ' ')
+    .replace(/(?!\t)\p{Cc}/gu, '')
+    .trim();
 }
 
 const GUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -189,12 +248,11 @@ function tierPrefix(marker: TierMarker, tag: string | null): string {
   return tag !== null ? `\\${marker}-${tag}` : `\\${marker}`;
 }
 
-/** Ensures morphemes in a multi-morpheme word remain joined under Leipzig rule 2. */
-function normalizeWordTokens(rawTokens: readonly string[]): string[] {
-  const cleaned = rawTokens.map((t) => {
-    const trimmed = t.trim().replace(/\s+/g, '');
-    return trimmed.length > 0 ? trimmed : '?';
-  });
+/** The written tokens of one tier of one word, its morphemes joined under Leipzig rule 2. */
+function wordTokens(model: GlossModel, wordIdx: number, field: 'mb' | 'ge' | 'ps'): string[] {
+  const cleaned = model.words[wordIdx].morphs.map((m, j) =>
+    glossCellText(field, m[field] ?? '?', morphEdges(model, wordIdx, j)),
+  );
   for (let j = 0; j < cleaned.length - 1; j++) {
     const cur = cleaned[j];
     const next = cleaned[j + 1];
@@ -259,14 +317,14 @@ export function serializeGlossTiers(model: GlossModel): string {
   const wordWidths: number[] = [];
   const morphColWidths: number[][] = [];
 
-  for (const w of model.words) {
-    const txTok = w.tx.trim().replace(/\s+/g, '') || '?';
+  for (const [wordIdx, w] of model.words.entries()) {
+    const txTok = glossCellText('tx', w.tx);
     txTokens.push(txTok);
 
     if (model.hasMorphemes) {
-      const mList = normalizeWordTokens(w.morphs.map((m) => m.mb));
-      const gList = normalizeWordTokens(w.morphs.map((m) => m.ge));
-      const pList = model.hasPs ? normalizeWordTokens(w.morphs.map((m) => m.ps ?? '?')) : [];
+      const mList = wordTokens(model, wordIdx, 'mb');
+      const gList = wordTokens(model, wordIdx, 'ge');
+      const pList = model.hasPs ? wordTokens(model, wordIdx, 'ps') : [];
 
       mbWordTokens.push(mList);
       geWordTokens.push(gList);
@@ -346,4 +404,35 @@ export function serializeGlossTiers(model: GlossModel): string {
   }
 
   return lines.join('\n');
+}
+
+export type GlossWriteResult = { ok: true; raw: string } | { ok: false; message: string };
+
+/**
+ * Serializes an edited model and reads the result back. It fails unless every word, morpheme and cell reads as
+ * the model has it, so that an edit is never committed as a broken example.
+ */
+export function writeGlossTiers(
+  model: GlossModel,
+  defaults: { vernacular?: string; analysis?: string } = {},
+): GlossWriteResult {
+  const raw = serializeGlossTiers(model);
+  const back = parseGlossTiers(raw, defaults);
+  if (!back.ok) return { ok: false, message: back.message };
+
+  const differs = { ok: false as const, message: 'the example would not read back as written' };
+  if (back.words.length !== model.words.length || back.freeTiers.length !== model.freeTiers.length) return differs;
+  for (const [i, word] of model.words.entries()) {
+    const read = back.words[i];
+    if (read.tx !== glossCellText('tx', word.tx)) return differs;
+    if (!model.hasMorphemes) continue;
+    if (read.morphs.length !== word.morphs.length) return differs;
+    for (const field of model.hasPs ? (['mb', 'ge', 'ps'] as const) : (['mb', 'ge'] as const)) {
+      const written = wordTokens(model, i, field);
+      if (written.some((token, j) => read.morphs[j][field] !== token)) return differs;
+    }
+    if (model.hasSn && word.morphs.some((m, j) => read.morphs[j].sn !== (m.sn?.trim() || '*'))) return differs;
+  }
+  if (model.freeTiers.some((ft, i) => back.freeTiers[i].text !== ft.text.trim())) return differs;
+  return { ok: true, raw };
 }
