@@ -461,3 +461,19 @@ test('provider error text cannot become a link in a notification', async () => {
   assert.equal(h.log.errors.length, 1);
   assert.doesNotMatch(h.log.errors[0], /\]\(/);
 });
+
+test('each different rewrite of a line warns, and typing on in a rewritten line does not', async () => {
+  const { panel, log } = await loaded();
+  const rewrite = (before, after, removed = []) =>
+    panel.send({ type: 'rewritten', block: 'paragraph', line: 1, removed, before, after, message: before });
+  rewrite('_a_ <http://b>', '*a* [b](http://b)');
+  rewrite('*a* [b](http://b)', '*a* [bc](http://b)');
+  rewrite('*a* [bc](http://b)', '*a* [bcd](http://b)');
+  rewrite('_c_ <http://d>', '*c* [d](http://d)');
+  rewrite('_a_ <http://b>', '*a* [b](http://b)');
+  // Going on with the typing, but this time text goes.
+  rewrite('*c* [d](http://d)', '*c* [de](http://d)', ['word']);
+  rewrite('*c* [d](http://d)', '*c* [de](http://d)', ['word']);
+  await settle();
+  assert.deepEqual(log.warnings, ['FWMD: _a_ <http://b>', 'FWMD: _c_ <http://d>', 'FWMD: *c* [d](http://d)']);
+});

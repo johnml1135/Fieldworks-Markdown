@@ -199,6 +199,9 @@ function documentBaseUri(webview: vscode.Webview, document: vscode.TextDocument)
 class LiveSession {
   readonly uriKey: string;
   activeWs: ActiveSpanInfo | null = null;
+  readonly #warnedRewrites = new Set<string>();
+  /** The lines each rewrite left behind. A rewrite of one that removes nothing is the same one, going on with the typing. */
+  readonly #rewrittenTexts = new Set<string>();
   /** Latest load result per picture path as written in the text. */
   readonly pictureStatus = new Map<string, { loaded: boolean; naturalWidth: number }>();
 
@@ -353,6 +356,18 @@ class LiveSession {
       case 'change': {
         this.#sync.onWebviewChange(msg.text, msg.changes, msg.version);
         this.#scheduleApply();
+        break;
+      }
+
+      case 'rewritten': {
+        const ours = msg.before !== '' && this.#rewrittenTexts.delete(msg.before);
+        const goingOn = ours && msg.removed.length === 0;
+        const key = JSON.stringify([msg.block, msg.line, msg.removed, msg.before]);
+        this.#rewrittenTexts.add(msg.after);
+        if (!goingOn && !this.#warnedRewrites.has(key)) {
+          this.#warnedRewrites.add(key);
+          void vscode.window.showWarningMessage(`FWMD: ${msg.message}`);
+        }
         break;
       }
 

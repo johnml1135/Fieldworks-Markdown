@@ -362,7 +362,8 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       openFormatRow(h);
       const undoBtn = h.findToolbarButton('Undo');
       const redoBtn = h.findToolbarButton('Redo');
-      assert.equal(undoBtn.disabled, true);
+      // A text from outside is itself a step of the history, so Undo can go back past it.
+      assert.equal(undoBtn.disabled, false);
       assert.equal(redoBtn.disabled, true);
 
       // Step 1: Bold 'beta'
@@ -402,7 +403,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
 
       h.clickButton(undoBtn);
       assert.equal(h.editor.getText(), initial);
-      assert.equal(undoBtn.disabled, true);
+      assert.equal(undoBtn.disabled, false);
       assert.equal(redoBtn.disabled, false);
 
       // Redo forward to step 3
@@ -845,7 +846,6 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
 
       // 1. empty-doc: Gloss insert + Undo/Redo + Table insert
       resetAndOpen('', () => h.editor.revealRange(0, 0));
-      assert.equal(h.findToolbarButton('Undo').disabled, true);
       h.clickToolbar('Insert interlinear gloss');
       assert.match(h.editor.getText(), /\\tx\s+word/);
       assert.equal(h.findToolbarButton('Undo').disabled, false);

@@ -177,6 +177,7 @@ export type {
   EditorMode,
   FwmdEditor,
   FwmdEditorHost,
+  RewrittenBlock,
   PickerKind,
   PickerRequest,
   PickerResult,

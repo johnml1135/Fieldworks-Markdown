@@ -86,7 +86,7 @@ describe('splitting', () => {
   test('Enter at the start leaves the attributes with the text', () => {
     const e = edit('one {#p lang=ar}\n');
     e.select(e.at('one')).run(enter);
-    assert.equal(e.text(), '\n\none {#p lang=ar}\n');
+    assert.equal(e.text(), 'one {#p lang=ar}\n');
   });
 
   test('both halves of a bold run and of a list item keep their attributes', () => {

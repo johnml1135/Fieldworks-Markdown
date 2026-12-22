@@ -1,3 +1,4 @@
+import { loadedSince } from '../meta.js';
 import { type Command, Plugin, PluginKey, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import {
@@ -217,6 +218,7 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
 
       return {
         update(view, prevState) {
+          if (loadedSince(view.state, prevState)) linkPopover?.close();
           if (!view.state.selection.eq(prevState.selection)) {
             suppressed = false;
           }

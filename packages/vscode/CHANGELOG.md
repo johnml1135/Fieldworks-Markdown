@@ -6,6 +6,8 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 - `revealRange` scrolls a Rich Text Editor that has never had focus, so the visible-ranges event follows (#76).
 - A tag whose region changes the script, such as `pa-PK`, `az-IR`, `uz-AF` or `zh-TW`, now gets the font and direction of that script, where SIL langtags and Unicode's likely subtags agree on it; writing the script in the tag (`pa-Arab`) always decides (#60).
+- In the Rich Text Editor, Ctrl+Z and Ctrl+Y now run only the editor's undo and redo, not VS Code's as well (#54).
+- When an edit can only be written by putting a block in its standard form, a warning says what was removed or changed, once per block. This can happen; one Undo restores the text (#55).
 - `FwmdApi` tells other extensions which Rich Text Editor is active and which are visible, with the caret, selection and visible ranges, and can select a range in one (`revealRange`, which resolves once the new selection can be read and works in gloss cells and captions with `preserveFocus`) (#46).
 - Quick fixes that are commands appear in the Rich Text Editor and run, after their edit if they have one; edits to other files are applied too (#45).
 - Other extensions can add commands to the Rich Text Editor's context menu, and a picker provider's error is shown instead of looking like a cancelled pick (#47).

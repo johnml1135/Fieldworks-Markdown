@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { closeHistory, redo, undo } from 'prosemirror-history';
+import { parseFwmd, serializeFwmd } from '../dist/index.js';
+import { open, operate } from './_operate.mjs';
+import { generate, repoMarkdown, rng } from './_random.mjs';
+
+const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
+
+const isBlank = (node) =>
+  node.type.name === 'paragraph' &&
+  node.content.content.every((child) => child.type.name === 'hard_break' || (child.isText && !child.text.trim() && !child.marks.length));
+
+/** What a document says, apart from nesting depth, edge spaces and empty paragraphs. */
+function meaning(doc) {
+  const walk = (node) => {
+    const marks = node.marks.map((m) => [m.type.name, { ...m.attrs, nest: 0 }]);
+    if (node.isText) return { text: node.text, marks };
+    const children = [];
+    node.forEach((child) => {
+      if (isBlank(child)) return;
+      const value = walk(child);
+      const last = children[children.length - 1];
+      if (last?.text !== undefined && value.text !== undefined && JSON.stringify(last.marks) === JSON.stringify(value.marks)) {
+        last.text += value.text;
+      } else children.push(value);
+    });
+    // Spaces around a line break are not written either.
+    children.forEach((child, i) => {
+      if (child.text === undefined) return;
+      if (children[i - 1]?.type === 'hard_break') child.text = child.text.replace(/^[ \t]+/, '');
+      if (children[i + 1]?.type === 'hard_break') child.text = child.text.replace(/[ \t]+$/, '');
+    });
+    if (node.isTextblock && !node.type.spec.code) {
+      if (children[0]?.text !== undefined) children[0].text = children[0].text.replace(/^[ \t]+/, '');
+      const last = children[children.length - 1];
+      if (last?.text !== undefined) last.text = last.text.replace(/[ \t]+$/, '');
+      // Nor is a line break at either end of a block.
+      while (children[0]?.type === 'hard_break') children.shift();
+      while (children[children.length - 1]?.type === 'hard_break') children.pop();
+    }
+    return { type: node.type.name, attrs: node.attrs, marks, children: children.filter((c) => c.text !== '') };
+  };
+  return JSON.stringify(walk(doc));
+}
+
+/** The top-level blocks that the text holds, each with its own text. */
+function blocksOf(parsed) {
+  return parsed.blockEntries.filter((e) => !isBlank(e.node));
+}
+
+const solidOf = (doc) => {
+  const out = [];
+  doc.forEach((node) => isBlank(node) || out.push(node));
+  return out;
+};
+
+const blankRuns = (text) => (text.replace(/\r\n/g, '\n').match(/\n\n\n/g) ?? []).length;
+
+/** The document written afresh, as far as Markdown can say it. */
+const canonical = (doc) => meaning(parseFwmd(serializeFwmd(doc, parseFwmd('')).markdown).doc);
+
+const TYPING = new Set(['type', 'delete', 'split', 'break', 'join', 'bold', 'heading']);
+
+function sequence(seed, sources) {
+  const r = rng(seed);
+  const source = seed % 4 === 0 ? sources[seed % sources.length].text : generate(r);
+  const h = open(source);
+  const log = [];
+  if (!h.view) return h.destroy();
+  let dbg = null;
+  try {
+    const length = 20 + r.int(31);
+    for (let step = 0; step < length; step++) {
+      const doc = h.view.state.doc;
+      const text = h.text();
+      h.view.dispatch(closeHistory(h.view.state.tr));
+      const roll = r.int(10);
+      let name;
+      if (roll === 0) [name] = ['undo', undo(h.view.state, h.view.dispatch)];
+      else if (roll === 1) [name] = ['redo', redo(h.view.state, h.view.dispatch)];
+      else name = operate(r, h);
+      log.push(name);
+
+      const next = h.view.state.doc;
+      const written = h.text();
+      const read = parseFwmd(written);
+      dbg = () => {
+        const a = meaning(read.doc), b = meaning(next), c = canonical(next);
+        let i = 0; while (i < a.length && a[i] === c[i]) i++;
+        let t = 0; while (t < text.length && text[t] === written[t]) t++;
+        console.log('SEED', seed, step, name, '\nbefore', JSON.stringify(text.slice(Math.max(0, t - 120), t + 150)), '\nafter ', JSON.stringify(written.slice(Math.max(0, t - 120), t + 150)), '\ngot ', a.slice(Math.max(0,i - 150), i + 80), '\nwant', c.slice(Math.max(0,i - 150), i + 80), '\ncanonEqShown', c === b, '\ncanon', JSON.stringify(serializeFwmd(next, parseFwmd('')).markdown.slice(0, 600)));
+      };
+      assert.ok(read.ok, 'the text parses');
+      const got = meaning(read.doc);
+      if (got !== meaning(next)) assert.equal(got, canonical(next), 'the text says what is shown');
+
+      if (!TYPING.has(name)) continue;
+      assert.ok(written.length - text.length <= 200, `the file grew by ${written.length - text.length}`);
+      assert.ok(blankRuns(written) <= blankRuns(text), 'no blank lines appear');
+      const was = blocksOf(parseFwmd(text));
+      const now = blocksOf(read);
+      const old = solidOf(doc);
+      const fresh = solidOf(next);
+      if (was.length !== old.length || now.length !== fresh.length) continue;
+      fresh.forEach((node, j) => {
+        const i = old.indexOf(node);
+        if (i >= 0) assert.equal(now[j].raw, was[i].raw, 'an untouched block keeps its text');
+      });
+    }
+    assert.deepEqual(h.uncaughtErrors, []);
+  } catch (error) {
+    if (process.env.SEQUENCE_DEBUG) dbg?.();
+    return { seed, log: log.join(' '), message: error.message.slice(0, 500), source };
+  } finally {
+    if (process.env.SEQUENCE_DEBUG) for (const w of h.rewrites) console.log('WARN', seed, w.type, JSON.stringify(w.removed), JSON.stringify(w.before.slice(0, 150)), JSON.stringify(w.after.slice(0, 150)));
+    h.destroy();
+  }
+}
+
+test('long runs of edits keep the text true to the document, and untouched blocks as they were', () => {
+  const sources = repoMarkdown().filter((f) => f.text.length < 4000);
+  const first = Number(process.env.SEQUENCE_FROM ?? 1);
+  const count = Number(process.env.SEQUENCE_COUNT ?? Math.ceil(0.03 * SEEDS));
+  const failures = [];
+  for (let seed = first; seed < first + count; seed++) {
+    const failure = sequence(seed, sources);
+    if (failure) failures.push(failure);
+  }
+  assert.deepEqual(failures.slice(0, 3), [], `${failures.length} of ${count} runs: ${failures.map((f) => f.seed)}`);
+});
+
+test('typing beside an empty paragraph does not add blank lines', () => {
+  for (const source of ['para\n\ntail\n', '## H\n\ntail\n']) {
+    const h = open(source);
+    h.editor.revealRange(source.indexOf('\n'));
+    h.pressKey(h.pmEl(), 'Enter');
+    for (let i = 0; i < 50; i++) {
+      h.view.dispatch(h.view.state.tr.insertText('Q', h.view.state.doc.content.size - 1));
+    }
+    assert.equal(h.text(), source.replace('tail', `tail${'Q'.repeat(50)}`));
+    h.destroy();
+  }
+});

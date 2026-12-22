@@ -9,6 +9,13 @@ All notable changes to this package. It is versioned with the repository release
 - Writing after a `:::` div that has no closing line now saves the closing line first, so what follows stays outside the div. The rest of the div is saved as it was written (#50).
 - A host can read the caret, selection and visible blocks as source offsets (`getViewState`, `onViewStateChange`), including gloss cells, picture captions and source boxes; `revealRange` reaches into them and takes `{ focus }`, and `setCaretAtPoint` serves a right click (#46, #47).
 - A code action with an `id` calls `runCodeAction(id)` after its edits, and `applyEdits` returns whether they applied (#45).
+- Editing a block changes only what was edited: link definitions and footnotes, task boxes, alerts, cells beyond a table's header, bold around code, literal `&copy;`, brackets in URLs, tight lists, line breaks and the author's own style are all kept (#55).
+- Nothing you type is refused. When a changed block cannot be patched into its own text, it is written in the editor's standard form, which can change or drop the way you wrote it. The host is told with `onRewrite` (the block, its range, the text before and after, and any words dropped; `describeRewrite` puts it in words), and one Undo restores the text byte for byte (#55).
+- An edit in a table, list, quote, div or alert changes only the row or child you edited, however large or padded the block is (#55).
+- An empty paragraph, or a line break at the end of a block, no longer adds blank lines to the file with each keystroke.
+- What is typed in the source box is its own undo step, apart from a later quick fix or outside change.
+- Undo and redo give back exactly the earlier and later text, after typing, structural edits, quick fixes and outside edits; they no longer rewrite the whole file or delete link definitions (#54).
+- A quick fix (`applyEdits`) and an outside edit (`setText`) replace only the blocks they change, so diagnostics marks elsewhere and the caret stay, and Undo can reverse them (#54).
 - Editing a block no longer deletes `lang=`, `.v`, `.a`, `dir=`, ids, classes or other attributes on bold, italic, strikethrough, inline code, links, pictures, headings, paragraphs, lists, list items, tables, cells, horizontal rules and fences; the editor shows their language and reports it as the active writing system (#49).
 - Text keeps its language through splitting, joining, lifting, removing bold or a link, and copy and paste; a block keeps its attributes when its heading level or type changes; an id is never copied by a split or a paste (#49).
 - Changing one block in a large file rebuilds the writing-system highlighting of that block only (#49).

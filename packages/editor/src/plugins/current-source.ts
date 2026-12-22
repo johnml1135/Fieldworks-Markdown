@@ -10,6 +10,7 @@ import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { highlightFwmd } from '../highlight.js';
 import { createHighlightedTextarea } from '../highlighted-textarea.js';
 import type { EditorMode } from '../host.js';
+import { SOURCE_HINTS_META } from '../meta.js';
 import { parseFwmd } from '../parse.js';
 import { serializeBlock, type SerializePrev } from '../serialize.js';
 
@@ -268,7 +269,7 @@ export function currentSourcePlugin(
                 return true;
               }
 
-              const parsed = parseFwmd(nextRaw);
+              const parsed = parseFwmd(nextRaw, options.getSerialized()?.references);
               if (!parsed.ok) {
                 setLocked(true);
                 errorEl.textContent = parsed.message;
@@ -322,7 +323,12 @@ export function currentSourcePlugin(
               const nextSel = blocks[0].isAtom
                 ? NodeSelection.create(tr.doc, currentPos)
                 : Selection.near(tr.doc.resolve(Math.min(currentPos + 1, tr.doc.content.size)));
-              tr = tr.setSelection(nextSel);
+              // The blocks keep the text as typed, with any definitions around them.
+              const hints = new Map(blocks.map((b) => [b, { ...parsed.origins.get(b)! }]));
+              const lead = hints.get(blocks[0])!.sepBefore.trim();
+              if (lead) hints.get(blocks[0])!.raw = `${lead}\n\n${hints.get(blocks[0])!.raw}`;
+              if (parsed.trailingSep.trim()) hints.get(blocks[blocks.length - 1])!.raw += `\n\n${parsed.trailingSep.trim()}`;
+              tr = tr.setSelection(nextSel).setMeta(SOURCE_HINTS_META, hints);
               view.dispatch(tr);
 
               if (savedFocus) {

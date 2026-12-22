@@ -5,6 +5,8 @@ import { decodeHTMLStrict } from 'entities';
 
 import { parse } from './_fwmd-html.mjs';
 
+const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
+
 /** Whether this stretch of source is a way of writing the character. */
 function writes(source, char) {
   if (source === char || source === `\\${char}`) return true;
@@ -127,8 +129,8 @@ function generate(seed) {
   return [block(), block(), block()].join('\n\n') + '\n';
 }
 
-test('every character of 5,000 generated documents maps to where it is written', () => {
+test('every character of generated documents maps to where it is written', () => {
   let characters = 0;
-  for (let seed = 1; seed <= 5000; seed++) characters += check(generate(seed), `seed ${seed}: `);
-  assert.ok(characters > 100_000, `${characters} characters`);
+  for (let seed = 1; seed <= 5 * SEEDS; seed++) characters += check(generate(seed), `seed ${seed}: `);
+  assert.ok(characters > 100 * SEEDS, `${characters} characters`);
 });

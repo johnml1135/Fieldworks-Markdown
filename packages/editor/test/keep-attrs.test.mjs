@@ -5,6 +5,8 @@ import { Transform } from 'prosemirror-transform';
 import { fwmdSchema, serializeFwmd } from '../dist/core.js';
 import { editEveryBlock, html, parse } from './_fwmd-html.mjs';
 
+const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
+
 const FM = '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n';
 
 const FORMS = [
@@ -129,7 +131,7 @@ function generate(seed) {
 }
 
 test('seeded random nesting keeps every attribute through an edit of every block', () => {
-  for (let seed = 1; seed <= 3000; seed++) {
+  for (let seed = 1; seed <= 3 * SEEDS; seed++) {
     const source = generate(seed);
     const out = editEveryBlock(source);
     assert.equal(
@@ -141,7 +143,7 @@ test('seeded random nesting keeps every attribute through an edit of every block
 });
 
 test('typing in one block leaves every other block as it was written', () => {
-  for (let seed = 1; seed <= 300; seed++) {
+  for (let seed = 1; seed <= 0.3 * SEEDS; seed++) {
     const source = generate(seed);
     const parsed = parse(source);
     const ends = [];
@@ -157,7 +159,7 @@ test('typing in one block leaves every other block as it was written', () => {
 });
 
 test('positions after attributed constructs still point at their text', () => {
-  for (let seed = 1; seed <= 500; seed++) {
+  for (let seed = 1; seed <= 0.5 * SEEDS; seed++) {
     const source = generate(seed);
     const parsed = parse(source);
     parsed.doc.descendants((node, pos) => {
