@@ -172,7 +172,8 @@ function sequence(seed, sources) {
           if (!had.has(word) || now.count > had.get(word).count) continue;
           const was = had.get(word).langs;
           for (const lang of now.langs) {
-            if (name === 'removeBlock' && along.has(lang)) continue;
+            // What the removed block's lines said may go with them, or show on what they now sit above.
+            if (name === 'removeBlock' && (along.has(lang) || (!lang && [...was].every((l) => along.has(l))))) continue;
             // text joined to a marked block takes its language: it cannot say that it has none
             const joined = was.has('') && (name === 'join' || name === 'delete');
             assert.ok(was.has(lang) || joined, `the language of ${word} stays: ${[...was]} became ${lang}`);
