@@ -82,6 +82,9 @@ test('reads hostile lines in about linear time', () => {
     'a heading that does not end in its blocks': (n) => `# t ${'{.x}'.repeat(n)}y}`,
     'a run of #': (n) => `${'#'.repeat(n)} x{.c}`,
     'a long word before punctuation': (n) => `${'a'.repeat(n)}!b {.c}`,
+    'many blocks in one paragraph': (n) => '[word]{lang=fr} and '.repeat(n),
+    'many quoted blocks in one paragraph': (n) => '[word]{lang=fr style="a b"} and '.repeat(n),
+    'many blocks and code spans': (n) => '`c` [word]{lang=fr} '.repeat(n),
   };
   const readers = {
     render: (text) => md.render(text),

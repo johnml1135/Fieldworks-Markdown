@@ -1,12 +1,17 @@
 // The `{...}` blocks of FWMD, read as Pandoc's commonmark_x reads them (spec R-L1-18 to R-L1-25): a line of its own
 // marks the block below; a block in text belongs to the element, word or space just before it.
 import type MarkdownIt from 'markdown-it';
-import { AttrPair, attrBlocks, lineBlocks } from './locate.js';
+import { AttrPair, attrBlocks, blockAt, lineBlocks } from './locate.js';
 
 type StateBlock = MarkdownIt.StateBlock;
 type StateCore = MarkdownIt.StateCore;
 // not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
 type Token = ReturnType<MarkdownIt['parse']>[number];
+
+/** `token.meta.fwmdRaw`: the blocks written in the text that gave a token attributes, as written. */
+function noteRaw(t: Token, raw: string): void {
+  t.meta = { ...t.meta, fwmdRaw: [...(t.meta?.fwmdRaw || []), raw] };
+}
 
 /** `token.meta` of a block that lines above give attributes: the body line ranges of those lines, nearest last. */
 export interface LineMarks { fwmdLines: [number, number][] }
@@ -144,10 +149,12 @@ function sliceSegments(seg: number[], from: number, to: number): number[] {
 }
 
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
-// Where the word that ends `text` starts, or its last character when no word does. Read from the end: a `$` pattern
+// Where the word that ends `text` starts; its last character, or run of backticks, when no word does. Read from the end: a `$` pattern
 // takes quadratic time on a long word followed by punctuation.
 function wordStart(text: string): number {
   let at = text.length;
+  while (at > 0 && text[at - 1] === '`') at--;
+  if (at < text.length) return at;
   while (at > 0) {
     const size = /[\uDC00-\uDFFF]/.test(text[at - 1]) && at > 1 ? 2 : 1;
     if (!WORD_CHAR.test(text.slice(at - size, at))) return at < text.length ? at : at - size;
@@ -187,10 +194,12 @@ function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string):
   if (last.type === 'html_inline') return false;
   if (last.type === 'image' || last.type === 'code_inline') {
     addAttrs(last, pairs);
+    noteRaw(last, raw);
     return true;
   }
   if (last.type === 'softbreak' || last.type === 'hardbreak' || last.type === 'fwmd_note_ref') {
     wrap(state, out, i, pairs, raw);
+    noteRaw(out[i], raw);
     return true;
   }
   if (last.type === 'text' || last.type === 'text_special') {
@@ -201,18 +210,23 @@ function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string):
     const after = out.splice(i);
     if (from) out.push(textPiece(state, last, 0, from));
     out.push(tail, ...after.slice(1));
-    wrap(state, out, out.indexOf(tail), pairs, raw);
+    const at = out.indexOf(tail);
+    wrap(state, out, at, pairs, raw);
+    noteRaw(out[at], raw);
     return true;
   }
   // a closing token: find the one that opened it
   let open = i - 1;
   while (open >= 0 && !(out[open].nesting === 1 && out[open].level === last.level)) open--;
   if (open < 0) return false;
-  if (WRAPPED.has(last.type)) wrap(state, out, open, pairs, raw);
-  else {
+  if (WRAPPED.has(last.type)) {
+    wrap(state, out, open, pairs, raw);
+    noteRaw(out[open], raw);
+  } else {
     addAttrs(out[open], pairs); // a span or a link
     // a wrapper span keeps every block written after it
-    if (out[open].meta?.fwmdBlock) out[open].meta = { fwmdBlock: out[open].meta.fwmdBlock + raw };
+    if (out[open].meta?.fwmdBlock) out[open].meta = { ...out[open].meta, fwmdBlock: out[open].meta.fwmdBlock + raw };
+    noteRaw(out[open], raw);
   }
   return true;
 }
@@ -255,6 +269,7 @@ function headingAttrs(state: StateCore, heading: Token, inline: Token): void {
       continue;
     }
     addAttrs(heading, found.pairs);
+    noteRaw(heading, last.content.slice(at));
     children[i] = textPiece(state, last, 0, last.content.slice(0, at).trimEnd().length);
     return;
   }
@@ -271,7 +286,8 @@ function fenceAttrs(t: Token): void {
       at = found.end - 1;
       continue;
     }
-    addAttrs(t, found.pairs);
+    // Pandoc takes backslash escapes out of a fence line, not out of a span
+    addAttrs(t, found.pairs.map(([k, v]): AttrPair => [k, v.replace(/\\([!-/:-@[-`{-~])/g, '$1')]));
     t.info = info.slice(0, at).trimEnd();
     return;
   }
@@ -324,7 +340,34 @@ function attrsOnPre(md: MarkdownIt): void {
   };
 }
 
+// The children of headings, whose attributes stand at the end of the line after a space.
+const headings = new WeakSet<Token[]>();
+
+// What attributes can stand directly after: a span, link, picture, code span, emphasis or another block.
+const ATTRIBUTED = /[\])`*_~>}]/;
+
+// A `{...}` that may give attributes is read whole, so that nothing in a quoted value is read as Markdown. It stays
+// text until inlineAttrs() knows what stands before it.
+function bracesRule(state: MarkdownIt.StateInline, silent: boolean): boolean {
+  if (state.src.charCodeAt(state.pos) !== 0x7b) return false;
+  const block = blockAt(state.src, state.pos);
+  if (!block || block.close > state.posMax) return false;
+  const before = state.src.charAt(state.pos - 1);
+  const ends = headings.has(state.tokens) && /\s/.test(before) && !!attrBlocks(state.src.trimEnd(), state.pos);
+  if (!ATTRIBUTED.test(before) && !ends) return false;
+  if (!silent) state.pending += state.src.slice(state.pos, block.close);
+  state.pos = block.close;
+  return true;
+}
+
 export function attrSyntax(md: MarkdownIt): void {
+  md.inline.ruler.after('text', 'fwmd_braces', bracesRule);
+  md.core.ruler.before('inline', 'fwmd_headings', (state) => {
+    for (let i = 1; i < state.tokens.length; i++) {
+      const t = state.tokens[i];
+      if (t.type === 'inline' && state.tokens[i - 1].type === 'heading_open') headings.add((t.children ||= []));
+    }
+  });
   md.block.ruler.before('table', 'fwmd_attr_line', attrLineRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
   noteDefinitions(md);
   md.core.ruler.after('inline', 'fwmd_attrs', textAttrs);

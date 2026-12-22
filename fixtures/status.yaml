@@ -24,7 +24,7 @@ l1-attr-value-above:
   mystmd: xfail
 l1-attr-value-code-span:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # #52 part B
+  markdown-it-fwmd: pass
   mystmd: xfail
 l1-attr-value-fence:
   pandoc-fwmd: pass
@@ -40,7 +40,7 @@ l1-attr-value-link:
   mystmd: xfail
 l1-attr-value-punctuation:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # #52 part B
+  markdown-it-fwmd: pass
   mystmd: xfail
 l1-attr-value-span:
   pandoc-fwmd: pass
@@ -48,19 +48,19 @@ l1-attr-value-span:
   mystmd: xfail
 l1-attr-values-table:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # #52 part B
+  markdown-it-fwmd: pass
   mystmd: xfail
 l1-check-attr-value-columns:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # #52 part B
+  markdown-it-fwmd: pass
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
 l1-check-attr-value-nfd:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # #52 part B
+  markdown-it-fwmd: xfail # NFD is composed by Pandoc only
   check-pandoc-fwmd: pass
-  check-markdown-it-fwmd: xfail # #52 part B
+  check-markdown-it-fwmd: pass
   mystmd: xfail
 l1-check-bad-tag:
   pandoc-fwmd: pass
@@ -70,15 +70,15 @@ l1-check-bad-tag:
   mystmd: xfail
 l1-check-bad-value:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # #52 part B
+  markdown-it-fwmd: pass
   check-pandoc-fwmd: pass
-  check-markdown-it-fwmd: xfail # #52 part B
+  check-markdown-it-fwmd: pass
   mystmd: xfail
 l1-check-bad-value-nested:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   check-pandoc-fwmd: pass
-  check-markdown-it-fwmd: xfail # #52 part B
+  check-markdown-it-fwmd: pass
   mystmd: xfail
 l1-check-duplicate-lang:
   pandoc-fwmd: pass
@@ -100,7 +100,7 @@ l1-check-no-vernacular:
   mystmd: xfail
 l1-check-not-a-block:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # #52 part B
+  markdown-it-fwmd: xfail # markdown-it encodes braces in a link URL, and Pandoc highlights mermaid
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
@@ -170,9 +170,9 @@ l2-check-gloss-bad-line:
   mystmd: xfail
 l2-check-gloss-bad-value:
   pandoc-fwmd: pass
-  markdown-it-fwmd: xfail # #52 part B
+  markdown-it-fwmd: pass
   check-pandoc-fwmd: pass
-  check-markdown-it-fwmd: xfail # #52 part B
+  check-markdown-it-fwmd: pass
   mystmd: xfail
 l2-check-gloss-misaligned:
   pandoc-fwmd: pass
@@ -634,7 +634,7 @@ l1-check-attr-value-nfd-columns:
   pandoc-fwmd: pass
   markdown-it-fwmd: xfail # NFD is composed by Pandoc only
   check-pandoc-fwmd: pass
-  check-markdown-it-fwmd: xfail # #52 part B: no fwmd.attr.bad-value
+  check-markdown-it-fwmd: pass
   mystmd: untested
 l2-check-columns-nfd:
   pandoc-fwmd: pass

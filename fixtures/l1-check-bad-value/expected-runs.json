@@ -1,0 +1,19 @@
+[
+  {"text":"a","from":18,"to":19,"map":[[0,18,1,1]],"kind":"prose","group":18},
+  {"text":"b","from":40,"to":41,"map":[[0,40,1,1]],"kind":"prose","group":40},
+  {"text":"c","from":71,"to":72,"map":[[0,71,1,1]],"kind":"prose","group":71},
+  {"text":"d","from":110,"to":111,"map":[[0,110,1,1]],"kind":"prose","group":110},
+  {"text":"[e]{custom-style='Single Quotes'}","from":134,"to":167,"map":[[0,134,33,33]],"kind":"prose","group":134},
+  {"text":"[f]{custom-style=\"the \"best\" one\"}","from":169,"to":203,"map":[[0,169,34,34]],"kind":"prose","group":169},
+  {"text":"g","from":206,"to":207,"map":[[0,206,1,1]],"kind":"prose","group":206},
+  {"text":"A line above.","from":254,"to":267,"map":[[0,254,13,13]],"kind":"prose","group":254},
+  {"text":"Heading","from":271,"to":278,"map":[[0,271,7,7]],"kind":"prose","group":271},
+  {"text":"text","from":335,"to":339,"map":[[0,335,4,4]],"kind":"prose","group":335},
+  {"text":"😀 தமிழ் h ","from":345,"to":379,"map":[[0,345,9,9],[9,355,1,1],[10,378,1,1]],"kind":"prose","group":345},
+  {"text":"{field=''} ","from":390,"to":401,"map":[[0,390,11,11]],"kind":"prose","group":390},
+  {"text":"T","from":416,"to":417,"map":[[0,416,1,1]],"kind":"prose","group":416},
+  {"text":"k","from":429,"to":430,"map":[[0,429,1,1]],"kind":"prose","group":429},
+  {"text":"{x='starts a block'} and ends one {x='too'}","from":461,"to":504,"map":[[0,461,43,43]],"kind":"prose","group":461},
+  {"text":"No error here: l, ","from":506,"to":558,"map":[[0,506,15,15],[15,522,1,1],[16,556,2,2]],"kind":"prose","group":506},
+  {"text":", {x='escaped'} and {x='after a space'}.","from":570,"to":611,"map":[[0,570,2,2],[2,572,1,2],[3,574,37,37]],"kind":"prose","group":570}
+]

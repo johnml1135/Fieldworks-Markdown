@@ -509,7 +509,7 @@ function fwmdCore(state: StateCore): void {
             text.content = `(${numbers[href.slice(1)]})`;
             ch.splice(i + 1, j - i - 1, text);
           }
-        } else if (c.type === 'image') dataPrefix(c);
+        } else if (c.type === 'image' || c.type === 'code_inline') dataPrefix(c);
       }
     }
   }
@@ -541,8 +541,13 @@ function hideMalformedAttrs(state: StateCore): void {
   });
 }
 function restoreHidden(state: StateCore): void {
+  const shown = (s: string) => s.split(HIDDEN).join('{');
   const fix = (t: Token) => {
-    if (t.content.includes(HIDDEN)) t.content = t.content.split(HIDDEN).join('{');
+    t.content = shown(t.content);
+    // a `]{` or `){` in a quoted value was read with the block it stands in
+    for (const a of t.attrs || []) if (typeof a[1] === 'string') a[1] = shown(a[1]);
+    const raw = (t.meta as { fwmdRaw?: string[] } | null)?.fwmdRaw;
+    if (raw) t.meta = { ...t.meta, fwmdRaw: raw.map(shown) };
     t.children?.forEach(fix);
   };
   state.tokens.forEach(fix);

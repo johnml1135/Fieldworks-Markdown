@@ -1,0 +1,7 @@
+[
+  {"text":"Left","from":2,"to":6,"map":[[0,2,4,4]],"kind":"prose","group":2},
+  {"text":"Right","from":9,"to":14,"map":[[0,9,5,5]],"kind":"prose","group":9},
+  {"text":"x","from":30,"to":31,"map":[[0,30,1,1]],"kind":"prose","group":30},
+  {"text":"y","from":68,"to":69,"map":[[0,68,1,1]],"kind":"prose","group":68},
+  {"text":"link","from":97,"to":101,"map":[[0,97,4,4]],"kind":"prose","group":97}
+]
