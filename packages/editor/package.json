@@ -49,7 +49,7 @@
   "scripts": {
     "build": "node ../../scripts/build.mjs editor",
     "typecheck": "node ../../scripts/build.mjs editor",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "node ../../scripts/test.mjs editor"
   },
   "dependencies": {
     "entities": "^4.5.0",

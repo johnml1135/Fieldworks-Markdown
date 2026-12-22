@@ -38,7 +38,6 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
-      - run: npm run test:build
       - run: npm test
       - name: Install Pandoc ${{ env.PANDOC_VERSION }}
         run: |

@@ -180,8 +180,8 @@
     "build": "node ../../scripts/build.mjs vscode",
     "build:tests": "node ../../scripts/build.mjs vscode-tests",
     "typecheck": "node ../../scripts/build.mjs vscode-types",
-    "test": "npm run build && node --test test/check.test.mjs test/debounce-max-wait.test.mjs test/hover-extract.test.mjs test/live-editor.test.mjs test/live-registries.test.mjs test/manifest.test.mjs test/marker.test.mjs test/preview.test.mjs test/webview-html.test.mjs test/ws-registry.test.mjs",
-    "test:browser": "npm run build && node --test test/geometry.test.mjs",
+    "test": "node ../../scripts/test.mjs vscode",
+    "test:browser": "node ../../scripts/test.mjs test/geometry.test.mjs",
     "test:electron": "npm run build:tests && vscode-test",
     "test:smoke": "npm run test:browser && npm run test:electron",
     "package": "npm run build && node scripts/third-party-notices.mjs && vsce package --no-dependencies"

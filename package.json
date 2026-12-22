@@ -11,8 +11,9 @@
     "build": "node scripts/build.mjs",
     "build:extension": "node scripts/build.mjs --no-check",
     "typecheck": "node scripts/build.mjs vscode-types",
-    "test": "npm test --workspace=markdown-it-fwmd && npm test --workspace=@fwmd/editor && npm test --workspace=fwmd",
-    "test:build": "node --test scripts/build.test.mjs",
+    "test": "node scripts/test.mjs",
+    "test:changed": "node scripts/test.mjs --changed",
+    "test:scripts": "node --test scripts/scripts.test.mjs",
     "test:smoke": "npm run test:smoke --workspace=fwmd",
     "test:browser": "npm run test:browser --workspace=fwmd",
     "test:electron": "npm run test:electron --workspace=fwmd"

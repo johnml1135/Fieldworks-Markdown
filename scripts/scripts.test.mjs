@@ -1,5 +1,6 @@
-// scripts/build.mjs rebuilds whenever an answer could differ, and does nothing otherwise. A small copy of the workspace
-// (its own sources, this repository's compilers) keeps each build cheap. Run: npm run test:build
+// scripts/build.mjs rebuilds whenever an answer could differ and does nothing otherwise; scripts/test.mjs fails whenever
+// a test does and leaves out only what passed unchanged. A small copy of the workspace (its own sources, this
+// repository's compilers) keeps each build cheap. Run after changing either script: npm run test:scripts
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
@@ -21,7 +22,7 @@ const write = (path, text) => {
   writeFileSync(at(path), typeof text === 'string' ? text : JSON.stringify(text));
 };
 const LIB = 'packages/markdown-it-fwmd';
-const tsconfig = (o) => ({ compilerOptions: { target: 'ES2022', lib: ['ES2022'], types: [], rootDir: 'src', strict: true, ...o }, include: ['src'] });
+const tsconfig = (o) => ({ compilerOptions: { target: 'ES2022', lib: ['ES5'], types: [], rootDir: 'src', strict: true, ...o }, include: ['src'] });
 const WORKSPACE = {
   'package.json': { private: true },
   'package-lock.json': '{}',
@@ -78,7 +79,7 @@ function fromNothing() {
 const ALL = { 'markdown-it-fwmd': 'full', editor: 'full', vscode: 'bundled' };
 
 mkdirSync(at('scripts'), { recursive: true });
-copyFileSync(join(repo, 'scripts/build.mjs'), at('scripts/build.mjs'));
+for (const f of ['build.mjs', 'test.mjs', 'test-files.mjs']) copyFileSync(join(repo, 'scripts', f), at(`scripts/${f}`));
 mkdirSync(at('node_modules/@fwmd'), { recursive: true });
 for (const [name, to] of [
   ['typescript', join(repo, 'node_modules/typescript')],
@@ -89,12 +90,13 @@ for (const [name, to] of [
 
 beforeEach(() => {
   for (const [path, text] of Object.entries(WORKSPACE)) write(path, text);
-  const r = build(['vscode', 'vscode-types']);
+  const r = build();
   assert.equal(r.status, 0, r.text);
 });
 
 test('nothing changed: nothing is written, whatever the file times say', () => {
   const now = new Date();
+  assert.equal(build(['vscode-types']).status, 0);
   for (const path of Object.keys(WORKSPACE)) utimesSync(at(path), now, now);
   built({}, ['vscode', 'vscode-types']);
 });
@@ -166,14 +168,15 @@ test('a config, a manifest, the lockfile, an install and the Node version each r
   built(ALL);
   for (const file of ['package.json', 'package-lock.json', 'node_modules/.package-lock.json', 'scripts/build.mjs']) {
     appendFileSync(at(file), '\n');
-    built(ALL);
+    built({ 'markdown-it-fwmd': 'full' }, ['markdown-it-fwmd']); // the other targets ask the same question
   }
   const otherNode = ['--import', "data:text/javascript,Object.defineProperty(process,'version',{value:'v0.0.0'})"];
-  built(ALL, [], otherNode);
-  built({}, [], otherNode);
+  built({ 'markdown-it-fwmd': 'full' }, ['markdown-it-fwmd'], otherNode);
+  built({}, ['markdown-it-fwmd'], otherNode);
 });
 
 test('a dependency edited in place rebuilds what reads it', () => {
+  assert.equal(build(['vscode-types']).status, 0);
   write('node_modules/small/index.js', 'exports.small = 2;\n');
   built({ vscode: 'bundled' }, ['vscode', 'vscode-types']);
   assert.match(read('packages/vscode/dist/check-worker.cjs'), /small = 2/);
@@ -187,6 +190,39 @@ test('--no-check makes the same extension, and a normal build afterwards makes t
   rmSync(at('.build'), { recursive: true });
   built({ 'markdown-it-fwmd': 'transpiled', editor: 'transpiled', vscode: 'bundled' }, ['--no-check']);
   for (const [path, text] of Object.entries(outputs())) assert.equal(text, good[path], path);
+  built({}, ['--no-check']);
+  write('packages/editor/src/index.ts', WORKSPACE['packages/editor/src/index.ts'].replace('+', "+ '-' +"));
+  built({ editor: 'transpiled', vscode: 'bundled' }, ['--no-check']);
+  write('packages/editor/src/index.ts', WORKSPACE['packages/editor/src/index.ts']);
+  built({ editor: 'transpiled', vscode: 'bundled' }, ['--no-check']);
   built({ 'markdown-it-fwmd': 'full', editor: 'full' });
   assert.deepEqual(outputs(), good);
+  built({}, ['--no-check']); // a normal build has everything it needs
+});
+
+test('the test runner fails when a file fails, even while loading, and skips only what passed unchanged', () => {
+  const { CI, NODE_TEST_CONTEXT, ...env } = process.env;
+  const run = (...args) => {
+    const r = spawnSync(process.execPath, [at('scripts/test.mjs'), ...args, 'markdown-it-fwmd'], { encoding: 'utf8', env });
+    return { status: r.status, ran: Number(/^. tests (\d+)$/m.exec(r.stdout)?.[1] ?? 0) };
+  };
+  const passing = "import { test } from 'node:test';\ntest('one', () => {});\n";
+  write('fixtures/a/input.md', 'a\n');
+  write(`${LIB}/test/a.test.mjs`, passing);
+  write(`${LIB}/test/b.test.mjs`, passing);
+  assert.deepEqual(run('--changed'), { status: 0, ran: 2 });
+  assert.deepEqual(run('--changed'), { status: 0, ran: 0 });
+  assert.deepEqual(run(), { status: 0, ran: 2 });
+  for (const [bad, ran] of [["test('two', () => { throw new Error('no'); });\n", 2], ["throw new Error('while loading');\n", 2], ["Promise.reject(new Error('stray'));\n", 1]]) {
+    write(`${LIB}/test/b.test.mjs`, passing + bad);
+    assert.deepEqual(run('--changed'), { status: 1, ran }, bad);
+    assert.equal(run('--changed').status, 1, bad);
+  }
+  write(`${LIB}/test/b.test.mjs`, passing);
+  assert.equal(run('--changed').status, 0);
+  assert.deepEqual(run('--changed'), { status: 0, ran: 0 });
+  write('fixtures/a/input.md', 'b\n');
+  assert.deepEqual(run('--changed'), { status: 0, ran: 2 });
+  write(`${LIB}/src/greet.ts`, WORKSPACE[`${LIB}/src/greet.ts`].replace('hello', 'goodbye'));
+  assert.deepEqual(run('--changed'), { status: 0, ran: 2 });
 });

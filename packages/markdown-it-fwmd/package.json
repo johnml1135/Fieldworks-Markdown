@@ -71,7 +71,7 @@
   },
   "scripts": {
     "build": "node ../../scripts/build.mjs markdown-it-fwmd",
-    "test": "npm run build && node --test test/*.test.js",
+    "test": "node ../../scripts/test.mjs markdown-it-fwmd",
     "prepublishOnly": "npm test"
   },
   "repository": {
