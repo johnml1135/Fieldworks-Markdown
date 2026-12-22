@@ -2,6 +2,13 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
+## Unreleased
+
+- A `:::` div with no closing line now runs to the end of its container (enclosing div, block quote, list item or file), as in Pandoc; it used to stay as text and lose its language. An opening line now also interrupts a paragraph when it has no closer (#50).
+- Div boundaries follow Pandoc around code: an opening `:::` line inside a fenced or indented code block is text, a `:::` indented four or more spaces does not close a div, a closer shorter than its opener does not close it, and a div opened on a list marker line takes its own closer. A `:::` line inside a fenced code block still closes the div around it, as in Pandoc.
+- A byte order mark no longer turns FWMD off. Lines and columns are counted without it, by `check()` and by `filters/fwmd.lua` (which lost keyboard warnings and first-line columns on such a file).
+- A YAML comment in front matter is no longer part of the value; `#` starts one only after whitespace and outside quotes. `fwmd.lua` no longer misses keyboard warnings when front matter lines carry comments.
+
 ## 0.3.0 - 2026-12-21
 
 - Adds the optional `\sn` sense tier to gloss fences (spec R-L2-12): one sense GUID per morpheme of `\mb`, or `*`. A wrong count is `fwmd.gloss.misaligned`, `\sn` without `\mb` is `fwmd.gloss.missing-tier`, a token that is neither GUID nor `*` is the new `fwmd.gloss.bad-guid`. Renderers do not display it (#30).

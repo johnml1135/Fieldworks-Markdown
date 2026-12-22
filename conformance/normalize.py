@@ -50,6 +50,15 @@ class _N(HTMLParser):
     def handle_endtag(self, tag):
         if tag in DROP_TAGS or tag in VOID:
             return
+        if tag == "pre":
+            # a code block's final newline: markdown-it writes it, Pandoc does not
+            for i in range(len(self.out) - 1, -1, -1):
+                m = re.fullmatch("\x00(\\d+)\x00", self.out[i])
+                if m:
+                    self.kept[int(m.group(1))] = self.kept[int(m.group(1))].removesuffix("\n")
+                    break
+                if self.out[i].startswith("<pre"):
+                    break
         self.out.append(f"</{tag}>")
         if tag == "pre":
             self.pre -= 1

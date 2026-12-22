@@ -1,6 +1,6 @@
 // Writing-system resolution (spec L1). Steps 1 (front matter), 3 (likely script) and 4 (script defaults).
 // This module (and yaml.ts) must never import markdown-it: it is the './ws' entry point of the package.
-import { Meta, splitFrontMatter } from './yaml.js';
+import { Meta, splitFrontMatter, stripBom, stripComment } from './yaml.js';
 import { LIKELY_SCRIPT_DATA } from './likely-script.js';
 
 export interface WsProps { name?: string; font?: string; direction?: string; keyboard?: string }
@@ -143,14 +143,14 @@ export function scanKeyboards(lines: string[]): { tag: string; value: string; li
       ? v.slice(1, -1)
       : v;
   };
-  if (!lines.length || !/^---[ \t]*$/.test(lines[0])) return out;
+  if (!lines.length || !/^---[ \t]*$/.test(stripBom(lines[0]))) return out;
   let inWs = false;
   let childIndent = -1;
   let tag = '';
   for (let i = 1; i < lines.length; i++) {
-    const raw = lines[i];
-    if (/^(?:---|\.\.\.)[ \t]*$/.test(raw)) break;
-    if (!raw.trim() || raw.trim().startsWith('#')) continue;
+    if (/^(?:---|\.\.\.)[ \t]*$/.test(lines[i])) break;
+    const raw = stripComment(lines[i]);
+    if (!raw.trim()) continue;
     const indent = raw.length - raw.trimStart().length;
     if (indent === 0) { inWs = /^writing-systems\s*:\s*$/.test(raw); childIndent = -1; continue; }
     if (!inWs) continue;

@@ -3,7 +3,7 @@
 import type MarkdownIt from 'markdown-it';
 import attrs from 'markdown-it-attrs';
 import bracketedSpans from 'markdown-it-bracketed-spans';
-import { Meta, splitFrontMatter } from './yaml.js';
+import { Meta, splitFrontMatter, stripBom } from './yaml.js';
 type StateBlock = MarkdownIt.StateBlock;
 type StateCore = MarkdownIt.StateCore;
 type Token = MarkdownIt.Token;
@@ -100,7 +100,7 @@ function glossHtml(ctx: Ctx, g: Gloss, id: string | null, label: string, kind: '
 
 // ---- fenced divs: `::: {attrs}` ... `:::` -------------------------------------------------
 
-const OPEN = /^(:{3,})\s*(?:\{(.*)\}|([^\s{}]+))\s*$/;
+const OPEN = /^(:{3,})\s*(?:\{(.*)\}|([^\s{}:][^\s{}]*))\s*$/;
 const CLOSE = /^:{3,}\s*$/;
 
 function parseAttrBody(body: string): [string, string][] {
@@ -121,34 +121,139 @@ function lineText(state: StateBlock, line: number): string {
   return state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
 }
 
+// Where a div's content ends, as Pandoc reads it. A closing line closes the innermost open div whose fence is no
+// longer than it, even from inside a fenced code block. A div with no closer runs to the end of its container.
+// An opening line inside a code block is text. One scan answers for every div nested in the one asked about.
+
+interface DivEnd {
+  end: number; // the closing line, else the first line after the content
+  closed: boolean; // `end` is this div's own closing line
+  indent: number; // the block indent the opening line is parsed at
+  limit: number; // the container end the scan stopped at
+}
+interface Fence { ch: string; len: number; col: number; quotes: number }
+
+const CODE_FENCE = /^(?:(`{3,})(?!.*`)|(~{3,}))/;
+const LIST_MARKER = /^(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?! )| |$)/;
+const BLOCK_START = /^(?:[-+*>#]|\d{1,9}[.)]|:::|```|~~~)/; // a dedented line that cannot be a lazy continuation
+const scanned = new WeakMap<StateBlock, Map<number, DivEnd>>();
+
+const closesFence = (f: Fence, text: string) => {
+  const t = text.trimEnd();
+  return t.length >= f.len && t === f.ch.repeat(t.length);
+};
+
+// The text after `n` block quote markers, or null when the line has fewer.
+function unquoted(text: string, n: number): string | null {
+  for (; n > 0; n--) {
+    const m = /^ {0,3}> ?/.exec(text);
+    if (!m) return null;
+    text = text.slice(m[0].length);
+  }
+  return text;
+}
+
+function scanDivs(state: StateBlock, startLine: number, endLine: number, len: number, ends: Map<number, DivEnd>): DivEnd {
+  // open divs, innermost last; `col` is the indent of their content relative to the block indent, `min` the
+  // shortest fence up to here, so a line that can close none of them is dismissed at once
+  const open = [{ line: startLine, len, col: 0, min: len }];
+  const lists: number[] = [];
+  let fence: Fence | null = null;
+  let blank = false;
+  let line = startLine + 1;
+  const done = (at: number, closed: boolean) => {
+    const d = open.pop()!;
+    ends.set(d.line, { end: at, closed, indent: state.blkIndent + d.col, limit: endLine });
+  };
+  for (; line < endLine && open.length; line++) {
+    const text = lineText(state, line);
+    if (text === '') { blank = true; continue; }
+    const rel = state.sCount[line] - state.blkIndent;
+    if (rel < 0 && (blank || BLOCK_START.test(text))) { // the container has ended: the parser stops there itself
+      line = endLine;
+      break;
+    }
+    blank = false;
+    while (lists.length && rel < lists[lists.length - 1]) lists.pop();
+    while (open.length > 1 && rel < open[open.length - 1].col) done(line, false);
+    const colons = CLOSE.test(text) ? text.trimEnd().length : 0;
+    const top = open[open.length - 1];
+    let k = colons >= top.min && rel - top.col < 4 ? open.length - 1 : -1;
+    while (k >= 0 && !(colons >= open[k].len && rel - open[k].col < 4)) k--;
+    if (fence) {
+      const inner: string | null = fence.quotes ? unquoted(text, fence.quotes) : text;
+      if (inner !== null && (fence.quotes || rel >= fence.col)) {
+        if ((fence.quotes || rel - fence.col < 4) && closesFence(fence, inner)) { fence = null; continue; }
+        if (k < 0) continue;
+      }
+      fence = null; // its container ended, or a div closes around it
+    }
+    if (k >= 0) {
+      while (open.length > k + 1) done(line, false);
+      done(line, true);
+      continue;
+    }
+    const base = lists.length ? lists[lists.length - 1] : 0;
+    if (rel - base >= 4) continue; // indented code
+    let rest = text;
+    let col = base;
+    let quotes = 0;
+    let nested = false; // a second marker on the line, as in `- - item`
+    for (;;) {
+      const q = /^ {0,3}> ?/.exec(rest);
+      if (q) { quotes++; rest = rest.slice(q[0].length); continue; }
+      const li = LIST_MARKER.exec(rest);
+      if (!li) break;
+      rest = rest.slice(li[0].length);
+      if (!quotes) { col = (nested ? col : rel) + li[0].length; lists.push(col); nested = true; }
+    }
+    const f = CODE_FENCE.exec(rest);
+    if (f) {
+      const run = f[1] || f[2];
+      fence = { ch: run[0], len: run.length, col: quotes ? 0 : col, quotes };
+      continue;
+    }
+    const o = quotes ? null : OPEN.exec(rest);
+    if (o) open.push({ line, len: o[1].length, col, min: Math.min(o[1].length, open[open.length - 1].min) });
+  }
+  while (open.length) done(line, false);
+  return ends.get(startLine)!;
+}
+
+function divEnd(state: StateBlock, startLine: number, endLine: number, len: number): DivEnd {
+  let ends = scanned.get(state);
+  if (!ends) scanned.set(state, (ends = new Map()));
+  const hit = ends.get(startLine);
+  if (hit && hit.indent === state.blkIndent && hit.end <= endLine && endLine <= hit.limit) return hit;
+  return scanDivs(state, startLine, endLine, len, ends);
+}
+
 function divRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
   const m = OPEN.exec(lineText(state, startLine));
   if (!m) return false;
-  let depth = 1;
-  let line = startLine + 1;
-  for (; line < endLine; line++) {
-    const t = lineText(state, line);
-    if (CLOSE.test(t)) { if (--depth === 0) break; }
-    else if (OPEN.test(t)) depth++;
-  }
-  if (line >= endLine && depth > 0) return false; // unclosed: not a div
+  // markdown-it drops whatever is nested past maxNesting, so a deeper opener stays text.
+  if (state.level >= (state.md.options as { maxNesting: number }).maxNesting * 0.8) return false;
   if (silent) return true;
+  const { end, closed } = divEnd(state, startLine, endLine, m[1].length);
   const open = state.push('div_open', 'div', 1);
   open.block = true;
-  open.map = [startLine, line + 1];
   const attrsList = m[2] !== undefined ? parseAttrBody(m[2]) : [['class', m[3]] as [string, string]];
   for (const [k, v] of attrsList) open.attrSet(k, v);
   const oldParent = state.parentType;
   const oldLine = state.lineMax;
   (state as any).parentType = 'div';
-  state.lineMax = line;
-  state.md.block.tokenize(state, startLine + 1, line);
+  state.lineMax = end;
+  state.line = startLine + 1;
+  state.md.block.tokenize(state, startLine + 1, end);
+  // Short of `end`, the container ran out first (a quote or list item): what follows is not ours to skip.
+  const next = state.line < end ? state.line : closed ? end + 1 : end;
+  open.map = [startLine, next];
   state.lineMax = oldLine;
   (state as any).parentType = oldParent;
   const close = state.push('div_close', 'div', -1);
   close.block = true;
-  state.line = line + 1;
+  state.line = next;
   return true;
 }
 
@@ -322,7 +427,9 @@ function fwmdCore(state: StateCore): void {
 }
 
 function frontMatterRule(state: StateCore): void {
-  const { meta, body, lines } = splitFrontMatter(state.src);
+  const src = stripBom(state.src);
+  state.src = src;
+  const { meta, body, lines } = splitFrontMatter(src);
   if (!meta) { (state.env as any).fwmd = { ws: {}, offset: 0 }; return; }
   state.src = body;
   (state.env as any).fwmd = readMeta(meta, lines);

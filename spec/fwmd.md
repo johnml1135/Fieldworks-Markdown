@@ -41,7 +41,7 @@ Unmarked text is in no declared language. The front matter is written by Motif's
 
 The key names above (`writing-systems`, `direction`, LDML-style) are fixed by owner decision (2026-12-14). Motif follows them (sillsdev/motif#1598), not the other way round.
 
-**Spans and divs.** `[text]{lang=seh}` and `::: {lang=ar dir=rtl}`. `lang` is a BCP 47 tag; `dir` is `ltr` or `rtl`.
+**Spans and divs.** `[text]{lang=seh}` and `::: {lang=ar dir=rtl}`. `lang` is a BCP 47 tag; `dir` is `ltr` or `rtl`. A `:::` div with no closing line runs to the end of the container that holds it (the enclosing div, block quote, list item or the file), as in Pandoc.
 
 - R-L1-1: `lang` on a span or div is kept in the output, with `dir` and the resolved font. (`l1-span-lang`, `l1-div-lang-rtl`, `l1-fm-font`)
 - R-L1-2: A tag is a language of 2-3 letters or `x`, followed by subtags of 1-8 letters or digits. Anything else is `fwmd.lang.invalid-tag`. (`l1-check-bad-tag`)

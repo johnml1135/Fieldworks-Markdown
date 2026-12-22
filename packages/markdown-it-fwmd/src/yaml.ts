@@ -1,6 +1,38 @@
 // Minimal YAML for FWMD front matter: nested maps, plain/quoted scalars, one-level flow maps.
 export type Meta = { [key: string]: string | Meta };
 
+/** The source without a byte order mark. Lines and columns are counted without it, as an editor counts them. */
+export const stripBom = (src: string) => (src.charCodeAt(0) === 0xfeff ? src.slice(1) : src);
+
+/**
+ * A front matter line without its YAML comment: `#` at the start or after whitespace, outside a quoted scalar.
+ * A quote opens a scalar only where one can start, so `it's` stays plain text. Twin of strip_comment in fwmd.lua.
+ */
+export function stripComment(line: string): string {
+  let quote = '';
+  let prev = ''; // the last character that is not a space
+  let flow = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    const spaced = i > 0 && /[ \t]/.test(line[i - 1]);
+    if (quote) {
+      if (quote === '"' && c === '\\') i++;
+      else if (c === quote) {
+        if (quote === "'" && line[i + 1] === "'") i++;
+        else quote = '';
+      }
+    } else if (c === '#' && (i === 0 || spaced)) {
+      return line.slice(0, i).trimEnd();
+    } else if ((c === '"' || c === "'") && (prev === '' || (prev === ':' && (flow || spaced)) || (flow && /[{,[]/.test(prev)))) {
+      quote = c;
+    } else if ((c === '{' || c === '[') && (prev === '' || prev === ':')) {
+      flow = true;
+    }
+    if (!/\s/.test(c)) prev = c;
+  }
+  return line;
+}
+
 function unquote(v: string): string {
   v = v.trim();
   if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
@@ -23,8 +55,9 @@ function flowMap(v: string): Meta {
 export function parseYaml(text: string): Meta {
   const root: Meta = {};
   const stack: { indent: number; map: Meta }[] = [{ indent: -1, map: root }];
-  for (const raw of text.split(/\r?\n/)) {
-    if (!raw.trim() || raw.trim().startsWith('#')) continue;
+  for (const source of text.split(/\r?\n/)) {
+    const raw = stripComment(source);
+    if (!raw.trim()) continue;
     const indent = raw.length - raw.trimStart().length;
     const m = /^([^:]+?):(?:\s+(.*))?$/.exec(raw.trim());
     if (!m) continue;
@@ -47,6 +80,7 @@ export function parseYaml(text: string): Meta {
 
 // Returns the metadata and the source without the front matter, or null meta when there is none.
 export function splitFrontMatter(src: string): { meta: Meta | null; body: string; lines: number } {
+  src = stripBom(src);
   const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(src);
   if (!m) return { meta: null, body: src, lines: 0 };
   return { meta: parseYaml(m[1]), body: src.slice(m[0].length), lines: m[0].split('\n').length - 1 };
