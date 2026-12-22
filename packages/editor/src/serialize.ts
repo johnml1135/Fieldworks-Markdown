@@ -636,11 +636,15 @@ export function serializeBlock(node: PmNode): string {
 
     case 'gloss_block': {
       let fence = String(node.attrs.fence || '```');
-      const attrs = formatElement(node.attrs);
+      // a fence written as ```` ```gloss ```` says `.gloss` by that word, and is saved so
+      const info = String(node.attrs.info || '');
+      const bare = info.trim().split(/\s+/)[0] === 'gloss';
+      const classes = node.attrs.classes as string[];
+      const attrs = formatElement(bare ? { ...node.attrs, classes: classes.filter((c) => c !== 'gloss') } : node.attrs);
       const raw = String(node.attrs.raw || '');
       // a line of the text must not close the block
       while (new RegExp(`^ {0,3}${fence}`, 'm').test(raw)) fence += fence[0];
-      const open = attrs ? `${fence}${attrs}` : `${fence}${String(node.attrs.info || '')}`;
+      const open = bare ? `${fence}${[info.trimEnd(), attrs].filter(Boolean).join(' ')}` : `${fence}${attrs || info}`;
       return raw.length > 0 ? `${open}\n${raw}\n${fence}` : `${open}\n${fence}`;
     }
 

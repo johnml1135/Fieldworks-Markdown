@@ -19,7 +19,7 @@
   ],
   "repository": {
     "gloss-fence": {
-      "begin": "^[ \\t]*(`{3,}|~{3,})[ \\t]*(\\{[^}]*\\.gloss(?:[\\s}][^}]*)?\\})[ \\t]*$",
+      "begin": "^[ \\t]*(`{3,}|~{3,})[ \\t]*(\\{[^}]*\\.gloss(?:[\\s}][^}]*)?\\}|gloss(?![^ \\t{])[^`]*)[ \\t]*$",
       "end": "^[ \\t]*(\\1)[ \\t]*$",
       "name": "meta.fence.gloss.fwmd",
       "beginCaptures": {

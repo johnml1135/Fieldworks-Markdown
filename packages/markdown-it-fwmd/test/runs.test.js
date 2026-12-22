@@ -192,10 +192,10 @@ test('footnotes: definitions from another piece, and read with FWMD off too', ()
 });
 
 test('isGlossFenceLine', () => {
-  for (const line of ['```{.gloss}', '~~~~ {.gloss #a}', '  ```{#a .gloss x=y}', '> ```{.gloss}', '- ```{.gloss}']) {
+  for (const line of ['```{.gloss}', '~~~~ {.gloss #a}', '  ```{#a .gloss x=y}', '> ```{.gloss}', '- ```{.gloss}', '```gloss', '``` gloss', '~~~gloss {#a}', '```gloss x', '```gloss{#a}']) {
     assert.ok(isGlossFenceLine(line), line);
   }
-  for (const line of ['```', '```gloss', '```{.python}', '{.gloss}', 'text ```{.gloss}', '``{.gloss}']) {
+  for (const line of ['```', '```Gloss', '```gloss,x', '```.gloss', '```{.python}', '{.gloss}', 'text ```{.gloss}', '``{.gloss}']) {
     assert.ok(!isGlossFenceLine(line), line);
   }
 });

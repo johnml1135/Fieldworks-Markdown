@@ -135,7 +135,7 @@ The variant `fonipa` (IPA) gives the font Doulos SIL, and the direction ltr when
 
 ## L2. Glossed examples
 
-A fenced code block with class `gloss` and an optional `#id`. Each line is a tier: a backslash, a two-letter marker, optionally `-` and a BCP 47 tag, whitespace, then the text.
+A fenced code block with class `gloss` and an optional `#id`. A fence whose first word is `gloss`, as in ```` ```gloss ````, has that class, as in Pandoc: `{.gloss}` is not needed. A tool that rewrites a file keeps the form that was written. (`l2-gloss-bare-fence`) Each line is a tier: a backslash, a two-letter marker, optionally `-` and a BCP 47 tag, whitespace, then the text.
 
 ````
 ```{.gloss #ex-palit}

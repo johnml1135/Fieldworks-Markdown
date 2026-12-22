@@ -298,7 +298,11 @@ function textAttrs(state: StateCore): void {
   markLostLines(tokens);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
-    if (t.type === 'fence') fenceAttrs(t);
+    if (t.type === 'fence') {
+      fenceAttrs(t);
+      // as Pandoc reads it, the first word of a fence is its class, so ```` ```gloss ```` is a gloss too
+      if (state.md.utils.unescapeAll(t.info).trim().split(/\s+/)[0] === 'gloss') addAttrs(t, [['class', 'gloss']]);
+    }
     else if (t.type === 'inline' && t.children && t.content.includes('{')) {
       if (tokens[i - 1]?.type === 'heading_open') headingAttrs(state, tokens[i - 1], t);
       t.children = inlineAttrs(state, t.children);
