@@ -255,7 +255,8 @@ suite('FWMD VS Code Electron smoke', () => {
       );
       assert.strictEqual(api.getActiveLiveEditor()!.documentVersion, doc.version);
 
-      // Right click keeps the caret where it was clicked.
+      // Right click puts the caret where it was clicked.
+      assert.ok(!caretAt()?.isEqual(at('here')), 'the caret starts somewhere else');
       await drive({ contextMenuOn: 'here' });
       await waitFor(() => caretAt()?.isEqual(at('here')));
 
