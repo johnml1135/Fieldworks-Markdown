@@ -5,7 +5,6 @@ import { history, redo, undo } from 'prosemirror-history';
 import {
   InputRule,
   inputRules,
-  textblockTypeInputRule,
   wrappingInputRule,
 } from 'prosemirror-inputrules';
 import { keymap } from 'prosemirror-keymap';
@@ -17,7 +16,7 @@ import {
   TextSelection,
   type Transaction,
 } from 'prosemirror-state';
-import type { MarkType, Node as PmNode } from 'prosemirror-model';
+import type { MarkType, Node as PmNode, NodeType } from 'prosemirror-model';
 import { goToNextCell, tableEditing } from 'prosemirror-tables';
 import { EditorView } from 'prosemirror-view';
 import {
@@ -50,6 +49,7 @@ import {
   createHighlightedTextarea,
   type HighlightedTextareaHandle,
 } from './highlighted-textarea.js';
+import { pickElementAttrs } from './attrs.js';
 import { parseFwmd, type ParsedDoc } from './parse.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
 import {
@@ -134,18 +134,36 @@ function markInputRule(regexp: RegExp, markType: MarkType): InputRule {
     const inner = match[3];
     if (!inner) return null;
     const from = start + prefix.length;
-    const marksAtFrom = state.doc.resolve(from).marks();
-    const nextMarks = markType.create().addToSet(marksAtFrom);
+    const open = (match[2].length - inner.length) / 2;
+    const to = from + open + inner.length;
+    if (to > end) return null;
+    // Only the delimiters go, so the text between them keeps its marks and their attributes.
     return state.tr
-      .replaceWith(from, end, fwmdSchema.text(inner, nextMarks))
+      .delete(to, end)
+      .delete(from, from + open)
+      .addMark(from, from + inner.length, markType.create())
       .removeStoredMark(markType);
+  });
+}
+
+/** As `textblockTypeInputRule`, but the block keeps its attributes. */
+function blockTypeInputRule(
+  regexp: RegExp,
+  type: NodeType,
+  getAttrs: (match: RegExpMatchArray) => Record<string, unknown>,
+): InputRule {
+  return new InputRule(regexp, (state, match, start, end) => {
+    const $start = state.doc.resolve(start);
+    if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), type)) return null;
+    const attrs = { ...pickElementAttrs($start.parent.attrs), ...getAttrs(match) };
+    return state.tr.delete(start, end).setBlockType(start, start, type, attrs);
   });
 }
 
 function buildFwmdInputRules() {
   return inputRules({
     rules: [
-      textblockTypeInputRule(/^(#{1,6})\s$/, fwmdSchema.nodes.heading, (match) => ({
+      blockTypeInputRule(/^(#{1,6})\s$/, fwmdSchema.nodes.heading, (match) => ({
         level: match[1].length,
       })),
       wrappingInputRule(/^\s*>\s$/, fwmdSchema.nodes.blockquote),
@@ -158,7 +176,7 @@ function buildFwmdInputRules() {
         (match) => ({ order: +match[1] }),
         (match, node) => node.childCount + node.attrs.order === +match[1],
       ),
-      textblockTypeInputRule(/^```([a-zA-Z0-9_-]*)\s$/, fwmdSchema.nodes.code_block, (match) => ({
+      blockTypeInputRule(/^```([a-zA-Z0-9_-]*)\s$/, fwmdSchema.nodes.code_block, (match) => ({
         info: match[1] || '',
         fence: '```',
       })),
@@ -166,7 +184,7 @@ function buildFwmdInputRules() {
         const $start = state.doc.resolve(start);
         if ($start.parent.type.name !== 'paragraph') return null;
         if ($start.parent.content.size !== end - start) return null;
-        const hrNode = fwmdSchema.nodes.horizontal_rule.create();
+        const hrNode = fwmdSchema.nodes.horizontal_rule.create(pickElementAttrs($start.parent.attrs));
         const para = fwmdSchema.nodes.paragraph.create();
         const bFrom = $start.before($start.depth);
         const bTo = $start.after($start.depth);
