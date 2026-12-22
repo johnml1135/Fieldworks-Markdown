@@ -10,7 +10,7 @@
 // .build/*.tsbuildinfo. Any other difference, or an output that is missing, extra or altered, builds from nothing.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const cache = join(root, '.build');
@@ -29,6 +29,7 @@ const TARGETS = {
   vscode: {
     dir: 'packages/vscode',
     deps: ['markdown-it-fwmd', 'editor'],
+    leaves: 'dist/test', // vscode-tests writes there
     esbuild: [
       { ...node, entryPoints: ['src/extension.ts'], outfile: 'dist/extension.cjs', external: ['vscode'] },
       { ...node, entryPoints: ['src/check-worker.ts'], outfile: 'dist/check-worker.cjs' },
@@ -46,6 +47,7 @@ const TARGETS = {
   'vscode-tests': {
     dir: 'packages/vscode',
     deps: ['vscode'],
+    out: 'dist/test',
     sources: ['src', 'test/electron'],
     esbuild: [
       {
@@ -76,6 +78,15 @@ const filesIn = (dir) =>
         .sort()
     : [];
 const hashes = (paths) => Object.fromEntries(paths.map((p) => [rel(p), hashFile(p)]));
+/** Every package.json that can have led to an installed file, there or not: what `exports` and `type` say. */
+const manifestsOf = (paths) => {
+  const found = new Set();
+  for (const path of paths) {
+    const pkg = /^.*[/\\]node_modules[/\\](@[^/\\]+[/\\])?[^/\\]+(?=[/\\])/.exec(path)?.[0];
+    for (let d = dirname(path); pkg && d.startsWith(pkg); d = dirname(d)) found.add(join(d, 'package.json'));
+  }
+  return [...found].sort();
+};
 const unchanged = (recorded) => Object.entries(recorded).every(([p, h]) => hashFile(join(root, p)) === h);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -189,8 +200,11 @@ async function runEsbuild(target, dir) {
 async function bringUpToDate(name) {
   const target = TARGETS[name];
   const dir = join(root, target.dir);
-  const dist = join(dir, 'dist');
-  const ownsDist = target.tsc && !target.noEmit; // nothing else writes there, so a stray file is a stale one
+  const emits = target.tsc && !target.noEmit;
+  const out = join(dir, target.out ?? 'dist');
+  const leaves = target.leaves && join(dir, target.leaves) + sep;
+  /** The files in this target's own output folder; one that the build did not write is a stale one. */
+  const inOut = () => (target.noEmit ? [] : filesIn(out).filter((f) => !leaves || !f.startsWith(leaves)));
   const config = configOf(target);
   const sources = hashes((target.sources ?? ['src']).flatMap((s) => filesIn(join(dir, s))));
 
@@ -206,7 +220,8 @@ async function bringUpToDate(name) {
       same(record.config, config) &&
       same(Object.keys(record.sources), Object.keys(sources)) &&
       unchanged(record.outputs) &&
-      (!ownsDist || filesIn(dist).every((f) => rel(f) in record.outputs));
+      unchanged(record.manifests) &&
+      inOut().every((f) => rel(f) in record.outputs);
     return usable ? record : undefined;
   };
   const upToDate = (record) => record?.ok && same(record.sources, sources) && unchanged(record.read);
@@ -215,7 +230,7 @@ async function bringUpToDate(name) {
   const jsRecordFile = join(cache, `${name}.js.json`); // of a --no-check build, which a normal build never relies on
   const record = recordIn(recordFile);
   if (upToDate(record)) return true;
-  const jsOnly = noCheck && ownsDist;
+  const jsOnly = noCheck && emits;
   if (jsOnly && upToDate(recordIn(jsRecordFile))) return true;
 
   const started = performance.now();
@@ -225,7 +240,7 @@ async function bringUpToDate(name) {
   const incremental = record && !jsOnly;
   if (!incremental && target.tsc) {
     for (const f of readdirSync(cache)) if (f.startsWith(`${name}.`)) rmSync(join(cache, f));
-    if (ownsDist) rmSync(dist, { recursive: true, force: true });
+    if (emits) rmSync(out, { recursive: true, force: true });
   }
   const { ok, read, written } = await (jsOnly ? transpile : target.tsc ? runTsc : runEsbuild)(target, dir, name);
   for (const [file, text] of Object.entries(target.files ?? {})) {
@@ -233,10 +248,12 @@ async function bringUpToDate(name) {
     writeFileSync(join(dir, file), text);
     written[rel(join(dir, file))] = sha(text);
   }
-  const outputs = { ...(incremental ? record.outputs : {}), ...written };
+  // tsc writes only what changed; esbuild writes everything.
+  const outputs = { ...(incremental && target.tsc ? record.outputs : {}), ...written };
+  for (const f of inOut()) if (!(rel(f) in outputs)) rmSync(f);
   const others = [...read].filter((f) => !(rel(f) in sources)).sort();
   const file = jsOnly ? jsRecordFile : recordFile;
-  writeFileSync(`${file}.tmp`, JSON.stringify({ ok, config, sources, read: hashes(others), outputs }));
+  writeFileSync(`${file}.tmp`, JSON.stringify({ ok, config, manifests: hashes(manifestsOf(others)), sources, read: hashes(others), outputs }));
   renameSync(`${file}.tmp`, file);
   const how = jsOnly ? 'transpiled' : !target.tsc ? 'bundled' : incremental ? 'incremental' : 'full';
   console.log(`${name}: ${ok ? how : 'failed'}, ${Math.round(performance.now() - started)} ms`);
