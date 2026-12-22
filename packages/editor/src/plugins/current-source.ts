@@ -586,6 +586,13 @@ export function currentSourcePlugin(
 
       const onMouseDown = (event: MouseEvent) => {
         const target = event.target as Element;
+        // The second press of a double click comes after the first one's box has moved the page under the
+        // pointer, so it keeps to that box. In the box itself it selects a word, as usual.
+        if (event.detail > 1 && inCurrent() && !target.closest('.fwmd-current-source-card')) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         if (event.button !== 0 || !inCurrent() || target.closest('.fwmd-current-source-card')) return;
         const ctrl = activeWidgets.get(editorView);
         const onControl = !!target.closest('button, input, select, .fwmd-frontmatter');

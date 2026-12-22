@@ -1681,6 +1681,29 @@ test('Current mode: a click opens the clicked block, arrows go between boxes, an
     assert.match(await text(), /Intro para\.\n\nNew\.\n\n```\{\.gloss\}/);
   });
 
+  // A double click below a tall box: the first press moves the page, and the second must not open what
+  // slid under the pointer.
+  const rows = Array.from({ length: 14 }, (_, i) => `| r${i} | x |`).join('\n');
+  const after = Array.from({ length: 8 }, (_, i) => `Below ${i}.`).join('\n\n');
+  const tall = join(tmpDir, 'double.html');
+  writeFileSync(tall, buildHarnessHtml({ text: `Intro para.\n\n| a | b |\n|---|---|\n${rows}\n\n${after}\n` }));
+  await withEditor(pathToFileURL(tall).href, async ({ page, wait, click, mode }) => {
+    await click('.fwmd-pm p');
+    await mode('Cur');
+    const open = await pointIn(page, `document.querySelector('.ProseMirror td')`);
+    await mouse(page, 'mousePressed', open);
+    await mouse(page, 'mouseReleased', open);
+    await wait();
+    const at = await pointIn(page, `byText('.ProseMirror p', 'Below 2.')`);
+    for (const clickCount of [1, 2]) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount });
+      }
+      await wait();
+    }
+    assert.equal(await boxLine(page), 'Below 2.');
+  });
+
   // A drag over several blocks selects them, and typing replaces them.
   await withEditor(pathToFileURL(file).href, async ({ page, wait, click, mode, type, text }) => {
     await click('.fwmd-pm p');
