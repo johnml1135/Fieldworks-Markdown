@@ -45,7 +45,8 @@ export type HostToWebview =
   | { type: 'testDrive'; step: TestDriveStep }
   | { type: 'command'; command: LiveEditorCommand }
   | { type: 'hoverReply'; id: number; hover: EditorHover | null }
-  | { type: 'codeActionsReply'; id: number; actions: EditorCodeAction[] }
+  /** `actions` is null when they could not be loaded. */
+  | { type: 'codeActionsReply'; id: number; actions: EditorCodeAction[] | null }
   | { type: 'pickerReply'; id: number; result: PickerResult | null }
   | { type: 'customBlockReply'; id: number; rendered: CustomBlockRenderResult | null }
   | { type: 'setCustomBlockLanguages'; languages: string[] }

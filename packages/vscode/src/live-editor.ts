@@ -457,7 +457,7 @@ class LiveSession {
       }
 
       case 'codeActionsRequest': {
-        let actions: EditorCodeAction[] = [];
+        let actions: EditorCodeAction[] | null = null;
         this.#codeActions = new Map();
         const request = ++this.#codeActionRequests;
         try {
@@ -480,7 +480,7 @@ class LiveSession {
           // A slower earlier reply must not replace the ids of the menu now shown.
           if (request === this.#codeActionRequests) this.#codeActions = extracted.pending;
         } catch {
-          actions = [];
+          actions = null;
         }
         this.post({ type: 'codeActionsReply', id: msg.id, actions });
         break;

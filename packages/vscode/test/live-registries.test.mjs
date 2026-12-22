@@ -895,10 +895,14 @@ test('mountWebviewClient resolves request replies, times out cleanly, and cleans
 
   // Timeout resolves with fallback
   const timedOutHover = ed.opts.getHover(10);
-  const timedOutActions = ed.opts.getCodeActions(0, 2);
+  // No answer, or an answer that they could not be loaded, is not "there are none".
+  const timedOutActions = assert.rejects(ed.opts.getCodeActions(0, 2));
   t.mock.timers.tick(10_000);
   assert.equal(await timedOutHover, null);
-  assert.deepEqual(await timedOutActions, []);
+  await timedOutActions;
+  const failedActions = assert.rejects(ed.opts.getCodeActions(0, 2));
+  h.send({ type: 'codeActionsReply', id: h.posted.at(-1).id, actions: null });
+  await failedActions;
 
   // Dispose settles any still-pending picker request and ignores subsequent host messages
   const pendingPicker = ed.opts.openPicker({ kind: 'link' });

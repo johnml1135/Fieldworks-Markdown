@@ -370,12 +370,14 @@ export function mountWebviewClient(
       onHoverCommand(uri) {
         host.postMessage({ type: 'hoverCommand', uri });
       },
-      getCodeActions(from, to) {
-        return sendRequest<EditorCodeAction[]>(
+      async getCodeActions(from, to) {
+        const actions = await sendRequest<EditorCodeAction[] | null>(
           (id) => ({ type: 'codeActionsRequest', id, from, to }),
           defaultTimeoutMs,
-          [],
+          null,
         );
+        if (!actions) throw new Error('no code actions came back');
+        return actions;
       },
       openPicker(request) {
         return sendRequest<PickerResult | null>(
