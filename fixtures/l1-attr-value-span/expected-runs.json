@@ -1,0 +1,6 @@
+[
+  {"text":"emphasis, script, ","from":18,"to":97,"map":[[0,18,8,8],[8,59,2,2],[10,62,6,6],[16,95,2,2]],"kind":"prose","group":18},
+  {"text":"mot","from":98,"to":101,"map":[[0,98,3,3]],"kind":"prose","group":18,"lang":"fr"},
+  {"text":" and bare.","from":113,"to":143,"map":[[0,113,5,5],[5,119,4,4],[9,142,1,1]],"kind":"prose","group":18},
+  {"text":"Inside a div.","from":206,"to":219,"map":[[0,206,13,13]],"kind":"prose","group":206}
+]

@@ -1,0 +1,9 @@
+[
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 1, "column": 10, "endColumn": 12},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 3, "column": 10, "endColumn": 12},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 7, "column": 10, "endColumn": 12},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 11, "column": 8, "endColumn": 10},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 16, "column": 10, "endColumn": 12},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 19, "column": 14, "endColumn": 16},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 23, "column": 30, "endColumn": 32}
+]

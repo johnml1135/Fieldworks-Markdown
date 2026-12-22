@@ -1,0 +1,5 @@
+[
+  {"severity": "error", "code": "fwmd.lang.invalid-tag", "line": 1, "column": 22, "endColumn": 25},
+  {"severity": "error", "code": "fwmd.lang.invalid-tag", "line": 1, "column": 53, "endColumn": 56},
+  {"severity": "error", "code": "fwmd.lang.invalid-tag", "line": 3, "column": 23, "endColumn": 26}
+]

@@ -4,6 +4,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- Spec (R-L0-1): an attribute value may be written in double quotes, such as `{custom-style="Emphasized Text"}`; a quoted value that breaks the rule is `fwmd.attr.bad-value`. `filters/fwmd.lua` check mode reports it; this package's `check()` does not report it yet, and its renderer does not read every quoted value yet (#52).
 - Spec (R-L1-18 to R-L1-25): what a `{lang=fr}` line above a block means, as Pandoc reads it. Attributes at the end of a paragraph, list item, table cell or caption mark no block. New fixtures `*-block-attrs*` (#73).
 - A `{lang=fr}` line now means what Pandoc reads, in the renderer, `check()` and `markdown-it-fwmd/runs`. What changes for existing files: a line under a list or table no longer marks it (put the line above); attributes at the end of a paragraph, list item, table cell or caption no longer mark it (write `[text]{lang=fr}`); and `word{lang=fr}` marks that word only. A line above a block now marks a paragraph, list, table, quote, rule, gloss or div, also across blank lines (#73).
 - `{...}` in the middle of a sentence, such as `{given=Shinzo}`, is now read as attributes, as in Pandoc, and no longer shows. To show it, write it as code (`` `{given=Shinzo}` ``) or as `\{given=Shinzo}`.

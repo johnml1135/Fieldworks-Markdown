@@ -1,0 +1,17 @@
+[
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 5, "column": 18, "endColumn": 20},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 7, "column": 18, "endColumn": 29},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 9, "column": 18, "endColumn": 37},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 11, "column": 18, "endColumn": 23},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 13, "column": 18, "endColumn": 33},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 15, "column": 18, "endColumn": 34},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 17},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 20, "column": 15, "endColumn": 17},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 23, "column": 25, "endColumn": 37},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 29, "column": 23, "endColumn": 33},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 29, "column": 53, "endColumn": 55},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 29, "column": 64, "endColumn": 67},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 33, "column": 20, "endColumn": 31},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 35, "column": 4, "endColumn": 20},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 35, "column": 38, "endColumn": 43}
+]

@@ -1,0 +1,4 @@
+[
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 1, "column": 25, "endColumn": 30},
+  {"severity": "error", "code": "fwmd.attr.bad-value", "line": 5, "column": 25, "endColumn": 30}
+]

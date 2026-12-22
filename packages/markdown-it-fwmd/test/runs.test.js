@@ -18,12 +18,12 @@ const whole = (src, fwmdOn = true, extra = {}) =>
   readBlock(src, { context: readContext(src, { fwmd: fwmdOn }), offset: 0, ...extra });
 const texts = (result) => result.runs.map((r) => r.text);
 
-// #74: the renderer has no footnotes, so fixtures that need them have no expected runs. When one starts to pass, the
-// conformance suite fails until fixtures/status.yaml says so, and then the test below fails until the fixture has
-// its expected-runs.json.
-const noFootnotes = new Set(
+// #74: the renderer has no footnotes. #52 part B: it does not read most quoted values yet. Such fixtures have no
+// expected runs. When one starts to pass, the conformance suite fails until fixtures/status.yaml says so, and then the
+// test below fails until the fixture has its expected-runs.json.
+const noRuns = new Set(
   [...fs.readFileSync(path.join(fixtures, 'status.yaml'), 'utf8')
-    .matchAll(/^(\S+):\r?\n(?:  .*\r?\n)*?  markdown-it-fwmd: xfail # footnotes, #74/gm)].map((m) => m[1]),
+    .matchAll(/^(\S+):\r?\n(?:  .*\r?\n)*?  markdown-it-fwmd: xfail # (footnotes, #74|#52 part B)/gm)].map((m) => m[1]),
 );
 
 // Every map covers its text, a literal stretch is the source itself, and positions only go forward.
@@ -60,7 +60,7 @@ const variants = (src) => {
 for (const id of ids) {
   test(`fixture ${id}: expected runs`, () => {
     const src = read(id, 'input.md');
-    if (noFootnotes.has(id)) assert.ok(!fs.existsSync(path.join(fixtures, id, 'expected-runs.json')), `${id} is listed for #74`);
+    if (noRuns.has(id)) assert.ok(!fs.existsSync(path.join(fixtures, id, 'expected-runs.json')), `${id} is listed in status.yaml as not passing`);
     else assert.deepStrictEqual(whole(src).runs, JSON.parse(read(id, 'expected-runs.json')));
     for (const [name, text] of Object.entries(variants(src))) sound(text, whole(text), `${id} ${name}`);
     for (const [name, text] of Object.entries(variants(src))) {
