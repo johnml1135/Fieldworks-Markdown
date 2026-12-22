@@ -143,3 +143,16 @@ def test_latex_group_and_script_fonts():
     for needle in ("\\usepackage{fontspec}", "Abyssinica SIL", "Ezra SIL", "Doulos SIL"):
         assert needle in out, needle
     assert "gb4e" not in out  # no examples, no gb4e
+
+
+def test_latex_keeps_block_id_and_language():
+    """A block that gets a font switch keeps what Pandoc alone writes for it: the label a link targets and the
+    babel language."""
+    out = _latex("l1-block-attrs-latex")
+    for i in ("q", "r", "s"):
+        assert "\\hyperref[%s]" % i in out, i
+        assert "\\phantomsection\\label{%s}" % i in out, i
+    for needle in ("\\begin{otherlanguage}{french}", "\\begin{otherlanguage}{hebrew}",
+                   "\\fwmdswitch{fr}", "\\fwmdswitch{seh}", "\\fwmdswitch{he}"):
+        assert needle in out, needle
+    assert "\\begin{LTR}" not in out and "\\begin{RTL}" not in out  # only an author's dir makes one

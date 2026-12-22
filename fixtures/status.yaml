@@ -564,6 +564,10 @@ l1-block-attrs-heading-end:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l1-block-attrs-latex:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
 l1-block-attrs-line-then-text:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
