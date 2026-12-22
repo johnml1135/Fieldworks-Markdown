@@ -15,6 +15,16 @@ async function waitFor<T>(fn: () => T | undefined | Promise<T | undefined>, time
   throw new Error(`Timed out after ${timeoutMs}ms`);
 }
 
+/**
+ * Puts the caret after `needle` in the Rich editor and waits until the host reports it there. The drive command only
+ * posts a message to the webview, so keys sent before that would be lost.
+ */
+async function driveCaretAfter(api: FwmdApi, doc: vscode.TextDocument, needle: string): Promise<void> {
+  await vscode.commands.executeCommand('fwmd._drive', doc.uri, { caretAfter: needle });
+  const at = doc.positionAt(doc.getText().indexOf(needle) + needle.length);
+  await waitFor(() => api.getActiveLiveEditor()?.selection.active.isEqual(at));
+}
+
 suite('FWMD VS Code Electron smoke', () => {
   suiteTeardown(async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
@@ -239,8 +249,7 @@ suite('FWMD VS Code Electron smoke', () => {
 
       // A caret move made in the webview.
       selections.length = 0;
-      await drive({ caretAfter: 'First' });
-      await waitFor(() => caretAt()?.isEqual(at('First')));
+      await driveCaretAfter(api, doc, 'First');
       assert.ok(selections.length > 0, 'the selection event should fire');
 
       // Typing arrives as minimal changes, and the caret fits the text once it does.
@@ -420,7 +429,7 @@ suite('FWMD undo in VS Code', () => {
       await waitFor(() => api.getActiveLiveEditor());
       await pause(1_000);
 
-      await drive({ caretAfter: 'First' });
+      await driveCaretAfter(api, doc, 'First');
       await keys.type(' one');
       await step(source.replace('First', 'First one'), 'first burst of typing');
       await keys.type(' two');
@@ -435,7 +444,7 @@ suite('FWMD undo in VS Code', () => {
       await vscode.workspace.applyEdit(outside);
       await step(`${texts.at(-1)!}\nOutside.\n`, 'outside edit');
 
-      await drive({ caretAfter: 'here' });
+      await driveCaretAfter(api, doc, 'here');
       reasons.length = 0;
       for (let i = texts.length - 2; i >= 0; i--) {
         await keys.control('z');
