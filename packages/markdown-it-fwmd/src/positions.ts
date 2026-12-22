@@ -9,7 +9,6 @@ export interface Tracked extends Token {
   // Triples (contentStart, contentLength, textLength) covering the text the inline rules produced, in order.
   // contentStart is -1 when the position is not known.
   seg?: number[];
-  cut?: number; // characters markdown-it-attrs removed from the front of the content
   lost?: boolean; // content was changed in a way that cannot be followed
 }
 
@@ -113,35 +112,12 @@ export function trackPositions(md: MarkdownIt): void {
   md.inline.ruler2.before('fragments_join', 'runs_join', (state) => { join(state); return false; });
 }
 
-/**
- * markdown-it-attrs cuts `{...}` blocks off text tokens after the inline parse; this follows each cut.
- * Call it on the children of an inline token once they are parsed.
- */
-export function followCuts(children: Tracked[]): void {
-  for (let i = 0; i < children.length; i++) {
-    const t = children[i];
+/** Marks the text tokens whose segments do not add up. Call it on the children of an inline token once parsed. */
+export function checkSegments(children: Tracked[]): void {
+  for (const t of children) {
     if (t.type !== 'text' && t.type !== 'text_special') continue;
     let total = 0;
     for (let k = 2; t.seg && k < t.seg.length; k += 3) total += t.seg[k];
     if (total !== t.content.length) t.lost = true; // segments that do not add up are not to be trusted
-    if (t.type !== 'text' || !t.content.includes('{')) continue;
-    const prev = children[i - 1];
-    const afterElement = !!prev && (prev.nesting === -1 || prev.type === 'image' || prev.type === 'code_inline');
-    let content = t.content;
-    Object.defineProperty(t, 'content', {
-      enumerable: true,
-      get: () => content,
-      set: (value: string) => {
-        const gone = content.length - value.length;
-        if (gone > 0) {
-          const block = content.indexOf('}') + 1;
-          // An element's attributes are cut from the front, a block's from the end.
-          const front = afterElement && content[0] === '{' && value === content.slice(block);
-          if (front || (!content.startsWith(value) && content.endsWith(value))) t.cut = (t.cut || 0) + gone;
-          else if (!content.startsWith(value)) t.lost = true;
-        }
-        content = value;
-      },
-    });
   }
 }

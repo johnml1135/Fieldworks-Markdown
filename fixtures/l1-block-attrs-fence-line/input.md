@@ -2,7 +2,7 @@
 x
 ```
 
-```python {lang=es}
+``` {lang=es}
 y
 ```
 

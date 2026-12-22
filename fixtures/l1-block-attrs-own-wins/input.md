@@ -5,7 +5,7 @@
 # classes {.b}
 
 {#dessus2 .z lang=fr}
-```{.python #propre2 lang=de}
+```{#propre2 lang=de}
 x = 1
 ```
 

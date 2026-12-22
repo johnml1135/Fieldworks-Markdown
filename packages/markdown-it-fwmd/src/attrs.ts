@@ -1,0 +1,291 @@
+// The `{...}` blocks of FWMD, read as Pandoc's commonmark_x reads them (spec R-L1-18 to R-L1-25): a line of its own
+// marks the block below; a block in text belongs to the element, word or space just before it.
+import type MarkdownIt from 'markdown-it';
+import { AttrPair, attrBlocks, lineBlocks } from './locate.js';
+
+type StateBlock = MarkdownIt.StateBlock;
+type StateCore = MarkdownIt.StateCore;
+// not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
+type Token = ReturnType<MarkdownIt['parse']>[number];
+
+/** `token.meta` of a block that lines above give attributes: the body line ranges of those lines, nearest last. */
+export interface LineMarks { fwmdLines: [number, number][] }
+
+// Adds attribute blocks written before what the token already has (a heading's or fence's own, a link's href):
+// all classes are kept, the first id wins, and for any other key the later value wins, so the token's own does.
+function addAttrs(t: Token, pairs: AttrPair[]): void {
+  if (!pairs.length) return;
+  const own = new Map((t.attrs || []) as AttrPair[]);
+  const added = new Map<string, string>();
+  const classes: string[] = [];
+  for (const [k, v] of pairs) {
+    if (k === 'class') {
+      classes.push(v);
+      added.set(k, ''); // keeps the place where classes were first written
+    } else if (k !== 'id' || !added.has(k)) added.set(k, v);
+  }
+  if (classes.length) added.set('class', [...new Set([...classes, ...(own.get('class')?.split(' ') || [])])].join(' '));
+  const out = new Map(own);
+  for (const [k, v] of added) if (k === 'class' || k === 'id' || !own.has(k)) out.set(k, v);
+  t.attrs = [...out];
+}
+
+// ---- a line of attributes -----------------------------------------------------------------
+
+const lineText = (state: StateBlock, line: number): string =>
+  state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
+
+/**
+ * The block rule. Lines of only `{...}` that touch each other become one `fwmd_attr_line` token, whose content is
+ * those lines and which renders as nothing. They cannot interrupt a paragraph of their own container; a line
+ * outside the container (less indented than the list item, without the quote's `>`) ends it.
+ */
+function attrLineRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
+  if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+  if (!lineBlocks(lineText(state, startLine))) return false;
+  // Directly under a link reference definition the line is paragraph text, as Pandoc reads it.
+  const prior = state.tokens[state.tokens.length - 1];
+  // When nothing follows, that paragraph is empty, and Pandoc drops it.
+  const lost = prior?.type === 'fwmd_refdef' && prior.map![1] === startLine && !prior.meta.footnote;
+  if (!silent && lost && startLine + 1 < endLine && !state.isEmpty(startLine + 1)) return false;
+  if (silent) return (state.parentType as string) !== 'paragraph' || state.sCount[startLine] < state.blkIndent;
+  const lines: string[] = [];
+  const pairs: AttrPair[] = [];
+  let line = startLine;
+  for (; line < endLine && state.sCount[line] >= state.blkIndent && state.sCount[line] - state.blkIndent < 4; line++) {
+    const found = lineBlocks(lineText(state, line));
+    if (!found) break;
+    lines.push(lineText(state, line).trimEnd());
+    pairs.push(...found);
+  }
+  if (!lines.length) return false;
+  const t = state.push('fwmd_attr_line', '', 0);
+  t.block = true;
+  t.map = [startLine, line];
+  t.content = lines.join('\n');
+  t.meta = { pairs: lost ? [] : pairs };
+  state.line = line;
+  return true;
+}
+
+// A link reference definition leaves no token, but it can lose the attributes of a line: note where each is.
+function noteDefinitions(md: MarkdownIt): void {
+  const rules = (md.block.ruler as unknown as { __rules__: { name: string; fn: Parameters<typeof md.block.ruler.at>[1] }[] }).__rules__;
+  const read = rules.find((r) => r.name === 'reference')!.fn;
+  md.block.ruler.at('reference', (state, startLine, endLine, silent) => {
+    if (!read(state, startLine, endLine, silent)) return false;
+    if (!silent) {
+      // a footnote definition directly above a line of attributes does not lose them
+    const footnote = /^\[\^/.test(state.src.slice(state.bMarks[startLine] + state.tShift[startLine]));
+    const t = state.push('fwmd_refdef', '', 0);
+      t.map = [startLine, state.line];
+      t.meta = { footnote, blankAfter: state.line < state.lineMax && state.isEmpty(state.line) };
+    }
+    return true;
+  });
+}
+
+/**
+ * Gives each block the attributes of the lines above it. It is not a core rule: the editor keeps the lines apart
+ * from the blocks, so the renderer, check() and the text reader call it themselves.
+ */
+export function applyAttrLines(tokens: Token[]): void {
+  let pending: { pairs: AttrPair[]; lines: [number, number] } | undefined;
+  const give = (t: Token, from: NonNullable<typeof pending>) => {
+    if (t.hidden) return; // the paragraph of a tight list item takes none
+    addAttrs(t, from.pairs);
+    const meta = (t.meta || {}) as Partial<LineMarks>;
+    t.meta = { ...meta, fwmdLines: [from.lines, ...(meta.fwmdLines || [])] };
+  };
+  // the attributes each open list item gives every one of its own blocks
+  const items: { level: number; from: NonNullable<typeof pending> }[] = [];
+  for (const t of tokens) {
+    if (t.type === 'fwmd_refdef') {
+      if (t.meta.blankAfter) pending = undefined;
+    } else if (t.type === 'fwmd_attr_line') {
+      pending = { pairs: t.meta.pairs, lines: t.map! };
+    } else if (t.nesting === -1) {
+      if (t.type === 'list_item_close' && items.length && items[items.length - 1].level === t.level) items.pop();
+    } else if (t.type === 'list_item_open') {
+      // a line that ends an item marks every block of the next one
+      if (pending) items.push({ level: t.level, from: pending });
+      pending = undefined;
+    } else if (t.type !== 'inline') {
+      const item = items[items.length - 1];
+      const own = pending;
+      pending = undefined;
+      if (t.type === 'html_block') continue; // the HTML takes them
+      if (own) give(t, own);
+      if (item && t.level === item.level + 1) give(t, item.from);
+    }
+  }
+}
+
+// ---- blocks in text ------------------------------------------------------------------------
+
+/** What an inline text token knows of its place, for runs.ts (positions.ts). */
+interface Placed extends Token { seg?: number[] }
+
+// The segments of content[from, to), from those of the whole content.
+function sliceSegments(seg: number[], from: number, to: number): number[] {
+  const out: number[] = [];
+  let at = 0;
+  for (let i = 0; i < seg.length; i += 3) {
+    const [start, size, length] = [seg[i], seg[i + 1], seg[i + 2]];
+    const a = Math.max(from, at);
+    const b = Math.min(to, at + length);
+    if (a < b) {
+      if (a === at && b === at + length) out.push(start, size, length);
+      else if (size === length) out.push(start < 0 ? -1 : start + a - at, b - a, b - a);
+      else out.push(-1, 0, b - a);
+    }
+    at += length;
+  }
+  return out;
+}
+
+const WORD = /(?:[\p{L}\p{M}\p{N}]+|[^])$/u;
+const WRAPPED = new Set(['em_close', 'strong_close', 's_close']);
+
+function textPiece(state: StateCore, of: Placed, from: number, to: number): Token {
+  const t = new state.Token('text', '', 0) as Placed;
+  t.content = of.content.slice(from, to);
+  t.level = of.level;
+  if (of.seg) t.seg = sliceSegments(of.seg, from, to);
+  return t;
+}
+
+// A span around out[from..], with the attributes of the block `raw` that follows it.
+function wrap(state: StateCore, out: Token[], from: number, pairs: AttrPair[], raw: string): void {
+  const level = out[from].level;
+  const open = new state.Token('span_open', 'span', 1);
+  const close = new state.Token('span_close', 'span', -1);
+  open.level = close.level = level;
+  open.meta = { fwmdBlock: raw };
+  addAttrs(open, pairs);
+  for (let i = from; i < out.length; i++) out[i].level++;
+  out.splice(from, 0, open);
+  out.push(close);
+}
+
+// Gives the attribute blocks to what ends `out`. False when it takes none and they stay as text.
+function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string): boolean {
+  let i = out.length - 1;
+  while (i >= 0 && out[i].type === 'text' && !out[i].content) i--;
+  const last = out[i];
+  if (!last || last.nesting === 1) return true; // nothing before them: the braces are dropped
+  if (last.type === 'html_inline') return false;
+  if (last.type === 'image' || last.type === 'code_inline') {
+    addAttrs(last, pairs);
+    return true;
+  }
+  if (last.type === 'softbreak' || last.type === 'hardbreak') {
+    wrap(state, out, i, pairs, raw);
+    return true;
+  }
+  if (last.type === 'text' || last.type === 'text_special') {
+    const content = last.content;
+    const space = /\s+$/.exec(content);
+    const from = space ? space.index : content.length - WORD.exec(content)![0].length;
+    const tail = textPiece(state, last, from, content.length);
+    const after = out.splice(i);
+    if (from) out.push(textPiece(state, last, 0, from));
+    out.push(tail, ...after.slice(1));
+    wrap(state, out, out.indexOf(tail), pairs, raw);
+    return true;
+  }
+  // a closing token: find the one that opened it
+  let open = i - 1;
+  while (open >= 0 && !(out[open].nesting === 1 && out[open].level === last.level)) open--;
+  if (open < 0) return false;
+  if (WRAPPED.has(last.type)) wrap(state, out, open, pairs, raw);
+  else addAttrs(out[open], pairs); // a span or a link
+  return true;
+}
+
+function inlineAttrs(state: StateCore, children: Token[]): Token[] {
+  const out: Token[] = [];
+  for (const child of children as Placed[]) {
+    if (child.type !== 'text' || !child.content.includes('{')) {
+      out.push(child);
+      continue;
+    }
+    const content = child.content;
+    let from = 0;
+    for (let at = content.indexOf('{'); at >= 0; at = content.indexOf('{', at + 1)) {
+      const found = attrBlocks(content, at);
+      if (!found) continue;
+      if (at > from) out.push(textPiece(state, child, from, at));
+      from = attach(state, out, found.pairs, content.slice(at, found.end)) ? found.end : at;
+      at = found.end - 1;
+    }
+    if (!from) out.push(child);
+    else if (from < content.length) out.push(textPiece(state, child, from, content.length));
+  }
+  return out;
+}
+
+// A heading's own attributes: the blocks at the end of its text, after a space.
+function headingAttrs(state: StateCore, heading: Token, inline: Token): void {
+  const children = inline.children!;
+  let i = children.length - 1;
+  while (i >= 0 && children[i].type === 'text' && !children[i].content) i--;
+  const last = children[i] as Placed | undefined;
+  if (!last || last.type !== 'text' || !last.content.endsWith('}')) return;
+  for (let at = last.content.indexOf('{'); at >= 0; at = last.content.indexOf('{', at + 1)) {
+    const before = last.content.slice(0, at);
+    if (!/\s$/.test(before)) continue;
+    const found = attrBlocks(last.content, at);
+    if (!found || found.end !== last.content.length) continue;
+    addAttrs(heading, found.pairs);
+    children[i] = textPiece(state, last, 0, before.trimEnd().length);
+    return;
+  }
+}
+
+// The attributes at the end of a fence's opening line.
+function fenceAttrs(t: Token): void {
+  const info = t.info.trimEnd();
+  if (!info.endsWith('}')) return;
+  for (let at = info.indexOf('{'); at >= 0; at = info.indexOf('{', at + 1)) {
+    const found = attrBlocks(info, at);
+    if (!found || found.end !== info.length) continue;
+    addAttrs(t, found.pairs);
+    t.info = info.slice(0, at).trimEnd();
+    return;
+  }
+}
+
+function textAttrs(state: StateCore): void {
+  const tokens = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === 'fence') fenceAttrs(t);
+    else if (t.type === 'inline' && t.children && t.content.includes('{')) {
+      if (tokens[i - 1]?.type === 'heading_open') headingAttrs(state, tokens[i - 1], t);
+      t.children = inlineAttrs(state, t.children);
+    }
+  }
+}
+
+// markdown-it writes a fence's attributes on <code>; Pandoc puts them on <pre>.
+function attrsOnPre(md: MarkdownIt): void {
+  const fence = md.renderer.rules.fence!;
+  md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+    const token = tokens[idx];
+    const attrs = token.attrs;
+    if (!attrs) return fence(tokens, idx, options, env, self);
+    token.attrs = null;
+    const html = fence(tokens, idx, options, env, self);
+    token.attrs = attrs;
+    return html.replace(/^<pre(?=[ >])/, () => `<pre${self.renderAttrs(token)}`);
+  };
+}
+
+export function attrSyntax(md: MarkdownIt): void {
+  md.block.ruler.before('table', 'fwmd_attr_line', attrLineRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
+  noteDefinitions(md);
+  md.core.ruler.after('inline', 'fwmd_attrs', textAttrs);
+  md.renderer.rules.fwmd_attr_line = md.renderer.rules.fwmd_refdef = () => '';
+  attrsOnPre(md);
+}

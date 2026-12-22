@@ -2,13 +2,14 @@
 // and exact source positions. The parsing is the plugin's own: markdown-it, fwmdSyntax and parseGloss. This file
 // has no DOM, Node or editor dependency.
 import MarkdownIt from 'markdown-it';
-import { Ctx, DivMeta, fwmdSyntax, readMeta, resolveToken, tierTag } from './plugin.js';
+import { Ctx, DivMeta, fwmdSyntax, readMeta, resolvable, resolveToken, tierTag } from './plugin.js';
+import { applyAttrLines } from './attrs.js';
 import type { Diagnostic } from './check.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
 import { readGlossTiers } from './gloss-tiers.js';
 import { WsProps, wsEntries } from './ws.js';
 import { splitFrontMatter } from './yaml.js';
-import { Tracked, followCuts, trackPositions } from './positions.js';
+import { Tracked, checkSegments, trackPositions } from './positions.js';
 
 // not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
 type Token = ReturnType<MarkdownIt['parse']>[number];
@@ -223,6 +224,7 @@ export function advanceDivs(
   const { context } = at;
   const { tokens, src, open } = parseBlocks(block, at, at.fence);
   const lines = src.split('\n').length - (src.endsWith('\n') ? 1 : 0);
+  applyAttrLines(tokens);
   const ctx = toCtx(context);
   const stack: OpenDiv[] = [];
   let code: FenceState | undefined;
@@ -450,19 +452,11 @@ function emitInline(
       if (!content) continue;
       const own = langs[langs.length - 1];
       const seg = t.lost ? undefined : t.seg;
-      let skip = t.cut || 0;
       let done = 0;
       for (let i = 0; seg && i < seg.length && done < content.length; i += 3) {
-        let start = seg[i];
+        const start = seg[i];
         let size = seg[i + 1];
         let length = seg[i + 2];
-        if (skip >= length) { skip -= length; continue; }
-        if (skip) {
-          if (start >= 0) start += skip;
-          size -= skip;
-          length -= skip;
-          skip = 0;
-        }
         if (length > content.length - done) {
           if (size === length) size = content.length - done;
           length = content.length - done;
@@ -522,13 +516,14 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
   for (const t of tokens) {
     if (t.type !== 'inline') continue;
     md.inline.parse(t.content, md, env, t.children!);
-    followCuts(t.children as Tracked[]);
+    checkSegments(t.children as Tracked[]);
     yield;
   }
-  for (const rule of parser.after) { // a step each: on a long list, markdown-it-attrs' rule is the longest step
+  for (const rule of parser.after) { // a step each
     rule(state);
     yield;
   }
+  if (context.fwmd) applyAttrLines(tokens);
 
   const ctx = toCtx(context);
   let diagnostics: Diagnostic[] = [];
@@ -562,8 +557,9 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
         langs.push(divs[seen++].lang);
         continue;
       }
-      if (context.fwmd) resolveToken(ctx, t);
     }
+    // `.v` and `.a` of a block; a gloss fence's lang is the one its tiers inherit
+    if (context.fwmd && (resolvable(t) || isGloss(t))) resolveToken(ctx, t);
     if (t.map && t.type !== 'inline') blockLine = t.map[0];
     if (t.type === 'heading_open') atx = t.markup[0] === '#';
     else if (t.type === 'heading_close') atx = false;
@@ -571,7 +567,7 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
     else if (t.nesting === -1) {
       if (langs.length > 1) langs.pop();
     } else if (isGloss(t) && t.map) {
-      emitGloss(p, t, lines, ctx, langs[langs.length - 1]);
+      emitGloss(p, t, lines, ctx, ownLang(t, langs[langs.length - 1]));
       yield;
     } else if (t.type === 'inline') {
       const meta = t.meta as { row: number; from: number; cell: number } | null;

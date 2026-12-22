@@ -33,7 +33,7 @@ paragraphe avec ligne vide
 | un  |
 
 {lang=fr}
-```python
+```
 x = 1
 ```
 

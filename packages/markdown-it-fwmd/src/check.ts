@@ -2,6 +2,7 @@
 // in check mode (spec "Check mode"); the spec is the single source of the rules.
 import MarkdownIt from 'markdown-it';
 import { Ctx, fwmdSyntax } from './plugin.js';
+import { applyAttrLines } from './attrs.js';
 import { stripBom } from './yaml.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
 
@@ -37,6 +38,7 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
   const tokens = parser.parse(src, env);
   const ctx: Ctx = env.fwmd || { ws: {}, offset: 0 };
   const srcLines = src.split(/\r?\n/);
+  applyAttrLines(tokens);
   const out = [...checkFrontMatter(ctx.version, srcLines.slice(0, ctx.offset)), ...checkTokens(tokens, ctx, srcLines, true)];
   const ignore = new Set(options.ignore || []);
   return sortByLine(out).filter((d) => !ignore.has(d.code));

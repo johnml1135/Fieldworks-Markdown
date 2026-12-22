@@ -11,7 +11,7 @@ Many parts could be built: a Rust core, mystmd plugins, executable plugins, Pand
 FWMD owns exactly two implementations, and one set of rules, codes, severities and test cases (the spec and `fixtures/`). Each implementation renders and checks:
 
 - `filters/fwmd.lua`: one Pandoc Lua filter. It is the renderer and checker for Pandoc and the Motif CLI.
-- `packages/markdown-it-fwmd`: one markdown-it plugin (TypeScript) on top of markdown-it-attrs and markdown-it-bracketed-spans. It parses `:::{...}` divs and front matter itself. It is the renderer and checker for editors (Vern, VS Code, Paratext 10), through `check()` and `resolveWritingSystem()`.
+- `packages/markdown-it-fwmd`: one markdown-it plugin (TypeScript) on top of markdown-it-bracketed-spans. It parses `{...}` attributes, `:::{...}` divs and front matter itself. It is the renderer and checker for editors (Vern, VS Code, Paratext 10), through `check()` and `resolveWritingSystem()`.
 
 Both checkers emit the same diagnostic codes and severities, on the same lines, and are tested against the same `expected-errors.json` files. Messages and columns may differ.
 

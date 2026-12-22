@@ -1,6 +1,6 @@
 # markdown-it-fwmd (`0.4.0`)
 
-A [markdown-it](https://github.com/markdown-it/markdown-it) plugin for FieldWorks Markdown (FWMD): interlinear glosses, writing-system spans and divs, and front matter, on top of `markdown-it-attrs` and `markdown-it-bracketed-spans`.
+A [markdown-it](https://github.com/markdown-it/markdown-it) plugin for FieldWorks Markdown (FWMD): interlinear glosses, writing-system spans and divs, and front matter, on top of `markdown-it-bracketed-spans`. It reads `{...}` attributes itself, as Pandoc does.
 
 For rich editing, see [`@fwmd/editor`](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/packages/editor#readme) (embeddable ProseMirror editor) and [`packages/vscode`](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/packages/vscode#readme) (VS Code extension).
 
