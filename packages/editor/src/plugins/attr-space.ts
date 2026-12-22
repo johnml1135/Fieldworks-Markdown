@@ -75,6 +75,22 @@ function keepApart(tr: Transaction, change: Change): void {
   if (caret) tr.setSelection(TextSelection.create(tr.doc, at + typed.size));
 }
 
+/** A split that left nothing but the `{...}` for the new block: it stays with the text before. */
+function keepWithText(tr: Transaction, change: Change): void {
+  const $from = tr.doc.resolve(tr.mapping.map(change.from, -1));
+  const $to = tr.doc.resolve(tr.mapping.map(change.to, 1));
+  const first = $from.parent;
+  const next = $to.parent;
+  if (first === next || !first.isTextblock || first.type.spec.code || !next.isTextblock) return;
+  if ($from.pos !== $from.end() || $to.pos !== $to.start() || !onlyMarkedSpace(next)) return;
+  let text = false;
+  first.forEach((child) => (text ||= child.type.name !== 'attr_space' && !(child.isText && /^\s*$/.test(child.text!))));
+  if (!text) return;
+  const moved = next.content;
+  const space = first.lastChild!.isText ? /[ \t]*$/.exec(first.lastChild!.text!)![0].length : 0;
+  tr.delete($to.pos, $to.end()).replaceWith($from.pos - space, $from.pos, moved);
+}
+
 /**
  * A heading takes a `{...}` at its end as its own. Its id and classes go to the heading; its language would
  * change the language of the heading's text, so that goes.
@@ -93,7 +109,11 @@ function toHeading(tr: Transaction, pos: number, heading: PmNode): void {
 function tidy(trs: readonly Transaction[], state: EditorState): Transaction | null {
   const changed = changes(trs);
   const tr = state.tr;
-  for (const change of changed) if (change.added) keepApart(tr, change);
+  for (const change of changed) {
+    if (!change.added) continue;
+    keepApart(tr, change);
+    keepWithText(tr, change);
+  }
   const blocks = new Set<number>();
   const emptied = new Set<number>();
   for (const change of changed) {
@@ -136,6 +156,18 @@ function pastSpace(state: EditorState): TextSelection | null {
   return marks ? TextSelection.create(state.doc, selection.$cursor.end()) : null;
 }
 
+/**
+ * An input method is aborted when the text it composes moves. Before it starts, a caret after a `{...}` at
+ * the end of its block goes ahead of it, where that text belongs.
+ */
+function beforeComposing(state: EditorState): Transaction | null {
+  const { selection } = state;
+  if (!(selection instanceof TextSelection) || !selection.$cursor) return null;
+  const { parent, parentOffset, nodeBefore, pos } = selection.$cursor;
+  if (parentOffset !== parent.content.size || nodeBefore?.type.name !== 'attr_space') return null;
+  return state.tr.setSelection(TextSelection.create(state.doc, pos - nodeBefore.nodeSize));
+}
+
 export function attrSpacePlugin(): Plugin {
   return new Plugin({
     appendTransaction(trs, _before, after) {
@@ -153,6 +185,11 @@ export function attrSpacePlugin(): Plugin {
           if (event.key !== 'Enter' || !view.editable) return false;
           const past = pastSpace(view.state);
           if (past) view.dispatch(view.state.tr.setSelection(past));
+          return false;
+        },
+        compositionstart(view) {
+          const tr = view.editable ? beforeComposing(view.state) : null;
+          if (tr) view.dispatch(tr);
           return false;
         },
       },

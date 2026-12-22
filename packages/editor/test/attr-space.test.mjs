@@ -5,6 +5,7 @@ import test, { describe } from 'node:test';
 
 import { NodeSelection, TextSelection } from 'prosemirror-state';
 
+import { toggleCodeBlock } from '../dist/index.js';
 import { open } from './_operate.mjs';
 
 const PLACES = {
@@ -138,5 +139,87 @@ test('a line of blocks apart from each other is kept whole, as a line that marks
     assert.equal(h.view.dom.querySelectorAll('[lang="it"]').length, 0);
   } finally {
     h.destroy();
+  }
+});
+
+/** Copies `[from, to)` and pastes it into a new paragraph after `fin`. */
+function copyAfter(e, from, to) {
+  const html = e.view.serializeForClipboard(e.view.state.doc.slice(from, to)).dom.innerHTML;
+  e.end('fin');
+  e.key('Enter');
+  e.view.pasteHTML(html, new (e.view.dom.ownerDocument.defaultView.Event)('paste'));
+}
+
+describe('a pasted copy does not repeat an id', () => {
+  const firstBlocks = (e, n) => {
+    let size = 0;
+    for (let i = 0; i < n; i++) size += e.view.state.doc.child(i).nodeSize;
+    return size;
+  };
+  for (const [name, source, blocks, copy] of [
+    ['a {...} holding only the id goes', 'Bonjour {#k}\n\nfin', 1, 'Bonjour'],
+    ['only the braces that held the id go', 'Bonjour {#k} {lang=fr}\n\nfin', 1, 'Bonjour {lang=fr}'],
+    ['the rest of the braces stays', 'Bonjour {lang=fr #k}\n\nfin', 1, 'Bonjour {lang=fr}'],
+    ['a line holding only the id goes', '{#t}\nBonjour\n\nfin', 2, 'Bonjour'],
+    ['a line keeps what else it says', '{#t lang=fr}\nBonjour\n\nfin', 2, '{lang=fr}\n\nBonjour'],
+  ]) {
+    test(name, () => {
+      const { out } = after(source, (e) => copyAfter(e, 0, firstBlocks(e, blocks)));
+      assert.equal(out, `${source}\n\n${copy}`);
+    });
+  }
+});
+
+describe('removing a {...} line above an indented block leaves what the block says', () => {
+  const removeLine = (e) => {
+    let line = null;
+    e.view.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'attr_line') line = [pos, pos + node.nodeSize];
+    });
+    e.view.dispatch(e.view.state.tr.delete(...line));
+  };
+  for (const [name, block, expected] of [
+    ['an indented fence', '  ```\n  x\n    y\n  ```', '```\nx\n  y\n```'],
+    ['a fence indented less than its code', '  ~~~\n x\n    y\n  ~~~', '~~~\nx\n  y\n~~~'],
+    ['an indented list', '  * b\n\n    c', '* b\n\n  c'],
+  ]) {
+    test(name, () => {
+      const { out } = after(`- a\n\n{lang=fr}\n\n${block}`, removeLine);
+      assert.ok(out.endsWith(expected), JSON.stringify(out));
+    });
+  }
+});
+
+describe('Enter with text selected before the {...}', () => {
+  for (const [place, wrap] of Object.entries(PLACES)) {
+    if (place === 'cell') continue;
+    test(`in a ${place} leaves it with the text that stays`, () => {
+      const { out, shown } = after(wrap('Bonjour {#k lang=fr}'), (e) => (e.select(e.at('jour'), e.at('jour', 4)), e.key('Enter')));
+      assert.ok(out.startsWith(wrap('Bon {#k lang=fr}')), JSON.stringify(out));
+      assert.equal(shown, 1);
+    });
+  }
+
+  test('typing then goes to the new line', () => {
+    const { out } = after('Bonjour {#k lang=fr}', (e) => (e.select(e.at('jour'), e.at('jour', 4)), e.key('Enter'), e.type('ami')));
+    assert.equal(out, 'Bon {#k lang=fr}\n\nami');
+  });
+
+  test('takes it along when the whole text is selected', () => {
+    const { out } = after('Bonjour {lang=fr}\n\nfin', (e) => (e.select(e.at('Bonjour'), e.at('Bonjour', 7)), e.key('Enter')));
+    assert.ok(!out.includes('{'), out);
+  });
+});
+
+test('a paragraph made a code block and back keeps the id and language of its {...}', () => {
+  const toggle = (e) => toggleCodeBlock()(e.view.state, e.view.dispatch);
+  for (const [place, wrap] of Object.entries(PLACES)) {
+    if (place === 'cell') continue;
+    const source = wrap('Bonjour {#k lang=fr}');
+    const code = after(source, (e) => (e.select(e.at('Bonjour')), toggle(e))).out;
+    assert.match(code, /\{#k lang=fr\}\n([> ]*\n)?[> ]*```/, `${place}: ${code}`);
+    const back = after(source, (e) => (e.select(e.at('Bonjour')), toggle(e), toggle(e))).out;
+    assert.match(back, /\{#k lang=fr\}/, place);
+    assert.ok(back.includes('Bonjour') && !back.includes('```'), back);
   }
 });

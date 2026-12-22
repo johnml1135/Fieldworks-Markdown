@@ -395,15 +395,27 @@ function linesAbove(tr: Transaction, nodes: Map<number, PmNode>): void {
   }
 }
 
-/** A pasted copy does not take an id the document keeps outside `replaced`. */
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** The `{...}` text without the id and without braces that said nothing else; `''` when no braces are left. */
+function rawWithoutId(raw: string, id: string): string {
+  const token = `(?:#|\\bid="?)${escapeRegExp(id)}"?(?=[\\s}])`;
+  const out = raw
+    .replace(new RegExp(`\\{\\s*${token}\\s*\\}\\s*`), '')
+    .replace(new RegExp(`(\\{)\\s*${token}\\s*|\\s+${token}`), '$1')
+    .trimEnd();
+  return out.includes('{') ? out : '';
+}
+
+/** A pasted copy does not take an id the document keeps outside `replaced`. */
 function withoutTakenIds(slice: Slice, state: EditorState, replaced: { from: number; to: number }): Slice {
-  // a `{...}` that marks only a space holds its id in the text of it
-  const spaceId = (node: PmNode): string | null =>
-    node.type.name === 'attr_space' ? (lineAttrs(String(node.attrs.raw).trim())?.id ?? null) : null;
+  // a `{...}` kept as written, on its own line or after a space, holds its id in its text
+  const rawId = (node: PmNode): string | null =>
+    node.type.name === 'attr_space' || node.type.name === 'attr_line'
+      ? (lineAttrs(String(node.attrs.raw).trim())?.id ?? null)
+      : null;
   const idsOf = (node: PmNode): string[] =>
-    [...[node, ...node.marks].flatMap((x) => (x.attrs.id ? [String(x.attrs.id)] : [])), ...[spaceId(node) ?? []].flat()];
+    [...[node, ...node.marks].flatMap((x) => (x.attrs.id ? [String(x.attrs.id)] : [])), ...[rawId(node) ?? []].flat()];
   let any = false;
   slice.content.descendants((node) => {
     any ||= idsOf(node).length > 0;
@@ -416,18 +428,22 @@ function withoutTakenIds(slice: Slice, state: EditorState, replaced: { from: num
     // What the paste replaces gives its ids up.
     if (!(pos >= from && pos + node.nodeSize <= to)) for (const id of idsOf(node)) taken.add(id);
   });
-  const clean = (node: PmNode): PmNode => {
+  const clean = (node: PmNode): PmNode | null => {
     const marks = node.marks.flatMap((m) => (taken.has(m.attrs.id) ? (withoutId(m) ?? []) : m));
     if (node.isText) return node.mark(marks);
     const children: PmNode[] = [];
-    node.forEach((child) => children.push(clean(child)));
-    const id = spaceId(node);
+    node.forEach((child) => children.push(...[clean(child) ?? []].flat()));
+    const id = rawId(node);
     let attrs = taken.has(node.attrs.id) ? { ...node.attrs, id: null } : node.attrs;
-    if (id && taken.has(id)) attrs = { raw: String(node.attrs.raw).replace(new RegExp(`(#|\\bid="?)${escapeRegExp(id)}"? ?`), '') };
+    if (id && taken.has(id)) {
+      const raw = rawWithoutId(String(node.attrs.raw), id);
+      if (!raw) return null;
+      attrs = { raw };
+    }
     return node.type.create(attrs, children, marks);
   };
   const content: PmNode[] = [];
-  slice.content.forEach((node) => content.push(clean(node)));
+  slice.content.forEach((node) => content.push(...[clean(node) ?? []].flat()));
   return new Slice(Fragment.from(content), slice.openStart, slice.openEnd);
 }
 

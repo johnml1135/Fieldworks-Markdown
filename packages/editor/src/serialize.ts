@@ -1077,16 +1077,28 @@ interface Run {
   origins: (BlockOrigin | undefined)[];
 }
 
-/**
- * Writes the blocks `next` in place of the blocks `old`. What the edit changed is applied to the old
- * text; the result is used only if it reads back as the new blocks.
- */
 /** Whether a list comes before block `j`, with nothing but `{...}` lines between. */
 function afterList(nodes: readonly PmNode[], j: number): boolean {
   let i = j - 1;
   while (i >= 0 && nodes[i].type.name === 'attr_line') i--;
   return !!nodes[i]?.type.name.endsWith('_list');
 }
+
+/**
+ * `text` without the indent of its first line. A fence or list is read relative to that indent, so each of its
+ * lines loses as much.
+ */
+function unindent(text: string): string {
+  const indent = /^ {1,3}(?! )/.exec(text)?.[0].length;
+  if (!indent) return text;
+  const relative = /^ *(```|~~~|[-+*][ \t]|\d+[.)][ \t])/.test(text);
+  return text.replace(new RegExp(`^ {1,${indent}}`, relative ? 'gm' : ''), '');
+}
+
+/**
+ * Writes the blocks `next` in place of the blocks `old`. What the edit changed is applied to the old
+ * text; the result is used only if it reads back as the new blocks.
+ */
 
 function rewrite(
   old: Run,
@@ -1155,7 +1167,7 @@ function rewrite(
   const oldTexts = old.nodes.map((n, i) => (stays.has(n) ? old.origins[i]!.raw : serializeBlock(n)));
   const newTexts = next.nodes.map((n, j) => {
     const text = unchanged.get(n)?.raw ?? hints?.get(n)?.raw ?? serializeBlock(n);
-    return dedent.has(j) ? text.replace(/^ {1,3}(?! )/, '') : text;
+    return dedent.has(j) ? unindent(text) : text;
   });
   const join = (texts: readonly string[], sepAt: (i: number) => string, after: string | null) =>
     texts.map((t, i) => sepAt(i) + t).join('') + (after ?? '');
