@@ -4,6 +4,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- A tag whose region changes the script, such as `pa-PK`, `az-IR`, `uz-AF` or `zh-TW`, now gets the font and direction of that script, where SIL langtags and Unicode's likely subtags agree on it; writing the script in the tag (`pa-Arab`) always decides (#60).
 - A `:::` div with no closing line now runs to the end of its container (enclosing div, block quote, list item or file), as in Pandoc; it used to stay as text and lose its language. An opening line now also interrupts a paragraph when it has no closer (#50).
 - Div boundaries follow Pandoc around code: an opening `:::` line inside a fenced or indented code block is text, a `:::` indented four or more spaces does not close a div, a closer shorter than its opener does not close it, and a div opened on a list marker line takes its own closer. A `:::` line inside a fenced code block still closes the div around it, as in Pandoc.
 - A byte order mark no longer turns FWMD off. Lines and columns are counted without it, by `check()` and by `filters/fwmd.lua` (which lost keyboard warnings and first-line columns on such a file).
