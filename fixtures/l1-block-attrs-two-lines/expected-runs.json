@@ -1,0 +1,9 @@
+[
+  {"text":"fusion","from":34,"to":40,"map":[[0,34,6,6]],"kind":"prose","group":34,"lang":"fr"},
+  {"text":"deux identifiants","from":63,"to":80,"map":[[0,63,17,17]],"kind":"prose","group":63},
+  {"text":"titre","from":101,"to":106,"map":[[0,101,5,5]],"kind":"prose","group":101},
+  {"text":"perdu après une ligne vide","from":132,"to":158,"map":[[0,132,26,26]],"kind":"prose","group":132},
+  {"text":"deux blocs sans espace","from":179,"to":201,"map":[[0,179,22,22]],"kind":"prose","group":179,"lang":"pt"},
+  {"text":" ","from":207,"to":208,"map":[[0,207,1,1]],"kind":"prose","group":207,"lang":"it"},
+  {"text":"deux blocs avec espace","from":219,"to":241,"map":[[0,219,22,22]],"kind":"prose","group":219}
+]

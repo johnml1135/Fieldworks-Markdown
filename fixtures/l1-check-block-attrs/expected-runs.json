@@ -1,0 +1,14 @@
+[
+  {"text":"no vernacular","from":77,"to":90,"map":[[0,77,13,13]],"kind":"prose","group":77},
+  {"text":"bad tag","from":104,"to":111,"map":[[0,104,7,7]],"kind":"prose","group":104,"lang":"q"},
+  {"text":"in a list","from":114,"to":123,"map":[[0,114,9,9]],"kind":"prose","group":114,"lang":"q"},
+  {"text":"both","from":140,"to":144,"map":[[0,140,4,4]],"kind":"prose","group":140,"lang":"en"},
+  {"text":"undeclared","from":162,"to":172,"map":[[0,162,10,10]],"kind":"prose","group":162,"lang":"fr"},
+  {"text":"quoted","from":188,"to":194,"map":[[0,188,6,6]],"kind":"prose","group":188,"lang":"de"},
+  {"text":"fenced div","from":218,"to":228,"map":[[0,218,10,10]],"kind":"prose","group":218,"lang":"q"},
+  {"text":"a gloss","from":262,"to":269,"map":[[0,262,7,7]],"kind":"ft","group":262,"lang":"en"},
+  {"text":"word","from":278,"to":282,"map":[[0,278,4,4]],"kind":"tx","group":278,"lang":"en"},
+  {"text":"word at the end","from":288,"to":307,"map":[[0,288,4,4],[4,296,11,11]],"kind":"prose","group":288},
+  {"text":"under a paragraph","from":309,"to":326,"map":[[0,309,17,17]],"kind":"prose","group":309},
+  {"text":"\n","from":326,"to":327,"map":[[0,326,1,1]],"kind":"prose","group":309,"lang":"nl"}
+]

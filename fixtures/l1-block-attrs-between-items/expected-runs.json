@@ -1,0 +1,9 @@
+[
+  {"text":"un","from":2,"to":4,"map":[[0,2,2,2]],"kind":"prose","group":2},
+  {"text":"deux","from":7,"to":11,"map":[[0,7,4,4]],"kind":"prose","group":7},
+  {"text":"trois","from":24,"to":29,"map":[[0,24,5,5]],"kind":"prose","group":24,"lang":"fr"},
+  {"text":"quatre","from":32,"to":38,"map":[[0,32,6,6]],"kind":"prose","group":32,"lang":"fr"},
+  {"text":"sépare","from":40,"to":46,"map":[[0,40,6,6]],"kind":"prose","group":40},
+  {"text":"un","from":51,"to":53,"map":[[0,51,2,2]],"kind":"prose","group":51},
+  {"text":"deux","from":69,"to":73,"map":[[0,69,4,4]],"kind":"prose","group":69,"lang":"es"}
+]

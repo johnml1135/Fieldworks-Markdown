@@ -1,0 +1,13 @@
+[
+  {"text":"ndapalita","from":164,"to":173,"map":[[0,164,9,9]],"kind":"prose","group":164,"lang":"seh"},
+  {"text":"I bought it","from":182,"to":193,"map":[[0,182,11,11]],"kind":"prose","group":182,"lang":"en"},
+  {"text":"you bought it","from":196,"to":209,"map":[[0,196,13,13]],"kind":"prose","group":196,"lang":"en"},
+  {"text":"ndapalita","from":224,"to":233,"map":[[0,224,9,9]],"kind":"prose","group":224,"lang":"seh"},
+  {"text":"هذه جملة","from":245,"to":253,"map":[[0,245,8,8]],"kind":"prose","group":245,"lang":"ar"},
+  {"text":"heading","from":308,"to":315,"map":[[0,308,7,7]],"kind":"prose","group":308},
+  {"text":"in a div","from":335,"to":343,"map":[[0,335,8,8]],"kind":"prose","group":335,"lang":"seh"},
+  {"text":"explicit direction","from":369,"to":387,"map":[[0,369,18,18]],"kind":"prose","group":369,"lang":"ar"},
+  {"text":"end","from":389,"to":392,"map":[[0,389,3,3]],"kind":"prose","group":389,"lang":"seh"},
+  {"text":" and ","from":396,"to":401,"map":[[0,396,5,5]],"kind":"prose","group":389},
+  {"text":"emphasis","from":402,"to":410,"map":[[0,402,8,8]],"kind":"prose","group":389,"lang":"en"}
+]

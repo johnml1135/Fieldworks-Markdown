@@ -1,0 +1,4 @@
+[
+  {"text":" texte sur la même ligne","from":9,"to":33,"map":[[0,9,24,24]],"kind":"prose","group":9},
+  {"text":"suite","from":35,"to":40,"map":[[0,35,5,5]],"kind":"prose","group":35}
+]

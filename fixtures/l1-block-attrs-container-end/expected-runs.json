@@ -1,0 +1,14 @@
+[
+  {"text":"dans la div","from":13,"to":24,"map":[[0,13,11,11]],"kind":"prose","group":13},
+  {"text":"après la div","from":42,"to":54,"map":[[0,42,12,12]],"kind":"prose","group":42,"lang":"fr"},
+  {"text":"citation","from":58,"to":66,"map":[[0,58,8,8]],"kind":"prose","group":58},
+  {"text":"après la citation","from":82,"to":99,"map":[[0,82,17,17]],"kind":"prose","group":82,"lang":"es"},
+  {"text":"point","from":103,"to":108,"map":[[0,103,5,5]],"kind":"prose","group":103},
+  {"text":"après la liste","from":123,"to":137,"map":[[0,123,14,14]],"kind":"prose","group":123,"lang":"de"},
+  {"text":"premier","from":141,"to":148,"map":[[0,141,7,7]],"kind":"prose","group":141},
+  {"text":"deuxième","from":171,"to":179,"map":[[0,171,8,8]],"kind":"prose","group":171,"lang":"pt"},
+  {"text":"encore le deuxième","from":183,"to":201,"map":[[0,183,18,18]],"kind":"prose","group":183,"lang":"pt"},
+  {"text":"dans le deuxième","from":207,"to":223,"map":[[0,207,16,16]],"kind":"prose","group":207,"lang":"pt"},
+  {"text":"troisième","from":227,"to":236,"map":[[0,227,9,9]],"kind":"prose","group":227},
+  {"text":"à la fin du fichier","from":238,"to":257,"map":[[0,238,19,19]],"kind":"prose","group":238}
+]

@@ -1,0 +1,10 @@
+[
+  {"text":"un","from":2,"to":4,"map":[[0,2,2,2]],"kind":"prose","group":2},
+  {"text":"deux","from":7,"to":11,"map":[[0,7,4,4]],"kind":"prose","group":7},
+  {"text":"mot","from":26,"to":29,"map":[[0,26,3,3]],"kind":"prose","group":26,"lang":"fr"},
+  {"text":"un","from":42,"to":44,"map":[[0,42,2,2]],"kind":"prose","group":42,"lang":"fr"},
+  {"text":"citation","from":62,"to":70,"map":[[0,62,8,8]],"kind":"prose","group":62,"lang":"es"},
+  {"text":"texte","from":83,"to":88,"map":[[0,83,5,5]],"kind":"prose","group":83,"lang":"de"},
+  {"text":"\n","from":88,"to":89,"map":[[0,88,1,1]],"kind":"prose","group":83,"lang":"pt"},
+  {"text":"fin","from":100,"to":103,"map":[[0,100,3,3]],"kind":"prose","group":100}
+]

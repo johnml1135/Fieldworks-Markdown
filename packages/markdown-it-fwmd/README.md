@@ -99,17 +99,15 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 **Where you may cut.** At the start of a line that meets all of these:
 
 - the line before it is blank;
-- it is not blank, and does not start with a space, a tab or `{` (an indented line may continue a list, and a `{...}` line gives attributes to the list or table above it);
+- it is not blank, and does not start with a space or a tab (an indented line may continue a list);
 - it is not inside a fenced code block, gloss blocks included, so `advanceDivs` returned no `fence` for the text before it;
 - it is not inside the front matter, or an HTML block that may hold blank lines (`<!--`, `<pre>`, `<script>`, `<style>`, `<textarea>`, `<?`, `<!`);
-- it is not between the items of one list, because the whole list decides whether it is loose, and so where a `{...}` in an item goes;
-- it is not inside a list, quote or `:::` div that a later line holding only `{...}` (after any indent or `>`) gives attributes to.
-
-The `:::` part of the last rule comes from how the plugin reads such lines today; [issue #73](https://github.com/johnml1135/Fieldworks-Markdown/issues/73) will change it.
+- it is not between the items of one list, because the whole list decides whether it is loose;
+- it is not between a `{...}` line and the block it marks. That is: going back over blank lines, lone `>` and `:::` closers, the first other line is not a `{...}` line (in a quote or not).
 
 Each piece given to `advanceDivs` or `readDefinitions` must likewise end where you may cut, with one exception: it may end at any line end inside a fenced code block that it then returns as `fence`, for example to pass over a long code block in steps. Pass that `fence` back with the next piece, to `advanceDivs` and to `readDefinitions`. A piece that ends anywhere else, such as inside a list or an HTML block, gives wrong divs and fences. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text.
 
-**Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure, between paragraphs, list items and table cells, and between the passes over the whole piece (the longest of which is usually markdown-it-attrs', one step for any length of list), and returns what `readBlock` returns.
+**Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure, between paragraphs, list items and table cells, and between the passes over the whole piece, and returns what `readBlock` returns.
 
 **Expected results.** Each case in [fixtures/](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/fixtures) has an `expected-runs.json`: the `runs` of `readBlock` for the whole of `input.md` at offset 0, with `fwmd: true`. It is plain JSON with UTF-16 offsets, for testing another reader. `node scripts/bless-runs.mjs` rewrites them.
 
