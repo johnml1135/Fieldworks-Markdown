@@ -147,7 +147,8 @@ function editBlocks(name, text, every, seen = { blocks: 0, edits: 0 }) {
     // Not a block of one space in a language: what is typed there takes the space's place in the span.
     if (!node.isTextblock || !node.textContent.trim() || !node.firstChild.isText) return true;
     if (seen.blocks++ % every) return false;
-    const at = pos + 1 + Math.ceil(node.firstChild.nodeSize / 2);
+    // at the end of a footnote definition: in its label it would rightly change what the references show
+    const at = node.type.name === 'note_def' ? pos + node.nodeSize - 1 : pos + 1 + Math.ceil(node.firstChild.nodeSize / 2);
     const out = serializeFwmd(state.tr.insertText(MARK, at).doc, parsed);
     seen.edits++;
     const removed = out.markdown.replace(MARK, '');

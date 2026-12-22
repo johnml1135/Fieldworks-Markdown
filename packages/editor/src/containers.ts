@@ -37,6 +37,9 @@ export function divFence(div: PmNode, fence: string): string {
   div.descendants((node) => {
     if (node.type.name === 'blockquote') return false;
     if (!VERBATIM.test(node.type.name)) return true;
+    // indented code is written four columns in, where it closes nothing
+    const { fence, info, id, classes, lang, dir, extraAttrs } = node.attrs;
+    if (node.type.name === 'code_block' && !(fence || info || id || classes.length || lang || dir || extraAttrs.length)) return false;
     const text = node.isTextblock ? node.textContent : String(node.attrs.raw);
     for (const m of text.matchAll(/^ {0,3}(:{3,})[ \t]*$/gm)) need = Math.max(need, m[1].length + 1);
     return false;
