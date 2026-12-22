@@ -45,4 +45,6 @@ test('the internals shared with runs are not part of check or gloss', () => {
   for (const name of ['checkTokens', 'checkFrontMatter', 'sortByLine', 'readGlossTiers']) {
     assert.strictEqual(found[name], undefined, name);
   }
+  const parsed = found.parseGlossDetailed('\\tx-seh a\n');
+  assert.deepStrictEqual(Object.keys(parsed.gloss.tiers[0]).includes('textStart'), false);
 });

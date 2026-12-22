@@ -208,8 +208,8 @@ function parseBlocks(block: string, at: PieceStart, fence?: FenceState) {
  * The labels of the link reference definitions in a piece, normalized: collected from all pieces, they are
  * `definitions` for readBlock().
  */
-export function readDefinitions(block: string, at: PieceStart): string[] {
-  return Object.keys(parseBlocks(block, at).env.references || {});
+export function readDefinitions(block: string, at: PieceStart & { fence?: FenceState }): string[] {
+  return Object.keys(parseBlocks(block, at, at.fence).env.references || {});
 }
 
 /**

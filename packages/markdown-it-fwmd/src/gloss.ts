@@ -99,7 +99,7 @@ export function parseGlossDetailed(
   diag?: GlossDiag,
 ): ParseGlossResult {
   const { tiers, error } = readGlossTiers(text, defaults, fenceLine, diag);
-  return error || alignGloss(tiers, fenceLine, diag);
+  return error || alignGloss(tiers.map(({ textStart, ...tier }) => tier), fenceLine, diag);
 }
 
 // The rules across tiers: which tiers are required and how their words align.

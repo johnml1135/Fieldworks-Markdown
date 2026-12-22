@@ -272,6 +272,24 @@ test('advanceDivs: only the start of the file has front matter, whatever a later
   assert.strictEqual(whole(src).runs.find((x) => x.text === 'in the div').lang, 'ar');
 });
 
+// The README forbids this cut: see #73.
+test('a `{...}` line inside a ::: div gives the whole div its attributes, so no cut there', () => {
+  const [first, second] = ['::: note\nword\n\n', 'more\n{lang=fr}\n'];
+  const context = readContext('', { fwmd: true });
+  const langs = (result) => result.runs.map((x) => [x.text.split('\n')[0], x.lang]);
+  assert.deepStrictEqual(langs(whole(first + second)), [['word', 'fr'], ['more', 'fr']]);
+  const state = advanceDivs(first, { context, offset: 0 });
+  const cut = [first, second].map((piece, i) => readBlock(piece, { context, offset: i ? first.length : 0, ...(i ? state : {}) }));
+  assert.deepStrictEqual(cut.flatMap(langs), [['word', undefined], ['more', undefined]]);
+});
+
+test('readDefinitions takes the fence a piece starts in', () => {
+  const [first, second] = ['```\n', '[a]: u\n```\n\n[b]: u\n'];
+  const context = readContext('', { fwmd: true });
+  const state = advanceDivs(first, { context, offset: 0 });
+  assert.deepStrictEqual(runs.readDefinitions(second, { context, offset: first.length, ...state }), [normalizeLabel('b')]);
+});
+
 test('readContext without options reads FWMD', () => {
   assert.strictEqual(readContext('a').fwmd, true);
   assert.strictEqual(readContext('a', {}).fwmd, true);
@@ -405,8 +423,8 @@ const letters = (result) => {
   return out;
 };
 
-// A few seconds by default. For a long run set FWMD_RUNS_SEEDS, for example to 20000, and use a background class.
-const SEEDS = Number(process.env.FWMD_RUNS_SEEDS || 200);
+// A few seconds by default. For a long run set FWMD_FUZZ_SEEDS, for example to 20000, and use a background class.
+const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS || 200);
 const sorted = (map) => [...map].sort();
 
 test(`random documents: positions are sound, and text and languages are the renderer's`, () => {

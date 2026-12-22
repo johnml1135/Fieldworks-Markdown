@@ -93,7 +93,7 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 **A piece at a time.** A caller that keeps a file in pieces reads each with `readBlock(piece, { context, offset, divs, definitions, line })`, and gets the runs it would get from the whole file:
 
 - `divs` are the `:::` divs open where the piece starts: `advanceDivs(previousPiece, { context, offset: itsOffset, divs, fence })` returns `{ divs, fence? }`, starting from no divs. `offset` 0 is the start of the file, the only place with front matter.
-- `definitions` are the labels of all link reference definitions in the file: `readDefinitions(piece, { context, offset, divs })` for each piece. `normalizeLabel` is the matching markdown-it uses.
+- `definitions` are the labels of all link reference definitions in the file: `readDefinitions(piece, { context, offset, divs, fence })` for each piece. `normalizeLabel` is the matching markdown-it uses.
 - `line` is the line number the piece starts on, used only in `diagnostics`. These are the findings of `check()` for the piece, without the rules that need the whole document (duplicate ids, unknown references, empty example groups).
 
 **Where you may cut.** At the start of a line that meets all of these:
@@ -103,9 +103,11 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 - it is not inside a fenced code block, gloss blocks included, so `advanceDivs` returned no `fence` for the text before it;
 - it is not inside the front matter, or an HTML block that may hold blank lines (`<!--`, `<pre>`, `<script>`, `<style>`, `<textarea>`, `<?`, `<!`);
 - it is not between the items of one list, because the whole list decides whether it is loose, and so where a `{...}` in an item goes;
-- it is not inside a list or quote that a later line of only `{...}` gives attributes to.
+- it is not inside a list, quote or `:::` div that a later line holding only `{...}` (after any indent or `>`) gives attributes to.
 
-Each piece given to `advanceDivs` or `readDefinitions` must likewise end where you may cut, with one exception for `advanceDivs`: it may end at any line end inside a fenced code block that it then returns as `fence`, for example to pass over a long code block in steps. Pass that `fence` back with the next piece. A piece that ends anywhere else, such as inside a list or an HTML block, gives wrong divs and fences. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text.
+The `:::` part of the last rule comes from how the plugin reads such lines today; [issue #73](https://github.com/johnml1135/Fieldworks-Markdown/issues/73) will change it.
+
+Each piece given to `advanceDivs` or `readDefinitions` must likewise end where you may cut, with one exception: it may end at any line end inside a fenced code block that it then returns as `fence`, for example to pass over a long code block in steps. Pass that `fence` back with the next piece, to `advanceDivs` and to `readDefinitions`. A piece that ends anywhere else, such as inside a list or an HTML block, gives wrong divs and fences. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text.
 
 **Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure, between paragraphs, list items and table cells, and between the passes over the whole piece (the longest of which is usually markdown-it-attrs', one step for any length of list), and returns what `readBlock` returns.
 
