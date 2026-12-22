@@ -536,7 +536,8 @@ function hideMalformedAttrs(state: StateCore): void {
     if (close >= 0 && close < at) close = -1;
     if (close < 0) close = src.indexOf('}', at);
     if (close < 0) close = src.length;
-    return close === src.length || blockAt(src, at + 1) ? m : c + HIDDEN;
+    // with no `}` left it is text too: unhidden, markdown-it-bracketed-spans takes the brackets away
+    return close < src.length && blockAt(src, at + 1) ? m : c + HIDDEN;
   });
 }
 function restoreHidden(state: StateCore): void {
