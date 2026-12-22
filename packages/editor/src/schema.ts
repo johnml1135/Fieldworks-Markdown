@@ -323,6 +323,8 @@ const nodes: Record<string, NodeSpec> = {
     atom: true,
     attrs: {
       raw: { default: '' },
+      /** A link or footnote definition takes what the line says, so it marks no block. */
+      lost: { default: false },
     },
     parseDOM: [{ tag: 'pre.fwmd-attr-line', priority: 60, getAttrs: (dom) => ({ raw: (dom as HTMLElement).textContent ?? '' }) }],
     toDOM(node) {

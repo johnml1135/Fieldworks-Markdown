@@ -7,6 +7,8 @@ import { toggleHeaderRow } from 'prosemirror-tables';
 import { TextSelection } from 'prosemirror-state';
 
 import { open } from './_operate.mjs';
+import MarkdownIt from 'markdown-it';
+import fwmd from 'markdown-it-fwmd';
 
 const pasteEvent = (view) => new view.dom.ownerDocument.defaultView.Event('paste');
 
@@ -290,5 +292,32 @@ test('an outside change that takes away the caret’s text does not select the l
     } finally {
       h.destroy();
     }
+  }
+});
+
+describe('a {...} line with a definition beside it', () => {
+  const shown = (source) => {
+    const h = open(source);
+    try {
+      return h.view.dom.querySelectorAll('[lang="ar"]').length > 0;
+    } finally {
+      h.destroy();
+    }
+  };
+  // the renderer, which follows R-L1-18, is the reference
+  const rendered = (source) => new MarkdownIt({ html: true }).use(fwmd).render(source).includes('lang="ar"');
+  const sources = [
+    '{lang=ar}\n\n[d]: http://a.example\n\nfin [d]',
+    '{lang=ar}\n[d]: http://a.example\n\nfin [d]',
+    '{lang=ar}\n\n[^d]: note\n\nfin',
+    '[d]: http://a.example\n{lang=ar}\n\nfin [d]',
+    '{lang=ar}\n\n<!-- c -->\n\nfin',
+    '{lang=ar}\n[d]: http://a.example\nfin [d]',
+    '[^d]: note\n{lang=ar}\n\nfin',
+    '{lang=ar}\n\nfin\n\n[d]: http://a.example',
+    '> {lang=ar}\n>\n> [d]: http://a.example\n>\n> fin [d]',
+  ];
+  for (const source of sources) {
+    test(JSON.stringify(source), () => assert.equal(shown(source), rendered(source)));
   }
 });

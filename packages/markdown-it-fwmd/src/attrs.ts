@@ -100,10 +100,9 @@ export function applyAttrLines(tokens: Token[]): void {
   // the attributes each open list item gives every one of its own blocks
   const items: { level: number; from: NonNullable<typeof pending> }[] = [];
   for (const t of tokens) {
-    if (t.type === 'fwmd_refdef') {
-      if (t.meta.blankAfter) pending = undefined;
-    } else if (t.type === 'fwmd_attr_line') {
-      pending = { pairs: t.meta.pairs, lines: t.map! };
+    if (t.type === 'fwmd_refdef') continue;
+    if (t.type === 'fwmd_attr_line') {
+      pending = t.meta.lost ? undefined : { pairs: t.meta.pairs, lines: t.map! };
     } else if (t.nesting === -1) {
       if (t.type === 'list_item_close' && items.length && items[items.length - 1].level === t.level) items.pop();
     } else if (t.type === 'list_item_open') {
@@ -260,8 +259,21 @@ function fenceAttrs(t: Token): void {
   }
 }
 
+// A definition with a blank line after it, found between a line of attributes and the block, takes the line's
+// attributes. The line is marked, so that the renderer and the editor agree on it.
+function markLostLines(tokens: Token[]): void {
+  let line: Token | undefined;
+  for (const t of tokens) {
+    if (t.type === 'fwmd_attr_line') line = t;
+    else if (t.type === 'fwmd_refdef') {
+      if (line && t.meta.blankAfter) line.meta.lost = true;
+    } else if (t.nesting !== -1 && t.type !== 'inline') line = undefined;
+  }
+}
+
 function textAttrs(state: StateCore): void {
   const tokens = state.tokens;
+  markLostLines(tokens);
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
     if (t.type === 'fence') fenceAttrs(t);

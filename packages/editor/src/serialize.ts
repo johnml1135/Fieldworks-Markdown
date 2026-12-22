@@ -1003,7 +1003,8 @@ function meaning(written: PmNode): unknown {
   }
   return {
     type: node.type.name,
-    attrs: node.attrs,
+    // whether a definition takes a line's attributes is read from the text around it
+    attrs: node.type.name === 'attr_line' ? { raw: node.attrs.raw } : node.attrs,
     marks: marks(node),
     children: children.filter((c) => (c as { text?: string }).text !== ''),
   };

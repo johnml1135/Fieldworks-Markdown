@@ -494,7 +494,8 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
     // Lines of only `{...}`, which mark the block below. The block takes none of their attributes here.
     case 'fwmd_attr_line': {
       cur.idx++;
-      return fwmdSchema.nodes.attr_line.create({ raw: t.content });
+      // No pairs: a definition directly above took them. `lost`: one below did.
+      return fwmdSchema.nodes.attr_line.create({ raw: t.content, lost: !!t.meta.lost || !t.meta.pairs.length });
     }
 
     case 'heading_open': {

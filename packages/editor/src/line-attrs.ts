@@ -42,7 +42,7 @@ export function markedBlocks(doc: PmNode): MarkedBlock[] {
       const pos = start + offset;
       const name = node.type.name;
       if (name === 'attr_line') {
-        pending = lineAttrs(String(node.attrs.raw));
+        pending = node.attrs.lost ? null : lineAttrs(String(node.attrs.raw));
         return;
       }
       // An empty paragraph writes nothing, so the file does not have it.
