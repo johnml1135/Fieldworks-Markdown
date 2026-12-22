@@ -1,0 +1,11 @@
+[
+  {"text":"Café & 😀 😀 b*c ","from":46,"to":82,"map":[[0,46,3,3],[3,49,1,8],[4,57,1,1],[5,58,1,5],[6,63,1,1],[7,64,2,9],[9,73,5,5],[14,78,1,2],[15,80,2,2]],"kind":"prose","group":46},
+  {"text":"K\\it","from":83,"to":87,"map":[[0,83,4,4]],"kind":"prose","group":46,"lang":"seh"},
+  {"text":"abu ","from":92,"to":96,"map":[[0,92,4,4]],"kind":"prose","group":46},
+  {"text":" end.","from":103,"to":108,"map":[[0,103,5,5]],"kind":"prose","group":103},
+  {"text":"munthu and\na second line","from":116,"to":146,"map":[[0,116,2,2],[2,120,9,9],[11,133,13,13]],"kind":"prose","group":116},
+  {"text":"a | b","from":150,"to":156,"map":[[0,150,2,2],[2,153,3,3]],"kind":"prose","group":150},
+  {"text":"c","from":160,"to":161,"map":[[0,160,1,1]],"kind":"prose","group":160,"lang":"seh"},
+  {"text":"d&e","from":192,"to":199,"map":[[0,192,1,1],[1,193,1,5],[2,198,1,1]],"kind":"prose","group":192},
+  {"text":"f","from":203,"to":204,"map":[[0,203,1,1]],"kind":"prose","group":203}
+]

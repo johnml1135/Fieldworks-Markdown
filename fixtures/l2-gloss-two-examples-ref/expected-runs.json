@@ -1,0 +1,11 @@
+[
+  {"text":"See (2) first, then (1).","from":46,"to":94,"map":[[0,46,4,4],[4,51,3,3],[7,64,13,13],[20,78,3,3],[23,93,1,1]],"kind":"prose","group":46},
+  {"text":"ndapalita","from":127,"to":136,"map":[[0,127,9,9]],"kind":"tx","group":127,"lang":"seh"},
+  {"text":"nda-  pa-   lit  -a","from":146,"to":165,"map":[[0,146,19,19]],"kind":"mb","group":146,"lang":"seh"},
+  {"text":"1SG-  PST-  buy  -FV","from":175,"to":195,"map":[[0,175,20,20]],"kind":"ge","group":175,"lang":"en"},
+  {"text":"'I bought (it).'","from":205,"to":221,"map":[[0,205,16,16]],"kind":"ft","group":205,"lang":"en"},
+  {"text":"mwana","from":256,"to":261,"map":[[0,256,5,5]],"kind":"tx","group":256,"lang":"seh"},
+  {"text":"mw-ana","from":271,"to":277,"map":[[0,271,6,6]],"kind":"mb","group":271,"lang":"seh"},
+  {"text":"CL1-child","from":287,"to":296,"map":[[0,287,9,9]],"kind":"ge","group":287,"lang":"en"},
+  {"text":"'child'","from":306,"to":313,"map":[[0,306,7,7]],"kind":"ft","group":306,"lang":"en"}
+]

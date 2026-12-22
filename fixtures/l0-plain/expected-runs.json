@@ -1,0 +1,14 @@
+[
+  {"text":"A plain paragraph with emphasis, strong text and ","from":0,"to":55,"map":[[0,0,23,23],[23,24,8,8],[31,33,2,2],[33,37,6,6],[39,45,10,10]],"kind":"prose","group":0},
+  {"text":".","from":61,"to":62,"map":[[0,61,1,1]],"kind":"prose","group":61},
+  {"text":"one","from":66,"to":69,"map":[[0,66,3,3]],"kind":"prose","group":66},
+  {"text":"two","from":72,"to":75,"map":[[0,72,3,3]],"kind":"prose","group":72},
+  {"text":"first","from":80,"to":85,"map":[[0,80,5,5]],"kind":"prose","group":80},
+  {"text":"second","from":89,"to":95,"map":[[0,89,6,6]],"kind":"prose","group":89},
+  {"text":"quoted text","from":99,"to":110,"map":[[0,99,11,11]],"kind":"prose","group":99},
+  {"text":"A link and a pipe table:","from":112,"to":160,"map":[[0,112,2,2],[2,115,4,4],[6,142,18,18]],"kind":"prose","group":112},
+  {"text":"form","from":164,"to":168,"map":[[0,164,4,4]],"kind":"prose","group":164},
+  {"text":"gloss","from":171,"to":176,"map":[[0,171,5,5]],"kind":"prose","group":171},
+  {"text":"palit","from":198,"to":203,"map":[[0,198,5,5]],"kind":"prose","group":198},
+  {"text":"buy","from":206,"to":209,"map":[[0,206,3,3]],"kind":"prose","group":206}
+]

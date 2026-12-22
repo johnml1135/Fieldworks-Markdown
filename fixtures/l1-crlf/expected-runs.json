@@ -1,0 +1,9 @@
+[
+  {"text":"First line\nsecond ","from":52,"to":71,"map":[[0,52,10,10],[10,62,1,2],[11,64,7,7]],"kind":"prose","group":52},
+  {"text":"mbuto","from":72,"to":77,"map":[[0,72,5,5]],"kind":"prose","group":52,"lang":"seh"},
+  {"text":" line & more.","from":82,"to":99,"map":[[0,82,6,6],[6,88,1,5],[7,93,6,6]],"kind":"prose","group":52},
+  {"text":"ndi-na  mbuto","from":121,"to":134,"map":[[0,121,13,13]],"kind":"tx","group":121,"lang":"seh"},
+  {"text":"ndi-na  mbuto","from":141,"to":154,"map":[[0,141,13,13]],"kind":"mb","group":141,"lang":"seh"},
+  {"text":"I-and  boat","from":161,"to":172,"map":[[0,161,11,11]],"kind":"ge","group":161,"lang":"en"},
+  {"text":"a gloss","from":179,"to":186,"map":[[0,179,7,7]],"kind":"ft","group":179,"lang":"en"}
+]

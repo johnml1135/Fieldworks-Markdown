@@ -1,0 +1,4 @@
+[
+  {"text":"هذه جملة عربية.","from":23,"to":38,"map":[[0,23,15,15]],"kind":"prose","group":23,"lang":"ar"},
+  {"text":"Back to English.","from":45,"to":61,"map":[[0,45,16,16]],"kind":"prose","group":45}
+]

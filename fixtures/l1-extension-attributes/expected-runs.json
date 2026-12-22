@@ -1,0 +1,9 @@
+[
+  {"text":"The word ","from":65,"to":74,"map":[[0,65,9,9]],"kind":"prose","group":65},
+  {"text":"ndapalita","from":75,"to":84,"map":[[0,75,9,9]],"kind":"prose","group":65,"lang":"seh"},
+  {"text":" is a verb.","from":121,"to":132,"map":[[0,121,11,11]],"kind":"prose","group":65},
+  {"text":"A div with extension attributes.","from":174,"to":206,"map":[[0,174,32,32]],"kind":"prose","group":174,"lang":"seh"},
+  {"text":"See the entry and the example below.","from":213,"to":284,"map":[[0,213,4,4],[4,218,9,9],[13,261,23,23]],"kind":"prose","group":213},
+  {"text":"ndapalita","from":341,"to":350,"map":[[0,341,9,9]],"kind":"tx","group":341,"lang":"seh"},
+  {"text":"'I bought (it).'","from":360,"to":376,"map":[[0,360,16,16]],"kind":"ft","group":360,"lang":"en"}
+]

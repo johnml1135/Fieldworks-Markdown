@@ -6,7 +6,8 @@ import bracketedSpans from 'markdown-it-bracketed-spans';
 import { Meta, splitFrontMatter, stripBom } from './yaml.js';
 type StateBlock = MarkdownIt.StateBlock;
 type StateCore = MarkdownIt.StateCore;
-type Token = MarkdownIt.Token;
+// not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
+type Token = ReturnType<MarkdownIt['parse']>[number];
 import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
 import { WsProps, resolveWs, wsEntries } from './ws.js';
 import { validAttrBody } from './locate.js';
@@ -56,7 +57,7 @@ const FALLBACK: { [m: string]: 'vernacular' | 'analysis' } = {
 };
 
 // The tag a tier is rendered in: its own, else the default for its type; none when the tag is invalid.
-function tierTag(ctx: Ctx, t: Tier): string | undefined {
+export function tierTag(ctx: Ctx, t: Tier): string | undefined {
   if (t.invalid) return undefined;
   return t.tag || ctx[FALLBACK[t.marker]];
 }
@@ -120,6 +121,9 @@ function parseAttrBody(body: string): [string, string][] {
 function lineText(state: StateBlock, line: number): string {
   return state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
 }
+
+/** `token.meta` of a `div_open`: the length of its fence, and whether its own closing line was found. */
+export interface DivMeta { fence: number; closed: boolean }
 
 // Where a div's content ends, as Pandoc reads it. A closing line closes the innermost open div whose fence is no
 // longer than it, even from inside a fenced code block. A div with no closer runs to the end of its container.
@@ -275,6 +279,7 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
   open.block = true;
   const attrsList = m[2] !== undefined ? parseAttrBody(m[2]) : [['class', m[3]] as [string, string]];
   for (const [k, v] of attrsList) open.attrSet(k, v);
+  open.meta = { fence: m[1].length, closed } satisfies DivMeta; // runs.ts: which divs are still open
   const oldParent = state.parentType;
   const oldLine = state.lineMax;
   (state as any).parentType = 'div';
@@ -350,7 +355,7 @@ function dataPrefix(tok: Token): void {
   }
 }
 
-function resolveToken(ctx: Ctx, tok: Token): void {
+export function resolveToken(ctx: Ctx, tok: Token): void {
   const cls = (tok.attrGet('class') || '').split(/\s+/).filter(Boolean);
   const hasV = cls.includes('v');
   const hasA = cls.includes('a');

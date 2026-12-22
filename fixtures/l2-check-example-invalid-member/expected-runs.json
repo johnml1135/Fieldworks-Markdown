@@ -1,0 +1,8 @@
+[
+  {"text":"ndapalita","from":101,"to":110,"map":[[0,101,9,9]],"kind":"tx","group":101,"lang":"seh"},
+  {"text":"nda-  pa-   lit  -a","from":120,"to":139,"map":[[0,120,19,19]],"kind":"mb","group":120,"lang":"seh"},
+  {"text":"1SG-  PST-  buy","from":149,"to":164,"map":[[0,149,15,15]],"kind":"ge","group":149,"lang":"en"},
+  {"text":"mwana","from":200,"to":205,"map":[[0,200,5,5]],"kind":"tx","group":200,"lang":"seh"},
+  {"text":"'child'","from":215,"to":222,"map":[[0,215,7,7]],"kind":"ft","group":215,"lang":"en"},
+  {"text":"See (1a).","from":233,"to":254,"map":[[0,233,4,4],[4,238,4,4],[8,253,1,1]],"kind":"prose","group":233}
+]

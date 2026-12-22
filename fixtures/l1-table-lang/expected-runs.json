@@ -1,0 +1,8 @@
+[
+  {"text":"form","from":202,"to":206,"map":[[0,202,4,4]],"kind":"prose","group":202,"lang":"seh"},
+  {"text":"gloss","from":209,"to":214,"map":[[0,209,5,5]],"kind":"prose","group":209,"lang":"seh"},
+  {"text":"palit","from":237,"to":242,"map":[[0,237,5,5]],"kind":"prose","group":237,"lang":"seh"},
+  {"text":"buy","from":257,"to":260,"map":[[0,257,3,3]],"kind":"prose","group":257,"lang":"en"},
+  {"text":"كتاب","from":276,"to":280,"map":[[0,276,4,4]],"kind":"prose","group":276,"lang":"ar"},
+  {"text":"book","from":293,"to":297,"map":[[0,293,4,4]],"kind":"prose","group":293,"lang":"seh"}
+]

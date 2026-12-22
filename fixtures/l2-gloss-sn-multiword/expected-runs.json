@@ -1,0 +1,6 @@
+[
+  {"text":"ndapalita mwana","from":67,"to":82,"map":[[0,67,15,15]],"kind":"tx","group":67,"lang":"seh"},
+  {"text":"nda-pa-lit-a mw-ana","from":92,"to":111,"map":[[0,92,19,19]],"kind":"mb","group":92,"lang":"seh"},
+  {"text":"1SG-PST-buy-FV CL1-child","from":121,"to":145,"map":[[0,121,24,24]],"kind":"ge","group":121,"lang":"en"},
+  {"text":"'I bought a child.'","from":281,"to":300,"map":[[0,281,19,19]],"kind":"ft","group":281,"lang":"en"}
+]

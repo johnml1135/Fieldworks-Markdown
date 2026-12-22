@@ -1,0 +1,7 @@
+[
+  {"text":"a","from":144,"to":145,"map":[[0,144,1,1]],"kind":"prose","group":144,"lang":"SEH"},
+  {"text":" ","from":156,"to":157,"map":[[0,156,1,1]],"kind":"prose","group":144},
+  {"text":"b","from":158,"to":159,"map":[[0,158,1,1]],"kind":"prose","group":144,"lang":"ar"},
+  {"text":" ","from":169,"to":170,"map":[[0,169,1,1]],"kind":"prose","group":144},
+  {"text":"c","from":171,"to":172,"map":[[0,171,1,1]],"kind":"prose","group":144,"lang":"Seh"}
+]

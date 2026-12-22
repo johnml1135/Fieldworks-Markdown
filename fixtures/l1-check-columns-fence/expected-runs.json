@@ -1,0 +1,6 @@
+[
+  {"text":"a","from":67,"to":68,"map":[[0,67,1,1]],"kind":"prose","group":67,"lang":"q"},
+  {"text":"b","from":126,"to":127,"map":[[0,126,1,1]],"kind":"prose","group":126,"lang":"q"},
+  {"text":"c","from":144,"to":145,"map":[[0,144,1,1]],"kind":"prose","group":144,"lang":"q"},
+  {"text":"d","from":181,"to":182,"map":[[0,181,1,1]],"kind":"prose","group":181,"lang":"q"}
+]

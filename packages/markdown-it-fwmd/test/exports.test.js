@@ -24,8 +24,8 @@ for (const kind of ['esm', 'cjs']) {
   }
 }
 
-test('the exports map resolves ".", "./ws", "./check" and "./gloss" for require and import', async () => {
-  for (const sub of ['', '/ws', '/check', '/gloss']) {
+test('the exports map resolves ".", "./ws", "./check", "./gloss" and "./runs" for require and import', async () => {
+  for (const sub of ['', '/ws', '/check', '/gloss', '/runs']) {
     const name = 'markdown-it-fwmd' + sub;
     const viaRequire = require(name);
     const viaImport = await import(name);
@@ -33,8 +33,18 @@ test('the exports map resolves ".", "./ws", "./check" and "./gloss" for require 
   }
   assert.strictEqual(typeof require('markdown-it-fwmd/ws').resolveWritingSystem, 'function');
   assert.strictEqual(typeof require('markdown-it-fwmd/check').check, 'function');
+  assert.strictEqual(typeof require('markdown-it-fwmd/runs').readBlock, 'function');
   const glossMod = require('markdown-it-fwmd/gloss');
   for (const fn of ['validTag', 'wordsOfLine', 'morphsOfToken', 'parseGloss', 'parseGlossDetailed']) {
     assert.strictEqual(typeof glossMod[fn], 'function');
   }
+});
+
+test('the internals shared with runs are not part of check or gloss', () => {
+  const found = { ...require('markdown-it-fwmd/check'), ...require('markdown-it-fwmd/gloss') };
+  for (const name of ['checkTokens', 'checkFrontMatter', 'sortByLine', 'readGlossTiers']) {
+    assert.strictEqual(found[name], undefined, name);
+  }
+  const parsed = found.parseGlossDetailed('\\tx-seh a\n');
+  assert.deepStrictEqual(Object.keys(parsed.gloss.tiers[0]).includes('textStart'), false);
 });

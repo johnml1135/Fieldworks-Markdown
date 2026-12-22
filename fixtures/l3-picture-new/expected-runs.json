@@ -1,0 +1,5 @@
+[
+  {"text":"A new hut, not yet in FieldWorks:","from":0,"to":33,"map":[[0,0,33,33]],"kind":"prose","group":0},
+  {"text":"And one with no attributes: ","from":88,"to":116,"map":[[0,88,28,28]],"kind":"prose","group":88},
+  {"text":" here.","from":151,"to":157,"map":[[0,151,6,6]],"kind":"prose","group":151}
+]

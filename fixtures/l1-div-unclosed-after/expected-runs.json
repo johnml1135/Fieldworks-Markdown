@@ -1,0 +1,7 @@
+[
+  {"text":"after the quote","from":49,"to":64,"map":[[0,49,15,15]],"kind":"prose","group":49},
+  {"text":"quoted\nlazy line","from":84,"to":100,"map":[[0,84,16,16]],"kind":"prose","group":84,"lang":"ar"},
+  {"text":"after the list","from":118,"to":132,"map":[[0,118,14,14]],"kind":"prose","group":118},
+  {"text":"::::","from":134,"to":138,"map":[[0,134,4,4]],"kind":"prose","group":134},
+  {"text":"bare colons are text","from":140,"to":160,"map":[[0,140,20,20]],"kind":"prose","group":140}
+]

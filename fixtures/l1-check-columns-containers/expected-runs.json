@@ -1,0 +1,19 @@
+[
+  {"text":"A quote with a bad span: ","from":58,"to":83,"map":[[0,58,25,25]],"kind":"prose","group":58},
+  {"text":"a","from":84,"to":85,"map":[[0,84,1,1]],"kind":"prose","group":58,"lang":"a_b"},
+  {"text":"A list item with ","from":100,"to":117,"map":[[0,100,17,17]],"kind":"prose","group":100},
+  {"text":"b","from":118,"to":119,"map":[[0,118,1,1]],"kind":"prose","group":100,"lang":"c_d"},
+  {"text":"and c","from":133,"to":139,"map":[[0,133,4,4],[4,138,1,1]],"kind":"prose","group":133},
+  {"text":"Cell","from":148,"to":152,"map":[[0,148,4,4]],"kind":"prose","group":148},
+  {"text":"Other","from":155,"to":160,"map":[[0,155,5,5]],"kind":"prose","group":155},
+  {"text":"d","from":176,"to":177,"map":[[0,176,1,1]],"kind":"prose","group":176,"lang":"e_f"},
+  {"text":"e","from":192,"to":193,"map":[[0,192,1,1]],"kind":"prose","group":192,"lang":"g_h"},
+  {"text":"A heading ","from":210,"to":220,"map":[[0,210,10,10]],"kind":"prose","group":210},
+  {"text":"f","from":221,"to":222,"map":[[0,221,1,1]],"kind":"prose","group":210,"lang":"i_j"},
+  {"text":"A div with a bad tag, and a span with an undeclared one: ","from":250,"to":307,"map":[[0,250,57,57]],"kind":"prose","group":250,"lang":"k_l"},
+  {"text":"g","from":308,"to":309,"map":[[0,308,1,1]],"kind":"prose","group":250,"lang":"fr"},
+  {"text":"A div whose class has no vernacular.","from":331,"to":367,"map":[[0,331,36,36]],"kind":"prose","group":331},
+  {"text":"A span over two lines ","from":373,"to":395,"map":[[0,373,22,22]],"kind":"prose","group":373},
+  {"text":"that\ncontinues","from":396,"to":410,"map":[[0,396,14,14]],"kind":"prose","group":373,"lang":"m_n"},
+  {"text":" and then more h","from":421,"to":438,"map":[[0,421,15,15],[15,437,1,1]],"kind":"prose","group":373}
+]

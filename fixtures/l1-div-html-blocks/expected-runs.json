@@ -1,0 +1,8 @@
+[
+  {"text":"after a comment","from":67,"to":82,"map":[[0,67,15,15]],"kind":"prose","group":67,"lang":"ar"},
+  {"text":"after the tags","from":176,"to":190,"map":[[0,176,14,14]],"kind":"prose","group":176,"lang":"ar"},
+  {"text":"text <!--","from":261,"to":270,"map":[[0,261,9,9]],"kind":"prose","group":261,"lang":"ar"},
+  {"text":"-->\ninside","from":280,"to":290,"map":[[0,280,10,10]],"kind":"prose","group":280,"lang":"ar"},
+  {"text":"outside, the line above closed the div","from":334,"to":372,"map":[[0,334,38,38]],"kind":"prose","group":334},
+  {"text":"last","from":393,"to":397,"map":[[0,393,4,4]],"kind":"prose","group":393}
+]

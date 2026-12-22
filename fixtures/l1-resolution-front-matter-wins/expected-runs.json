@@ -1,0 +1,7 @@
+[
+  {"text":"Script default says rtl, front matter says ltr: ","from":88,"to":136,"map":[[0,88,48,48]],"kind":"prose","group":88},
+  {"text":"ar","from":137,"to":139,"map":[[0,137,2,2]],"kind":"prose","group":88,"lang":"ar"},
+  {"text":". No script default, front matter says rtl: ","from":149,"to":193,"map":[[0,149,44,44]],"kind":"prose","group":88},
+  {"text":"t","from":194,"to":195,"map":[[0,194,1,1]],"kind":"prose","group":88,"lang":"x-test"},
+  {"text":".","from":209,"to":210,"map":[[0,209,1,1]],"kind":"prose","group":88}
+]
