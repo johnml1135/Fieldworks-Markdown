@@ -26,7 +26,8 @@ def _pandoc_inputs():
     """What decides Pandoc's answer besides the arguments and the document: the program and the filter files."""
     exe = Path(shutil.which(PANDOC) or PANDOC).resolve()
     stat = exe.stat()
-    h = hashlib.sha256(repr((str(exe), stat.st_size, stat.st_mtime_ns)).encode())
+    version = run([exe, "--version"]).stdout  # PANDOC may be a wrapper that outlives the Pandoc behind it
+    h = hashlib.sha256(repr((str(exe), stat.st_size, stat.st_mtime_ns, version)).encode())
     for f in sorted(FILTER.parent.iterdir()):
         h.update(repr((f.name, hashlib.sha256(f.read_bytes()).hexdigest())).encode())
     return h.hexdigest()
@@ -58,7 +59,8 @@ def pandoc(mode, args, path):
     results, name = _pandoc_results(), f"{mode} {Path(path).parent.name}"
     if results.get(name, {}).get("key") != key:
         r = run(args)
-        if r.returncode not in (0, 1):  # a crash or a missing file is not an answer to keep
+        # Exit 1 is an answer only with the diagnostics that explain it; anything else may not happen again.
+        if r.returncode != 0 and not (r.returncode == 1 and '"severity"' in r.stderr):
             return r
         results[name] = {"key": key, "code": r.returncode, "stdout": r.stdout, "stderr": r.stderr}
     r = results[name]
