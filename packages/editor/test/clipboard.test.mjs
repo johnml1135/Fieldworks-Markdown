@@ -162,3 +162,12 @@ test('an edited gloss block keeps its short fence', () => {
     assert.equal(out.trimEnd(), `${open}\n\\tx b\n\`\`\``);
   }
 });
+
+test('a FieldWorks link and picture copied from another window keep their address, other schemes do not pass', () => {
+  const source = '![a](silfw://localhost/a.png)\n\n[go](silfw://localhost/link?x=1&y=2)';
+  let html;
+  after(source, (view) => (all(view), (html = copy(view))));
+  // another window has its own mark on what it copies
+  assert.equal(pasteHtml(html.replace(/data-fwmd-own="[^"]*"/g, 'data-fwmd-own="other"')), source);
+  assert.equal(pasteHtml('<p><a href="javascript:alert(1)">x</a> <a href="file:///c">y</a> <img src="SILFW:\u0001"></p>'), 'x y');
+});
