@@ -455,7 +455,7 @@ function serializeSpanNodes(
       const child = item.node;
       if (child.type.name === 'hard_break') {
         out += '  \n';
-      } else if (child.type.name === 'raw_html_inline') {
+      } else if (child.type.name === 'raw_html_inline' || child.type.name === 'attr_space') {
         out += String(child.attrs.raw || '');
       } else if (child.type.name === 'image') {
         const src = String(child.attrs.src || '');
@@ -981,7 +981,7 @@ function asSpan(node: PmNode): PmNode {
 /** A node as the text can say it: without nesting depth, edge spaces or empty paragraphs. */
 function meaning(written: PmNode): unknown {
   const node = asSpan(written);
-  const marks = (n: PmNode) => n.marks.map((m) => [m.type.name, { ...m.attrs, nest: 0 }]);
+  const marks = (n: PmNode) => n.marks.map((m) => [m.type.name, { ...m.attrs, nest: 0, stuck: false }]);
   if (node.isText) return { text: node.text, marks: marks(node) };
   const children: unknown[] = [];
   node.forEach((child) => {

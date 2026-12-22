@@ -177,12 +177,25 @@ function onEmphasis(children: readonly Token[]): Token[] {
   return out;
 }
 
+/** The text of `tokens` when it is all white space, else null. */
+function spaceOnly(tokens: readonly Token[]): string | null {
+  let text = '';
+  for (const t of tokens) {
+    if (t.type === 'softbreak') text += '\n';
+    else if (t.type === 'text' && /^\s*$/.test(t.content)) text += t.content;
+    else return null;
+  }
+  return text || null;
+}
+
 function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
   if (!children || children.length === 0) return [];
   const out: PmNode[] = [];
   const stack: Mark[] = [];
 
-  for (const c of onEmphasis(children)) {
+  const tokens = onEmphasis(children);
+  for (let at = 0; at < tokens.length; at++) {
+    const c = tokens[at];
     switch (c.type) {
       case 'text': {
         if (c.content.length > 0) {
@@ -218,11 +231,20 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
         break;
       }
       case 'span_open': {
+        const close = c.meta?.fwmdBlock ? tokens.findIndex((t, j) => j > at && t.type === 'span_close' && t.level === c.level) : -1;
+        const space = close < 0 ? null : spaceOnly(tokens.slice(at + 1, close));
+        if (space !== null) {
+          if (space.length > 1) out.push(fwmdSchema.text(space.slice(0, -1), buildMarkSet(stack)));
+          const raw = space.slice(-1) + String(c.meta.fwmdBlock);
+          out.push(fwmdSchema.nodes.attr_space.create({ raw }, null, buildMarkSet(stack)));
+          at = close;
+          break;
+        }
         const a = extractFwmdAttrs(c.attrs, { withVia: true, withGuid: false });
         stack.push(
           attributedMark(
             fwmdSchema.marks.ws,
-            { lang: a.lang, via: a.via, dir: a.dir, id: a.id, classes: a.classes, extraAttrs: a.extraAttrs },
+            { lang: a.lang, via: a.via, dir: a.dir, id: a.id, classes: a.classes, extraAttrs: a.extraAttrs, stuck: !!c.meta?.fwmdBlock },
             stack,
           ),
         );

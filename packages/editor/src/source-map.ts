@@ -320,6 +320,12 @@ class BlockAligner {
           mdRelFrom: startMd,
           mdRelTo: this.mdPos,
         });
+      } else if (child.type.name === 'attr_space') {
+        const startMd = this.mdPos;
+        const braces = String(child.attrs.raw).trimStart();
+        const found = this.raw.indexOf(braces, this.mdPos);
+        if (found >= 0) this.mdPos = found + braces.length;
+        this.runs.push({ pmRelFrom: pmPos, pmRelTo: pmPos + 1, mdRelFrom: startMd, mdRelTo: this.mdPos });
       } else if (child.type.name === 'image') {
         const startMd = this.mdPos;
         if (this.raw.startsWith('![', this.mdPos)) {

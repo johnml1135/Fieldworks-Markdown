@@ -1,4 +1,4 @@
-/** Keeps a `{...}` line from being deleted by a key aimed at the text beside it. */
+/** Keeps a `{...}`, whether a line or one that marks only a space, from being deleted by a key aimed at the text beside it. */
 import { keymap } from 'prosemirror-keymap';
 import { type Command, NodeSelection, TextSelection } from 'prosemirror-state';
 
@@ -12,6 +12,12 @@ const selectLine =
     const { selection } = state;
     if (!(selection instanceof TextSelection) || !selection.$cursor) return false;
     const $at = selection.$cursor;
+    const near = dir < 0 ? $at.nodeBefore : $at.nodeAfter;
+    if (near?.type.name === 'attr_space') {
+      const from = dir < 0 ? $at.pos - near.nodeSize : $at.pos;
+      dispatch?.(state.tr.setSelection(NodeSelection.create(state.doc, from)).scrollIntoView());
+      return true;
+    }
     if (!$at.depth || !$at.parent.content.size) return false;
     if ($at.parentOffset !== (dir < 0 ? 0 : $at.parent.content.size)) return false;
     const pos = dir < 0 ? $at.before() : $at.after();

@@ -648,6 +648,18 @@ body.vscode-dark,
   outline: 2px solid currentColor;
 }
 
+/* A {...} that marks only a space, shown the same way. */
+.fwmd-pm span.fwmd-attr-space {
+  white-space: pre;
+  font-family: var(--fwmd-font-mono);
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.fwmd-pm span.fwmd-attr-space.ProseMirror-selectednode {
+  outline: 2px solid currentColor;
+}
+
 .fwmd-code-pre {
   margin: 0;
   padding: 10px 12px;

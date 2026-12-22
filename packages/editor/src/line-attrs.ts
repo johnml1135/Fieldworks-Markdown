@@ -15,7 +15,7 @@ export interface MarkedBlock {
 const read = new Map<string, ElementAttrs | null>();
 
 /** What a `{...}` line says: all classes, the first id, and the later value of any other key. */
-function lineAttrs(raw: string): ElementAttrs | null {
+export function lineAttrs(raw: string): ElementAttrs | null {
   let found = read.get(raw);
   if (found === undefined) {
     const pairs: AttrPair[] = getParser().parse(raw, {}).find((t) => t.type === 'fwmd_attr_line')?.meta.pairs ?? [];

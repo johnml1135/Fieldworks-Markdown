@@ -1,0 +1,128 @@
+// A `{...}` that marks only a space, or is written straight after its text, stays as the author typed it while
+// the text beside it is edited.
+import assert from 'node:assert/strict';
+import test, { describe } from 'node:test';
+
+import { NodeSelection, TextSelection } from 'prosemirror-state';
+
+import { open } from './_operate.mjs';
+
+const PLACES = {
+  paragraph: (t) => t,
+  item: (t) => `- ${t}`,
+  quote: (t) => `> ${t}`,
+  cell: (t) => `| h |\n| --- |\n| ${t} |`,
+};
+
+/** Runs `act` on an editor holding `source`; checks that Undo gives `source` back exactly and Redo the result. */
+function after(source, act) {
+  const h = open(source);
+  try {
+    const { view } = h;
+    const at = (word, offset = 0) => {
+      let found = -1;
+      view.state.doc.descendants((node, pos) => {
+        const i = found < 0 && node.isText ? node.text.indexOf(word) : -1;
+        if (i >= 0) found = pos + i + offset;
+      });
+      assert.ok(found >= 0, `${word} not in the document`);
+      return found;
+    };
+    const select = (from, to = from) =>
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)));
+    const key = (name, opts) => h.pressKey(h.pmEl(), name, opts);
+    act({
+      h,
+      view,
+      at,
+      select,
+      key,
+      // the caret at the very end of the block that holds `word`, then typing
+      end: (word) => select(view.state.doc.resolve(at(word)).end()),
+      type: (text) => {
+        for (const c of text) view.dispatch(view.state.tr.insertText(c));
+      },
+      remove: (word) => (select(at(word), at(word, word.length)), view.dispatch(view.state.tr.deleteSelection())),
+    });
+    const out = h.text();
+    const attrLines = () => view.dom.querySelectorAll('.fwmd-attr-space').length;
+    const shown = attrLines();
+    if (out !== source) {
+      for (let i = 0; i < 40 && h.text() !== source; i++) key('z', { ctrlKey: true });
+      assert.equal(h.text(), source, 'Undo');
+      for (let i = 0; i < 40 && h.text() !== out; i++) key('y', { ctrlKey: true });
+      assert.equal(h.text(), out, 'Redo');
+    }
+    return { out, shown };
+  } finally {
+    h.destroy();
+  }
+}
+
+const ROWS = [
+  ['typing at the end goes before the {...}', 'Bonjour {lang=fr}', (e) => (e.end('Bonjour'), e.type('!!')), 'Bonjour!! {lang=fr}'],
+  [
+    'typing a space and a word at the end goes before the {...}',
+    'Bonjour {lang=fr}',
+    (e) => (e.end('Bonjour'), e.type(' ami')),
+    'Bonjour ami {lang=fr}',
+  ],
+  ['one Backspace at the end only selects the {...}', 'Bonjour {#k lang=fr}', (e) => (e.end('Bonjour'), e.key('Backspace')), 'Bonjour {#k lang=fr}'],
+  [
+    'a second Backspace deletes it',
+    'Bonjour {lang=fr}',
+    (e) => (e.end('Bonjour'), e.key('Backspace'), e.key('Backspace')),
+    'Bonjour',
+  ],
+  [
+    'Delete before it selects it first',
+    'Bonjour {lang=fr}',
+    (e) => (e.select(e.at('Bonjour', 7)), e.key('Delete')),
+    'Bonjour {lang=fr}',
+  ],
+  ['text typed after word.{...} stays outside it', 'word.{lang=fr}', (e) => (e.end('.'), e.type(' next')), 'word.{lang=fr} next'],
+  ['text typed after word{...} stays outside it', 'word{lang=fr}', (e) => (e.end('word'), e.type(' next')), 'word{lang=fr} next'],
+  ['deleting the whole text takes the {...} with it', 'Bonjour {lang=fr}', (e) => e.remove('Bonjour'), ''],
+  ['Enter before the {...} leaves it with its text', 'Bonjour {lang=fr}', (e) => (e.select(e.at('Bonjour', 7)), e.key('Enter')), null],
+  ['Enter at the end leaves it with its text', 'Bonjour {lang=fr}', (e) => (e.end('Bonjour'), e.key('Enter')), null],
+];
+
+for (const [place, wrap] of Object.entries(PLACES)) {
+  describe(`in a ${place}`, () => {
+    for (const [name, text, act, expected] of ROWS) {
+      test(name, () => {
+        const { out } = after(wrap(text), act);
+        assert.ok(!out.includes('[ ]{'), out);
+        if (expected === null) {
+          assert.ok(out.includes(text), out);
+          assert.equal(out.match(/\{/g).length, 1, out);
+        } else if (expected) assert.equal(out, wrap(expected));
+        else assert.ok(!out.includes('{'), out);
+      });
+    }
+  });
+}
+
+describe('a {...} that marks only a space', () => {
+  test('shows as a piece of its own, not editable', () => {
+    const { shown } = after('Bonjour {lang=fr}', () => {});
+    assert.equal(shown, 1);
+  });
+
+  test('keeps every block written after the space, and a line break before them', () => {
+    for (const source of ['Bonjour {#k}{lang=fr}', 'Bonjour {#k} {lang=fr}', 'Bonjour\n{lang=fr}', '- Bonjour\n  {lang=fr}']) {
+      const { out } = after(source, (e) => (e.select(e.at('Bonjour')), e.type('A ')));
+      assert.equal(out, source.replace('Bonjour', 'A Bonjour'));
+    }
+  });
+
+  test('is not taken for a selection that typing replaces until it is chosen', () => {
+    after('Bonjour {lang=fr}', (e) => assert.ok(!(e.view.state.selection instanceof NodeSelection)));
+  });
+
+  test('keeps its place when the paragraph becomes a heading, whose own it then is', () => {
+    const { out, shown } = after('Bonjour {lang=fr}', (e) => (e.end('Bonjour'), e.key('1', { ctrlKey: true, altKey: true, code: 'Digit1' })));
+    assert.equal(out, '# Bonjour {lang=fr}');
+    assert.equal(shown, 0);
+  });
+});

@@ -199,7 +199,11 @@ function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string):
   while (open >= 0 && !(out[open].nesting === 1 && out[open].level === last.level)) open--;
   if (open < 0) return false;
   if (WRAPPED.has(last.type)) wrap(state, out, open, pairs, raw);
-  else addAttrs(out[open], pairs); // a span or a link
+  else {
+    addAttrs(out[open], pairs); // a span or a link
+    // a wrapper span keeps every block written after it
+    if (out[open].meta?.fwmdBlock) out[open].meta = { fwmdBlock: out[open].meta.fwmdBlock + raw };
+  }
   return true;
 }
 
