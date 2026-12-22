@@ -380,7 +380,7 @@ describe('review findings', () => {
   test('3: taking one item out of a list leaves the other items alone', () => {
     const e = edit('{lang=fr}\n- one\n- two {lang=de}\n  - three\n');
     e.select(e.at('one')).run(toggleBulletList());
-    renders(e, '{lang=fr}\n\none\n\n- two {lang=de}\n  - three\n');
+    renders(e, '{lang=fr}\n\none\n\n{lang=fr}\n\n- two {lang=de}\n  - three\n');
   });
 
   for (const [name, source] of [

@@ -4,7 +4,7 @@
  * its attributes on the block that held its text; an id that was copied stays on one part; and
  * removing bold (or italic, strikethrough, code, a link) leaves its attributes on a span.
  * A list, table or rule that arrives with attributes, as from the clipboard, gets them on a `{...}` line
- * above it, which is where the file says them.
+ * above it, which is where the file says them. Such a line follows its block (`follow-lines.ts`).
  */
 import { Fragment, Slice, type Mark, type Node as PmNode } from 'prosemirror-model';
 import { isHistoryTransaction } from 'prosemirror-history';
@@ -23,6 +23,7 @@ import { SourceStep } from '../history-source.js';
 import { APPLY_EDITS_META } from '../meta.js';
 import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
+import { copyWithLines, followLines, linesOutOfCells, languageAt, placePastedLine } from './follow-lines.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */
 export const attrsChangedOnPurpose = 'fwmd-attrs-on-purpose';
@@ -49,7 +50,7 @@ function without(a: ElementAttrs, b: ElementAttrs): ElementAttrs {
  * Puts the attributes on a span around the text: outside any span already there, or, given the
  * depth of a removed mark, inside the spans that were outside that mark.
  */
-function addSpan(tr: Transaction, from: number, to: number, attrs: ElementAttrs, depth = -1): void {
+export function addSpan(tr: Transaction, from: number, to: number, attrs: ElementAttrs, depth = -1): void {
   const ws = fwmdSchema.marks.ws;
   const via = attrs.lang ? null : (attrs.classes.find((c) => c === 'v' || c === 'a') ?? null);
   const mark = ws.create({ ...attrs, via, classes: attrs.classes.filter((c) => c !== via), nest: Math.max(0, depth) });
@@ -183,16 +184,6 @@ function touched(doc: PmNode, ranges: readonly Range[]): Map<number, PmNode> {
     });
   }
   return out;
-}
-
-/** The language of a textblock's unmarked text: the nearest one set on it or around it. */
-function languageAt(doc: PmNode, pos: number): ReturnType<typeof languageOf> {
-  const $inside = doc.resolve(pos + 1);
-  for (let d = $inside.depth; d > 0; d--) {
-    const found = languageOf($inside.node(d).attrs);
-    if (found) return found;
-  }
-  return null;
 }
 
 /** The list item or cell whose attributes the file writes with this block, if there is one. */
@@ -521,7 +512,15 @@ export function keepAttrsPlugin(): Plugin {
       }
       keepMarkAttrs(trs, tr);
       if (split.now.length > 0) dropCopiedIds(before.doc, tr, split);
-      if (moved.now.length > 0) linesAbove(tr, touched(tr.doc, moved.now));
+      const start = tr.mapping.maps.length;
+      if (!trs.some((t) => t.getMeta(attrsChangedOnPurpose))) {
+        followLines(trs, before.doc, tr, (t, from, to, attrs) => addSpan(t, from, to, withLanguage(NONE, languageOf({ ...attrs })!)));
+      }
+      if (moved.now.length > 0) {
+        const now = moved.now.map(([a, b]): Range => [tr.mapping.slice(start).map(a, -1), tr.mapping.slice(start).map(b, 1)]);
+        linesAbove(tr, touched(tr.doc, now));
+        linesOutOfCells(tr, now, addSpan);
+      }
       return tr.docChanged ? tr : null;
     },
     props: {
@@ -531,10 +530,12 @@ export function keepAttrsPlugin(): Plugin {
           return false;
         },
       },
+      transformCopied: (slice, view) => copyWithLines(slice, view.state),
       transformPasted: (slice, view) => {
         const copy = copyDrop ?? !view.dragging?.move;
         copyDrop = null;
-        return keepPastedAttrs(slice, view.state, view.dragging ? (copy ? 'copy' : 'move') : undefined);
+        const kept = keepPastedAttrs(slice, view.state, view.dragging ? (copy ? 'copy' : 'move') : undefined);
+        return view.dragging ? kept : placePastedLine(kept, view.state);
       },
     },
   });

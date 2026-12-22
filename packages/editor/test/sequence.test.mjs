@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closeHistory, redo, undo } from 'prosemirror-history';
+import { NodeSelection, TextSelection } from 'prosemirror-state';
+import { lineAttrs, markedBlocks } from '../dist/line-attrs.js';
 import { parseFwmd, serializeFwmd } from '../dist/index.js';
 import { open, operate } from './_operate.mjs';
 import { generate, repoMarkdown, rng } from './_random.mjs';
@@ -80,6 +82,36 @@ const linesOf = (doc) => {
   return out;
 };
 
+/** The languages each word is shown in: its own span's, else its block's, else that of the line above. */
+function languages(doc) {
+  const lined = new Map(markedBlocks(doc).map((m) => [m.pos, m.attrs]));
+  const out = new Map();
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    const $pos = doc.resolve(pos + 1);
+    let around = null;
+    for (let d = $pos.depth; d > 0 && !around; d--) {
+      around = said($pos.node(d).attrs) ?? said(lined.get($pos.before(d)) ?? {});
+    }
+    node.forEach((child) => {
+      const own = child.marks.map((m) => said(m.attrs)).filter(Boolean).pop();
+      for (const [word] of (child.text ?? '').matchAll(/\p{L}{2,}/gu)) {
+        const seen = out.get(word) ?? { count: 0, langs: new Set() };
+        seen.count++;
+        seen.langs.add(own ?? around ?? '');
+        out.set(word, seen);
+      }
+    });
+    return false;
+  });
+  return out;
+}
+
+const said = (attrs) => attrs.lang || attrs.via || null;
+
+/** Edits that do not set languages; after the others a word may be in any. */
+const KEEPS_LANGUAGES = new Set(['type', 'delete', 'split', 'break', 'join', 'bold', 'heading', 'removeBlock']);
+
 const TYPING = new Set(['type', 'delete', 'split', 'break', 'join', 'bold', 'heading']);
 
 function sequence(seed, sources) {
@@ -115,7 +147,41 @@ function sequence(seed, sources) {
       const got = meaning(read.doc);
       if (got !== meaning(next)) assert.equal(got, canonical(next), 'the text says what is shown');
 
-      // No `{...}` line leaves the text, or changes places, while the document holds it.
+      // Taking a line away on purpose takes the language it said.
+      const lineTaken = doc.content.content.some(
+        (n, i, all) =>
+          n.type.name === 'attr_line' && !next.content.content.includes(n) && next.content.content.includes(all.slice(i + 1).find((b) => !isBlank(b) && b.type.name !== 'attr_line')),
+      );
+      if (KEEPS_LANGUAGES.has(name) && !lineTaken) {
+        const had = languages(doc);
+        // A `{...}` at the end of a section marks what comes after it, not a block of its own section: it goes
+        // with the section, and marks another block when that one goes (#97).
+        const along = new Set();
+        next.descendants((n) => {
+          if (n !== next && n.lastChild?.type.name === 'attr_line') along.add(lineAttrs(n.lastChild.attrs.raw)?.lang);
+        });
+        doc.forEach((n) => {
+          if (!next.content.content.includes(n)) linesOf(n).forEach((raw) => along.add(lineAttrs(raw)?.lang));
+        });
+        // Nor does a line with another line below it mark a block, until that one goes.
+        doc.forEach((n, _offset, i) => {
+          if (n.type.name === 'attr_line' && doc.maybeChild(i + 1)?.type.name === 'attr_line') along.add(lineAttrs(n.attrs.raw)?.lang);
+        });
+        for (const [word, now] of languages(next)) {
+          // More of a word than there was is new text, which may be anywhere.
+          if (!had.has(word) || now.count > had.get(word).count) continue;
+          const was = had.get(word).langs;
+          for (const lang of now.langs) {
+            // What the removed block's lines said may go with them, or show on what they now sit above.
+            if (name === 'removeBlock' && (along.has(lang) || (!lang && [...was].every((l) => along.has(l))))) continue;
+            // text joined to a marked block takes its language: it cannot say that it has none
+            const joined = was.has('') && (name === 'join' || name === 'delete');
+            assert.ok(was.has(lang) || joined, `the language of ${word} stays: ${[...was]} became ${lang}`);
+          }
+        }
+      }
+
+      // No `{...}` line the document holds is left out of the text, or out of order.
       let at = 0;
       const textLines = written.split(/\r?\n/);
       for (const raw of linesOf(next).flatMap((l) => l.split('\n')).filter((l) => l.startsWith('{lang=q'))) {
@@ -123,8 +189,10 @@ function sequence(seed, sources) {
         assert.ok(at > 0, `the line ${raw} is where it was`);
       }
       if (!TYPING.has(name)) continue;
-      // Backspace in a document with no text acts on the line itself.
-      if (name !== 'delete' && doc.textContent) assert.deepEqual(linesOf(next), linesOf(doc), 'typing removes no line');
+      // A line goes only with its block. Backspace in a document with no text acts on the line itself.
+      if (name !== 'delete' && name !== 'join' && doc.textContent) {
+        assert.ok(linesOf(doc).every((raw) => linesOf(next).includes(raw)), 'typing removes no line');
+      }
       assert.ok(written.length - text.length <= 200, `the file grew by ${written.length - text.length}`);
       assert.ok(blankRuns(written) <= blankRuns(text), 'no blank lines appear');
       const was = blocksOf(parseFwmd(text));
@@ -185,4 +253,58 @@ test('typing beside an empty paragraph does not add blank lines', () => {
     assert.equal(h.text(), source.replace('tail', `tail${'Q'.repeat(50)}`));
     h.destroy();
   }
+});
+
+const GLOSS = '```{.gloss}\n\\tx  mwana\n\\mb  mw-ana\n\\ge  CL1-child\n\\ps  n-n\n```';
+
+/** Edits that put a new node where a block was: a gloss cell, and a block edited as source. */
+const IN_PLACE = {
+  cell(r, h) {
+    const cells = [...h.pmEl().querySelectorAll('.fwmd-flex-cell-input')];
+    if (!cells.length) return false;
+    const cell = r.pick(cells);
+    const event = (name) => new cell.ownerDocument.defaultView.Event(name, { bubbles: true });
+    cell.focus();
+    cell.textContent = `${cell.textContent}z`;
+    cell.dispatchEvent(event('input'));
+    cell.dispatchEvent(event('blur'));
+    return true;
+  },
+  source(r, h) {
+    const places = [];
+    h.view.state.doc.descendants((node, pos) => {
+      if (node.isTextblock && node.content.size) places.push(TextSelection.create(h.view.state.doc, pos + 1));
+      else if (node.type.name === 'gloss_block') places.push(NodeSelection.create(h.view.state.doc, pos));
+    });
+    if (!places.length) return false;
+    h.view.dispatch(h.view.state.tr.setSelection(r.pick(places)));
+    h.editor.setMode('current');
+    const box = h.container.querySelector('.fwmd-current-source-input');
+    const next = box?.value.replace(/(mwana|child|\p{L}{3,})(?![^{}\n]*\})/u, '$1z');
+    const changes = !!box && next !== box.value;
+    if (changes) h.typeIn(box, next);
+    h.editor.setMode('rich');
+    return changes;
+  },
+};
+
+test('editing a gloss or the source of a block keeps every line', () => {
+  const done = { cell: 0, source: 0 };
+  for (let seed = 1; seed <= Math.ceil(0.03 * SEEDS); seed++) {
+    const r = rng(seed);
+    const h = open(withLines(r, `${generate(r)}\n\n{#g lang=q900}\n${GLOSS}\n\nfin`));
+    try {
+      for (let step = 0; step < 10; step++) {
+        const name = r.pick(Object.keys(IN_PLACE));
+        const lines = linesOf(h.view.state.doc);
+        const text = h.text();
+        if (!IN_PLACE[name](r, h)) continue;
+        done[name]++;
+        assert.deepEqual(linesOf(h.view.state.doc), lines, `seed ${seed} step ${step}, ${name} on ${JSON.stringify(text)}`);
+      }
+    } finally {
+      h.destroy();
+    }
+  }
+  assert.ok(done.cell > 0 && done.source > 0, JSON.stringify(done));
 });

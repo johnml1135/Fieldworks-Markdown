@@ -24,6 +24,12 @@ const selectLine =
     const $pos = state.doc.resolve(pos);
     const beside = dir < 0 ? $pos.nodeBefore : $pos.nodeAfter;
     if (beside?.type.name !== 'attr_line') return false;
+    // An empty paragraph above the line, as Enter before the block leaves one, goes first.
+    const above = dir < 0 ? state.doc.resolve(pos - beside.nodeSize).nodeBefore : null;
+    if (above?.type.name === 'paragraph' && !above.content.size) {
+      dispatch?.(state.tr.delete(pos - beside.nodeSize - above.nodeSize, pos - beside.nodeSize).scrollIntoView());
+      return true;
+    }
     dispatch?.(state.tr.setSelection(NodeSelection.create(state.doc, dir < 0 ? pos - beside.nodeSize : pos)).scrollIntoView());
     return true;
   };

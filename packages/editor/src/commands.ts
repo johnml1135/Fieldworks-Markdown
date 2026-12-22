@@ -7,6 +7,7 @@ import {
   type EditorState,
   NodeSelection,
   TextSelection,
+  type Transaction,
 } from 'prosemirror-state';
 import {
   addColumnAfter,
@@ -25,7 +26,8 @@ import type {
   WritingSystemOverride,
 } from './host.js';
 import { languageOf, pickElementAttrs } from './attrs.js';
-import { attrsChangedOnPurpose } from './plugins/keep-attrs.js';
+import { lineAttrs } from './line-attrs.js';
+import { addSpan, attrsChangedOnPurpose } from './plugins/keep-attrs.js';
 import { getWsResolverFromState } from './plugins/ws-decorations.js';
 import { fwmdSchema } from './schema.js';
 import { createWsResolver, getMetaDefaults } from './ws-resolve.js';
@@ -248,8 +250,53 @@ function toggleListType(targetName: 'bullet_list' | 'ordered_list'): Command {
       }
       return true;
     }
-    return wrapInList(targetType)(state, dispatch, view);
+    return wrapInList(targetType)(
+      state,
+      dispatch &&
+        ((tr) => {
+          linesIntoItems(tr, targetType);
+          dispatch(tr);
+        }),
+      view,
+    );
   };
+}
+
+/**
+ * Wrapping blocks in a list makes an item of each `{...}` line among them, and leaves one above the list
+ * that now holds more than its block. Each goes with its block into the block's item: as a span on a
+ * paragraph, which a line in a tight item would not mark, and as a line above anything else.
+ */
+function linesIntoItems(tr: Transaction, listType: NodeType): void {
+  const $at = tr.selection.$from;
+  let depth = $at.depth;
+  while (depth > 0 && $at.node(depth).type !== listType) depth--;
+  if (!depth) return;
+  const list = $at.node(depth);
+  const pos = $at.before(depth);
+  const above = tr.doc.resolve(pos).nodeBefore;
+  const items: { pos: number; node: PmNode }[] = [];
+  list.forEach((node, offset) => items.push({ pos: pos + 1 + offset, node }));
+  const lone = (node: PmNode) => node.childCount === 1 && node.firstChild!.type.name === 'attr_line';
+  if (items.length < 2) return;
+
+  /** The line for each item that follows one. */
+  const found: { item: number; line: PmNode }[] = [];
+  if (above?.type.name === 'attr_line' && !above.attrs.lost) found.push({ item: 0, line: above });
+  items.forEach(({ node }, i) => {
+    if (lone(node) && i + 1 < items.length) found.push({ item: i + 1, line: node.firstChild! });
+  });
+  // From the end, so the positions before stay good.
+  for (const { item, line } of found.reverse()) {
+    const { pos: at, node } = items[item];
+    const first = node.firstChild!;
+    const attrs = lineAttrs(String(line.attrs.raw));
+    if (!attrs) continue;
+    if (first.type.name === 'paragraph' && first.content.size) addSpan(tr, at + 2, at + 2 + first.content.size, attrs);
+    else tr.insert(at + 1, line);
+    if (item > 0) tr.delete(items[item - 1].pos, at);
+  }
+  if (above && found.some((f) => f.item === 0)) tr.delete(pos - above.nodeSize, pos);
 }
 
 export function toggleBulletList(): Command {
