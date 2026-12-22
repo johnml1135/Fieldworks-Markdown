@@ -200,7 +200,7 @@ class LiveSession {
   readonly uriKey: string;
   activeWs: ActiveSpanInfo | null = null;
   readonly #warnedRewrites = new Set<string>();
-  /** The lines each rewrite left behind. A rewrite of one of them is the same one, going on with the typing. */
+  /** The lines each rewrite left behind. A rewrite of one that removes nothing is the same one, going on with the typing. */
   readonly #rewrittenTexts = new Set<string>();
   /** Latest load result per picture path as written in the text. */
   readonly pictureStatus = new Map<string, { loaded: boolean; naturalWidth: number }>();
@@ -360,7 +360,8 @@ class LiveSession {
       }
 
       case 'rewritten': {
-        const goingOn = msg.before !== '' && this.#rewrittenTexts.delete(msg.before);
+        const ours = msg.before !== '' && this.#rewrittenTexts.delete(msg.before);
+        const goingOn = ours && msg.removed.length === 0;
         const key = JSON.stringify([msg.block, msg.line, msg.removed, msg.before]);
         this.#rewrittenTexts.add(msg.after);
         if (!goingOn && !this.#warnedRewrites.has(key)) {
