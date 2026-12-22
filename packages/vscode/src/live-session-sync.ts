@@ -133,6 +133,9 @@ export class LiveSessionSync {
   #inFlightTargetText: string | undefined;
   #inFlightTargetVersion = 0;
   #externalChangeDuringApply = false;
+  #discards = 0;
+  /** `setText` messages the webview has not yet answered with its version. */
+  #unansweredSetTexts = 0;
 
   #flushEpoch = 0;
   #nextFlushId = 1;
@@ -183,6 +186,11 @@ export class LiveSessionSync {
     return !pending && documentText === this.#lastAppliedText ? 'current' : 'wait';
   }
 
+  /** How many times webview text that the document never got was thrown away. */
+  get discards(): number {
+    return this.#discards;
+  }
+
   /** The newest text the webview sent. */
   get webviewText(): string {
     return this.#latestWebviewText;
@@ -197,6 +205,7 @@ export class LiveSessionSync {
     this.#editorVersion = 0;
     this.#latestWebviewVersion = 0;
     this.#appliedWebviewVersion = 0;
+    this.#unansweredSetTexts = 0;
   }
 
   dispose(): boolean {
@@ -221,7 +230,11 @@ export class LiveSessionSync {
     });
   }
 
-  syncWebviewVersion(version: number): number {
+  /** `remounted` marks a count the webview restarted on its own, not one answering a `setText`. */
+  syncWebviewVersion(version: number, remounted = false): number {
+    if (!remounted && this.#unansweredSetTexts > 0) this.#unansweredSetTexts--;
+    // A webview still behind a later setText must not wind the count back.
+    if (this.#unansweredSetTexts > 0) return this.diagnosticsVersion;
     this.#editorVersion = version;
     if (this.#queuedSteps.length === 0 && this.#latestWebviewText === this.#lastAppliedText) {
       this.#latestWebviewVersion = version;
@@ -241,6 +254,7 @@ export class LiveSessionSync {
       // Track external host changes arriving during an in-flight applyEdit so finishApply
       // does not clobber the external state and emits setText once the apply settles.
       this.#externalChangeDuringApply = true;
+      if (nextText !== this.#latestWebviewText) this.#discards++;
       this.#queuedSteps.length = 0;
       this.#lastAppliedText = nextText;
       this.#latestWebviewText = nextText;
@@ -254,6 +268,7 @@ export class LiveSessionSync {
       return { action: null, cancelDebounce: false };
     }
 
+    if (this.hasPendingChanges && nextText !== this.#latestWebviewText) this.#discards++;
     this.#queuedSteps.length = 0;
     this.#lastAppliedText = nextText;
     this.#latestWebviewText = nextText;
@@ -384,7 +399,10 @@ export class LiveSessionSync {
 
   #reconcileToHost(settledDocText: string, editable: boolean): ApplySettlement {
     this.#queuedSteps.length = 0;
-    if (settledDocText !== this.#lastAppliedText) {
+    const discarded = settledDocText !== this.#latestWebviewText;
+    if (discarded) this.#discards++;
+    // Either way the webview's count moves on, and reports measured on its old text are stale.
+    if (discarded || settledDocText !== this.#lastAppliedText) {
       this.#lastAppliedText = settledDocText;
       this.#editorVersion++;
     }
@@ -399,6 +417,7 @@ export class LiveSessionSync {
 
   #setTextAction(text: string, editable: boolean): HostSyncAction | null {
     if (!this.#ready || this.#disposed) return null;
+    this.#unansweredSetTexts++;
     return { type: 'setText', text, editable };
   }
 

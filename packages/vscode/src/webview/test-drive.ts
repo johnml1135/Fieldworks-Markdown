@@ -27,8 +27,14 @@ export async function testDrive(root: Element, step: TestDriveStep): Promise<voi
   } else if ('type' in step) {
     doc.execCommand('insertText', false, step.type);
   } else if ('contextMenuOn' in step) {
-    const target = placeCaretAfter(root, step.contextMenuOn);
-    const rect = doc.getSelection()!.getRangeAt(0).getBoundingClientRect();
+    // The caret is left where it is: a synthetic event does not move it, so only the editor's handler can.
+    const node = textNodeWith(root, step.contextMenuOn);
+    const at = node.nodeValue!.indexOf(step.contextMenuOn) + step.contextMenuOn.length;
+    const range = doc.createRange();
+    range.setStart(node, at);
+    range.collapse(true);
+    const rect = range.getBoundingClientRect();
+    const target = node.parentElement!;
     target.dispatchEvent(
       new MouseEvent('contextmenu', {
         bubbles: true,

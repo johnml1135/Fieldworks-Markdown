@@ -84,13 +84,13 @@ export function mountWebviewClient(
   const pendingRequests = new Map<number, PendingRequest>();
   let viewStateTimer: ReturnType<typeof setTimeout> | null = null;
 
-  function postViewState(flush = false): void {
+  function postViewState(flags: { flush?: boolean; revealed?: boolean } = {}): void {
     if (viewStateTimer !== null) clearTimeout(viewStateTimer);
     viewStateTimer = null;
     if (disposed) return;
     const state = editor?.getViewState?.();
     if (!state) return;
-    host.postMessage({ type: 'viewState', version: localEditorVersion, ...state, ...(flush ? { flush } : {}) });
+    host.postMessage({ type: 'viewState', version: localEditorVersion, ...state, ...flags });
   }
 
   // Throttled: the first move starts the clock and the report reads where things stand when it ends.
@@ -105,7 +105,7 @@ export function mountWebviewClient(
     if (!target?.closest?.('[data-fwmd-gloss], [data-fwmd-front-matter], .fwmd-caption, textarea')) {
       editor?.setCaretAtPoint?.(e.clientX, e.clientY);
     }
-    postViewState(true);
+    postViewState({ flush: true });
   }
 
   const viewEvents = ['selectionchange', 'focusin', 'keyup', 'mouseup'] as const;
@@ -420,7 +420,8 @@ export function mountWebviewClient(
         break;
       case 'revealRange':
         editor?.revealRange(msg.from, msg.to, { focus: msg.focus !== false });
-        scheduleViewState();
+        // At once, not throttled: the host's revealRange waits for this.
+        postViewState({ revealed: true });
         break;
       case 'command':
         if (!editor) break;
@@ -463,7 +464,7 @@ export function mountWebviewClient(
             nativeSource: lastNativeSource,
             ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
           });
-          host.postMessage({ type: 'versionSync', version: 0 });
+          host.postMessage({ type: 'versionSync', version: 0, remounted: true });
         }
         break;
       }

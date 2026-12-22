@@ -855,6 +855,8 @@ export function createFwmdEditor(
         // A cell or textarea left focused would go on being reported as the caret.
         const focused = doc.activeElement as HTMLElement | null;
         if (focused && focused !== view.dom && view.dom.contains(focused)) focused.blur();
+        const ctx = viewStateContext();
+        if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus: false })) return;
         // ProseMirror only scrolls to a selection the DOM already holds, which needs focus.
         const at = view.domAtPos(sel.from).node;
         const el = (at.nodeType === 1 ? at : at.parentElement) as Element | null;

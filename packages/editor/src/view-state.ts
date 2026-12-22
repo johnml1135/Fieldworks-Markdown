@@ -5,7 +5,7 @@
  * range into the same surface.
  */
 import type { Node as PmNode } from 'prosemirror-model';
-import { TextSelection } from 'prosemirror-state';
+import { type Selection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { morphsOfToken } from './gloss-model.js';
 import { LineIndex } from './lines.js';
@@ -89,6 +89,56 @@ export function glossSpans(raw: string): GlossSpan[] {
   return spans;
 }
 
+/**
+ * The source a cell shows now. Typing a hyphen splits its token and can regroup the words after it, so cells
+ * are counted by the morphemes they hold; their `data-word` and `data-morph` date from the last render.
+ */
+function cellSpan(gloss: Element, cell: HTMLElement, spans: GlossSpan[]): GlossSpan | undefined {
+  const kind = cell.getAttribute('data-fwmd-cell');
+  if (kind === 'free') return spans.find((s) => cell.matches(cellSelector(s)));
+  const pieces = spans.filter((s) => s.kind === kind);
+  const count = (el: Element) =>
+    kind === 'tx' ? 1 : Math.max(1, morphsOfToken((el.textContent ?? '').replace(/\s+/g, '')).length);
+  let index = 0;
+  for (const other of gloss.querySelectorAll(`[data-fwmd-cell="${kind}"]`)) {
+    if (other === cell) break;
+    index += count(other);
+  }
+  const first = pieces[index];
+  const last = pieces[index + count(cell) - 1];
+  return first && last && first.line === last.line ? { ...first, to: last.to } : undefined;
+}
+
+/** A range revealed inside a surface that was not given the focus, held until the caret next moves. */
+interface Revealed extends Offsets {
+  doc: PmNode;
+  selection: Selection;
+  release: () => void;
+}
+
+const revealed = new WeakMap<EditorView, Revealed>();
+
+function holdRevealed(view: EditorView, offsets: Offsets): void {
+  revealed.get(view)?.release();
+  const events = ['focusin', 'mousedown'] as const;
+  const release = () => {
+    revealed.delete(view);
+    for (const name of events) view.dom.removeEventListener(name, release, true);
+  };
+  for (const name of events) view.dom.addEventListener(name, release, true);
+  revealed.set(view, { ...offsets, doc: view.state.doc, selection: view.state.selection, release });
+}
+
+function heldSelection(view: EditorView): Offsets | undefined {
+  const held = revealed.get(view);
+  if (!held) return undefined;
+  if (held.doc !== view.state.doc || held.selection !== view.state.selection) {
+    held.release();
+    return undefined;
+  }
+  return { anchor: held.anchor, head: held.head };
+}
+
 /** LF offsets in `norm` of the start of each body line of the gloss fence that opens at `blockStart`. */
 function glossLineStarts(norm: string, blockStart: number, raw: string): number[] {
   const starts: number[] = [];
@@ -164,10 +214,15 @@ function surfaceSelection(ctx: ViewStateContext): Offsets | null | undefined {
     }
     const cell = active.closest('[data-fwmd-cell]') as HTMLElement | null;
     if (!cell) return undefined;
-    const span = glossSpans(raw).find((s) => cell.matches(cellSelector(s)));
+    const span = cellSpan(gloss, cell, glossSpans(raw));
     if (!span) return undefined;
     const domSel = view.dom.ownerDocument.getSelection();
-    const at = (n: Node | null, o: number) => Math.min(textOffset(cell, n, o), span.to - span.from);
+    const at = (n: Node | null, o: number) => {
+      const before = (cell.textContent ?? '').slice(0, textOffset(cell, n, o));
+      // The source drops whitespace typed into a word or morpheme.
+      const typed = span.kind === 'free' ? before : before.replace(/\s+/g, '');
+      return Math.min(typed.length, span.to - span.from);
+    };
     const base = starts[span.line] + span.from;
     return toMd(
       {
@@ -254,11 +309,16 @@ function visibleBlocks(ctx: ViewStateContext): { from: number; to: number }[] {
   const active = currentSourcePluginKey.getState(view.state)?.activeBlock;
   let from = -1;
   let to = -1;
-  view.state.doc.forEach((_node, pos) => {
+  const entries = new Map(serialized.blockEntries.map((e) => [e.pmFrom, e]));
+  // `nodeDOM` searches from the first block each time, so pair the blocks with their elements instead.
+  const elements = [...view.dom.children].filter((el) => !el.classList.contains('ProseMirror-widget'));
+  const paired = elements.length === view.state.doc.childCount;
+  view.state.doc.forEach((_node, pos, index) => {
     // In Current mode the block being edited is hidden behind its source card.
-    const dom = active?.pos === pos && card ? card : (view.nodeDOM(pos) as Element | null);
+    const dom =
+      active?.pos === pos && card ? card : paired ? elements[index] : (view.nodeDOM(pos) as Element | null);
     const rect = dom?.getBoundingClientRect?.();
-    const entry = serialized.blockEntries.find((e) => e.pmFrom === pos);
+    const entry = entries.get(pos);
     if (!rect || !entry || rect.height <= 0 || rect.bottom <= 0 || rect.top >= height) return;
     if (from < 0) from = entry.mdNormFrom;
     to = entry.mdNormTo;
@@ -272,19 +332,32 @@ export function readViewState(ctx: ViewStateContext): EditorViewState | null {
   if (ctx.mode === 'source' && ctx.sourceTextarea) return sourceViewState(ctx.sourceTextarea, ctx.text);
   const nested = surfaceSelection(ctx);
   if (nested === null) return null;
-  return { ...(nested ?? richSelection(ctx)), visible: visibleBlocks(ctx) };
+  if (nested) revealed.get(ctx.view)?.release();
+  return { ...(nested ?? heldSelection(ctx.view) ?? richSelection(ctx)), visible: visibleBlocks(ctx) };
 }
 
 /**
  * Puts a revealed range that lies inside a gloss cell or a picture caption into that surface, so the caret
- * the editor reports back is the one asked for. Returns false when the range is not inside one.
+ * the editor reports back is the one asked for. With `focus: false` the focus stays where it is and the range
+ * is held instead. Returns false when the range is not inside one.
  */
-export function selectInSurface(ctx: ViewStateContext, mdFrom: number, mdTo: number): boolean {
+export function selectInSurface(
+  ctx: ViewStateContext,
+  mdFrom: number,
+  mdTo: number,
+  { focus = true }: { focus?: boolean } = {},
+): boolean {
   const { view, serialized } = ctx;
   const { lineIndex } = serialized;
   const from = lineIndex.origToNorm(mdFrom);
   const to = lineIndex.origToNorm(mdTo);
   let done = false;
+  const hold = (el: Element | null | undefined) => {
+    holdRevealed(view, { anchor: mdFrom, head: mdTo });
+    el?.scrollIntoView?.({ block: 'nearest' });
+    done = true;
+    return false;
+  };
   view.state.doc.descendants((node: PmNode, pos: number) => {
     if (done) return false;
     if (node.type.name === 'image') {
@@ -294,6 +367,7 @@ export function selectInSurface(ctx: ViewStateContext, mdFrom: number, mdTo: num
       const caption = figure?.querySelector('.fwmd-caption') as CaptionElement | null;
       const inner = caption?.fwmdCaptionView;
       if (!inner || !alt || from < start || to > start + alt.length) return true;
+      if (!focus) return hold(figure);
       const map = captionPositions(alt);
       const at = (o: number) => (map ? map.mdToPm(o) : o + 1);
       inner.focus();
@@ -312,7 +386,9 @@ export function selectInSurface(ctx: ViewStateContext, mdFrom: number, mdTo: num
       const cell = span
         ? ((view.nodeDOM(pos) as Element | null)?.querySelector(cellSelector(span)) as HTMLElement | null)
         : null;
-      if (!span || !cell) return false;
+      if (!span) return false;
+      if (!focus) return hold(cell ?? (view.nodeDOM(pos) as Element | null));
+      if (!cell) return false;
       cell.focus();
       const text = cell.firstChild;
       const sel = cell.ownerDocument.getSelection();

@@ -84,6 +84,27 @@ for (const eol of ['\n', '\r\n']) {
     h.destroy();
   });
 
+  for (const [what, find] of [
+    ['a gloss cell', () => text.indexOf('muon', text.indexOf('\\mb'))],
+    ['a picture caption', () => text.indexOf('hut]')],
+  ]) {
+    test(`revealRange without focus still selects the range in ${what} (${name})`, () => {
+      const h = open(text);
+      const from = find();
+      const focused = h.document.activeElement;
+      h.editor.revealRange(from, from + 3, { focus: false });
+      assert.equal(h.document.activeElement, focused, 'the focus stays where it was');
+      const { anchor, head } = h.editor.getViewState();
+      assert.deepEqual([anchor, head], [from, from + 3]);
+
+      // The next caret move takes over, even back to where ProseMirror's selection already was.
+      h.pmEl().focus();
+      h.pmEl().dispatchEvent(new h.window.MouseEvent('mousedown', { bubbles: true }));
+      assert.notEqual(h.editor.getViewState().head, from + 3);
+      h.destroy();
+    });
+  }
+
   test(`a caret in a picture caption maps into the alt text (${name})`, () => {
     const h = open(text);
     const from = text.indexOf('hut]');
@@ -162,5 +183,79 @@ test('a quick fix with an id applies its edit, then asks the host to run the res
     ['change', 'hello world\n'],
     ['run', '7'],
   ]);
+  h.destroy();
+});
+
+/** Makes jsdom answer `posAtCoords` with a place in the text holding `needle`. */
+function pointAt(h, needle, offset) {
+  const walker = h.document.createTreeWalker(h.pmEl(), 4);
+  let node = walker.nextNode();
+  while (node && !node.data.includes(needle)) node = walker.nextNode();
+  const at = node.data.indexOf(needle) + offset;
+  h.document.elementFromPoint = () => node.parentElement;
+  h.document.caretPositionFromPoint = () => ({ offsetNode: node, offset: at });
+}
+
+test('setCaretAtPoint puts the caret under the pointer, keeping a selection clicked inside', () => {
+  const text = 'one two three\n\nfour five\n';
+  const h = open(text);
+  h.editor.revealRange(0);
+  pointAt(h, 'five', 2);
+  h.editor.setCaretAtPoint(30, 60);
+  assert.equal(h.caret(), text.indexOf('five') + 2);
+
+  const from = text.indexOf('two');
+  h.editor.revealRange(from, from + 3);
+  pointAt(h, 'two', 1);
+  h.editor.setCaretAtPoint(30, 60);
+  const { anchor, head } = h.editor.getViewState();
+  assert.deepEqual([anchor, head], [from, from + 3]);
+  h.destroy();
+});
+
+test('the caret fits the source after a space or hyphen is typed into a cell', () => {
+  const h = open('```{.gloss}\n\\mb  muon -a mbuzi\n\\ge  see -FV goat\n\\tx  muona mbuzi\n```\n');
+  const cell = (morph, word = 0) => `[data-fwmd-cell="mb"][data-word="${word}"][data-morph="${morph}"]`;
+  const type = (selector, value, offset) => {
+    const el = h.container.querySelector(selector);
+    el.focus();
+    el.textContent = value;
+    h.document.getSelection().setBaseAndExtent(el.firstChild, offset, el.firstChild, offset);
+    el.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  };
+  const before = () => h.source().slice(0, h.caret());
+
+  type(cell(0), 'mu on', 3);
+  assert.ok(before().endsWith(' mu'), before());
+  type(cell(0), 'mu-on', 5);
+  assert.ok(before().endsWith('mu-on'), before());
+  caretInCell(h, cell(1), 2);
+  assert.ok(before().endsWith(' -a'), before());
+  caretInCell(h, cell(0, 1), 5);
+  assert.ok(before().endsWith(' mbuzi'), before());
+  h.destroy();
+});
+
+test('visible ranges follow the blocks on screen, with the Current mode card standing in for its block', () => {
+  const text = 'one\n\ntwo\n\nthree\n';
+  const h = open(text);
+  const onScreen = (el) => {
+    el.getBoundingClientRect = () => ({ top: 10, bottom: 30, height: 20 });
+  };
+  const offScreen = (el) => {
+    el.getBoundingClientRect = () => ({ top: -50, bottom: -30, height: 20 });
+  };
+  const paragraphs = [...h.pmEl().querySelectorAll(':scope > p')];
+  offScreen(paragraphs[0]);
+  onScreen(paragraphs[1]);
+  offScreen(paragraphs[2]);
+  const shown = () => h.editor.getViewState().visible.map((r) => text.slice(r.from, r.to).trim());
+  assert.deepEqual(shown(), ['two']);
+
+  h.editor.revealRange(text.indexOf('two'));
+  h.editor.setMode('current');
+  h.pmEl().querySelectorAll(':scope > p').forEach(offScreen);
+  onScreen(h.container.querySelector('.fwmd-current-source-card'));
+  assert.deepEqual(shown(), ['two']);
   h.destroy();
 });

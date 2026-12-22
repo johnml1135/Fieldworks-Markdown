@@ -63,8 +63,15 @@ class Uri {
 
 class WorkspaceEdit {
   #edits = [];
+  #files = [];
   replace(uri, range, newText) {
     this.#edits.push({ uri, range, newText });
+  }
+  createFile(uri) {
+    this.#files.push({ to: uri });
+  }
+  renameFile(from, to) {
+    this.#files.push({ from, to });
   }
   set(uri, edits) {
     if (!edits) this.#edits = this.#edits.filter((e) => e.uri.toString() !== uri.toString());
@@ -73,8 +80,16 @@ class WorkspaceEdit {
   get(uri) {
     return this.#edits.filter((e) => e.uri.toString() === uri.toString());
   }
+  /** Like VS Code, counts documents with text edits; file operations are not counted. */
   get size() {
     return new Set(this.#edits.map((e) => e.uri.toString())).size;
+  }
+  /** The extension host's own list, text edits and file operations. */
+  _allEntries() {
+    return [...this.#edits, ...this.#files];
+  }
+  fileOperations() {
+    return this.#files;
   }
   all() {
     return this.#edits;
@@ -88,12 +103,15 @@ export class Document {
     this.text = text;
     this.changed = changed;
   }
+  get eol() {
+    return this.text.includes('\r\n') ? 2 : 1;
+  }
   getText() {
     return this.text;
   }
   positionAt(offset) {
     const before = this.text.slice(0, Math.max(0, Math.min(offset, this.text.length))).split('\n');
-    return new Position(before.length - 1, before.at(-1).length);
+    return new Position(before.length - 1, before.at(-1).replace(/\r$/, '').length);
   }
   offsetAt(position) {
     const lines = this.text.split('\n');
@@ -119,7 +137,9 @@ export class Document {
 export function fakeVscode() {
   const changed = new EventEmitter();
   const documents = new Map();
-  const log = { errors: [], commands: [], applied: [], contentChanges: [] };
+  const log = { errors: [], commands: [], applied: [], fileOperations: [], contentChanges: [] };
+  /** Set to make `applyEdit` refuse, as VS Code does for a read-only or changed file. */
+  const faults = { rejectApply: false };
   const commands = new Map();
   changed.event((e) => log.contentChanges.push(e.contentChanges));
 
@@ -131,6 +151,7 @@ export function fakeVscode() {
     Uri,
     WorkspaceEdit,
     DiagnosticSeverity: { Error: 0, Warning: 1 },
+    EndOfLine: { LF: 1, CRLF: 2 },
     version: '1.120.0',
     TabInputCustom: class {},
     TabInputText: class {},
@@ -148,11 +169,16 @@ export function fakeVscode() {
       onWillSaveTextDocument: () => ({ dispose() {} }),
       async applyEdit(edit) {
         await Promise.resolve();
+        // VS Code reports an edit holding nothing as not applied.
+        if (faults.rejectApply || edit._allEntries().length === 0) return false;
+        log.fileOperations.push(...edit.fileOperations());
         const byDoc = new Map();
         for (const e of edit.all()) {
           const doc = documents.get(e.uri.toString());
           const list = byDoc.get(doc) ?? [];
-          list.push({ from: doc.offsetAt(e.range.start), to: doc.offsetAt(e.range.end), insert: e.newText });
+          // The document keeps one line ending, whatever the inserted text uses.
+          const insert = e.newText.replace(/\r\n|\r|\n/g, doc.eol === 2 ? '\r\n' : '\n');
+          list.push({ from: doc.offsetAt(e.range.start), to: doc.offsetAt(e.range.end), insert });
           byDoc.set(doc, list);
         }
         for (const [doc, edits] of byDoc) {
@@ -207,5 +233,5 @@ export function fakeVscode() {
     return p;
   };
 
-  return { vscode, log, commands, open, panel };
+  return { vscode, log, faults, commands, open, panel };
 }

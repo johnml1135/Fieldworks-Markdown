@@ -68,7 +68,7 @@ export type WebviewToHost =
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }
   | { type: 'error'; reason: string; message: string; line?: number }
   | { type: 'flushDone'; id: number; text: string }
-  | { type: 'versionSync'; version: number }
+  | { type: 'versionSync'; version: number; remounted?: boolean }
   /** Offsets measured on the webview text of `version`; `flush` asks to apply that text at once. */
   | {
       type: 'viewState';
@@ -77,6 +77,8 @@ export type WebviewToHost =
       head: number;
       visible: { from: number; to: number }[];
       flush?: boolean;
+      /** The first report after a `revealRange`. */
+      revealed?: boolean;
     }
   | { type: 'runCodeAction'; id: string };
 
