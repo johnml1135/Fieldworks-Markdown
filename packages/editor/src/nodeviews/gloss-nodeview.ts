@@ -6,6 +6,7 @@ import {
   editMorphCell,
   glossCellText,
   glossFreeText,
+  isSenseGuid,
   parseGlossTiers,
   setMorphSense,
   splitMorphCell,
@@ -16,7 +17,7 @@ import {
   createHighlightedTextarea,
   type HighlightedTextareaHandle,
 } from '../highlighted-textarea.js';
-import type { FwmdEditorHost } from '../host.js';
+import type { FwmdEditorHost, PickerKind, PickerResult } from '../host.js';
 import { getExampleNumber } from '../plugins/example-numbers.js';
 import { escapeCssFontName, getWsResolverFromState } from '../plugins/ws-decorations.js';
 import type { WsResolver } from '../ws-resolve.js';
@@ -161,6 +162,7 @@ export class GlossNodeView implements NodeView {
     private readonly isEditable: () => boolean,
     decorations: readonly Decoration[],
     subscribeEditable?: (cb: () => void) => () => void,
+    private readonly hasPicker: (kind: PickerKind) => boolean = () => true,
   ) {
     this.node = node;
     this.lastCommittedRaw = String(node.attrs.raw || '');
@@ -169,6 +171,10 @@ export class GlossNodeView implements NodeView {
     this.unsubscribeEditable = subscribeEditable?.(() => {
       if (this.isEditable() !== this.lastEditable) {
         this.renderBody();
+        return;
+      }
+      for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>('.fwmd-flex-picker-btn')) {
+        btn.hidden = !this.hasPicker(btn.getAttribute('data-kind') as PickerKind);
       }
     });
 
@@ -291,22 +297,74 @@ export class GlossNodeView implements NodeView {
 
   /** Edits a copy of the model and commits it only if the result reads back; else the example stays as it was. */
   private applyEdit(edit: (model: GlossModel) => void, from = this.model): boolean {
-    if (!this.model || !from) return false;
+    if (!from) return false;
     const next = structuredClone(from);
     edit(next);
     const written = writeGlossTiers(next, this.lastResolver.defaults);
     this.bodyEl.querySelector('.fwmd-gloss-refused-note')?.remove();
     if (!written.ok) {
-      const note = this.view.dom.ownerDocument.createElement('div');
-      note.className = 'fwmd-gloss-invalid-note fwmd-gloss-refused-note';
-      note.setAttribute('role', 'alert');
-      note.textContent = `Not changed: ${written.message}`;
-      this.bodyEl.prepend(note);
+      this.showRefusal(`Not changed: ${written.message}`);
       return false;
     }
     this.model = next;
     this.commitRaw(written.raw);
     return true;
+  }
+
+  private showRefusal(message: string): void {
+    this.bodyEl.querySelector('.fwmd-gloss-refused-note')?.remove();
+    const note = this.view.dom.ownerDocument.createElement('div');
+    note.className = 'fwmd-gloss-invalid-note fwmd-gloss-refused-note';
+    note.setAttribute('role', 'alert');
+    note.textContent = message;
+    this.bodyEl.prepend(note);
+  }
+
+  /**
+   * What has to be unchanged for a pick to be written: the example's words, the morphemes of the clicked word
+   * and the clicked morpheme itself, as the source has them now.
+   */
+  private pickTarget(wordIdx: number, morphIdx: number): { model: GlossModel; key: string } | null {
+    const model = parseGlossTiers(String(this.node.attrs.raw || ''), this.lastResolver.defaults);
+    const word = model.ok ? model.words[wordIdx] : undefined;
+    if (!model.ok || !word?.morphs[morphIdx]) return null;
+    const key = JSON.stringify([
+      { ...this.node.attrs, raw: null },
+      model.words.map((w) => w.tx),
+      wordIdx,
+      morphIdx,
+      word.morphs.map((m) => m.mb),
+      word.morphs[morphIdx],
+    ]);
+    return { model, key };
+  }
+
+  private takePick(result: PickerResult, wordIdx: number, morphIdx: number, clicked: string | undefined): void {
+    const now = this.pickTarget(wordIdx, morphIdx);
+    // The view is hidden while the whole document is open as source: a change there would be lost.
+    const open = !this.destroyed && this.isEditable() && this.view.dom.style.display !== 'none';
+    if (!open || !now || now.key !== clicked) {
+      const message = 'The picked entry was not written: the example changed while the list was open.';
+      if (!this.destroyed) this.showRefusal(message);
+      this.host.onPickNotApplied?.(message);
+      return;
+    }
+    const applied = this.applyEdit((model) => {
+      if (typeof result.text === 'string') editMorphCell(model, wordIdx, morphIdx, 'mb', result.text);
+      if (typeof result.gloss === 'string') editMorphCell(model, wordIdx, morphIdx, 'ge', result.gloss);
+      if (typeof result.pos === 'string' && model.hasPs) editMorphCell(model, wordIdx, morphIdx, 'ps', result.pos);
+      // A pick that returns only a guid, with no gloss or text, is ignored: the sense would then disagree with
+      // the visible morpheme and gloss.
+      if (typeof result.gloss === 'string' || typeof result.text === 'string') {
+        setMorphSense(model, wordIdx, morphIdx, result.guid);
+      }
+    }, now.model);
+    if (applied) this.renderBody();
+  }
+
+  /** The language of a tier's text, or none when its tag is not one. */
+  private tierLang(tag: string | null, invalid: boolean | undefined): string | undefined {
+    return invalid ? undefined : tag || this.lastResolver.defaults.vernacular || undefined;
   }
 
   /** Where the morpheme of a grid column is in the model. */
@@ -707,6 +765,8 @@ export class GlossNodeView implements NodeView {
     btn.contentEditable = 'false';
     btn.title = kind === 'morpheme' ? 'Pick morpheme' : 'Pick gloss';
     btn.textContent = '▾';
+    btn.setAttribute('data-kind', kind);
+    btn.hidden = !this.hasPicker(kind);
     btn.addEventListener('mousedown', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -719,24 +779,18 @@ export class GlossNodeView implements NodeView {
       const word = this.model.words[wordIdx];
       const morph = word?.morphs[at];
       if (!word || !morph) return;
+      const clicked = this.pickTarget(wordIdx, at)?.key;
+      const { mbTag, mbInvalidTag, txTag, txInvalidTag } = this.model;
+      const exampleLang = this.tierLang(mbTag, mbInvalidTag) ?? this.tierLang(txTag, txInvalidTag);
       const result = await this.host.openPicker({
         kind,
         word: word.tx,
         morpheme: morph.mb,
         lang,
+        ...(exampleLang ? { exampleLang } : {}),
+        ...(morph.sn && isSenseGuid(morph.sn) ? { currentGuid: morph.sn } : {}),
       });
-      if (!result || !this.model) return;
-      const applied = this.applyEdit((model) => {
-        if (typeof result.text === 'string') editMorphCell(model, wordIdx, at, 'mb', result.text);
-        if (typeof result.gloss === 'string') editMorphCell(model, wordIdx, at, 'ge', result.gloss);
-        if (typeof result.pos === 'string' && model.hasPs) editMorphCell(model, wordIdx, at, 'ps', result.pos);
-        // A pick that returns only a guid, with no gloss or text, is ignored: the sense would then disagree with
-        // the visible morpheme and gloss.
-        if (typeof result.gloss === 'string' || typeof result.text === 'string') {
-          setMorphSense(model, wordIdx, at, result.guid);
-        }
-      });
-      if (applied) this.renderBody();
+      if (result) this.takePick(result, wordIdx, at, clicked);
     });
     return btn;
   }

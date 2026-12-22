@@ -340,6 +340,7 @@ class LiveSession {
           diagnostics: mapDiagnostics(this.document),
           diagnosticsVersion: 0,
           customBlockLanguages: this.deps.customBlockRegistry.languages(),
+          pickerKinds: this.deps.pickerRegistry.kinds(),
           nativeSource: true,
           ignoreDiagnosticSourcesInVernacular:
             this.deps.getIgnoreDiagnosticSourcesInVernacular?.() ?? ['cSpell'],
@@ -352,6 +353,11 @@ class LiveSession {
       case 'change': {
         this.#sync.onWebviewChange(msg.text, msg.changes, msg.version);
         this.#scheduleApply();
+        break;
+      }
+
+      case 'pickNotApplied': {
+        notify('warning', `FWMD: ${msg.message}`);
         break;
       }
 
@@ -523,6 +529,11 @@ class LiveSession {
       type: 'setWritingSystems',
       writingSystems: this.deps.getWritingSystems(this.uriKey),
     });
+  }
+
+  sendPickerKinds(): void {
+    if (!this.ready || this.disposed) return;
+    this.post({ type: 'setPickerKinds', kinds: this.deps.pickerRegistry.kinds() });
   }
 
   sendCustomBlockLanguages(): void {
@@ -781,6 +792,11 @@ export class FwmdCustomEditorProvider
           void this.#redirectProblemsReveal(editor);
         }
         this.#updateStatusBarAndActiveWs();
+      }),
+      deps.pickerRegistry.onDidChange(() => {
+        for (const list of this.#sessions.values()) {
+          for (const session of list) session.sendPickerKinds();
+        }
       }),
       deps.customBlockRegistry.onDidChange(() => {
         this.refreshCustomBlockLanguages();

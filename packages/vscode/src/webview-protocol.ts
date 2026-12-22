@@ -3,6 +3,7 @@ import type {
   EditorCodeAction,
   EditorDiagnostic,
   EditorHover,
+  PickerKind,
   PickerRequest,
   PickerResult,
   TextChange,
@@ -29,6 +30,8 @@ export type HostToWebview =
       diagnostics: EditorDiagnostic[];
       diagnosticsVersion: number;
       customBlockLanguages?: string[];
+      /** The picker kinds with a registered provider. */
+      pickerKinds?: PickerKind[];
       nativeSource?: boolean;
       ignoreDiagnosticSourcesInVernacular?: string[];
     }
@@ -46,6 +49,7 @@ export type HostToWebview =
   | { type: 'pickerReply'; id: number; result: PickerResult | null }
   | { type: 'customBlockReply'; id: number; rendered: CustomBlockRenderResult | null }
   | { type: 'setCustomBlockLanguages'; languages: string[] }
+  | { type: 'setPickerKinds'; kinds: PickerKind[] }
   | { type: 'flushRequest'; id: number };
 
 export type WebviewToHost =
@@ -65,6 +69,7 @@ export type WebviewToHost =
       editable: boolean;
     }
   | { type: 'openAsText' }
+  | { type: 'pickNotApplied'; message: string }
   | { type: 'rewritten'; block: string; line: number; removed: string[]; before: string; after: string; message: string }
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }
   | { type: 'error'; reason: string; message: string; line?: number }

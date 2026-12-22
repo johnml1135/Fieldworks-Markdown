@@ -25,11 +25,31 @@ export type CustomBlockRenderer = (
 
 export class PickerRegistry {
   readonly #entries = new Map<PickerKind, PickerProvider[]>();
+  readonly #listeners = new Set<() => void>();
+
+  onDidChange(listener: () => void): DisposableLike {
+    this.#listeners.add(listener);
+    return {
+      dispose: () => {
+        this.#listeners.delete(listener);
+      },
+    };
+  }
+
+  /** The kinds with a provider. */
+  kinds(): PickerKind[] {
+    return [...this.#entries.keys()];
+  }
+
+  #emitChange(): void {
+    for (const listener of this.#listeners) listener();
+  }
 
   register(kind: PickerKind, provider: PickerProvider): DisposableLike {
     const list = this.#entries.get(kind) ?? [];
     list.push(provider);
     this.#entries.set(kind, list);
+    this.#emitChange();
 
     let disposed = false;
     return {
@@ -41,6 +61,7 @@ export class PickerRegistry {
         const idx = cur.lastIndexOf(provider);
         if (idx !== -1) cur.splice(idx, 1);
         if (cur.length === 0) this.#entries.delete(kind);
+        this.#emitChange();
       },
     };
   }
@@ -60,6 +81,7 @@ export class PickerRegistry {
 
   dispose(): void {
     this.#entries.clear();
+    this.#listeners.clear();
   }
 }
 
