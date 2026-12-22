@@ -292,4 +292,29 @@ suite('FWMD VS Code Electron smoke', () => {
       await vscode.workspace.fs.delete(uri);
     }
   });
+
+  test('the visible-ranges event follows a reveal in a live editor that never had focus', async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'reveal.tmp.fw.md'));
+    const lines = Array.from({ length: 200 }, (_, i) => `Paragraph ${i}.`);
+    await vscode.workspace.fs.writeFile(uri, Buffer.from(['---', 'fwmd: 1', '---', '', lines.join('\n\n'), ''].join('\n')));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const at = doc.positionAt(doc.getText().indexOf('Paragraph 199.'));
+    const target = new vscode.Range(at, at.translate(0, 'Paragraph'.length));
+    const seen: LiveEditor[] = [];
+    const listener = api.onDidChangeLiveEditorVisibleRanges((e) => seen.push(e));
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor', { preserveFocus: true });
+      await waitFor(() => api.visibleLiveEditors[0]?.visibleRanges.length);
+      assert.ok(!api.visibleLiveEditors[0]!.visibleRanges.some((r) => r.contains(target)), 'the last line starts off screen');
+      seen.length = 0;
+      assert.strictEqual(await api.revealRange(uri, target), true);
+      await waitFor(() => seen.find((e) => e.visibleRanges.some((r) => r.contains(target))));
+    } finally {
+      listener.dispose();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(uri);
+    }
+  });
 });

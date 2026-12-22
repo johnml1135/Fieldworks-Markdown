@@ -11,6 +11,7 @@ import { morphsOfToken } from './gloss-model.js';
 import { LineIndex } from './lines.js';
 import { parseFwmd } from './parse.js';
 import { currentSourcePluginKey } from './plugins/current-source.js';
+import { scrollToReveal } from './reveal.js';
 import { serializeBlock, type SerializePrev } from './serialize.js';
 
 export interface EditorViewState {
@@ -354,7 +355,7 @@ export function selectInSurface(
   let done = false;
   const hold = (el: Element | null | undefined) => {
     holdRevealed(view, { anchor: mdFrom, head: mdTo });
-    el?.scrollIntoView?.({ block: 'nearest' });
+    scrollToReveal(el);
     done = true;
     return false;
   };
@@ -374,6 +375,7 @@ export function selectInSurface(
       inner.dispatch(
         inner.state.tr.setSelection(TextSelection.create(inner.state.doc, at(from - start), at(to - start))),
       );
+      scrollToReveal(figure);
       done = true;
       return false;
     }
@@ -401,7 +403,7 @@ export function selectInSurface(
         sel.removeAllRanges();
         sel.addRange(range);
       }
-      cell.scrollIntoView?.({ block: 'nearest' });
+      scrollToReveal(cell);
       done = true;
       return false;
     }
