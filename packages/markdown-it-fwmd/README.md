@@ -27,7 +27,8 @@ The package is marked `"sideEffects": false`, so a bundler drops what you do not
 import MarkdownIt from 'markdown-it';
 import fwmd, { check, parseFrontMatter, resolveWritingSystem } from 'markdown-it-fwmd';
 
-// html: false (the default) escapes raw HTML in a document. Keep it that way for untrusted text.
+// html: false (the default) shows raw HTML in a document as text. That alone does not make the result safe:
+// `{...}` attributes still reach the HTML, so clean the HTML of an untrusted document (see Untrusted text).
 const md = new MarkdownIt({ html: false }).use(fwmd);
 const html = md.render(documentText);
 
@@ -103,9 +104,9 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 - it is not inside a fenced code block, gloss blocks included, so `advanceDivs` returned no `fence` for the text before it;
 - it is not inside the front matter, or an HTML block that may hold blank lines (`<!--`, `<pre>`, `<script>`, `<style>`, `<textarea>`, `<?`, `<!`);
 - it is not between the items of one list, because the whole list decides whether it is loose;
-- it is not between a `{...}` line and the block it marks. That is: going back over blank lines, lone `>` and `:::` closers, the first other line is not a `{...}` line (in a quote or not).
+- it is not between a `{...}` line and the block it marks. That is: going back over blank lines, lone `>`, `:::` closers and link or footnote definitions (all their lines), the first other line is not a `{...}` line. A `{...}` line counts behind any quote and list markers, as in `> - {lang=fr}`.
 
-Each piece given to `advanceDivs` or `readDefinitions` must likewise end where you may cut, with one exception: it may end at any line end inside a fenced code block that it then returns as `fence`, for example to pass over a long code block in steps. Pass that `fence` back with the next piece, to `advanceDivs` and to `readDefinitions`. A piece that ends anywhere else, such as inside a list or an HTML block, gives wrong divs and fences. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text.
+Each piece given to `advanceDivs` or `readDefinitions` must likewise end where you may cut, with one exception: it may end at any line end inside a fenced code block that it then returns as `fence`, for example to pass over a long code block in steps. Pass that `fence` back with the next piece, to `advanceDivs` and to `readDefinitions`. A piece that ends anywhere else, such as inside a list or an HTML block, gives wrong divs and fences. `isGlossFenceLine(line)` says whether a fence's opening line starts a gloss, which does give text. It reads that one line, so it answers no for a bare ` ``` ` below a `{.gloss}` line, which does start a gloss.
 
 **Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure, between paragraphs, list items and table cells, and between the passes over the whole piece, and returns what `readBlock` returns.
 
@@ -117,7 +118,7 @@ The FWMD rules are in [spec/fwmd.md](https://github.com/johnml1135/Fieldworks-Ma
 
 ## Untrusted text
 
-With attribute syntax on, author `{...}` attributes (`href`, `style`, `id`, names that look like event handlers, and so on) reach the HTML even with `html: false`. The plugin has no attribute allow-list option, to keep it small. A host that shows untrusted text must sanitise the rendered HTML itself, for example with an allow-list as vern's preview does. Font names from front matter or writing-system resolution are stripped of quotes, backslashes, semicolons, angle brackets, braces, ampersands and control characters, so they can only set `font-family`.
+With attribute syntax on, author `{...}` attributes reach the HTML even with `html: false`. Only the names Pandoc takes are read, and values are escaped, so an attribute cannot break out of its tag. A name that is not an HTML attribute is mostly written as `data-name` (`onclick` on a heading or paragraph becomes `data-onclick`), and `href=` on a link does not replace its address. This is not a safety filter: `style` and `id` reach the page as written, and inline code keeps names such as `onclick`. The plugin has no attribute allow-list option, to keep it small. A host that shows untrusted text must sanitise the rendered HTML itself, for example with an allow-list as vern's preview does. Font names from front matter or writing-system resolution are stripped of quotes, backslashes, semicolons, angle brackets, braces, ampersands and control characters, so they can only set `font-family`.
 
 ## Limitations
 

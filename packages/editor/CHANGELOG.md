@@ -4,7 +4,9 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
-- A `{lang=fr}` line now marks the block below it, as Pandoc reads it: the block shows the language, font and direction, and loses them when the line is deleted. The line stays dimmed and is saved as written. What changes for existing files: a line under a list or table no longer marks it, and attributes at the end of a paragraph, list item or cell no longer mark it; they show on the space before them. Write `[text]{lang=fr}` (#73).
+- A `{lang=fr}` line now marks the block below it, as Pandoc reads it: the block shows the language, font and direction, and loses them when the line is deleted. The line stays dimmed and is saved as written. What changes for existing files: a line under a list or table no longer marks it, and attributes at the end of a paragraph, list item or cell no longer mark it. Write `[text]{lang=fr}` (#73).
+- A `{...}` at the end of a paragraph, item or cell shows as a small dimmed piece, saved as written. Typing at the end goes before it, Backspace selects it before deleting it, and it goes when the whole text goes (#73).
+- The editor no longer shows a language on a block when a link or footnote definition takes the attributes of the line above it (#73).
 - When the editor writes attributes for a list, table or horizontal rule, such as on a pasted one, it writes a line above it (#73).
 
 ## 0.3.0 - 2026-12-22

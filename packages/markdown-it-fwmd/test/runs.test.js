@@ -531,3 +531,18 @@ test('the runs entry has no Node or DOM dependency and bundles for a browser', (
     assert.ok(seen.size > 5);
   }
 });
+
+// The README's rule for where a document may be cut: these two cuts lose the language of the line.
+for (const [name, before] of [
+  ['behind a list marker', '- {lang=fr}\n\n'],
+  ['behind a link definition in a div', '::: note\n{lang=fr}\n\n[r]: /u\n:::\n\n'],
+]) {
+  test(`a {...} line ${name}: the piece must keep it with the paragraph`, () => {
+    const src = `x\n\n${before}para\n`;
+    const context = readContext(src, { fwmd: true });
+    const from = (at) => readBlock(src.slice(at), { context, offset: at }).runs.find((r) => r.text === 'para').lang;
+    assert.strictEqual(from(0), 'fr');
+    assert.strictEqual(from(src.indexOf(before)), 'fr');
+    assert.notStrictEqual(from(src.indexOf('para')), 'fr');
+  });
+}
