@@ -106,6 +106,8 @@ function idCounts(doc) {
     if (!node.isTextblock) return true;
     let open = new Set();
     node.forEach((child) => {
+      // an id kept in a `{...}` that marks only a space
+      for (const [, id] of String(child.attrs.raw ?? '').matchAll(/#([\w-]+)/g)) add(id);
       const here = new Set(child.marks.map((m) => m.attrs.id).filter(Boolean));
       for (const id of here) if (!open.has(id)) add(id);
       open = here;

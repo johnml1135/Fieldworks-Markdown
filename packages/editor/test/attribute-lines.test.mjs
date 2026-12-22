@@ -7,6 +7,8 @@ import { toggleHeaderRow } from 'prosemirror-tables';
 import { TextSelection } from 'prosemirror-state';
 
 import { open } from './_operate.mjs';
+import MarkdownIt from 'markdown-it';
+import fwmd from 'markdown-it-fwmd';
 
 const pasteEvent = (view) => new view.dom.ownerDocument.defaultView.Event('paste');
 
@@ -50,39 +52,33 @@ describe('attributes the editor writes itself', () => {
     ['lifted out of a div', '::: {lang=fr}\nBonjour\n:::', (e) => (e.start('Bonjour'), e.key('Backspace')), '[Bonjour]{lang=fr}'],
     ['lifted out of a .v div', '::: {.v}\nBonjour\n:::', (e) => (e.start('Bonjour'), e.key('Backspace')), '[Bonjour]{.v}'],
     [
-      'an item lifted out of a list with a line below',
-      '- Bonjour\n- monde\n{lang=fr}',
+      'the last item lifted out of a list with a line above',
+      '{lang=fr}\n- Bonjour\n- monde',
       (e) => (e.start('monde'), e.key('Tab', { shiftKey: true })),
-      '- Bonjour\n\n{lang=fr}\n\n[monde]{lang=fr}',
+      '{lang=fr}\n- Bonjour\n\nmonde',
     ],
     [
-      'the first item lifted out',
-      '- Bonjour\n- monde\n{lang=fr}',
-      (e) => (e.start('Bonjour'), e.key('Tab', { shiftKey: true })),
-      '[Bonjour]{lang=fr}\n\n- monde\n{lang=fr}',
-    ],
-    [
-      'Enter in the middle of a paragraph with the end form',
-      'Bonjour monde {lang=fr}',
+      'Enter in the middle of a span',
+      '[Bonjour monde]{lang=fr}',
       (e) => (e.start('monde'), e.key('Enter')),
-      '[Bonjour]{lang=fr}\n\n[monde]{lang=fr}',
+      '[Bonjour ]{lang=fr}\n\n[monde]{lang=fr}',
     ],
     [
       'a list item split',
-      '- Bonjour monde {lang=fr}',
+      '- [Bonjour monde]{lang=fr}',
       (e) => (e.start('monde'), e.key('Enter')),
-      '- [Bonjour]{lang=fr}\n- [monde]{lang=fr}',
+      '- [Bonjour ]{lang=fr}\n- [monde]{lang=fr}',
     ],
     [
       'a whole block copied and pasted',
-      'Bonjour {lang=fr}\n\nfin',
+      '[Bonjour]{lang=fr}\n\nfin',
       (e) => {
         const { view } = e.h;
         const { dom } = view.serializeForClipboard(view.state.doc.slice(0, view.state.doc.child(0).nodeSize));
         e.end('fin');
         view.pasteHTML(dom.innerHTML, pasteEvent(view));
       },
-      'Bonjour {lang=fr}\n\nfin\n\n[Bonjour]{lang=fr}',
+      '[Bonjour]{lang=fr}\n\nfin\n\n[Bonjour]{lang=fr}',
     ],
     [
       'HTML pasted from another FWMD view',
@@ -103,7 +99,7 @@ describe('attributes the editor writes itself', () => {
   });
 
   test('an emptied paragraph writes nothing', () => {
-    const text = after('a\n\nb {lang=fr}\n\nc', (e) =>
+    const text = after('a\n\n[b]{lang=fr}\n\nc', (e) =>
       e.h.view.dispatch(e.h.view.state.tr.delete(e.at('b'), e.at('b', 1))),
     );
     assert.equal(text, 'a\n\nc');
@@ -136,7 +132,7 @@ describe('a line of only {...}', () => {
       'the block below made a paragraph',
       '{lang=fr}\n# Titre',
       (e) => (e.start('Titre'), e.paragraph()),
-      '{lang=fr}\n\nTitre',
+      '{lang=fr}\nTitre',
     ],
     [
       'the block below removed',
@@ -157,6 +153,20 @@ describe('a line of only {...}', () => {
   ];
   for (const [name, source, act, expected] of cases) {
     test(name, () => assert.equal(after(source, act), expected));
+  }
+
+  for (const [name, source, expected] of [
+    ['a list', 'dlt\n\n{.v}\n-\n- deux', 'dlt\n\n-\n- deux'],
+    ['a link definition', '- un\n\n{.v}\n[d]: http://a.example\n\nfin', '- un\n\n[d]: http://a.example\n\nfin'],
+  ]) {
+    test(`deleting a line above ${name} leaves a blank one`, () => {
+      const text = after(source, (e) => {
+        const { view } = e.h;
+        const from = view.state.doc.child(0).nodeSize;
+        view.dispatch(view.state.tr.delete(from, from + view.state.doc.child(1).nodeSize));
+      });
+      assert.equal(text, expected);
+    });
   }
 
   test('a second press removes the line on purpose', () => {
@@ -184,15 +194,41 @@ describe('a {...} line wherever it is', () => {
   };
   for (const [kind, block] of Object.entries(blocks)) {
     for (const [where, head] of Object.entries(above)) {
-      // A paragraph right under the line would take it in as text, so it stands apart.
-      const gap = kind === 'paragraph' ? '\n\n' : '\n';
-      const source = `${head}{lang=fr}${gap}${block}\n\nBelow it.\n`;
+      const source = `${head}{lang=fr}\n${block}\n\nBelow it.\n`;
       test(`${kind}, the line ${where}`, () => {
         for (const word of ['Titre', 'Below', ...(where.startsWith('after a') && source.includes('Above') ? ['Above'] : [])]) {
           assert.equal(after(source, (e) => e.type(word, 1, 'x')), source.replace(word, `${word[0]}x${word.slice(1)}`), word);
         }
       });
     }
+  }
+});
+
+describe('the block below a {...} line', () => {
+  /** The language each top-level block is shown in. */
+  const shown = (h) => {
+    const out = [];
+    h.view.state.doc.forEach((_node, pos) => out.push(h.view.nodeDOM(pos).getAttribute('lang')));
+    return out;
+  };
+  for (const [kind, block] of Object.entries({
+    heading: '## Titre',
+    list: '- Titre',
+    table: '| Titre |\n| --- |',
+    quote: '> Titre',
+    fence: '```\nTitre\n```',
+    paragraph: 'Titre',
+  })) {
+    test(`a ${kind} shows the language of the line, until the line is deleted`, () => {
+      const h = open(`{lang=fr}\n${block}\n\nBelow.`);
+      try {
+        assert.deepEqual(shown(h), [null, 'fr', null]);
+        h.view.dispatch(h.view.state.tr.delete(0, h.view.state.doc.child(0).nodeSize));
+        assert.deepEqual(shown(h), [null, null]);
+      } finally {
+        h.destroy();
+      }
+    });
   }
 });
 
@@ -256,5 +292,51 @@ test('an outside change that takes away the caret’s text does not select the l
     } finally {
       h.destroy();
     }
+  }
+});
+
+describe('a {...} line with a definition beside it', () => {
+  const shown = (source) => {
+    const h = open(source);
+    try {
+      return h.view.dom.querySelectorAll('[lang="ar"]').length > 0;
+    } finally {
+      h.destroy();
+    }
+  };
+  // the renderer, which follows R-L1-18, is the reference
+  const rendered = (source) => new MarkdownIt({ html: true }).use(fwmd).render(source).includes('lang="ar"');
+  const sources = [
+    '{lang=ar}\n\n[d]: http://a.example\n\nfin [d]',
+    '{lang=ar}\n[d]: http://a.example\n\nfin [d]',
+    '{lang=ar}\n\n[^d]: note\n\nfin',
+    '[d]: http://a.example\n{lang=ar}\n\nfin [d]',
+    '{lang=ar}\n\n<!-- c -->\n\nfin',
+    '{lang=ar}\n[d]: http://a.example\nfin [d]',
+    '[^d]: note\n{lang=ar}\n\nfin',
+    '{lang=ar}\n\nfin\n\n[d]: http://a.example',
+    '> {lang=ar}\n>\n> [d]: http://a.example\n>\n> fin [d]',
+  ];
+  for (const source of sources) {
+    test(JSON.stringify(source), () => assert.equal(shown(source), rendered(source)));
+  }
+});
+
+describe('deleting a {...} line between a list and an indented line', () => {
+  for (const [name, source, expected] of [
+    ['another line', '- a\n\n{lang=fr}\n\n  {lang=it}\n\n- next\n', '- a\n\n{lang=it}\n\n- next\n'],
+    ['a paragraph', '- a\n\n{lang=fr}\n\n  b\n', '- a\n\nb\n'],
+  ]) {
+    test(`keeps ${name} out of the list`, () => {
+      const out = after(source, (e) => {
+        const { view } = e.h;
+        let at = -1;
+        view.state.doc.forEach((node, pos) => {
+          if (at < 0 && node.type.name === 'attr_line') at = pos;
+        });
+        view.dispatch(view.state.tr.delete(at, at + 1));
+      });
+      assert.equal(out, expected);
+    });
   }
 });

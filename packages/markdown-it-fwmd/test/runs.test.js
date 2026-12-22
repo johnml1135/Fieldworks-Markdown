@@ -18,12 +18,12 @@ const whole = (src, fwmdOn = true, extra = {}) =>
   readBlock(src, { context: readContext(src, { fwmd: fwmdOn }), offset: 0, ...extra });
 const texts = (result) => result.runs.map((r) => r.text);
 
-// #73 part B: the renderer does not read these fixtures as Pandoc does yet, so they have no expected runs. When
-// one starts to pass, the conformance suite fails until fixtures/status.yaml says so, and then the test below
-// fails until the fixture has its expected-runs.json.
-const awaiting73 = new Set(
+// #74: the renderer has no footnotes, so fixtures that need them have no expected runs. When one starts to pass, the
+// conformance suite fails until fixtures/status.yaml says so, and then the test below fails until the fixture has
+// its expected-runs.json.
+const noFootnotes = new Set(
   [...fs.readFileSync(path.join(fixtures, 'status.yaml'), 'utf8')
-    .matchAll(/^(\S+):\r?\n(?:  .*\r?\n)*?  markdown-it-fwmd: xfail # #73 part B/gm)].map((m) => m[1]),
+    .matchAll(/^(\S+):\r?\n(?:  .*\r?\n)*?  markdown-it-fwmd: xfail # footnotes, #74/gm)].map((m) => m[1]),
 );
 
 // Every map covers its text, a literal stretch is the source itself, and positions only go forward.
@@ -60,7 +60,7 @@ const variants = (src) => {
 for (const id of ids) {
   test(`fixture ${id}: expected runs`, () => {
     const src = read(id, 'input.md');
-    if (awaiting73.has(id)) assert.ok(!fs.existsSync(path.join(fixtures, id, 'expected-runs.json')), `${id} is listed for #73`);
+    if (noFootnotes.has(id)) assert.ok(!fs.existsSync(path.join(fixtures, id, 'expected-runs.json')), `${id} is listed for #74`);
     else assert.deepStrictEqual(whole(src).runs, JSON.parse(read(id, 'expected-runs.json')));
     for (const [name, text] of Object.entries(variants(src))) sound(text, whole(text), `${id} ${name}`);
     for (const [name, text] of Object.entries(variants(src))) {
@@ -122,8 +122,8 @@ test('words join through formatting and links, and not across code, HTML, pictur
 test('languages: spans, divs, .v and .a, attributes on any element, and lang="" for none', () => {
   const src = '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n::: {.v}\nb [c]{.a} [d]{lang=""} *e*{lang=fr} *f*{.a}\n:::\n\n- g {lang=de}\n\n## h {lang=es}\n';
   assert.deepStrictEqual(whole(src).runs.map((r) => [r.text, r.lang]), [
-    ['b ', 'seh'], ['c', 'en'], [' ', 'seh'], ['d', undefined], [' ', 'seh'], ['e', 'fr'], [' f', 'seh'],
-    ['g', 'de'], ['h', 'es'],
+    ['b ', 'seh'], ['c', 'en'], [' ', 'seh'], ['d', undefined], [' ', 'seh'], ['e', 'fr'], [' ', 'seh'], ['f', 'en'],
+    ['g', undefined], [' ', 'de'], ['h', 'es'],
   ]);
 });
 
@@ -281,15 +281,16 @@ test('advanceDivs: only the start of the file has front matter, whatever a later
   assert.strictEqual(whole(src).runs.find((x) => x.text === 'in the div').lang, 'ar');
 });
 
-// The README forbids this cut: see #73.
-test('a `{...}` line inside a ::: div gives the whole div its attributes, so no cut there', () => {
-  const [first, second] = ['::: note\nword\n\n', 'more\n{lang=fr}\n'];
+test('a `{...}` line stays with the block below, so a cut may follow it inside a ::: div or a list', () => {
   const context = readContext('', { fwmd: true });
-  const langs = (result) => result.runs.map((x) => [x.text.split('\n')[0], x.lang]);
-  assert.deepStrictEqual(langs(whole(first + second)), [['word', 'fr'], ['more', 'fr']]);
-  const state = advanceDivs(first, { context, offset: 0 });
-  const cut = [first, second].map((piece, i) => readBlock(piece, { context, offset: i ? first.length : 0, ...(i ? state : {}) }));
-  assert.deepStrictEqual(cut.flatMap(langs), [['word', undefined], ['more', undefined]]);
+  for (const [first, second] of [['::: note\nword\n\n', 'more\n{lang=fr}\n'], ['- word\n\n', '{lang=fr}\nmore\n']]) {
+    const state = advanceDivs(first, { context, offset: 0 });
+    const cut = [first, second].map((piece, i) => readBlock(piece, { context, offset: i ? first.length : 0, ...(i ? state : {}) }));
+    assert.deepStrictEqual(
+      cut.flatMap((r) => r.runs.map((x) => [x.text.trim(), x.lang])),
+      whole(first + second).runs.map((x) => [x.text.trim(), x.lang]),
+    );
+  }
 });
 
 test('readDefinitions takes the fence a piece starts in', () => {
@@ -378,6 +379,9 @@ function document(seed) {
     () => r.pick([':::', ':::', '::::', ':::::']),
     () => `> ::: {lang=seh}\n> ${word()}`,
     () => `::: {lang=seh}\n${word()} ${line()}\n:::`,
+    () => r.pick(['{lang=ar}', '{.v}', '{lang=fr}{.x}', '{#i lang=""}']),
+    () => `> ${r.pick(['{lang=de}', '{.a}'])}\n> ${word()}\n> {lang=es}`,
+    () => `- ${word()}\n\n  {lang=ar}\n\n- ${word()} ${line()}`,
   ])();
   const blocks = Array.from({ length: 4 + r(14) }, block);
   const front = r.pick(['---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n', '---\nvernacular: seh\n---\n', '']);
@@ -396,9 +400,17 @@ function document(seed) {
   const src = bom + eol(front + body + '\n');
   // where a block starts after a blank line, at column 0, and not at a list item that may go on an earlier list
   const item = /^(?:[-*+]|\d+\.) /m;
-  const cuts = starts.filter((at) => !/^[ \t{]/.test(body.slice(at)))
+  const cuts = starts.filter((at) => !/^[ \t]/.test(body.slice(at)) && !marksWhatFollows(body.slice(0, at)))
     .filter((at) => !(item.exec(body.slice(at))?.index === 0 && item.test(body.slice(0, at)))).map((at) => (bom + eol(front + body.slice(0, at))).length);
   return { src, cuts, r };
+}
+
+// Whether `before` ends in a `{...}` line that still waits for its block: nothing after it but blank lines, the
+// quote's `>` and the closers of divs.
+function marksWhatFollows(before) {
+  const lines = before.split(/\r\n|\n|\r/).map((l) => l.replace(/^[ \t>]+/, '').trim());
+  const last = lines.reverse().find((l) => l && !/^:{3,}$/.test(l));
+  return !!last && /^(?:\{[^{}]*\})+$/.test(last);
 }
 
 // The CJK letters of rendered HTML with the language the nearest lang attribute gives each, code and pre left out.
@@ -495,7 +507,8 @@ test('random documents: pieces give the runs and diagnostics of the whole', () =
 test('fixtures: pieces cut at blank lines give the runs of the whole', () => {
   for (const id of ids) {
     for (const [name, src] of Object.entries(variants(read(id, 'input.md')))) {
-      const cuts = [...src.matchAll(/(?:\r\n\r\n|\n\n|\r\r)(?=[^ \t{\r\n])/g)].map((m) => m.index + m[0].length);
+      const cuts = [...src.matchAll(/(?:\r\n\r\n|\n\n|\r\r)(?=[^ \t\r\n])/g)].map((m) => m.index + m[0].length)
+        .filter((at) => !marksWhatFollows(src.slice(0, at)));
       const context = readContext(src, { fwmd: true });
       const after = cuts.filter((c) => c > context.bodyStart && !insideComment(src, c));
       assert.deepStrictEqual(inPieces(src, after, () => true).runs, whole(src).runs, `${id} ${name}`);
@@ -518,3 +531,18 @@ test('the runs entry has no Node or DOM dependency and bundles for a browser', (
     assert.ok(seen.size > 5);
   }
 });
+
+// The README's rule for where a document may be cut: these two cuts lose the language of the line.
+for (const [name, before] of [
+  ['behind a list marker', '- {lang=fr}\n\n'],
+  ['behind a link definition in a div', '::: note\n{lang=fr}\n\n[r]: /u\n:::\n\n'],
+]) {
+  test(`a {...} line ${name}: the piece must keep it with the paragraph`, () => {
+    const src = `x\n\n${before}para\n`;
+    const context = readContext(src, { fwmd: true });
+    const from = (at) => readBlock(src.slice(at), { context, offset: at }).runs.find((r) => r.text === 'para').lang;
+    assert.strictEqual(from(0), 'fr');
+    assert.strictEqual(from(src.indexOf(before)), 'fr');
+    assert.notStrictEqual(from(src.indexOf('para')), 'fr');
+  });
+}

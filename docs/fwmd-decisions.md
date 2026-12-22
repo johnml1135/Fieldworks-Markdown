@@ -52,7 +52,7 @@ Linguistic analysis written in Markdown as a first-class citizen: text in any mi
 11. MyST is the long game: a MEP for `lang`/`dir` and Pandoc-style attributes. Progress is tracked as mystmd's pass rate on the shared fixtures.
 12. Minimal plugins (owner): only TWO pieces of rendering code that FWMD owns:
     - `fwmd.lua`, one Pandoc Lua filter that renders and checks;
-    - `markdown-it-fwmd`, one markdown-it plugin (TypeScript) on top of the existing markdown-it-attrs + markdown-it-bracketed-spans.
+    - `markdown-it-fwmd`, one markdown-it plugin (TypeScript) on top of the existing markdown-it-attrs + markdown-it-bracketed-spans. (markdown-it-attrs was later replaced by `src/attrs.ts`, issue #73.)
     Everything else must argue for its existence. Python is used only for the test runner.
     Dropped: Rust core, mystmd plugins, executable plugins, Pandoc JSON filters, pandoc-ling as a dependency, a separate fenced-divs plugin (markdown-it-fwmd parses `:::{...}` itself, or we PR upstream).
 13. One set of test cases (data) runs against every implementation through a pytest runner. Pandoc `commonmark_x` is the syntax reference; expected FWMD semantics come from FieldWorks/Motif.

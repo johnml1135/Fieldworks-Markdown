@@ -1,7 +1,6 @@
-// markdown-it-fwmd: FieldWorks Markdown on top of markdown-it-attrs and
-// markdown-it-bracketed-spans. Same output as filters/fwmd.lua; rules in spec/fwmd.md.
+// markdown-it-fwmd: FieldWorks Markdown on top of markdown-it-bracketed-spans and the attribute rules of
+// attrs.ts. Same output as filters/fwmd.lua; rules in spec/fwmd.md.
 import type MarkdownIt from 'markdown-it';
-import attrs from 'markdown-it-attrs';
 import bracketedSpans from 'markdown-it-bracketed-spans';
 import { Meta, splitFrontMatter, stripBom } from './yaml.js';
 type StateBlock = MarkdownIt.StateBlock;
@@ -10,7 +9,8 @@ type StateCore = MarkdownIt.StateCore;
 type Token = ReturnType<MarkdownIt['parse']>[number];
 import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
 import { WsProps, resolveWs, wsEntries } from './ws.js';
-import { validAttrBody } from './locate.js';
+import { attrBlocks, blockAt } from './locate.js';
+import { applyAttrLines, attrSyntax } from './attrs.js';
 
 export interface Ctx {
   vernacular?: string;
@@ -63,16 +63,10 @@ export function tierTag(ctx: Ctx, t: Tier): string | undefined {
 }
 
 // kind 'top' is a numbered example (label "1"); 'member' is a lettered member of an .example group (label "a").
-function glossHtml(ctx: Ctx, g: Gloss, id: string | null, label: string, kind: 'top' | 'member', ext = ''): string {
+function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ext: string): string {
   const out: string[] = [];
-  const idAttr = (id ? ` id="${esc(id)}"` : '') + ext;
-  if (kind === 'member') {
-    out.push(`<div class="example-member"${idAttr}>`);
-    out.push(`<span class="example-letter">${label}.</span>`);
-  } else {
-    out.push(`<div class="example"${idAttr}>`);
-    out.push(`<span class="example-number">(${label})</span>`);
-  }
+  out.push(`<div${ext}>`);
+  out.push(kind === 'member' ? `<span class="example-letter">${label}.</span>` : `<span class="example-number">(${label})</span>`);
   out.push('<table class="gloss">');
   let ncols = 0;
   if (g.mbwords) for (const w of g.mbwords) ncols += Math.max(w.length, 1);
@@ -103,20 +97,6 @@ function glossHtml(ctx: Ctx, g: Gloss, id: string | null, label: string, kind: '
 
 const OPEN = /^(:{3,})\s*(?:\{(.*)\}|([^\s{}:][^\s{}]*))\s*$/;
 const CLOSE = /^:{3,}\s*$/;
-
-function parseAttrBody(body: string): [string, string][] {
-  const out: [string, string][] = [];
-  const classes: string[] = [];
-  const re = /(?:#([^\s}]+))|(?:\.([^\s}]+))|(?:([^\s=}]+)=(?:"([^"]*)"|(\S+)))/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(body))) {
-    if (m[1]) out.push(['id', m[1]]);
-    else if (m[2]) classes.push(m[2]);
-    else out.push([m[3], m[4] !== undefined ? m[4] : m[5]]);
-  }
-  if (classes.length) out.unshift(['class', classes.join(' ')]);
-  return out;
-}
 
 function lineText(state: StateBlock, line: number): string {
   return state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
@@ -277,8 +257,12 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
   const { end, closed } = divEnd(state, startLine, endLine, m[1].length);
   const open = state.push('div_open', 'div', 1);
   open.block = true;
-  const attrsList = m[2] !== undefined ? parseAttrBody(m[2]) : [['class', m[3]] as [string, string]];
-  for (const [k, v] of attrsList) open.attrSet(k, v);
+  const text = lineText(state, startLine);
+  const attrsList = m[2] !== undefined ? attrBlocks(text, text.indexOf('{'))?.pairs || [] : [['class', m[3]] as [string, string]];
+  for (const [k, v] of attrsList) {
+    if (k === 'class') open.attrJoin(k, v);
+    else open.attrSet(k, v);
+  }
   open.meta = { fence: m[1].length, closed } satisfies DivMeta; // runs.ts: which divs are still open
   const oldParent = state.parentType;
   const oldLine = state.lineMax;
@@ -386,15 +370,26 @@ export function resolveToken(ctx: Ctx, tok: Token): void {
   }
 }
 
-// Extension attributes of a gloss fence (all but id and class) as data-* HTML attributes, sorted by name.
-function extAttrs(t: Token): string {
-  return (t.attrs || [])
+// The attributes of a gloss fence, or of lines above it, other than id: its classes besides gloss, lang, dir and
+// style as they are, and the others as data-* HTML attributes, sorted by name.
+const GLOSS_AS_WRITTEN = /^(?:lang|dir|style|data-.*|aria-.*)$/;
+function extAttrs(t: Token, kind: string, id: string | null): string {
+  const classes = [kind, ...(t.attrGet('class') || '').split(/\s+/).filter((c) => c && c !== 'gloss')];
+  return ` class="${esc(classes.join(' '))}"` + (id ? ` id="${esc(id)}"` : '') + (t.attrs || [])
     .filter((a) => a[0] !== 'id' && a[0] !== 'class')
-    .map((a): [string, string] => [a[0].startsWith('data-') || a[0].startsWith('aria-') ? a[0] : 'data-' + a[0], a[1]])
+    .map((a): [string, string] => [GLOSS_AS_WRITTEN.test(a[0]) ? a[0] : 'data-' + a[0], a[1]])
     .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
-    .map(([k, v]) => ` ${k}="${esc(v)}"`)
+    .map(([k, v]) => ` ${esc(k)}="${esc(v)}"`)
     .join('');
 }
+
+// The blocks that lines above can mark whose lang, dir and font are resolved; on a heading, table or code block
+// they are kept as written.
+const RESOLVED = new Set(['paragraph_open', 'bullet_list_open', 'ordered_list_open', 'blockquote_open', 'hr']);
+
+/** Whether resolveToken applies to a block token: a div, or a block that a line above marks. */
+export const resolvable = (t: Token): boolean =>
+  t.type === 'div_open' || (RESOLVED.has(t.type) && !!(t.meta as { fwmdLines?: unknown } | null)?.fwmdLines);
 
 const hasClass = (t: Token, c: string) => (t.attrGet('class') || '').split(/\s+/).includes(c);
 const isGloss = (t: Token) => t.type === 'fence' && hasClass(t, 'gloss');
@@ -414,7 +409,8 @@ interface Slot { gloss: Gloss | null; label?: string; letter?: string; member: b
 function fwmdCore(state: StateCore): void {
   const env = state.env as { fwmd?: Ctx };
   const ctx = env.fwmd || { ws: {}, offset: 0 };
-  const tokens = state.tokens;
+  applyAttrLines(state.tokens);
+  const tokens = state.tokens.filter((t) => t.type !== 'fwmd_attr_line' && t.type !== 'fwmd_refdef');
   const numbers: { [id: string]: string } = {};
   const slots = new Map<Token, Slot>();
   const groups = new Map<Token, string>();
@@ -468,19 +464,20 @@ function fwmdCore(state: StateCore): void {
     const slot = slots.get(t);
     if (slot) {
       const id = t.attrGet('id');
-      const ext = extAttrs(t);
+      resolveToken(ctx, t);
+      const ext = extAttrs(t, !slot.gloss ? 'gloss-invalid' : slot.member ? 'example-member' : 'example', id);
       t.type = 'html_block';
       t.tag = '';
       t.attrs = null;
       t.info = '';
       t.content = slot.gloss
-        ? glossHtml(ctx, slot.gloss, id, slot.member ? slot.letter! : slot.label!, slot.member ? 'member' : 'top', ext) + '\n'
-        : `<pre class="gloss-invalid"${id ? ` id="${esc(id)}"` : ''}${ext}><code>${esc(bodyOf(t))}</code></pre>\n`;
+        ? glossHtml(ctx, slot.gloss, slot.member ? slot.letter! : slot.label!, slot.member ? 'member' : 'top', ext) + '\n'
+        : `<pre${ext}><code>${esc(bodyOf(t))}</code></pre>\n`;
       continue;
     }
+    if (resolvable(t)) resolveToken(ctx, t);
+    if (t.block && t.type !== 'inline') dataPrefix(t);
     if (t.type === 'div_open') {
-      resolveToken(ctx, t);
-      dataPrefix(t);
       const num = groups.get(t);
       if (num) {
         const head = new state.Token('html_block', '', 0);
@@ -521,11 +518,17 @@ function frontMatterRule(state: StateCore): void {
 
 // Pandoc reads `]{...}` and `){...}` as attributes only when the body is well formed: tokens of
 // `#id`, `.class` or `key=value` (value non-empty, bare or quoted). Otherwise the text stays literal.
-// markdown-it-attrs is more lenient (bare keys, empty values), so a malformed block is hidden from it
+// The bracketed span rule takes any braces after `]` or `)`, so a malformed block is hidden from it
 // by swapping its `{` for a private-use character of the same length, which is swapped back afterwards.
 const HIDDEN = '\uE000';
 function hideMalformedAttrs(state: StateCore): void {
-  state.src = state.src.replace(/([\])])\{([^}\n]*)\}/g, (m, c, body) => (validAttrBody(body) ? m : c + HIDDEN + body + '}'));
+  let close = -1; // the next `}`, kept so that many `{` cost one search
+  state.src = state.src.replace(/([\])])\{/g, (m: string, c: string, at: number, src: string) => {
+    if (close >= 0 && close < at) close = -1;
+    if (close < 0) close = src.indexOf('}', at);
+    if (close < 0) close = src.length;
+    return close === src.length || blockAt(src, at + 1) ? m : c + HIDDEN;
+  });
 }
 function restoreHidden(state: StateCore): void {
   const fix = (t: Token) => {
@@ -537,12 +540,13 @@ function restoreHidden(state: StateCore): void {
 
 /** The FWMD syntax (attrs, spans, divs, front matter) without the rendering rule. check() uses this alone. */
 export function fwmdSyntax(md: MarkdownIt): void {
-  md.use(attrs).use(bracketedSpans);
+  md.use(bracketedSpans);
+  attrSyntax(md);
   md.block.ruler.before('fence', 'fwmd_div', divRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
   md.block.ruler.before('paragraph', 'fwmd_hidden_openers', hiddenOpenersRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
   md.core.ruler.before('normalize', 'fwmd_front_matter', frontMatterRule);
   md.core.ruler.before('block', 'fwmd_hide_malformed', hideMalformedAttrs);
-  md.core.ruler.after('curly_attributes', 'fwmd_restore', restoreHidden);
+  md.core.ruler.after('fwmd_attrs', 'fwmd_restore', restoreHidden);
 }
 
 export default function fwmd(md: MarkdownIt): void {

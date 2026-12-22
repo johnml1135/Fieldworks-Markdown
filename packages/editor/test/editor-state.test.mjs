@@ -1432,7 +1432,7 @@ test('attrs & lines edge cases: quoting/escaping, duplicates, mixed EOLs, empty 
   assert.equal(attrDoc.ok, true);
   if (attrDoc.ok) {
     const mark = attrDoc.doc.child(0).firstChild.marks[0];
-    assert.deepEqual(mark.attrs.classes, ['foo', 'foo']);
+    assert.deepEqual(mark.attrs.classes, ['foo']);
     assert.deepEqual(mark.attrs.extraAttrs, [
       ['data-x', 'a b'],
       ['data-y', 'd'],

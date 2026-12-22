@@ -94,7 +94,6 @@
   "license": "MIT",
   "dependencies": {
     "@types/markdown-it": "^14.1.2",
-    "markdown-it-attrs": "^5.0.1",
     "markdown-it-bracketed-spans": "^1.0.3"
   },
   "devDependencies": {

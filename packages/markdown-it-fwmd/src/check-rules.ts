@@ -1,7 +1,8 @@
 // The rules of check(), shared with runs.ts, which applies them to a piece of a document. Not in the package's exports.
 import MarkdownIt from 'markdown-it';
 import type { Diagnostic } from './check.js';
-import { Ctx } from './plugin.js';
+import { Ctx, resolvable } from './plugin.js';
+import type { LineMarks } from './attrs.js';
 import { Where, parseGloss, validTag } from './gloss.js';
 import { parseKeyboard, scanKeyboards } from './ws.js';
 import { Block, Region, blockAt, scanInline } from './locate.js';
@@ -138,13 +139,15 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
 
   // pass 2: spans, divs and links in document order
 
-  // The attribute block of an element, as a source position finder (spans, divs). `block` is undefined when
-  // the block cannot be found; every finder then returns undefined and the diagnostic has no column.
+  // The attribute block of an element, as a source position finder. `block` is undefined when the block cannot
+  // be found; every finder then returns undefined and the diagnostic has no column. A finder takes offsets in
+  // `region`, or, without one, a line and column as `line * LINE + column`.
   interface Located { block?: Block; region?: Region }
+  const LINE = 2 ** 24;
   const mk = (loc: Located) => ({
     at: (a: number, b: number): At | undefined => {
-      if (!loc.region) return undefined;
-      const p = loc.region.at(a);
+      if (!loc.block && !loc.region) return undefined;
+      const p = loc.region ? loc.region.at(a) : { line: Math.floor(a / LINE), col: a % LINE };
       return { line: p.line, col: p.col, end: p.col + (b - a) };
     },
     cls: (name: string) => loc.block?.toks.find((x) => x.kind === 'class' && x.name === name),
@@ -203,9 +206,41 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
     return { region, block: { open: start, close: start + w[1].length, toks: [{ kind: 'class', start, end: start + w[1].length, name: w[1] }] } };
   };
 
+  // The blocks of an element that lines above mark: its own (`own`, on `line`), then those of the lines, the
+  // nearest first. The first that names a role is the one a "duplicate" diagnostic points at.
+  const marked = (t: Token, line: number, own: Located): Located => {
+    const ranges = (t.meta as Partial<LineMarks> | null)?.fwmdLines;
+    if (!ranges) return own;
+    const found: Block[] = [];
+    const add = (n: number, b: Block) => {
+      const move = (i: number) => n * LINE + i;
+      const toks = b.toks.map((k) => ({
+        ...k, start: move(k.start), end: move(k.end),
+        ...(k.vStart === undefined ? {} : { vStart: move(k.vStart), vEnd: move(k.vEnd!) }),
+      }));
+      found.push({ open: move(b.open), close: move(b.close), toks });
+    };
+    if (own.block && own.region) add(line, { ...own.block });
+    for (let r = ranges.length - 1; r >= 0; r--) {
+      for (let n = ctx.offset + ranges[r][1]; n > ctx.offset + ranges[r][0]; n--) {
+        const text = srcLines[n - 1];
+        for (let b = text === undefined ? undefined : blockAt(text, text.indexOf('{')); b; b = blockAt(text, b.close)) add(n, b);
+      }
+    }
+    if (!found.length) return {};
+    const main = found.find((b) => b.toks.some((k) => k.kind === 'class' && (k.name === 'v' || k.name === 'a'))) || found[0];
+    return { block: { open: main.open, close: main.close, toks: found.flatMap((b) => b.toks) } };
+  };
+
+  const fenceLoc = (t: Token): Located => {
+    const text = srcLines[lineOf(t) - 1];
+    const open = text === undefined ? -1 : text.indexOf('{');
+    return open < 0 ? {} : { region: new Region(srcLines, lineOf(t) - 1, lineOf(t)), block: blockAt(text, open) };
+  };
+
   // Spans and links of a paragraph are matched to its source text by order. A table row is one region for
   // all its cells, so the counters live with the region.
-  const scans = new Map<string, { region: Region; spans: ReturnType<typeof scanInline>['spans']; links: ReturnType<typeof scanInline>['links']; images: ReturnType<typeof scanInline>['images']; s: number; l: number; im: number }>();
+  const scans = new Map<string, ReturnType<typeof scanInline> & { region: Region; s: number; l: number; im: number }>();
   const scanOf = (first: number, end: number) => {
     const key = first + ':' + end;
     let sc = scans.get(key);
@@ -224,7 +259,8 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
       blockStart = lineOf(t);
       blockMap = [ctx.offset + t.map[0], ctx.offset + t.map[1]];
     }
-    if (t.type === 'div_open') resolve(t, lineOf(t), divLoc(t));
+    if (resolvable(t)) resolve(t, lineOf(t), marked(t, lineOf(t), t.type === 'div_open' ? divLoc(t) : {}));
+    else if (isGloss(t)) resolve(t, lineOf(t), marked(t, lineOf(t), fenceLoc(t)));
     if (t.type !== 'inline' || !t.children) continue;
     const ch = t.children;
     let line = t.map ? lineOf(t) : blockStart;
@@ -234,8 +270,15 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
       const c = ch[i];
       if (c.type === 'softbreak' || c.type === 'hardbreak') line++;
       else if (c.type === 'span_open') {
-        // spans are matched in order of their `[`, which is the order of their span_open tokens
-        const e = sc.spans[sc.s++];
+        // Bracketed spans are matched in order of their `[`, which is the order of their span_open tokens; a span
+        // around a word, a space or emphasis by the text of its block.
+        const raw: string | undefined = c.meta?.fwmdBlock;
+        let e: { block: Block } | undefined;
+        if (raw === undefined) e = sc.spans[sc.s++];
+        else {
+          const k = sc.loose.findIndex((b) => raw === sc.region.text.slice(b.open, b.open + raw.length));
+          if (k >= 0) e = { block: sc.loose.splice(k, 1)[0] };
+        }
         const loc: Located = e ? { block: e.block, region: sc.region } : {};
         resolve(c, line, loc);
       } else if (c.type === 'image') {

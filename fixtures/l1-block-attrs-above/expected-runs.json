@@ -1,0 +1,16 @@
+[
+  {"text":"paragraphe sans ligne vide","from":17,"to":43,"map":[[0,17,26,26]],"kind":"prose","group":17,"lang":"fr"},
+  {"text":"paragraphe avec ligne vide","from":56,"to":82,"map":[[0,56,26,26]],"kind":"prose","group":56,"lang":"fr"},
+  {"text":"un","from":96,"to":98,"map":[[0,96,2,2]],"kind":"prose","group":96,"lang":"fr"},
+  {"text":"deux","from":101,"to":105,"map":[[0,101,4,4]],"kind":"prose","group":101,"lang":"fr"},
+  {"text":"trois","from":121,"to":126,"map":[[0,121,5,5]],"kind":"prose","group":121,"lang":"fr"},
+  {"text":"quatre","from":130,"to":136,"map":[[0,130,6,6]],"kind":"prose","group":130,"lang":"fr"},
+  {"text":"citation","from":150,"to":158,"map":[[0,150,8,8]],"kind":"prose","group":150,"lang":"fr"},
+  {"text":"titre","from":226,"to":231,"map":[[0,226,5,5]],"kind":"prose","group":226,"lang":"fr"},
+  {"text":"mot","from":245,"to":248,"map":[[0,245,3,3]],"kind":"prose","group":245,"lang":"fr"},
+  {"text":"un","from":261,"to":263,"map":[[0,261,2,2]],"kind":"prose","group":261,"lang":"fr"},
+  {"text":"dans une div","from":316,"to":328,"map":[[0,316,12,12]],"kind":"prose","group":316,"lang":"fr"},
+  {"text":"dans la div","from":359,"to":370,"map":[[0,359,11,11]],"kind":"prose","group":359,"lang":"fr"},
+  {"text":"dans la citation","from":391,"to":407,"map":[[0,391,16,16]],"kind":"prose","group":391,"lang":"fr"},
+  {"text":"dans le point","from":424,"to":437,"map":[[0,424,13,13]],"kind":"prose","group":424,"lang":"es"}
+]

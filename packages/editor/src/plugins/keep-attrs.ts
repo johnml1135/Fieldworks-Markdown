@@ -3,6 +3,8 @@
  * four cases: text that moved keeps its language; a list item or cell that is taken apart leaves
  * its attributes on the block that held its text; an id that was copied stays on one part; and
  * removing bold (or italic, strikethrough, code, a link) leaves its attributes on a span.
+ * A list, table or rule that arrives with attributes, as from the clipboard, gets them on a `{...}` line
+ * above it, which is where the file says them.
  */
 import { Fragment, Slice, type Mark, type Node as PmNode } from 'prosemirror-model';
 import { isHistoryTransaction } from 'prosemirror-history';
@@ -15,9 +17,11 @@ import {
   languageOf,
   mergeElementAttrs,
   pickElementAttrs,
+  formatAttrBlock,
 } from '../attrs.js';
 import { SourceStep } from '../history-source.js';
 import { APPLY_EDITS_META } from '../meta.js';
+import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */
@@ -26,6 +30,7 @@ export const attrsChangedOnPurpose = 'fwmd-attrs-on-purpose';
 const NONE: ElementAttrs = elementAttrs([]);
 const CARRIED_MARKS = new Set(['em', 'strong', 'strike', 'code', 'link']);
 const HOLDERS = /^(list_item|table_cell|table_header)$/;
+const LINED = /^(bullet_list|ordered_list|table|horizontal_rule)$/;
 
 const same = (a: ElementAttrs, b: ElementAttrs): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -379,10 +384,26 @@ function keepMarkAttrs(trs: readonly Transaction[], tr: Transaction): void {
   }
 }
 
+/** Moves the attributes of each list, table and rule among `nodes` to a `{...}` line above it. */
+function linesAbove(tr: Transaction, nodes: Map<number, PmNode>): void {
+  const found = [...nodes].filter(([, node]) => LINED.test(node.type.name) && hasElementAttrs(pickElementAttrs(node.attrs)));
+  // From the end, so the positions before stay good.
+  for (const [pos, node] of found.sort((a, b) => b[0] - a[0])) {
+    const raw = formatAttrBlock(pickElementAttrs(node.attrs));
+    setAttrs(tr, pos, NONE);
+    tr.insert(pos, fwmdSchema.nodes.attr_line.create({ raw }));
+  }
+}
+
 /** A pasted copy does not take an id the document keeps outside `replaced`. */
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function withoutTakenIds(slice: Slice, state: EditorState, replaced: { from: number; to: number }): Slice {
+  // a `{...}` that marks only a space holds its id in the text of it
+  const spaceId = (node: PmNode): string | null =>
+    node.type.name === 'attr_space' ? (lineAttrs(String(node.attrs.raw).trim())?.id ?? null) : null;
   const idsOf = (node: PmNode): string[] =>
-    [node, ...node.marks].flatMap((x) => (x.attrs.id ? [String(x.attrs.id)] : []));
+    [...[node, ...node.marks].flatMap((x) => (x.attrs.id ? [String(x.attrs.id)] : [])), ...[spaceId(node) ?? []].flat()];
   let any = false;
   slice.content.descendants((node) => {
     any ||= idsOf(node).length > 0;
@@ -400,7 +421,9 @@ function withoutTakenIds(slice: Slice, state: EditorState, replaced: { from: num
     if (node.isText) return node.mark(marks);
     const children: PmNode[] = [];
     node.forEach((child) => children.push(clean(child)));
-    const attrs = taken.has(node.attrs.id) ? { ...node.attrs, id: null } : node.attrs;
+    const id = spaceId(node);
+    let attrs = taken.has(node.attrs.id) ? { ...node.attrs, id: null } : node.attrs;
+    if (id && taken.has(id)) attrs = { raw: String(node.attrs.raw).replace(new RegExp(`(#|\\bid="?)${escapeRegExp(id)}"? ?`), '') };
     return node.type.create(attrs, children, marks);
   };
   const content: PmNode[] = [];
@@ -470,8 +493,11 @@ export function keepAttrsPlugin(): Plugin {
       const reload = trs.some((t) =>
         t.steps.some((s, i) => s instanceof ReplaceStep && s.from === 0 && s.to === t.docs[i].content.size),
       );
-      if (reload) return null;
       const tr = after.tr;
+      if (reload) {
+        linesAbove(tr, touched(tr.doc, [[0, tr.doc.content.size]]));
+        return tr.docChanged ? tr : null;
+      }
       const { moved, split } = changedRanges(trs);
       if (moved.now.length > 0) {
         keepMovedText(trs, before, tr, moved.old);
@@ -479,6 +505,7 @@ export function keepAttrsPlugin(): Plugin {
       }
       keepMarkAttrs(trs, tr);
       if (split.now.length > 0) dropCopiedIds(before.doc, tr, split);
+      if (moved.now.length > 0) linesAbove(tr, touched(tr.doc, moved.now));
       return tr.docChanged ? tr : null;
     },
     props: {

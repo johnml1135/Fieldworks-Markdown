@@ -18,22 +18,11 @@ export function rng(seed) {
   return { next, int, pick };
 }
 
-/**
- * #73 part B: fixtures of the attribute-line rule (spec R-L1-18 to R-L1-25) that the editor does not follow yet,
- * left out of the edit tests. content.test.mjs fails when one of them starts to pass.
- */
-export const AWAITING_73 = {
-  /** Typing in some block changes other text. */
-  edit: ['above', 'between', 'between-items', 'roles'].map((n) => `fixtures/l1-block-attrs-${n}/input.md`),
-  /** `text {lang=fr}` is read as the paragraph's language, and runs of edits then lose it. */
-  endForm: 'fixtures/l1-block-attrs-end-space/input.md',
-};
-
-/** The repository's own Markdown files, without those awaiting #73. */
+/** The repository's own Markdown files. */
 export function repoMarkdown() {
   return execFileSync('git', ['-C', root, 'ls-files', '*.md'], { encoding: 'utf8' })
     .split('\n')
-    .filter((name) => name && !AWAITING_73.edit.includes(name) && name !== AWAITING_73.endForm)
+    .filter((name) => name)
     .map(readRepoFile);
 }
 
@@ -70,6 +59,15 @@ const BLOCKS = [
   '::: {lang=fr}\n\nbonjour le monde\n\n:::',
   '<div>\n<p>hi</p>\n</div>',
   '---',
+  '{lang=fr}\n# Titre',
+  '{lang=fr}\n\nun paragraphe',
+  '{.v #q}\n- un\n- deux',
+  '{lang=ar}\n| c |\n|---|\n| d |',
+  '{lang=de}',
+  '{lang=es}\n> cite',
+  '{lang=pt}\n***',
+  '- item\n\n  {lang=it}\n\n- next',
+  'end form {lang=fr}',
 ];
 
 export function generate(r) {

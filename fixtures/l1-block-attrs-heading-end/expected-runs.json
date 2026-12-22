@@ -1,0 +1,5 @@
+[
+  {"text":"titre","from":2,"to":7,"map":[[0,2,5,5]],"kind":"prose","group":2,"lang":"fr"},
+  {"text":"Autre titre","from":25,"to":36,"map":[[0,25,11,11]],"kind":"prose","group":25,"lang":"es"},
+  {"text":"collé","from":54,"to":59,"map":[[0,54,5,5]],"kind":"prose","group":54,"lang":"de"}
+]

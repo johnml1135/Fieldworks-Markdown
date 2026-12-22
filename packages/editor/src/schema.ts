@@ -323,10 +323,30 @@ const nodes: Record<string, NodeSpec> = {
     atom: true,
     attrs: {
       raw: { default: '' },
+      /** A link or footnote definition takes what the line says, so it marks no block. */
+      lost: { default: false },
     },
     parseDOM: [{ tag: 'pre.fwmd-attr-line', priority: 60, getAttrs: (dom) => ({ raw: (dom as HTMLElement).textContent ?? '' }) }],
     toDOM(node) {
       return ['pre', { class: 'fwmd-attr-line' }, String(node.attrs.raw || '')];
+    },
+  },
+
+  /**
+   * A `{...}` that marks nothing but the space before it, as at the end of `Bonjour {lang=fr}`. It is kept as
+   * written, space included, and is not edited.
+   */
+  attr_space: {
+    group: 'inline',
+    inline: true,
+    atom: true,
+    attrs: {
+      raw: { default: '' },
+    },
+    parseDOM: [{ tag: 'span.fwmd-attr-space', priority: 60, getAttrs: (dom) => ({ raw: (dom as HTMLElement).getAttribute('data-raw') ?? '' }) }],
+    toDOM(node) {
+      const raw = String(node.attrs.raw || '');
+      return ['span', { class: 'fwmd-attr-space', contenteditable: 'false', 'data-raw': raw }, raw.replace(/\s+/, ' ')];
     },
   },
 
@@ -416,6 +436,8 @@ const marks: Record<string, MarkSpec> = {
       classes: { default: [] as string[] },
       extraAttrs: { default: [] as AttrPair[] },
       nest: { default: 0 },
+      /** Written as a `{...}` straight after its text, which text typed after it does not join. */
+      stuck: { default: false },
     },
     parseDOM: [
       { tag: 'span[data-fwmd-ws]', getAttrs: parseWsDomAttrs },

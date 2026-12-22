@@ -61,6 +61,22 @@ export function operate(r, h) {
       for (let i = 0; i < k; i++) pos += doc.child(i).nodeSize;
       if (doc.child(k).type.name !== 'front_matter') view.dispatch(view.state.tr.delete(pos, pos + doc.child(k).nodeSize));
     },
+    /** A `{...}` line pasted above a block, or one taken away. */
+    attrLine: () => {
+      const lines = [];
+      const starts = [];
+      doc.descendants((node, pos) => {
+        if (node.type.name === 'attr_line') lines.push([pos, node.nodeSize]);
+        else if (node.isBlock && node.type.name !== 'front_matter' && doc.resolve(pos).parent === doc) starts.push(pos);
+        return !node.isTextblock;
+      });
+      if (lines.length && r.next() < 0.4) {
+        const [pos, size] = r.pick(lines);
+        view.dispatch(view.state.tr.delete(pos, pos + size));
+      } else if (starts.length) {
+        view.dispatch(view.state.tr.insert(r.pick(starts), schema.nodes.attr_line.create({ raw: `{lang=e${r.int(100)}}` })));
+      }
+    },
     quickFix: () => h.editor.applyEdits([textEdit(r, h.text())]),
     outside: () => {
       const text = h.text();

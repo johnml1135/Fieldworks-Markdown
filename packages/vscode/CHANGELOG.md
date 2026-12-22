@@ -2,6 +2,11 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
+## Unreleased
+
+- A `{lang=fr}` line now means the same in the Rich Text Editor, the preview and the diagnostics, and in Pandoc: it marks the block below it. What changes for existing files: a line under a list or table no longer marks it (move it above), and attributes at the end of a paragraph, list item or table cell no longer mark it (write `[text]{lang=fr}`) (#73).
+- `{...}` in the middle of a sentence, such as `{given=Shinzo}`, is now read as attributes and no longer shows in the preview. To show it, write it as code (`` `{given=Shinzo}` ``) or as `\{given=Shinzo}`.
+
 ## 0.3.0 - 2026-12-22
 
 Editing in the Rich Text Editor
