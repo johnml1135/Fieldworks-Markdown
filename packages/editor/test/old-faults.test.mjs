@@ -43,10 +43,10 @@ test('#98, seed 29: deleting the only word of a sub-item makes the paragraph abo
   assert.equal(out, '- \n\n  a\n  - \n- c\n');
 });
 
-test('#98, seed 44: Enter on a ::: line in a code block inside a div closes the div', () => {
+test('#98, seed 44: Enter on a ::: line in a code block inside a div lengthens the div fence', () => {
   const source = '::: {lang=ar}\n\n````\n```\n::: note\n`````\n\n:::';
   const out = after(source, (e) => (e.caret(e.at('::: note') + 3), e.key('Enter')));
-  assert.equal(out, '::: {lang=ar}\n\n````\n```\n:::\n note\n````\n\n:::');
+  assert.equal(out, ':::: {lang=ar}\n\n````\n```\n:::\n note\n`````\n\n::::');
 });
 
 test('#98, seed 143: Shift+Enter before a list marker starts a list', () => {

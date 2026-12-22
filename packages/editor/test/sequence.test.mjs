@@ -223,7 +223,6 @@ const KNOWN = {
   8: 'no blank lines appear',
   18: 'no blank lines appear',
   29: 'the text says what is shown',
-  44: 'the text says what is shown',
   94: 'no blank lines appear',
 };
 

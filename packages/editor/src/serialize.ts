@@ -6,7 +6,7 @@ import {
   mergeElementAttrs,
   pickElementAttrs,
 } from './attrs.js';
-import { type ContainerTools, type Patched, patchContainer } from './containers.js';
+import { type ContainerTools, type Patched, patchContainer, divFence } from './containers.js';
 import { LineIndex } from './lines.js';
 import { mergeEdit } from './patch.js';
 import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
@@ -669,7 +669,7 @@ export function serializeBlock(node: PmNode): string {
     }
 
     case 'fenced_div': {
-      const fence = String(node.attrs.fence || ':::');
+      const fence = divFence(node, String(node.attrs.fence || ':::'));
       const attrs =
         formatAttrBlock({
           id: node.attrs.id,
@@ -1007,7 +1007,13 @@ function meaning(written: PmNode): unknown {
   return {
     type: node.type.name,
     // whether a definition takes a line's attributes is read from the text around it
-    attrs: node.type.name === 'attr_line' ? { raw: node.attrs.raw } : node.attrs,
+    attrs:
+      node.type.name === 'attr_line'
+        ? { raw: node.attrs.raw }
+        // a div's fence is as long as what it holds needs, which says nothing
+        : node.type.name === 'fenced_div'
+          ? { ...node.attrs, fence: undefined }
+          : node.attrs,
     marks: marks(node),
     children: children.filter((c) => (c as { text?: string }).text !== ''),
   };
