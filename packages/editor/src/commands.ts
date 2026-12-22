@@ -323,7 +323,13 @@ export function insertHorizontalRule(): Command {
     if (dispatch) {
       const hrNode = hrType.create();
       const { $from } = state.selection;
-      if (
+      const table = findAncestorDepth(state, 'table');
+      if (table >= 1) {
+        // A cell holds one line of text, so the rule goes below the table.
+        const after = $from.after(table);
+        const tr = state.tr.insert(after, [hrNode, fwmdSchema.nodes.paragraph.create()]);
+        dispatch(tr.setSelection(TextSelection.create(tr.doc, after + hrNode.nodeSize + 1)).scrollIntoView());
+      } else if (
         $from.depth >= 1 &&
         $from.node($from.depth).type.name === 'paragraph' &&
         $from.node($from.depth).content.size === 0

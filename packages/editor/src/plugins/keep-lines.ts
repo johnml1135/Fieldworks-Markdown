@@ -43,8 +43,8 @@ export function keepLines() {
 }
 
 /**
- * A heading is written on one line, so a line break that a paste, a join or a change of block type leaves in one
- * is shown as the space the file gets.
+ * A heading and a table cell are each written on one line, so a line break that a paste, a join or a change of
+ * block type leaves in one is shown as the space the file gets.
  */
 export function headingsOnOneLine(): Plugin {
   return new Plugin({
@@ -58,8 +58,9 @@ export function headingsOnOneLine(): Plugin {
           map.forEach((_from, _to, a, b) => {
             const onward = (pos: number, side: -1 | 1) =>
               later.reduce((at, next) => next.mapping.map(at, side), t.mapping.slice(step + 1).map(pos, side));
-            state.doc.nodesBetween(onward(a, -1), onward(b, 1), (node, pos) => {
-              if (node.type.name !== 'heading') return !node.isTextblock;
+            state.doc.nodesBetween(onward(a, -1), onward(b, 1), (node, pos, parent) => {
+              const oneLine = node.type.name === 'heading' || (node.isTextblock && /^table_(cell|header)$/.test(parent!.type.name));
+              if (!oneLine) return !node.isTextblock;
               node.forEach((child, offset) => {
                 if (child.type.name === 'hard_break') breaks.add(pos + 1 + offset);
               });
