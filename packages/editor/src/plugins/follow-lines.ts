@@ -104,8 +104,6 @@ function textblocks(node: PmNode, pos: number): { node: PmNode; pos: number }[] 
   return out;
 }
 
-const graphemes = (text: string): number => [...new Intl.Segmenter().segment(text)].length;
-
 const withoutId = (attrs: ElementAttrs): ElementAttrs => ({ ...attrs, id: null });
 
 /**
@@ -285,9 +283,9 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
     // A paragraph with nothing left writes nothing, so a line above it would mark the block below.
     const paragraph = !block.deleted && o.node.type.name === 'paragraph' && o.node.content.size > 0;
     const left = paragraph ? after.nodeAt(block.pos) : null;
-    // One emptied a character at a time is still being written: it takes what the line said, for the
-    // text typed next.
-    if (here && !found.length && left && !left.content.size && graphemes(o.node.textContent) === 1) {
+    // One emptied where it stands, in one step or a letter at a time, is still being written: it takes what
+    // the line said, for the text typed next.
+    if (here && !found.length && left && !left.content.size) {
       marked ??= new Set(markedBlocks(before).map((m) => m.pos));
       if (marked.has(o.block)) {
         emptied.push({ line: line.pos, block: block.pos, attrs: o.attrs });
@@ -295,9 +293,7 @@ export function followLines(trs: readonly Transaction[], before: PmNode, tr: Tra
       }
     }
     // Text typed over it is its new text.
-    const stays =
-      found.length > 0 ||
-      (!block.deleted && (!paragraph || !!left?.content.size || graphemes(o.node.textContent) === 1));
+    const stays = found.length > 0 || (!block.deleted && (!paragraph || !!left?.content.size));
     if (!stays) {
       if (here) drop.push(line.pos);
       continue;
