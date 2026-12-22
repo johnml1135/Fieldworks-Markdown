@@ -7,7 +7,7 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import { type Selection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { morphsOfToken } from './gloss-model.js';
+import { glossCellText, glossMorphPieces, morphsOfToken } from './gloss-model.js';
 import { LineIndex } from './lines.js';
 import { parseFwmd } from './parse.js';
 import { currentSourcePluginKey } from './plugins/current-source.js';
@@ -91,23 +91,24 @@ export function glossSpans(raw: string): GlossSpan[] {
 }
 
 /**
- * The source a cell shows now. Typing a hyphen splits its token and can regroup the words after it, so cells
- * are counted by the morphemes they hold; their `data-word` and `data-morph` date from the last render.
+ * The spans a cell stands for: one, or each morpheme it was divided into while the grid still shows one column
+ * (`data-pieces`). The cell's other indexes hold, as no other edit splits or joins words or morphemes.
  */
-function cellSpan(gloss: Element, cell: HTMLElement, spans: GlossSpan[]): GlossSpan | undefined {
+function cellSpans(gloss: Element, cell: HTMLElement, spans: GlossSpan[]): GlossSpan[] {
   const kind = cell.getAttribute('data-fwmd-cell');
-  if (kind === 'free') return spans.find((s) => cell.matches(cellSelector(s)));
-  const pieces = spans.filter((s) => s.kind === kind);
-  const count = (el: Element) =>
-    kind === 'tx' ? 1 : Math.max(1, morphsOfToken((el.textContent ?? '').replace(/\s+/g, '')).length);
-  let index = 0;
-  for (const other of gloss.querySelectorAll(`[data-fwmd-cell="${kind}"]`)) {
+  const word = cell.getAttribute('data-word');
+  const pieces = (el: Element) => Number(el.getAttribute('data-pieces') ?? 1);
+  let morph = Number(cell.getAttribute('data-morph'));
+  for (const other of gloss.querySelectorAll(`[data-fwmd-cell="${kind}"][data-word="${word}"]`)) {
     if (other === cell) break;
-    index += count(other);
+    morph += pieces(other) - 1;
   }
-  const first = pieces[index];
-  const last = pieces[index + count(cell) - 1];
-  return first && last && first.line === last.line ? { ...first, to: last.to } : undefined;
+  return spans.filter(
+    (s) =>
+      s.kind === kind &&
+      String(s.word) === word &&
+      (kind === 'free' ? cell.matches(cellSelector(s)) : s.morph >= morph && s.morph < morph + pieces(cell)),
+  );
 }
 
 /** A range revealed inside a surface that was not given the focus, held until the caret next moves. */
@@ -215,22 +216,29 @@ function surfaceSelection(ctx: ViewStateContext): Offsets | null | undefined {
     }
     const cell = active.closest('[data-fwmd-cell]') as HTMLElement | null;
     if (!cell) return undefined;
-    const span = cellSpan(gloss, cell, glossSpans(raw));
-    if (!span) return undefined;
+    const own = cellSpans(gloss, cell, glossSpans(raw));
+    if (own.length === 0) return undefined;
     const domSel = view.dom.ownerDocument.getSelection();
     const at = (n: Node | null, o: number) => {
       const before = (cell.textContent ?? '').slice(0, textOffset(cell, n, o));
-      // The source drops whitespace typed into a word or morpheme.
-      const typed = span.kind === 'free' ? before : before.replace(/\s+/g, '');
-      return Math.min(typed.length, span.to - span.from);
+      // The source holds the written form of the cell. The `x` keeps the period or mark before what follows.
+      let span = own[0];
+      let text = `${before}x`;
+      if (own.length > 1 && span.kind === 'mb') {
+        const pieces = glossMorphPieces(text);
+        const k = Math.min(pieces.length, own.length) - 1;
+        span = own[k];
+        text = pieces[k];
+      }
+      const length = span.kind === 'free' ? before.trimStart().length : glossCellText(span.kind, text).length - 1;
+      return starts[span.line] + span.from + Math.min(length, span.to - span.from);
     };
-    const base = starts[span.line] + span.from;
     return toMd(
       {
         anchor: at(domSel?.anchorNode ?? null, domSel?.anchorOffset ?? 0),
         head: at(domSel?.focusNode ?? null, domSel?.focusOffset ?? 0),
       },
-      base,
+      0,
     );
   }
 

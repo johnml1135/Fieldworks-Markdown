@@ -64,7 +64,7 @@ Activate `johnml1135.fwmd` via `vscode.extensions.getExtension<FwmdApi>('johnml1
 
 - **Preview & detection:** `extendMarkdownIt(md)`, `hasFwmdMarker(text)`
 - **Writing systems:** `registerWritingSystems(provider)`, `onDidChangeWritingSystems`
-- **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`. For `'gloss'` and `'morpheme'` providers, return the picked sense's GUID as `guid` (`8-4-4-4-12` hex) and the editor records it in the gloss's `\sn` tier; without a valid `guid` it writes `*`.
+- **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`. For `'gloss'` and `'morpheme'` providers, return the picked sense's GUID as `guid` (`8-4-4-4-12` hex) and the editor records it in the gloss's `\sn` tier; without a valid `guid` it writes `*`. Return `text`, `gloss` and `pos` as the dictionary has them (`some people`, `mother-in-law`); the editor writes them as `some.people` and `mother.in.law`. A Writer divides a morpheme by typing `-` or `=` in its cell.
 - **Live editor state:** `getActiveWritingSystem()`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments()`, `onDidChangeVisibleLiveDocuments`
 - **Live editors:** `getActiveLiveEditor()`, `visibleLiveEditors`, `revealRange(uri, range, options?)` and their change events (below)
 

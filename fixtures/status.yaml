@@ -634,3 +634,7 @@ l2-check-columns-nfd:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: untested
+l2-gloss-word-period:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail

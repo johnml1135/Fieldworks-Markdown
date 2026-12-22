@@ -1245,3 +1245,108 @@ test('composing at the end of a text with a {...} puts the text before it, and n
     }
   }
 });
+
+// The caret in a gloss cell, with real keys and a real window focus: jsdom has neither.
+const GLOSS_DOC = [
+  '---',
+  'fwmd: 1',
+  'vernacular: swh',
+  'analysis: en',
+  '---',
+  '',
+  '```{.gloss}',
+  '\\tx abcd ij',
+  '\\mb abcd ij',
+  '\\ge house dog',
+  '```',
+  '',
+].join('\n');
+
+test('a gloss cell keeps its caret through a window switch and a redraw, and typing stays before a joiner', { skip: skipReason }, async () => {
+  const file = join(tmpDir, 'gloss.html');
+  writeFileSync(file, buildHarnessHtml({ text: GLOSS_DOC }));
+  const { page, close } = await openPage(browserWsUrl, pathToFileURL(file).href, 1120, 820);
+  const other = await openPage(browserWsUrl, readonlyUrl, 1120, 820);
+  const type = async (text) => {
+    for (const ch of text) {
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
+    }
+  };
+  const cell = (tier, word = 0, morph = 0) => `[data-fwmd-cell="${tier}"][data-word="${word}"][data-morph="${morph}"]`;
+  // Selects all of a cell, or puts the caret at its end.
+  const enter = (selector, all) =>
+    page.eval(`
+      document.querySelector(${JSON.stringify(selector)}).focus();
+      // Leaving a divided cell redraws the grid, which replaces the cells.
+      await new Promise((r) => setTimeout(r, 50));
+      const el = document.querySelector(${JSON.stringify(selector)});
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      if (!${all}) range.collapse(false);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+    `);
+  const away = async () => {
+    await page.eval(`window.__blurs = 0; document.activeElement.addEventListener('blur', () => window.__blurs++, { once: true });`);
+    await other.page.send('Page.bringToFront');
+    await new Promise((r) => setTimeout(r, 100));
+    await page.send('Page.bringToFront');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(await page.eval('return window.__blurs;'), 1, 'the window switch blurs the cell');
+  };
+  const shown = (selector) => page.eval(`return document.querySelector(${JSON.stringify(selector)}).textContent;`);
+  const lines = async () => {
+    const text = await page.eval(`
+      window.__sent = window.__sent.filter((m) => m.type !== 'flushDone');
+      window.postMessage({ type: 'flushRequest', id: 1 }, '*');
+      await new Promise((r) => setTimeout(r, 50));
+      return window.__sent.find((m) => m.type === 'flushDone').text;
+    `);
+    return Object.fromEntries(
+      text.split('\n').filter((l) => l.startsWith('\\')).map((l) => [l.slice(1, 3), l.slice(3).trim().split(/\s+/).join(' ')]),
+    );
+  };
+  try {
+    await page.send('Page.bringToFront');
+    await enter(cell('ge'), true);
+    await type('some people ');
+    await away();
+    await type('here');
+    assert.equal((await lines()).ge, 'some.people.here dog');
+
+    await enter(cell('mb'), true);
+    await type('ab-cd');
+    await away();
+    await type('ef');
+    assert.equal((await lines()).mb, 'ab- cdef ij');
+
+    // The text changes outside while the grid is behind a divided cell.
+    await enter(cell('mb', 1), true);
+    await type('pq-rs');
+    await page.eval(`
+      window.postMessage({ type: 'flushRequest', id: 2 }, '*');
+      await new Promise((r) => setTimeout(r, 50));
+      const text = window.__sent.find((m) => m.type === 'flushDone' && m.id === 2).text;
+      window.postMessage({ type: 'setText', text: text.replace('some.people.here', 'home') }, '*');
+      await new Promise((r) => setTimeout(r, 100));
+    `);
+    await type('Z');
+    assert.equal((await lines()).mb, 'ab- cdef pq- rsZ');
+
+    // The cells now show joiners.
+    await enter(cell('mb'), false);
+    await type('q');
+    assert.equal(await shown(cell('mb')), 'abq-');
+    await enter(cell('mb'), false);
+    await page.send('Input.imeSetComposition', { text: 'x', selectionStart: 1, selectionEnd: 1 });
+    await page.send('Input.insertText', { text: 'x' });
+    assert.equal(await shown(cell('mb')), 'abqx-');
+    assert.equal((await lines()).mb, 'abqx- cdef pq- rsZ');
+
+    assert.deepEqual(await page.eval('return window.__errors;'), []);
+  } finally {
+    await other.close();
+    await close();
+  }
+});
