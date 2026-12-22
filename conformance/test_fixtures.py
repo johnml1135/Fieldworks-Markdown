@@ -1,11 +1,13 @@
 import json
 import os
+from collections import Counter
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 import yaml
 
-from impls import CHECKERS, IMPLS
+from impls import CHECKERS, DIALECT, FILTER, IMPLS, pandoc
 from normalize import normalize
 
 FIX = Path(__file__).resolve().parent.parent / "fixtures"
@@ -62,6 +64,39 @@ def test_valid_fixture_is_clean(case, checker):
     assert CHECKERS[checker](FIX / case / "input.md") == []
 
 
+class _Attributes(HTMLParser):
+    """Every attribute in a document, classes one by one, without the marks Pandoc adds itself."""
+
+    def __init__(self, html):
+        super().__init__(convert_charrefs=True)
+        self.found = Counter()
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        for name, value in attrs:
+            if name == "class":
+                self.found.update((name, c) for c in (value or "").split())
+            elif name not in ("data-pos", "data-wrapper"):
+                self.found[name, value] += 1
+
+
+@pytest.mark.parametrize("case", [c for c in IDS if "-block-attrs" in c])
+def test_filter_keeps_what_pandoc_read(case):
+    """The filter may resolve roles, fonts and direction, but loses no id, class, language or other attribute
+    that Pandoc alone reads, and +sourcepos does not change what it writes."""
+    def html(mode, dialect, *args):
+        r = pandoc(mode, ["-f", dialect, "--syntax-highlighting=none", *args, "-t", "html"], FIX / case / "input.md")
+        assert r.returncode == 0, r.stderr
+        return r.stdout
+
+    plain = _Attributes(html("plain", DIALECT)).found
+    filtered = html("filtered", DIALECT, "-L", FILTER)
+    lost = plain - _Attributes(filtered).found
+    # the gloss class picks the renderer, and .v and .a turn into lang (expected.html pins which)
+    assert {k: n for k, n in lost.items() if k not in {("class", "gloss"), ("class", "v"), ("class", "a")}} == {}
+    assert normalize(html("sourcepos", DIALECT + "+sourcepos", "-L", FILTER)) == normalize(filtered)
+
+
 @pytest.mark.parametrize("flag,case", [("--html", "l2-gloss-basic"), ("--check", "l2-gloss-basic"),
                                        ("--check", "l1-check-bad-tag")])
 def test_cli_process(flag, case):
@@ -75,7 +110,7 @@ def test_cli_process(flag, case):
 
 
 def _latex(case):
-    from impls import DIALECT, FILTER, PANDOC, run
+    from impls import PANDOC, run
 
     r = run([PANDOC, "-s", "-f", DIALECT, "-L", FILTER, "-t", "latex", FIX / case / "input.md"])
     assert r.returncode == 0, r.stderr

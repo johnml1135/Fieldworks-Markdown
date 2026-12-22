@@ -1,0 +1,3 @@
+::: note {lang=fr}
+texte
+:::

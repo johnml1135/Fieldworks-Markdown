@@ -7,7 +7,7 @@ import { joinBackward, splitBlock } from 'prosemirror-commands';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { addColumnAfter, deleteColumn, deleteRow } from 'prosemirror-tables';
 import { fwmdSchema, parseFwmd, serializeFwmd } from '../dist/index.js';
-import { repoMarkdown } from './_random.mjs';
+import { AWAITING_73, readRepoFile, repoMarkdown } from './_random.mjs';
 
 function load(source) {
   const parsed = parseFwmd(source);
@@ -136,32 +136,45 @@ const md = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax);
 const html = (s) => md.render(s).replace(/\s+/g, ' ');
 const MARK = 'Zqxj';
 
+/** Types in every `every`th textblock of `text`, one edit at a time, and says which edits changed something else. */
+function editBlocks(name, text, every, seen = { blocks: 0, edits: 0 }) {
+  const { parsed, state } = load(text);
+  const before = serializeFwmd(state.doc, parsed);
+  assert.equal(before.markdown, text, name);
+  const failures = [];
+  // Every textblock: cells, items and quoted lines as much as paragraphs.
+  state.doc.descendants((node, pos) => {
+    if (!node.isTextblock || node.content.size === 0 || !node.firstChild.isText) return true;
+    if (seen.blocks++ % every) return false;
+    const at = pos + 1 + Math.ceil(node.firstChild.nodeSize / 2);
+    const out = serializeFwmd(state.tr.insertText(MARK, at).doc, parsed);
+    seen.edits++;
+    const removed = out.markdown.replace(MARK, '');
+    if (removed !== text) failures.push(`${name} at ${pos}: text changed`);
+    else if (html(out.markdown).replace(MARK, '').replace(/\s+/g, ' ') !== html(text)) {
+      failures.push(`${name} at ${pos}: rendering changed`);
+    }
+    return false;
+  });
+  return failures;
+}
+
+test('#73 part B: the editor still differs on the fixtures listed as awaiting it', () => {
+  for (const name of AWAITING_73.edit) {
+    assert.notDeepEqual(editBlocks(name, readRepoFile(name).text, 1), [], `${name} passes now: take it off AWAITING_73`);
+  }
+  const { state } = load(readRepoFile(AWAITING_73.endForm).text);
+  assert.equal(state.doc.firstChild.attrs.lang, 'fr', `${AWAITING_73.endForm} passes now: take it off AWAITING_73`);
+});
+
 test('one edit in any block of the repository Markdown leaves all other text and rendering as it was', () => {
   const extra = Object.values(ROWS).map(([text], i) => ({ name: `row ${i}`, text }));
   // Every textblock in CI, every fifth by default.
   const every = Math.max(1, Math.round(1000 / Number(process.env.FWMD_FUZZ_SEEDS ?? 200)));
-  let seen = 0;
-  let edits = 0;
+  const seen = { blocks: 0, edits: 0 };
   const failures = [];
-  for (const { name, text } of [...repoMarkdown(), ...extra]) {
-    const { parsed, state } = load(text);
-    const before = serializeFwmd(state.doc, parsed);
-    assert.equal(before.markdown, text, name);
-    // Every textblock: cells, items and quoted lines as much as paragraphs.
-    state.doc.descendants((node, pos) => {
-      if (!node.isTextblock || node.content.size === 0 || !node.firstChild.isText) return true;
-      if (seen++ % every) return false;
-      const at = pos + 1 + Math.ceil(node.firstChild.nodeSize / 2);
-      const out = serializeFwmd(state.tr.insertText(MARK, at).doc, parsed);
-      edits++;
-      const removed = out.markdown.replace(MARK, '');
-      if (removed !== text) failures.push(`${name} at ${pos}: text changed`);
-      else if (html(out.markdown).replace(MARK, '').replace(/\s+/g, ' ') !== html(text)) {
-        failures.push(`${name} at ${pos}: rendering changed`);
-      }
-      return false;
-    });
-  }
+  for (const { name, text } of [...repoMarkdown(), ...extra]) failures.push(...editBlocks(name, text, every, seen));
+  const { edits } = seen;
   assert.deepEqual(failures.slice(0, 5), [], `${failures.length} of ${edits} edits`);
   assert.ok(edits > 500 / every, `${edits} edits`);
 });

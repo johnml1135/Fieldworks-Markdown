@@ -448,3 +448,73 @@ l1-crlf:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: untested
+l1-block-attrs-above:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-below:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-between:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-between-items:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-container-end:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-div-name:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-end-nospace:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-end-space:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-fence-line:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-gloss:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-heading-end:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-line-then-text:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-own-wins:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-refdef:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-roles:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-block-attrs-two-lines:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
+l1-check-block-attrs:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: xfail # #73 part B
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: xfail # #73 part B
+  mystmd: xfail
