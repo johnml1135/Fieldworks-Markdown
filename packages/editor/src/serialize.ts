@@ -513,8 +513,8 @@ function serializeTableCell(cell: PmNode): string {
   for (let i = 0; i < cell.childCount; i++) {
     const child = cell.child(i);
     if (child.type.name === 'paragraph') {
-      const written = span && child.content.size ? spanned(child, attrs) : child;
-      parts.push(serializeInline(written.content, false).replace(/\|/g, '\\|'));
+      const text = serializeInline(child.content, false).replace(/\|/g, '\\|');
+      parts.push(span && text ? withSpan(text, attrs) : text);
     } else {
       // A cell holds one line of text: a heading or quote put in one keeps its text only.
       const text = (node: PmNode): void => {
@@ -559,17 +559,15 @@ function spanned(paragraph: PmNode, attrs: ElementAttrs): PmNode {
     const at = marks.findIndex((m) => m.type === ws);
     content.push(child.mark(at < 0 ? outer.addToSet(marks) : [...marks.slice(0, at), outer, ...marks.slice(at)]));
   });
-  // The spaces at the edges of a block say nothing, so none goes inside the span.
-  const trim = (i: number, edge: RegExp) => {
-    const child = content[i];
-    if (!child?.isText) return;
-    const text = child.text!.replace(edge, '');
-    if (text) content[i] = paragraph.type.schema.text(text, child.marks);
-    else content.splice(i, 1);
-  };
-  trim(content.length - 1, /[ \t]+$/);
-  trim(0, /^[ \t]+/);
   return paragraph.type.create(null, content);
+}
+
+/**
+ * `[text]{attrs}`. The text is wrapped as written, so a span already in it stays, even one that says
+ * the same. The spaces at the edges of a block say nothing, so none goes inside.
+ */
+function withSpan(text: string, attrs: ElementAttrs): string {
+  return `[${text.replace(/^[ \t]+|[ \t]+$/g, '')}]${formatElement({ ...attrs })}`;
 }
 
 /** `text {attrs}`: the space keeps the block's attributes off the construct that ends the text. */
@@ -599,7 +597,7 @@ function serializeListItem(item: PmNode, tight: boolean): string {
         name === 'paragraph' && hasElementAttrs(attrs) && !(asWritten(item) && asWritten(child)) &&
         !BLANK_RE.test(child.textContent.slice(box.length));
       text = span
-        ? box + serializeBlock(spanned(bare.cut(box.length), attrs))
+        ? box + withSpan(serializeBlock(bare.cut(box.length)), attrs)
         : withAttrs(serializeBlock(bare), attrs).replace(/^\\\[([ xX])\\\](?= )/, '[$1]');
     } else {
       if (i === 0 && hasElementAttrs(attrs)) parts.push(formatElement({ ...attrs }), '\n\n');
@@ -630,7 +628,7 @@ export function serializeBlock(node: PmNode): string {
       const text = trimBreaks(serializeInline(node.content, true));
       if (BLANK_RE.test(text)) return '';
       if (asWritten(node)) return withAttrs(text, node.attrs);
-      return trimBreaks(serializeInline(spanned(node, pickElementAttrs(node.attrs)).content, true));
+      return withSpan(text, pickElementAttrs(node.attrs));
     }
 
     case 'attr_line':
