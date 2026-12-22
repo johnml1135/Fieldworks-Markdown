@@ -598,11 +598,17 @@ export function keepAttrsPlugin(): Plugin {
         const { doc, selection } = view.state;
         if (view.dragging) {
           let dragged = slice;
+          let joined: EditorState | null = null;
           // the selection is what is dragged, unless a whole node is dragged without being selected
           if (at !== null && copyWithLines(selection.content(), view.state).content.eq(slice.content)) {
-            dragged = copyWithLines(selection.content(), view.state, { language: languageAround(doc.resolve(at)) });
+            const $at = doc.resolve(at);
+            // a cell holds one paragraph, so even an empty one is joined
+            const joins = $at.parent.isTextblock && ($at.parent.content.size > 0 || HOLDERS.test($at.node(-1).type.name));
+            dragged = copyWithLines(selection.content(), view.state, { language: languageAround($at), joins });
+            if (joins) joined = { doc, selection: Selection.near($at) } as EditorState;
           }
-          return keepPastedAttrs(dragged, view.state, copy ? 'copy' : 'move');
+          const kept = keepPastedAttrs(dragged, view.state, copy ? 'copy' : 'move');
+          return joined ? placePastedLine(kept, joined) : kept;
         }
         // dropped from another window: it lands there, not at the caret
         const there = at === null ? view.state : ({ doc, selection: Selection.near(doc.resolve(at)) } as EditorState);

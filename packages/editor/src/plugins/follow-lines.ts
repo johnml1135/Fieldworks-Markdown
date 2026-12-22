@@ -404,6 +404,8 @@ function inLanguage(node: PmNode, attrs: ElementAttrs): PmNode {
 /** Where a drag lands. */
 export interface Drop {
   language: Language;
+  /** Inside text, which the open ends of the slice join, whole blocks or not. */
+  joins: boolean;
 }
 
 /**
@@ -431,8 +433,10 @@ function sayLanguage(slice: Slice, state: EditorState, drop?: Drop): Slice {
       const partial =
         doc.textBetween(pos, Math.max(pos, from), '', '\ufffc') !== '' ||
         doc.textBetween(Math.min(to, pos + original.nodeSize), pos + original.nodeSize, '', '\ufffc') !== '';
-      // whole, a div moves as it is; a paste strips the attributes of one it cuts open, whole or not
-      const language = partial || (!drop && !child.isTextblock) ? languageOf(original.attrs) : null;
+      // Whole and dropped between blocks, it moves as it is. A paste, or a drop into text, strips the attributes
+      // of a block it cuts open, whole or not.
+      const opened = drop ? drop.joins : !child.isTextblock;
+      const language = partial || opened ? languageOf(original.attrs) : null;
       if (child.isTextblock) {
         if (!drop || !language) return void out.push(child);
         const bare = {
@@ -525,16 +529,44 @@ export function copyWithLines(slice: Slice, state: EditorState, drop?: Drop): Sl
 }
 
 /**
- * The whole text of a marked block, pasted into text: it joins that text, in its language. Into an empty
- * paragraph it comes as the block and its line.
+ * A line cannot go into the text that the open ends of a pasted or dropped slice join, where it would mark what
+ * is left of that text too: a marked block at an open end says it on a span. Into an empty paragraph, one block
+ * and its line come as they are.
  */
 export function placePastedLine(slice: Slice, state: EditorState): Slice {
-  const [line, block] = [slice.content.firstChild, slice.content.maybeChild(1)];
-  if (slice.content.childCount !== 2 || !isLine(line) || !block?.isTextblock || !slice.openEnd) return slice;
   const { $from, $to } = state.selection;
-  if (!$from.parent.isTextblock) return slice;
-  const empty = $from.sameParent($to) && $from.parentOffset === 0 && $to.parentOffset === $to.parent.content.size;
-  if (empty) return new Slice(slice.content, 0, 0);
-  const attrs = lineAttrs(String(line!.attrs.raw));
-  return new Slice(Fragment.from(attrs ? inLanguage(block, attrs) : block), 1, 1);
+  if (!$from.parent.isTextblock || !slice.openEnd) return slice;
+  if ($from.sameParent($to) && $from.parentOffset === 0 && $to.parentOffset === $to.parent.content.size) {
+    const one = slice.content.childCount === 2 && isLine(slice.content.firstChild) && slice.content.lastChild!.isTextblock;
+    return one ? new Slice(slice.content, 0, 0) : slice;
+  }
+  let openStart = slice.openStart;
+  /** `start` and `end` say that this fragment is on the slice's first or last open side. */
+  const walk = (fragment: Fragment, depth: number, start: boolean, end: boolean): Fragment => {
+    const out: PmNode[] = [];
+    fragment.forEach((child, _offset, i) => out.push(child));
+    if (start && out.length > 1 && isLine(out[0]) && slice.openStart === depth) {
+      const attrs = lineAttrs(String(out[0].attrs.raw));
+      if (attrs) {
+        out.splice(0, 2, inLanguage(out[1], attrs));
+        // the slice now opens into the block that the line was above
+        for (let node: PmNode = out[0]; ; node = node.firstChild!) {
+          openStart++;
+          if (node.isTextblock || !node.firstChild) break;
+        }
+      }
+    }
+    if (end && out.length > 1) {
+      const attrs = isLine(out[out.length - 2]) ? lineAttrs(String(out[out.length - 2].attrs.raw)) : null;
+      if (attrs) out.splice(out.length - 2, 2, inLanguage(out[out.length - 1], attrs));
+    }
+    for (const i of new Set([0, out.length - 1])) {
+      const first = start && i === 0 && depth < slice.openStart;
+      const last = end && i === out.length - 1 && depth < slice.openEnd;
+      if (first || last) out[i] = out[i].copy(walk(out[i].content, depth + 1, first, last));
+    }
+    return Fragment.from(out);
+  };
+  const content = walk(slice.content, 0, true, true);
+  return new Slice(content, openStart, slice.openEnd);
 }

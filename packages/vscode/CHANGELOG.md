@@ -4,6 +4,8 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- You can drop dragged text on the line above the selection; the selection menu no longer takes the drop.
+- A block with a language, all of its text dragged or pasted into other text, keeps the language on that text only (#79).
 - You can write a new footnote in the Rich Text Editor: choose **Insert footnote** in the `/` menu or Menus, and type the note. It gets the next free number. Typing `[^a]` gives a reference when `[^a]:` is defined, and a line that starts with `[^a]:` and a space becomes a definition (#119).
 - Rich Text Editor: a quick fix that creates, renames or deletes a file no longer depends on a private VS Code method (#64).
 - Rich Text Editor: showing a word that is already on screen no longer moves the page (#80).

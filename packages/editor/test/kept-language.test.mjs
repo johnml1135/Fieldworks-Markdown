@@ -190,3 +190,70 @@ describe('a span whose text is also the label of a definition is written so that
     });
   }
 });
+
+/** Drags from the start of `a` to the end of `b`, and drops two letters into `to`. */
+const dragAll = (a, b, to, copy = false) => (view) => {
+  select(view, at(view, a), at(view, b) + b.length);
+  const data = transfer();
+  fire(view, 'dragstart', data, at(view, a) + 1);
+  fire(view, 'drop', data, at(view, to, 2), { ctrlKey: copy });
+};
+
+const pasteAll = (a, b, to) => (view) => {
+  select(view, at(view, a), at(view, b) + b.length);
+  const html = view.serializeForClipboard(view.state.selection.content()).dom.innerHTML;
+  select(view, at(view, to, 2));
+  view.pasteHTML(html, event(view, 'paste'));
+};
+
+describe('all the text of a marked block, put inside other text, says its language on a span', () => {
+  const target = '\n\nplain end';
+  const cases = [
+    ['a div', '::: {lang=de}\nEins zwei.\n:::', 'Eins', 'zwei.', '::: {lang=de}\n\n:::', '[Eins zwei.]{lang=de}'],
+    ['a heading with an id', '# Tee {#t lang=fr}', 'Tee', 'Tee', '# {#t lang=fr}', '[Tee]{lang=fr}'],
+    ['a paragraph under its line', '{lang=fr}\nUn trois', 'Un', 'trois', '', '[Un trois]{lang=fr}'],
+  ];
+  for (const [name, source, a, b, left, span] of cases) {
+    const copied = `${source}\n\npl${span}ain end`;
+    test(`${name}, dragged`, () => check(source + target, dragAll(a, b, 'plain'), `${left ? `${left}\n\n` : ''}pl${span}ain end`));
+    test(`${name}, copied by a drag`, () => check(source + target, dragAll(a, b, 'plain', true), copied));
+    test(`${name}, pasted`, () => check(source + target, pasteAll(a, b, 'plain'), copied));
+  }
+
+  test('both paragraphs of a div', () => {
+    const source = '::: {lang=de}\nEins.\n\nVier.\n:::\n\nplain end';
+    check(source, dragAll('Eins.', 'Vier.', 'plain', true), `${source.slice(0, -'\n\nplain end'.length)}\n\npl[Eins.]{lang=de}\n\n[Vier.]{lang=de}ain end`);
+  });
+
+  // The line went along into the middle of the paragraph, and marked the rest of it.
+  for (const [name, source, expected] of [
+    ['a quote', '> {lang=fr}\n> Un trois\n\nplain end', '> {lang=fr}\n> Un trois\n\npl[Un trois]{lang=fr}ain end'],
+    ['a list item', '- x\n\n  {lang=fr}\n  Un trois\n\nplain end', '- x\n\n  {lang=fr}\n  Un trois\n\npl[Un trois]{lang=fr}ain end'],
+  ]) {
+    test(`a paragraph under its line in ${name}, pasted`, () => check(source, pasteAll('Un', 'trois', 'plain'), expected));
+    test(`a paragraph under its line in ${name}, copied by a drag`, () => check(source, dragAll('Un', 'trois', 'plain', true), expected));
+  }
+
+  test('into a table cell', () => {
+    const source = '{lang=fr}\nUn trois\n\n| h |\n|---|\n| zelle |';
+    check(source, pasteAll('Un', 'trois', 'zelle'), '{lang=fr}\nUn trois\n\n| h |\n|---|\n| ze[Un trois]{lang=fr}lle |');
+  });
+});
+
+// The selection menu stands over the line above the selection, where it took the drop.
+test('the selection menu is out of the way while text is dragged', () => {
+  const h = open('plain end');
+  try {
+    const menu = () => h.view.dom.ownerDocument.querySelector('.fwmd-bubble-menu');
+    select(h.view, 1, 6);
+    assert.equal(menu().hidden, false);
+    const data = transfer();
+    fire(h.view, 'dragstart', data, 2);
+    assert.equal(menu().hidden, true);
+    fire(h.view, 'drop', data, 10);
+    select(h.view, 1, 3);
+    assert.equal(menu().hidden, false);
+  } finally {
+    h.destroy();
+  }
+});

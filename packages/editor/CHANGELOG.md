@@ -4,6 +4,8 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- You can drop dragged text on the line above the selection; the selection menu no longer takes the drop.
+- A block with a language, all of its text dragged or pasted into other text, keeps the language on that text only (#79).
 - You can write a new footnote in the Rich Text Editor: choose **Insert footnote** in the `/` menu or Menus, and type the note. It gets the next free number. Typing `[^a]` gives a reference when `[^a]:` is defined, and a line that starts with `[^a]:` and a space becomes a definition (#119).
 - A range revealed across two gloss cells is reported as asked; before, the whole block was (#64).
 - `revealRange` scrolls only when the word itself is not on screen below the toolbar, and reaches it in a tall block inside a scrolling box of the host page. With `focus: false`, Source text that cannot be read no longer takes the focus (#80).
