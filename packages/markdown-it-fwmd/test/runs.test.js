@@ -668,8 +668,6 @@ test('canCutBefore: random documents cut where it says yes read as the whole', (
   let cuts = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {
     const { src, r } = document(seed);
-    // Known (#107, not about where to cut): a `]{` that no `}` closes on its line reads by what comes later in the file.
-    if (/\]\{[^{}\n]*$/m.test(src.replace(/\r/g, ''))) continue;
     cuts += sameInPieces(src, r, `seed ${seed}`);
   }
   assert.ok(cuts > SEEDS * 3, String(cuts));
@@ -703,4 +701,12 @@ test('canCutBefore: random lines cut where it says yes read as the whole', () =>
     cuts += sameInPieces(src, r, `scraps ${seed}`);
   }
   assert.ok(cuts > SEEDS * 2, String(cuts));
+});
+
+test('a `]{` that nothing closes is text, with or without a `}` later in the file (#107)', () => {
+  const src = 'x [y]{a b\n\n[y](u){a\n\n[r]: /u\n\n[y][r]{a\n';
+  const context = readContext(src, { fwmd: true });
+  const read = (s) => texts(readBlock(s, { context, offset: 0 }));
+  assert.deepStrictEqual(read(src), ['x [y]{a b', 'y{a', 'y{a']);
+  assert.deepStrictEqual(read(`${src}\n}\n`).slice(0, 3), read(src));
 });
