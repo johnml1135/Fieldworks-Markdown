@@ -10,7 +10,7 @@ import {
   toggleStrike,
   toggleWritingSystem,
 } from '../commands.js';
-import type { EditorMode, WritingSystemOverride } from '../host.js';
+import type { WritingSystemOverride } from '../host.js';
 import { fwmdSchema } from '../schema.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 import { type LinkPopoverHandle, openLinkPopover } from './link-popover.js';
@@ -23,7 +23,6 @@ export const bubbleMenuPluginKey = new PluginKey('fwmd-bubble-menu');
 
 export interface BubbleMenuPluginOptions {
   isEditable: () => boolean;
-  getEditorMode?: () => EditorMode;
   subscribeEditable?: (cb: () => void) => () => void;
   getHostWs?: () => Record<string, WritingSystemOverride>;
 }
@@ -169,12 +168,10 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
       const updateView = (view: EditorView) => {
         const state = view.state;
         const sel = state.selection;
-        const editorMode = options.getEditorMode ? options.getEditorMode() : 'rich';
         const shouldShow =
           !suppressed &&
           !dragging &&
           options.isEditable() &&
-          editorMode === 'rich' &&
           !sel.empty &&
           sel instanceof TextSelection &&
           getActiveBlockType(state) !== 'code_block' &&

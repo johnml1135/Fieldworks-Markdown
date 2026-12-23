@@ -672,7 +672,6 @@ test('mountWebviewClient handles init, commands, diagnostics, writing systems, f
     writingSystems: { seh: { font: 'Andika' } },
     diagnostics: [{ from: 0, to: 1, severity: 'error', message: 'bad', source: 'fwmd' }],
     diagnosticsVersion: 1,
-    nativeSource: true,
     ignoreDiagnosticSourcesInVernacular: ['cSpell'],
   });
 

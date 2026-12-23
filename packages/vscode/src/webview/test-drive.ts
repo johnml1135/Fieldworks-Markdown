@@ -26,6 +26,8 @@ export async function testDrive(root: Element, step: TestDriveStep): Promise<voi
     placeCaretAfter(root, step.caretAfter);
   } else if ('type' in step) {
     doc.execCommand('insertText', false, step.type);
+  } else if ('sourceButton' in step) {
+    root.querySelector<HTMLElement>('.fwmd-tb-source')!.click();
   } else if ('contextMenuOn' in step) {
     // The caret is left where it is: a synthetic event does not move it, so only the editor's handler can.
     const node = textNodeWith(root, step.contextMenuOn);

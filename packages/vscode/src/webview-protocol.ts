@@ -30,7 +30,6 @@ export type HostToWebview =
       customBlockLanguages?: string[];
       /** The picker kinds with a registered provider. */
       pickerKinds?: PickerKind[];
-      nativeSource?: boolean;
       ignoreDiagnosticSourcesInVernacular?: string[];
     }
   | { type: 'setText'; text: string; editable?: boolean }
@@ -91,4 +90,5 @@ export type TestDriveStep =
   | { caretAfter: string }
   | { type: string }
   | { quickFix: string }
-  | { contextMenuOn: string };
+  | { contextMenuOn: string }
+  | { sourceButton: true };

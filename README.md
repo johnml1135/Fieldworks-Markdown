@@ -38,7 +38,7 @@ See example [(1)](#ex-palit).
 | Package | Version | Role |
 |---|---|---|
 | [`markdown-it-fwmd`](packages/markdown-it-fwmd/README.md) | `0.5.0` | markdown-it plugin, `check()`, writing-system resolution, standalone `./gloss` parser, and `fwmd-html` CLI |
-| [`@fwmd/editor`](packages/editor/README.md) | `0.4.0` | Host-agnostic ProseMirror WYSIWYG editor (`Rich` / `Current` / `Source` modes, FLEx gloss grid, `Alt+/` menu search, `/` slash menu) |
+| [`@fwmd/editor`](packages/editor/README.md) | `0.4.0` | Host-agnostic ProseMirror WYSIWYG editor (FLEx gloss grid, `Alt+/` menu search, `/` slash menu) |
 | [`johnml1135.fwmd`](packages/vscode/README.md) | `0.4.0` | VS Code extension: `*.fw.md` Rich Text Editor, Markdown preview, off-thread `fwmd.*` diagnostics, TextMate grammar, and `FwmdApi` v1 |
 
 ## Conformance levels

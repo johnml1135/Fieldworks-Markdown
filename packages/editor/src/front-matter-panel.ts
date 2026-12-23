@@ -1,11 +1,7 @@
 import { parseFrontMatter } from 'markdown-it-fwmd/ws';
 import type { EditorView } from 'prosemirror-view';
-import { highlightYaml } from './highlight.js';
-import {
-  createHighlightedTextarea,
-  type HighlightedTextareaHandle,
-} from './highlighted-textarea.js';
 import { fwmdSchema } from './schema.js';
+import { createSourceTextarea } from './source-textarea.js';
 
 export interface FrontMatterSummary {
   vernacular: string;
@@ -77,7 +73,6 @@ export interface FrontMatterPanelOptions {
 export interface FrontMatterPanelHandle {
   readonly headerEl: HTMLDivElement;
   readonly summaryEl: HTMLSpanElement;
-  readonly textareaWrapper: HTMLElement;
   readonly textarea: HTMLTextAreaElement;
   sync(raw: string, opts?: { autoSize?: boolean }): void;
   setReadOnly(readOnly: boolean): void;
@@ -126,14 +121,12 @@ export function createFrontMatterPanel(options: FrontMatterPanelOptions): FrontM
     onSummaryChange?.(summary);
   };
 
-  const textareaHandle: HighlightedTextareaHandle = createHighlightedTextarea({
+  const box = createSourceTextarea({
     doc,
     className: textareaClassName,
     readOnly: !isEditable(),
-    autoResize: true,
     minRows: 4,
     placeholder,
-    highlight: highlightYaml,
     onInput: (val) => {
       if (!isEditable()) return;
       if (getPos) {
@@ -155,23 +148,22 @@ export function createFrontMatterPanel(options: FrontMatterPanelOptions): FrontM
   return {
     headerEl,
     summaryEl,
-    textareaWrapper: textareaHandle.wrapper,
-    textarea: textareaHandle.textarea,
+    textarea: box.textarea,
     sync(raw, opts) {
       if (raw !== lastCommittedRaw) {
         lastCommittedRaw = raw;
-        textareaHandle.setValue(raw);
+        box.setValue(raw);
       }
       updateSummary(raw);
       if (opts?.autoSize) {
-        textareaHandle.autoSize();
+        box.autoSize();
       }
     },
     setReadOnly(readOnly) {
-      textareaHandle.setReadOnly(readOnly);
+      box.textarea.readOnly = readOnly;
     },
     destroy() {
-      textareaHandle.destroy();
+      box.destroy();
     },
   };
 }

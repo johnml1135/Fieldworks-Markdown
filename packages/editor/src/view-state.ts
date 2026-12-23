@@ -8,11 +8,9 @@ import type { Node as PmNode } from 'prosemirror-model';
 import { type Selection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { glossCellText, glossMorphPieces, isSep, morphsOfToken } from './gloss-model.js';
-import { LineIndex } from './lines.js';
 import { parseFwmd } from './parse.js';
-import { blockPosOf, currentSourcePluginKey } from './plugins/current-source.js';
 import { scrollToReveal } from './reveal.js';
-import { serializeBlock, type SerializePrev } from './serialize.js';
+import type { SerializePrev } from './serialize.js';
 
 export interface EditorViewState {
   /** Offsets in the text `getText()` returns; `head` is the caret. */
@@ -177,9 +175,6 @@ const captionPositions = (alt: string) => {
 export interface ViewStateContext {
   view: EditorView;
   serialized: SerializePrev;
-  mode: 'rich' | 'current' | 'source';
-  text: string;
-  sourceTextarea: HTMLTextAreaElement | null;
 }
 
 function normStart(sm: SerializePrev, pos: number): number {
@@ -187,7 +182,7 @@ function normStart(sm: SerializePrev, pos: number): number {
 }
 
 /** The caret in a nested surface that has focus, or `undefined` when ProseMirror's own selection holds. */
-function surfaceSelection(ctx: ViewStateContext): Offsets | null | undefined {
+function surfaceSelection(ctx: ViewStateContext): Offsets | undefined {
   const { view, serialized } = ctx;
   const active = view.dom.ownerDocument.activeElement as HTMLElement | null;
   if (!active || active === view.dom || !view.dom.contains(active)) return undefined;
@@ -255,15 +250,6 @@ function surfaceSelection(ctx: ViewStateContext): Offsets | null | undefined {
 
   if (active.tagName !== 'TEXTAREA') return undefined;
   const textarea = active as HTMLTextAreaElement;
-  if (active.classList.contains('fwmd-current-source-input')) {
-    const block = currentSourcePluginKey.getState(view.state)?.activeBlock;
-    if (!block) return undefined;
-    const origin = serialized.origins.get(block.node);
-    const committed = origin ? (origin.syntheticEmpty ? '' : origin.raw) : serializeBlock(block.node);
-    // Uncommitted typing is not in the document yet, so it has no position there.
-    if (textarea.value !== committed) return null;
-    return toMd(textareaOffsets(textarea), normStart(serialized, block.pos));
-  }
   const first = view.state.doc.firstChild;
   if (first?.type.name === 'front_matter' && textarea.value === String(first.attrs.raw || '')) {
     return toMd(textareaOffsets(textarea), 0);
@@ -286,34 +272,9 @@ function richSelection(ctx: ViewStateContext): Offsets {
   return anchor <= head ? { anchor: range.from, head: range.to } : { anchor: range.to, head: range.from };
 }
 
-function sourceViewState(textarea: HTMLTextAreaElement, text: string): EditorViewState | null {
-  // A textarea holds LF only. Until the typed text is flushed it has no position in `text`.
-  const index = LineIndex.fromOriginal(text);
-  if (textarea.value.replace(/\r\n/g, '\n') !== index.norm) return null;
-  const sel = textareaOffsets(textarea);
-  const view = textarea.ownerDocument.defaultView;
-  const lineHeight = parseFloat(view?.getComputedStyle(textarea).lineHeight ?? '');
-  let from = 0;
-  let to = index.norm.length;
-  if (lineHeight > 0 && textarea.clientHeight > 0) {
-    const lines = index.norm.split('\n');
-    const first = Math.min(lines.length - 1, Math.floor(textarea.scrollTop / lineHeight));
-    const last = Math.min(lines.length, first + Math.ceil(textarea.clientHeight / lineHeight) + 1);
-    from = lines.slice(0, first).join('\n').length + (first > 0 ? 1 : 0);
-    to = lines.slice(0, last).join('\n').length;
-  }
-  return {
-    anchor: index.normToOrig(sel.anchor),
-    head: index.normToOrig(sel.head),
-    visible: [{ from: index.normToOrig(from), to: index.normToOrig(to) }],
-  };
-}
-
 function visibleBlocks(ctx: ViewStateContext): { from: number; to: number }[] {
   const { view, serialized } = ctx;
   const height = view.dom.ownerDocument.defaultView?.innerHeight ?? 0;
-  const card = view.dom.querySelector('.fwmd-current-source-card');
-  const active = currentSourcePluginKey.getState(view.state)?.activeBlock;
   let from = -1;
   let to = -1;
   const entries = new Map(serialized.blockEntries.map((e) => [e.pmFrom, e]));
@@ -321,9 +282,7 @@ function visibleBlocks(ctx: ViewStateContext): { from: number; to: number }[] {
   const elements = [...view.dom.children].filter((el) => !el.classList.contains('ProseMirror-widget'));
   const paired = elements.length === view.state.doc.childCount;
   view.state.doc.forEach((_node, pos, index) => {
-    // In Current mode the block being edited is hidden behind its source card.
-    const dom =
-      active?.pos === pos && card ? card : paired ? elements[index] : (view.nodeDOM(pos) as Element | null);
+    const dom = paired ? elements[index] : (view.nodeDOM(pos) as Element | null);
     const rect = dom?.getBoundingClientRect?.();
     const entry = entries.get(pos);
     if (!rect || !entry || rect.height <= 0 || rect.bottom <= 0 || rect.top >= height) return;
@@ -335,26 +294,8 @@ function visibleBlocks(ctx: ViewStateContext): { from: number; to: number }[] {
   return [{ from: lineIndex.normToOrig(from), to: lineIndex.normToOrig(to) }];
 }
 
-/** Where in the Current source box the text offset `md` is; 0 when it is not in that box's block. */
-export function currentSourceOffset(ctx: ViewStateContext, md: number): number {
-  const block = currentSourcePluginKey.getState(ctx.view.state)?.activeBlock;
-  if (!block) return 0;
-  const { lineIndex } = ctx.serialized;
-  const at = lineIndex.origToNorm(md) - normStart(ctx.serialized, block.pos);
-  const origin = ctx.serialized.origins.get(block.node);
-  return at >= 0 && at <= (origin?.raw.length ?? 0) ? at : 0;
-}
-
-/** The position of the block that holds the focused cell, caption or box. */
-export function focusedBlockPos(view: EditorView): number | null {
-  const active = view.dom.ownerDocument.activeElement;
-  return active && active !== view.dom && view.dom.contains(active) ? blockPosOf(view, active) : null;
-}
-
-export function readViewState(ctx: ViewStateContext): EditorViewState | null {
-  if (ctx.mode === 'source' && ctx.sourceTextarea) return sourceViewState(ctx.sourceTextarea, ctx.text);
+export function readViewState(ctx: ViewStateContext): EditorViewState {
   const nested = surfaceSelection(ctx);
-  if (nested === null) return null;
   if (nested) revealed.get(ctx.view)?.release();
   return { ...(nested ?? heldSelection(ctx.view) ?? richSelection(ctx)), visible: visibleBlocks(ctx) };
 }

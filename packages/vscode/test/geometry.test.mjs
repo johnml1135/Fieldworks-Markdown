@@ -123,7 +123,7 @@ const LONG_DOC = [
   '',
 ].join('\n');
 
-function buildHarnessHtml({ editable = true, nativeSource = false, text = SAMPLE_DOC, style = '' } = {}) {
+function buildHarnessHtml({ editable = true, text = SAMPLE_DOC, style = '' } = {}) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -160,7 +160,6 @@ function buildHarnessHtml({ editable = true, nativeSource = false, text = SAMPLE
             type: 'init',
             text: ${JSON.stringify(text)},
             editable: ${editable},
-            nativeSource: ${nativeSource},
             writingSystems: { ar: { fontSizeScale: 1.2 } },
             diagnostics: [],
             diagnosticsVersion: 0,
@@ -349,7 +348,6 @@ let chromeProc;
 let browserWsUrl;
 let editUrl;
 let readonlyUrl;
-let nativeSourceUrl;
 let longUrl;
 let tallUrl;
 let boxedUrl;
@@ -368,13 +366,10 @@ before(async () => {
   mkdirSync(homeDir, { recursive: true });
   const editFile = join(tmpDir, 'edit.html');
   const roFile = join(tmpDir, 'readonly.html');
-  const nsFile = join(tmpDir, 'native-source.html');
   writeFileSync(editFile, buildHarnessHtml({ editable: true }));
   writeFileSync(roFile, buildHarnessHtml({ editable: false }));
-  writeFileSync(nsFile, buildHarnessHtml({ editable: true, nativeSource: true }));
   editUrl = pathToFileURL(editFile).href;
   readonlyUrl = pathToFileURL(roFile).href;
-  nativeSourceUrl = pathToFileURL(nsFile).href;
   const longFile = join(tmpDir, 'long.html');
   writeFileSync(longFile, buildHarnessHtml({ text: LONG_DOC }));
   longUrl = pathToFileURL(longFile).href;
@@ -411,7 +406,7 @@ const HELPERS = `
   const overlaps = (a, b) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
 `;
 
-test('desktop (1120px): single toolbar row, modes, Aa drawer, Alt+/ menu search, no overlap', { skip: skipReason }, async () => {
+test('desktop (1120px): single toolbar row, Aa drawer, Alt+/ menu search, no overlap', { skip: skipReason }, async () => {
   const { page, close } = await openPage(browserWsUrl, editUrl, 1120, 820);
   try {
     const initial = await page.eval(`
@@ -486,73 +481,33 @@ test('desktop (1120px): single toolbar row, modes, Aa drawer, Alt+/ menu search,
     assert.ok(search.items >= 1, 'menu search should return matching table actions');
     assert.equal(search.inBounds, true, 'menu search popover should fit inside viewport');
 
-    // Toggle Current -> Source -> Rich
-    const modes = await page.eval(`
-      ${HELPERS}
-      const clickMode = async (label) => {
-        const b = [...document.querySelectorAll('.fwmd-toolbar button')].find((x) => x.innerText?.trim() === label);
-        b.click();
-        await wait(80);
-      };
-      const divEl = document.querySelector('.fwmd-div');
-      const divBorderStyle = divEl ? getComputedStyle(divEl).borderStyle : '';
-      const divLabel = divEl ? divEl.getAttribute('data-fwmd-label') : '';
-
-      await clickMode('Current');
-      const currentInput = document.querySelector('.fwmd-current-source-input');
-      const currentVisible = isVisible(currentInput);
-      const currentSyntaxSpans = document.querySelectorAll('.fwmd-current-source-card .fwmd-code-highlight span').length;
-
-      await clickMode('Source');
-      const fullSrc = document.querySelector('.fwmd-full-source');
-      const sourceVisible = isVisible(fullSrc);
-      const sourceScrollTop = fullSrc?.scrollTop ?? -1;
-      const sourceSyntaxSpans = document.querySelectorAll('.fwmd-full-source-wrap .fwmd-code-highlight span').length;
-      const pmHidden = !isVisible(document.querySelector('.fwmd-pm'));
-
-      await clickMode('Rich');
-      const pmBack = isVisible(document.querySelector('.fwmd-pm'));
-      return {
-        divBorderStyle,
-        divLabel,
-        currentVisible,
-        currentSyntaxSpans,
-        sourceVisible,
-        sourceScrollTop,
-        sourceSyntaxSpans,
-        pmHidden,
-        pmBack,
-      };
+    const div = await page.eval(`
+      const el = document.querySelector('.fwmd-div');
+      return { border: el ? getComputedStyle(el).borderStyle : '', label: el?.getAttribute('data-fwmd-label') ?? '' };
     `);
-    assert.equal(modes.divBorderStyle.includes('dashed'), false, 'fenced_div must not use dashed border');
-    assert.ok(modes.divLabel && modes.divLabel.includes('RTL'), `expected RTL language label on fenced_div, got ${modes.divLabel}`);
-    assert.equal(modes.currentVisible, true, 'Current mode should render inline Markdown textarea');
-    assert.ok(modes.currentSyntaxSpans > 0, 'Current mode should render syntax-highlighted spans');
-    assert.equal(modes.sourceVisible, true, 'Source mode should render full source textarea');
-    assert.equal(modes.sourceScrollTop, 0, 'Source mode should start scrolled to top');
-    assert.ok(modes.sourceSyntaxSpans > 0, 'Source mode should render syntax-highlighted spans');
-    assert.equal(modes.pmHidden, true, 'ProseMirror DOM should hide in Source mode');
-    assert.equal(modes.pmBack, true, 'Rich mode should restore ProseMirror DOM');
+    assert.equal(div.border.includes('dashed'), false, 'fenced_div must not use dashed border');
+    assert.ok(div.label.includes('RTL'), `expected RTL language label on fenced_div, got ${div.label}`);
   } finally {
     await close();
   }
 });
 
-test('nativeSource mode: clicking Source emits openAsText and keeps Rich view intact', { skip: skipReason }, async () => {
-  const { page, close } = await openPage(browserWsUrl, nativeSourceUrl, 1120, 820);
+test('the Source button asks the host for its text editor and keeps the Rich view', { skip: skipReason }, async () => {
+  const { page, close } = await openPage(browserWsUrl, editUrl, 1120, 820);
   try {
     const res = await page.eval(`
       ${HELPERS}
-      const btn = [...document.querySelectorAll('.fwmd-toolbar button')].find((b) => b.innerText?.trim() === 'Source');
-      btn.click();
+      document.querySelector('.fwmd-tb-source').click();
       await wait(50);
       return {
         sent: window.__sent.map((m) => m.type),
         pmVisible: isVisible(document.querySelector('.fwmd-pm')),
+        errors: window.__errors.slice(),
       };
     `);
-    assert.equal(res.sent.includes('openAsText'), true, 'clicking Source with nativeSource should post openAsText');
-    assert.equal(res.pmVisible, true, 'nativeSource hook should keep ProseMirror visible while host opens native editor');
+    assert.equal(res.sent.filter((t) => t === 'openAsText').length, 1);
+    assert.equal(res.pmVisible, true);
+    assert.deepEqual(res.errors, []);
   } finally {
     await close();
   }
@@ -653,127 +608,10 @@ test('read-only (editable: false): toolbar and gloss Source toggles hidden, inli
   }
 });
 
-test('regressions: Source flush & merge conflict guard, Current flushRequest/Escape/same-length undo, bubble menu, Link focus/anchor, ResizeObserver', { skip: skipReason }, async () => {
+test('regressions: Link focus/anchor, and the raw gloss box grows with its wrapped lines', { skip: skipReason }, async () => {
   const { page, close } = await openPage(browserWsUrl, editUrl, 1120, 820);
   try {
-    // 1. Source mode: immediate edit -> switch to Rich emits onChange before 150ms debounce; merge conflict stays in Source mode
-    const sourceRes = await page.eval(`
-      ${HELPERS}
-      const clickMode = async (label) => {
-        const b = [...document.querySelectorAll('.fwmd-toolbar button')].find((x) => x.innerText?.trim() === label);
-        b.click();
-        await wait(30);
-      };
-      const editCountBefore = window.__sent.filter((m) => m.type === 'change').length;
-      await clickMode('Source');
-      const fullSrc = document.querySelector('.fwmd-full-source');
-      fullSrc.value = fullSrc.value.replace('Geometry Test', 'Immediate source edit');
-      fullSrc.dispatchEvent(new Event('input', { bubbles: true }));
-      // Immediately click Rich before 150ms timer
-      await clickMode('Rich');
-      const afterImmediateEdits = window.__sent.filter((m) => m.type === 'change');
-      const lastEdit = afterImmediateEdits[afterImmediateEdits.length - 1];
-      const headingNow = document.querySelector('.fwmd-pm h2')?.textContent || '';
-
-      // Now enter merge conflict in Source mode and try switching to Rich
-      await clickMode('Source');
-      const fullSrc2 = document.querySelector('.fwmd-full-source');
-      const conflictText = fullSrc2.value + '\\n<<<<<<< HEAD\\na\\n=======\\nb\\n>>>>>>> branch\\n';
-      fullSrc2.value = conflictText;
-      fullSrc2.dispatchEvent(new Event('input', { bubbles: true }));
-      await clickMode('Rich');
-      const stayedInSource = document.querySelector('.fwmd-editor').getAttribute('data-fwmd-mode') === 'source';
-      const sourceStillVisible = isVisible(document.querySelector('.fwmd-full-source'));
-      const pmStillHidden = !isVisible(document.querySelector('.fwmd-pm'));
-
-      // Fix conflict and switch back to Rich
-      const fullSrc3 = document.querySelector('.fwmd-full-source');
-      fullSrc3.value = fullSrc3.value.replace(/<<<<<<< HEAD[\\s\\S]*>>>>>>> branch\\n?/, 'Resolved paragraph.\\n');
-      fullSrc3.dispatchEvent(new Event('input', { bubbles: true }));
-      await clickMode('Rich');
-      const recoveredMode = document.querySelector('.fwmd-editor').getAttribute('data-fwmd-mode');
-      return {
-        emittedCountDelta: afterImmediateEdits.length - editCountBefore,
-        lastEditHasText: Boolean(lastEdit && JSON.stringify(lastEdit).includes('Immediate source edit')),
-        headingNow,
-        stayedInSource,
-        sourceStillVisible,
-        pmStillHidden,
-        recoveredMode,
-      };
-    `);
-    assert.ok(sourceRes.emittedCountDelta >= 1, 'Source mode must flush onChange immediately on mode switch');
-    assert.equal(sourceRes.lastEditHasText, true, 'flushed onChange must include immediate Source edit');
-    assert.equal(sourceRes.headingNow, 'Immediate source edit', 'Rich view must update from flushed Source edit');
-    assert.equal(sourceRes.stayedInSource, true, 'merge conflict must keep editor in Source mode');
-    assert.equal(sourceRes.sourceStillVisible, true, 'merge conflict must keep full-source textarea mounted');
-    assert.equal(sourceRes.pmStillHidden, true, 'merge conflict must not unhide stale ProseMirror DOM');
-    assert.equal(sourceRes.recoveredMode, 'rich', 'fixing conflict must allow switching back to Rich');
-
-    // 2. Current mode: bubble menu hidden, flushRequest commits uncommitted edit without losing focus, Escape exits to Rich
-    const currentRes = await page.eval(`
-      ${HELPERS}
-      const clickMode = async (label) => {
-        const b = [...document.querySelectorAll('.fwmd-toolbar button')].find((x) => x.innerText?.trim() === label);
-        b.click();
-        await wait(40);
-      };
-      // Click into Resolved paragraph
-      const paras = [...document.querySelectorAll('.fwmd-pm p')];
-      const targetP = paras.find((p) => p.textContent.includes('Resolved paragraph')) || paras[0];
-      const range = document.createRange();
-      range.selectNodeContents(targetP);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      document.dispatchEvent(new Event('selectionchange'));
-      await wait(40);
-      const bubbleInRich = isVisible(document.querySelector('.fwmd-bubble-menu'));
-
-      await clickMode('Current');
-      await wait(40);
-      const bubbleInCurrent = isVisible(document.querySelector('.fwmd-bubble-menu'));
-
-      const inp = document.querySelector('.fwmd-current-source-input');
-      inp.focus();
-      inp.value = 'Edited live without blur.';
-      inp.setSelectionRange(6, 6);
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-
-      // Simulate Ctrl+S flushRequest from VS Code
-      window.postMessage({ type: 'flushRequest', id: 99 }, '*');
-      await wait(30);
-      const flushMsg = window.__sent.find((m) => m.type === 'flushDone' && m.id === 99);
-      const activeIsStillTextarea = document.activeElement?.classList?.contains('fwmd-current-source-input');
-      const caretAfterFlush = document.activeElement?.selectionStart;
-
-      // Press Escape -> should exit Current back to Rich and focus .fwmd-pm
-      const activeInp = document.activeElement;
-      activeInp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await wait(40);
-      const modeAfterEsc = document.querySelector('.fwmd-editor').getAttribute('data-fwmd-mode');
-      const cardGone = !document.querySelector('.fwmd-current-source-card');
-      const pmFocused = document.activeElement?.classList?.contains('fwmd-pm') || document.querySelector('.fwmd-pm').contains(document.activeElement);
-      return {
-        bubbleInRich,
-        bubbleInCurrent,
-        flushTextHasEdit: Boolean(flushMsg && flushMsg.text.includes('Edited live without blur.')),
-        activeIsStillTextarea,
-        caretAfterFlush,
-        modeAfterEsc,
-        cardGone,
-        pmFocused,
-      };
-    `);
-    assert.equal(currentRes.bubbleInCurrent, false, 'bubble menu must stay hidden in Current mode');
-    assert.equal(currentRes.flushTextHasEdit, true, 'flushRequest in Current mode must commit live textarea text');
-    assert.equal(currentRes.activeIsStillTextarea, true, 'flushRequest must preserve focus in Current textarea');
-    assert.equal(currentRes.caretAfterFlush, 6, 'flushRequest must preserve caret position in Current textarea');
-    assert.equal(currentRes.modeAfterEsc, 'rich', 'Escape in Current mode must switch back to Rich');
-    assert.equal(currentRes.cardGone, true, 'Escape in Current mode must remove Current widget');
-    assert.equal(currentRes.pmFocused, true, 'Escape in Current mode must focus visible ProseMirror editor');
-
-    // 3. Alt+/ -> Link when Aa row is collapsed: Link input keeps focus and popover is anchored (top > 20)
+    // Alt+/ -> Link when Aa row is collapsed: Link input keeps focus and popover is anchored (top > 20)
     const linkRes = await page.eval(`
       ${HELPERS}
       const formatRow = document.querySelector('.fwmd-toolbar-format-row');
@@ -800,7 +638,7 @@ test('regressions: Source flush & merge conflict guard, Current flushRequest/Esc
     assert.equal(linkRes.focusedLinkInput, true, 'Alt+/ menu search must not steal focus from link input');
     assert.ok(linkRes.top > 20, `Link popover should anchor visibly below toolbar, got top=${linkRes.top}`);
 
-    // 4. Auto-sized highlighted textarea ResizeObserver adjusts height when viewport narrows
+    // The raw gloss box grows when a narrower window wraps its lines
     await page.send('Emulation.setDeviceMetricsOverride', {
       width: 1120,
       height: 820,
@@ -809,17 +647,13 @@ test('regressions: Source flush & merge conflict guard, Current flushRequest/Esc
     });
     const wideH = await page.eval(`
       ${HELPERS}
-      const clickMode = async (label) => {
-        const b = [...document.querySelectorAll('.fwmd-toolbar button')].find((x) => x.innerText?.trim() === label);
-        b.click();
-        await wait(40);
-      };
-      await clickMode('Current');
-      const inp = document.querySelector('.fwmd-current-source-input');
-      inp.value = 'Long line for wrapping test '.repeat(12).trim();
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('.fwmd-gloss-raw-toggle').click();
       await wait(40);
-      return inp.clientHeight;
+      const box = document.querySelector('.fwmd-gloss-raw');
+      box.value = '\\ft ' + 'Long line for wrapping test '.repeat(12).trim();
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(40);
+      return box.clientHeight;
     `);
     await page.send('Emulation.setDeviceMetricsOverride', {
       width: 390,
@@ -830,10 +664,10 @@ test('regressions: Source flush & merge conflict guard, Current flushRequest/Esc
     const narrowDims = await page.eval(`
       ${HELPERS}
       await wait(120);
-      const inp = document.querySelector('.fwmd-current-source-input');
+      const inp = document.querySelector('.fwmd-gloss-raw');
       return { clientHeight: inp.clientHeight, scrollHeight: inp.scrollHeight };
     `);
-    assert.ok(narrowDims.clientHeight > wideH, `expected Current textarea height to grow on narrow resize (${wideH} -> ${narrowDims.clientHeight})`);
+    assert.ok(narrowDims.clientHeight > wideH, `expected the box's height to grow on narrow resize (${wideH} -> ${narrowDims.clientHeight})`);
     assert.ok(narrowDims.scrollHeight <= narrowDims.clientHeight + 4, `expected no clipped wrapped lines (scrollHeight=${narrowDims.scrollHeight}, clientHeight=${narrowDims.clientHeight})`);
   } finally {
     await close();
@@ -923,76 +757,6 @@ test('rich hover: renders Vern HTML table safely, stays interactive on mouse mov
     `);
     assert.deepEqual(cmdRes.cmds, [cmdUri], 'clicking command link should emit hoverCommand');
     assert.deepEqual(cmdRes.errors, []);
-  } finally {
-    await close();
-  }
-});
-
-test('Current <-> Rich toggle across .fwmd-v, gloss cell, heading, paragraph, table, fenced_div has zero errors or leftovers', { skip: skipReason }, async () => {
-  const { page, close } = await openPage(browserWsUrl, editUrl, 1120, 820);
-  try {
-    const targets = await page.eval(`
-      const pick = (sel) => {
-        const el = document.querySelector(sel);
-        const r = el.getBoundingClientRect();
-        return { sel, x: r.left + Math.min(20, r.width / 2), y: r.top + r.height / 2 };
-      };
-      return [
-        pick('.fwmd-pm h2'),
-        pick('.fwmd-pm .fwmd-v'),
-        pick('.fwmd-gloss .fwmd-flex-cell'),
-        pick('.fwmd-pm table td'),
-        pick('.fwmd-div p'),
-      ];
-    `);
-
-    for (const target of targets) {
-      await page.send('Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        x: target.x,
-        y: target.y,
-        button: 'left',
-        clickCount: 1,
-      });
-      await page.send('Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        x: target.x,
-        y: target.y,
-        button: 'left',
-        clickCount: 1,
-      });
-
-      const cycle = await page.eval(`
-        ${HELPERS}
-        await wait(30);
-        const clickMode = async (label) => {
-          const b = [...document.querySelectorAll('.fwmd-toolbar button')].find((x) => x.innerText?.trim() === label);
-          b.click();
-          await wait(50);
-        };
-        await clickMode('Current');
-        const cardVisible = isVisible(document.querySelector('.fwmd-current-source-card'));
-        const cardVal = document.querySelector('.fwmd-current-source-input')?.value ?? '';
-        await clickMode('Rich');
-        const leftoverCards = document.querySelectorAll('.fwmd-current-source-card').length;
-        const leftoverHidden = document.querySelectorAll('.fwmd-current-source-hidden').length;
-        return {
-          cardVisible,
-          cardVal,
-          leftoverCards,
-          leftoverHidden,
-          errors: window.__errors.slice(),
-        };
-      `);
-
-      assert.equal(cycle.cardVisible, true, `Current card should appear for ${target.sel}`);
-      if (target.sel.includes('fwmd-flex-cell')) {
-        assert.ok(cycle.cardVal.includes('\\tx-seh'), `Current card for gloss cell should open gloss Markdown, got: ${cycle.cardVal}`);
-      }
-      assert.equal(cycle.leftoverCards, 0, `no leftover Current card after returning to Rich from ${target.sel}`);
-      assert.equal(cycle.leftoverHidden, 0, `no leftover hidden block after returning to Rich from ${target.sel}`);
-      assert.deepEqual(cycle.errors, [], `zero errors cycling Current<->Rich from ${target.sel}`);
-    }
   } finally {
     await close();
   }
@@ -1184,27 +948,6 @@ for (const focus of [true, false]) {
   }
 }
 
-test('revealRange from source mode with focus: false leaves the focus where it was', { skip: skipReason }, async () => {
-  const { page, close } = await openPage(browserWsUrl, longUrl, 900, 600);
-  try {
-    await page.eval(`
-      ${HELPERS}
-      [...document.querySelectorAll('.fwmd-toolbar button')].find((b) => b.innerText?.trim() === 'Source').click();
-      await wait(80);
-      const other = document.body.appendChild(document.createElement('input'));
-      other.id = 'elsewhere';
-      other.style.position = 'fixed';
-      other.focus();
-    `);
-    const r = await reveal(page, 'needle', false);
-    assert.equal(await page.eval('return document.activeElement.id;'), 'elsewhere');
-    assert.ok(r.top >= r.toolbar - 1 && r.bottom <= r.height + 1, `not on screen: ${JSON.stringify(r)}`);
-    assert.deepEqual([r.last.anchor, r.last.head], [r.from, r.to]);
-  } finally {
-    await close();
-  }
-});
-
 /** Reveals `needle` of `text` and reads where the page and the word ended up. */
 async function revealWord(page, text, needle, before = '') {
   const from = text.indexOf(needle);
@@ -1276,14 +1019,10 @@ test('revealRange with focus: false leaves the focus alone when the source text 
   try {
     const focused = await page.eval(`
       ${HELPERS}
-      [...document.querySelectorAll('.fwmd-toolbar button')].find((b) => b.innerText?.trim() === 'Source').click();
-      await wait(80);
-      const box = document.querySelector('.fwmd-full-source');
-      box.value = '<<<<<<< ours\\na\\n=======\\nb\\n>>>>>>> theirs\\n';
-      box.dispatchEvent(new Event('input', { bubbles: true }));
       const other = document.body.appendChild(document.createElement('input'));
       other.id = 'elsewhere';
       other.focus();
+      window.postMessage({ type: 'setText', text: '<<<<<<< ours\\na\\n=======\\nb\\n>>>>>>> theirs\\n' }, '*');
       window.postMessage({ type: 'revealRange', from: 0, to: 1, focus: false }, '*');
       await wait(200);
       return document.activeElement.id;
@@ -1477,13 +1216,6 @@ async function withEditor(url, body) {
       }
       await tools.wait();
     },
-    async mode(name) {
-      await page.eval(`
-        [...document.querySelectorAll('.fwmd-mode-btn')].find((b) => b.textContent.startsWith('${name}')).setAttribute('data-pick', '');
-      `);
-      await tools.click('.fwmd-mode-btn[data-pick]');
-      await page.eval(`document.querySelector('[data-pick]').removeAttribute('data-pick');`);
-    },
     async type(text) {
       for (const ch of text) {
         await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch });
@@ -1535,55 +1267,12 @@ const UNIT_DOC = [
   '',
 ].join('\n');
 
-test('Current mode takes the keyboard, so typing never replaces a block; a leading joiner stays first', { skip: skipReason }, async () => {
+test('typing before a leading joiner keeps it first, and Undo in an emptied cell brings the word back', { skip: skipReason }, async () => {
   const file = join(tmpDir, 'units.html');
   writeFileSync(file, buildHarnessHtml({ text: UNIT_DOC }));
   const url = pathToFileURL(file).href;
   const run = (body) => withEditor(url, body);
   const cell = (tier, morph = 0) => `[data-fwmd-cell="${tier}"][data-word="0"][data-morph="${morph}"]`;
-
-  // From each place: Current, type, Rich, type. Nothing that was there goes away.
-  for (const start of [cell('ge'), '.fwmd-gloss-num', '.fwmd-raw-html', '.fwmd-caption', '.fwmd-attr-line']) {
-    await run(async ({ click, mode, type, focused, text }) => {
-      await click(start);
-      await mode('Cur');
-      assert.match(await focused(), /fwmd-current-source-input/, start);
-      await type('Z');
-      await mode('Rich');
-      await type('Y');
-      const now = await text();
-      assert.match(now, /Z/, start);
-      const kept = now.replace(/[ZY]/g, '').replace(/[ \t]+/g, ' ');
-      for (const part of ['\\mb ab -cd', '<div>hi</div>', 'x.png', '{lang=fr}', 'bonjour', 'end']) {
-        assert.ok(kept.includes(part), `${start}: ${part} is gone from ${JSON.stringify(now)}`);
-      }
-    });
-  }
-
-  // The source box opens at the cell's place, and Rich goes back into the cell.
-  await run(async ({ page, click, mode, type, text }) => {
-    // The click lands in the middle of the word; End puts the caret after it.
-    await click(cell('ge'));
-    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35 });
-    await mode('Cur');
-    await type('Z');
-    await mode('Rich');
-    await type('Y');
-    assert.match((await text()).replace(/ +/g, ' '), /\\ge houseZY -PL/);
-  });
-
-  // In Current mode, a click on another block shown as one unit opens its source.
-  for (const other of ['.fwmd-gloss-num', '.fwmd-raw-html']) {
-    await run(async ({ click, mode, type, focused, text }) => {
-      await click('.fwmd-pm p');
-      await mode('Cur');
-      await click(other);
-      assert.match(await focused(), /fwmd-current-source-input/, other);
-      await type('Z');
-      const now = await text();
-      assert.ok(now.includes('<div>hi</div>') && now.includes('\\ge house -PL'), JSON.stringify(now));
-    });
-  }
 
   await run(async ({ page, click, type, text }) => {
     await click(cell('ge', 1), 'start');
@@ -1667,188 +1356,6 @@ const CLICK_DOC = [
   'start ' + 'wrapped words go on '.repeat(14) + 'finish', '',
   'End para.', '',
 ].join('\n');
-
-test('Current mode: a click opens the clicked block, arrows go between boxes, and a drag still selects', { skip: skipReason }, async () => {
-  // Each target, and the text of the source line the caret must be on.
-  const targets = [
-    [`byText('.ProseMirror li p', 'two')`, '- two'],
-    [`byText('.ProseMirror pre', 'code')`, 'code'],
-    [`byText('.ProseMirror td', 'd')`, '| c | d |'],
-    [`byText('.ProseMirror blockquote p', 'quoted text')`, '> quoted text'],
-    [`byText('.ProseMirror p', 'second inside')`, 'second inside'],
-    [`document.querySelector('[data-fwmd-cell="ge"]')`, '\\ge house dog'],
-    [`document.querySelector('.fwmd-caption')`, '![Cap tion](x.png)'],
-    [`byText('.ProseMirror p', 'End para.')`, 'End para.'],
-    [`byText('.ProseMirror p', 'Intro para.')`, 'Intro para.'],
-  ];
-  const find = (target) => `
-    const byText = (s, t) => [...document.querySelectorAll(s)].find(
-      (e) => e.textContent === t && !e.closest('.fwmd-current-source-card'));
-    const el = ${target};
-  `;
-  const pointIn = (page, target) =>
-    page.eval(`${find(target)}
-      el.scrollIntoView({ block: 'center' });
-      const r = el.getBoundingClientRect();
-      return { x: r.x + Math.min(r.width, 60) / 2, y: r.y + r.height / 2 };
-    `);
-  const boxLine = (page) =>
-    page.eval(`
-      const a = document.activeElement;
-      if (!a.classList.contains('fwmd-current-source-input')) return 'not in a box: ' + a.className;
-      const from = a.value.lastIndexOf('\\n', a.selectionStart - 1) + 1;
-      return a.value.slice(from).split('\\n')[0];
-    `);
-  const mouse = (page, type, at) =>
-    page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
-  const press = async (page, key, windowsVirtualKeyCode = { ArrowUp: 38, ArrowDown: 40, Enter: 13, End: 35 }[key]) => {
-    // Enter puts a line break in the box only as a key with text.
-    const down = key === 'Enter' ? { type: 'keyDown', text: '\r' } : { type: 'rawKeyDown' };
-    await page.send('Input.dispatchKeyEvent', { ...down, key, code: key, windowsVirtualKeyCode });
-    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode });
-  };
-
-  // On a short page, and on one long enough to scroll.
-  const filler = Array.from({ length: 30 }, (_, i) => `Filler ${i}.\n\n`).join('');
-  for (const [name, source] of [
-    ['short', CLICK_DOC],
-    ['scrolled', CLICK_DOC.replace('Intro para.', filler + 'Intro para.') + '\n' + filler],
-  ]) {
-    const file = join(tmpDir, `clicks-${name}.html`);
-    writeFileSync(file, buildHarnessHtml({ text: source }));
-    await withEditor(pathToFileURL(file).href, async ({ page, wait, click, mode, type, text }) => {
-      const clickOn = async (target) => {
-        const at = await pointIn(page, target);
-        await mouse(page, 'mousePressed', at);
-        await mouse(page, 'mouseReleased', at);
-        await wait();
-      };
-      await click('.fwmd-pm p');
-      await mode('Cur');
-      // Down the page and back, each click from another block's open box.
-      for (const [target, line] of [...targets, ...targets.slice(0, -1).reverse()]) {
-        await clickOn(target);
-        assert.equal(await boxLine(page), line, `${name}: ${target}`);
-      }
-      // What is typed lands in the clicked block.
-      await clickOn(targets.at(-1)[0]);
-      await clickOn(targets[0][0]);
-      await type('W');
-      await clickOn(targets[1][0]);
-      const now = await text();
-      assert.match(now, /- one\n- [a-z]*W[a-z]*\n\n```\ncode\n```/, name);
-    });
-  }
-
-  const file = join(tmpDir, 'arrows.html');
-  writeFileSync(file, buildHarnessHtml({ text: CLICK_DOC }));
-  await withEditor(pathToFileURL(file).href, async ({ page, wait, click, mode, type, text }) => {
-    const box = () =>
-      page.eval(`const a = document.activeElement; return [a.value.split('\\n')[0].slice(0, 9), a.selectionStart, a.value.length];`);
-    const arrow = async (key) => {
-      await press(page, key);
-      await wait();
-      return box();
-    };
-    await click('.fwmd-pm p');
-    await mode('Cur');
-    // The front matter has no box, so the first one stays.
-    assert.equal((await arrow('ArrowUp'))[0], 'Intro par');
-    const seen = [];
-    for (let i = 0; i < 24; i++) {
-      const [first, at] = await arrow('ArrowDown');
-      seen.push(first === 'start wra' ? `wrapped@${at > 0}` : first);
-    }
-    assert.deepEqual(
-      [...new Set(seen)],
-      ['```{.glos', '![Cap tio', '- one', '```', '| a | b |', '> quoted ', '::: note', 'wrapped@false', 'wrapped@true', 'End para.'],
-    );
-    // Up goes into the last line of the box before, and leaves a wrapped line only from its top.
-    const [, at, length] = await arrow('ArrowUp');
-    assert.equal(at, length);
-    const up = [];
-    for (let i = 0; i < 8 && up.at(-1) !== '::: note'; i++) up.push((await arrow('ArrowUp'))[0]);
-    assert.ok(up.length > 1 && up.at(-1) === '::: note', JSON.stringify(up));
-    assert.ok(up.slice(0, -1).every((first) => first === 'start wra'), JSON.stringify(up));
-
-    // While an input method composes, the arrows are its own.
-    const before = await box();
-    await press(page, 'ArrowUp', 229);
-    await wait();
-    assert.deepEqual(await box(), before);
-
-    // A box written as two blocks: Down goes past both.
-    await click('.fwmd-pm p');
-    await press(page, 'End');
-    await press(page, 'Enter');
-    await press(page, 'Enter');
-    await type('New.');
-    assert.equal((await arrow('ArrowDown'))[0], '```{.glos');
-    assert.equal((await arrow('ArrowUp'))[0], 'New.');
-    assert.match(await text(), /Intro para\.\n\nNew\.\n\n```\{\.gloss\}/);
-  });
-
-  // A double click below a tall box: the first press moves the page, and the second must not open what
-  // slid under the pointer.
-  const rows = Array.from({ length: 14 }, (_, i) => `| r${i} | x |`).join('\n');
-  const after = Array.from({ length: 8 }, (_, i) => `Below ${i}.`).join('\n\n');
-  const tall = join(tmpDir, 'double.html');
-  writeFileSync(tall, buildHarnessHtml({ text: `Intro para.\n\n| a | b |\n|---|---|\n${rows}\n\n${after}\n` }));
-  await withEditor(pathToFileURL(tall).href, async ({ page, wait, click, mode }) => {
-    await click('.fwmd-pm p');
-    await mode('Cur');
-    const open = await pointIn(page, `document.querySelector('.ProseMirror td')`);
-    await mouse(page, 'mousePressed', open);
-    await mouse(page, 'mouseReleased', open);
-    await wait();
-    const at = await pointIn(page, `byText('.ProseMirror p', 'Below 2.')`);
-    for (const clickCount of [1, 2]) {
-      for (const type of ['mousePressed', 'mouseReleased']) {
-        await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount });
-      }
-      await wait();
-    }
-    assert.equal(await boxLine(page), 'Below 2.');
-  });
-
-  // A drag over several blocks selects them, and typing replaces them.
-  await withEditor(pathToFileURL(file).href, async ({ page, wait, click, mode, type, text }) => {
-    await click('.fwmd-pm p');
-    await mode('Cur');
-    const from = await pointIn(page, targets[0][0]);
-    const to = await page.eval(`${find(targets[3][0])}
-      const r = el.getBoundingClientRect();
-      return { x: r.x + 20, y: r.y + r.height / 2 };
-    `);
-    await mouse(page, 'mousePressed', from);
-    await mouse(page, 'mouseMoved', { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
-    await mouse(page, 'mouseMoved', to);
-    await mouse(page, 'mouseReleased', to);
-    await wait();
-    const selected = await page.eval('return getSelection().toString();');
-    assert.ok(selected.includes('code') && selected.includes('qu'), JSON.stringify(selected));
-    await type('Z');
-    const now = await text();
-    assert.ok(now.includes('Z') && !now.includes('| c | d |'), JSON.stringify(now));
-  });
-});
-
-test('Current mode: a click below a box that was left open shows the file, with the keyboard in its box', { skip: skipReason }, async () => {
-  const source = 'Intro.\n\n```{.gloss}\n\\tx ab\n\\mb ab\n\\ge cd\n```\n\nAfter one.\n\nAfter two.\n';
-  const file = join(tmpDir, 'unclosed.html');
-  writeFileSync(file, buildHarnessHtml({ text: source }));
-  await withEditor(pathToFileURL(file).href, async ({ page, click, mode, type, focused, text }) => {
-    await click('.fwmd-pm p');
-    await mode('Cur');
-    await click('[data-fwmd-cell="ge"]');
-    await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35, modifiers: 2 });
-    await type('Z');
-    await click('.ProseMirror > p:last-of-type');
-    assert.match(await focused(), /fwmd-current-source-input/);
-    assert.match(await page.eval('return document.activeElement.value;'), /```Z\n\nAfter one\.\n\nAfter two\./);
-    assert.equal(await text(), source.replace('```\n\nAfter', '```Z\n\nAfter'));
-  });
-});
 
 test('a new footnote is written with the slash menu, and is not offered from a gloss cell', { skip: skipReason }, async () => {
   const source = 'Word\n\n```{.gloss}\n\\tx ab\n\\mb ab\n\\ge cd\n```\n';

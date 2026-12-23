@@ -46,7 +46,6 @@ function isElementHidden(el) {
     if (cur.hidden) return true;
     const style = cur.style;
     if (style && (style.display === 'none' || style.visibility === 'hidden')) return true;
-    if (cur.classList && cur.classList.contains('fwmd-current-source-hidden')) return true;
     cur = cur.parentElement;
   }
   return false;
@@ -228,20 +227,15 @@ export function mountTestEditor(initialText, hostOverrides = {}) {
 
   const container = document.getElementById('root');
   const changes = [];
-  const modes = [];
   const errors = [];
   const wsEvents = [];
   const hoverCommands = [];
-  let nativeSourceCalls = 0;
 
   const host = {
     editable: true,
     toolbar: 'full',
     onChange(ev) {
       changes.push(ev);
-    },
-    onModeChange(m) {
-      modes.push(m);
     },
     onError(err) {
       errors.push(err);
@@ -254,12 +248,6 @@ export function mountTestEditor(initialText, hostOverrides = {}) {
     },
     ...restOverrides,
   };
-
-  if (restOverrides.nativeSource) {
-    host.onRequestNativeSource = () => {
-      nativeSourceCalls++;
-    };
-  }
 
   const editor = createFwmdEditor(container, initialText, host);
 
@@ -329,18 +317,6 @@ export function mountTestEditor(initialText, hostOverrides = {}) {
   function clickBubble(matcher) {
     const btn = findBubbleButton(matcher);
     if (!btn) throw new Error(`Bubble button not found for ${String(matcher)}`);
-    clickButton(btn);
-    return btn;
-  }
-
-  function clickMode(label) {
-    const buttons = [...container.querySelectorAll('.fwmd-mode-btn')];
-    const btn = buttons.find((b) => {
-      const full = b.querySelector('.fwmd-label-full')?.textContent?.trim();
-      const txt = full || b.textContent?.trim();
-      return txt === label;
-    });
-    if (!btn) throw new Error(`Mode button "${label}" not found`);
     clickButton(btn);
     return btn;
   }
@@ -483,20 +459,15 @@ export function mountTestEditor(initialText, hostOverrides = {}) {
     container,
     pmEl,
     changes,
-    modes,
     errors,
     wsEvents,
     hoverCommands,
     uncaughtErrors,
-    get nativeSourceCalls() {
-      return nativeSourceCalls;
-    },
     clickButton,
     findToolbarButton,
     clickToolbar,
     findBubbleButton,
     clickBubble,
-    clickMode,
     clickDropdownItem,
     selectText,
     setCursorAt,

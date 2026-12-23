@@ -263,17 +263,6 @@ describe('the caret never starts on a {...} line', () => {
     test(name, () => assert.equal(typed(source), expected));
   }
 
-  test('after switching from source mode', () => {
-    const text = typed('a\n', (h) => {
-      h.editor.setMode('source');
-      const box = h.container.querySelector('.fwmd-full-source-wrap textarea');
-      box.value = '{lang=fr}\n# Titre\n';
-      box.dispatchEvent(new box.ownerDocument.defaultView.Event('input'));
-      h.editor.setMode('rich');
-    });
-    assert.equal(text, '{lang=fr}\n# ZTitre\n');
-  });
-
   test('after an outside change', () => {
     const text = typed('a\n', (h) => h.editor.setText('{lang=fr}\n# Titre\n'));
     assert.equal(text.startsWith('{lang=fr}\n# '), true, text);
@@ -514,13 +503,6 @@ describe('a {...} line follows the block it marks (#97)', () => {
     box.dispatchEvent(event('input'));
     box.dispatchEvent(event('blur'));
   };
-  const inSource = (e, word, next) => {
-    e.start(word);
-    e.h.editor.setMode('current');
-    const box = e.h.container.querySelector('.fwmd-current-source-input');
-    e.h.typeIn(box, box.value.replace(word, next));
-    e.h.editor.setMode('rich');
-  };
   const put = (e, type, node) => {
     const { pos, node: old } = e.block(type);
     e.view.dispatch(e.view.state.tr.replaceRangeWith(pos, pos + old.nodeSize, node));
@@ -535,16 +517,9 @@ describe('a {...} line follows the block it marks (#97)', () => {
       e.h.typeIn(box, box.value.replace('mwana', 'nyumba'));
       box.dispatchEvent(new box.ownerDocument.defaultView.Event('blur', { bubbles: true }));
     }, `${L}\n${gloss.replace('mwana', 'nyumba')}\n\nfin`],
-    ['a gloss edited in Current mode', `${L}\n${gloss}\n\nfin`, (e) => {
-      e.node('gloss_block');
-      e.h.editor.setMode('current');
-      const box = e.h.container.querySelector('.fwmd-current-source-input');
-      e.h.typeIn(box, box.value.replace('mwana', 'nyumba'));
-      e.h.editor.setMode('rich');
-    }, `${L}\n${gloss.replace('mwana', 'nyumba')}\n\nfin`],
-    ['a paragraph edited in Current mode', `${L}\nun deux\n\nfin`, (e) => inSource(e, 'deux', 'trois'), `${L}\nun trois\n\nfin`],
-    ['a heading edited in Current mode', `${F}\n# un deux\n\nfin`, (e) => inSource(e, 'deux', 'trois'), `${F}\n# un trois\n\nfin`],
-    ['a list edited in Current mode', `${L}\n- un deux\n- b\n\nfin`, (e) => inSource(e, 'deux', 'trois'), `${L}\n- un trois\n- b\n\nfin`],
+    ['a word replaced in a paragraph', `${L}\nun deux\n\nfin`, (e) => (e.text('deux'), e.insert('trois')), `${L}\nun trois\n\nfin`],
+    ['a word replaced in a heading', `${F}\n# un deux\n\nfin`, (e) => (e.text('deux'), e.insert('trois')), `${F}\n# un trois\n\nfin`],
+    ['a word replaced in a list', `${L}\n- un deux\n- b\n\nfin`, (e) => (e.text('deux'), e.insert('trois')), `${L}\n- un trois\n- b\n\nfin`],
     ['a gloss given new attributes', `${L}\n${gloss}\n\nfin`, (e) => {
       const { pos, node } = e.block('gloss_block');
       e.view.dispatch(e.view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, raw: '\\tx  a' }));
