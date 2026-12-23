@@ -4,6 +4,12 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+**Breaking**
+
+- The **Current** view, the built-in full-document **Source** box and the mode switch are gone, with no replacement API. Removed: `EditorMode`, `host.mode`, `host.onModeChange`, `editor.getMode`, `editor.setMode`, the exports `highlightFwmd`, `highlightYaml`, `highlightGlossBody`, `createHighlightedTextarea`, the current-source plugin and `syncToolbarOnView`, and the `--fwmd-syn-*` tokens.
+- `Source` shows only when the host supplies `onRequestNativeSource`, which opens the host's own text editor. A file that cannot be read keeps its text and, in the built-in message, offers **Open source** through the same callback.
+- The raw boxes of a gloss and of the front matter are plain text boxes without syntax colours.
+
 - Text tagged `ta-Taml` or `ta-IN` uses the settings given for `ta`, from front matter or from another extension; across a region the name is not used (#59).
 - Without `DOMParser`, `sanitizeHtmlToFragment` and `renderSanitizedHtml` show the HTML as text; the second HTML parser is gone.
 - `@fwmd/editor/text-change` exports `computeMinimalChanges`, the smallest surrogate-safe change from one text to another.

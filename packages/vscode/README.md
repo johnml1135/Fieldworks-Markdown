@@ -14,12 +14,10 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 
 ## Rich Text Editor features
 
-- **Three editor modes (`Rich | Current | Source`):**
-  - **`Rich`**: True WYSIWYG editing with dual fonts, RTL isolation, inline `fwmd.*` diagnostics, and per-block verbatim Markdown round-tripping.
-  - **`Current`**: Shows colored FWMD syntax highlighting inline for the paragraph under the caret while keeping headings, tables, and glosses WYSIWYG.
-  - **`Source`**: Switches cleanly back to VS Code's native plain-text Markdown editor (also available from the title bar or **`FieldWorks Markdown: Open as Plain Text`**).
+- **Rich editing:** True WYSIWYG editing with dual fonts, RTL isolation, inline `fwmd.*` diagnostics, and per-block verbatim Markdown round-tripping.
+- **Source in VS Code's text editor:** The toolbar's `Source` button opens the file in VS Code's own text editor (also on the title bar, or **`FieldWorks Markdown: Open as Plain Text`**).
 - **FLEx-style interlinear glosses (`{.gloss}`):** Interactive wrapping morpheme/word grid for `\tx`, `\mb`, `\ge`, `\ps`, `\sn` (sense GUIDs, not displayed), `\ft`, `\lt`, and `\nt` tiers, with automatic alignment checking.
-- **Keyboard-first commands (`Alt+/` and `/`):** Press `Alt+/` anywhere in the editor for Google Docs–style menu search across formatting, writing systems, tables, glosses, and view modes; type `/` at the start of a line or after space for the slash insert menu.
+- **Keyboard-first commands (`Alt+/` and `/`):** Press `Alt+/` anywhere in the editor for Google Docs–style menu search across formatting, writing systems, tables, and glosses; type `/` at the start of a line or after space for the slash insert menu.
 - **Formatting & metadata:** Selection bubble bar, expandable `Aa` formatting row, collapsible YAML `Meta` front-matter drawer, and quiet accent-bar fenced divs (`::: {lang=...}`, `::: {.example}`).
 - **Vern & companion integration:** Renders HTML morphological parse tables on hover (`parsed (1)`, morphemes, glosses, grammatical info, and `Open in panel` command links), surfaces code-action quick fixes, and adapts cleanly to split panes and narrow viewports.
 - **Off-thread diagnostics & grammar:** Worker-thread checking reports all `fwmd.*` errors and warnings without blocking typing, alongside a TextMate grammar injection into `text.html.markdown`.
@@ -27,10 +25,6 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 ![Dark mode Rich Text Editor with Vern morphological parse hover](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-dark-hover.png)
 
 *Dark Modern theme with a Vern Tamil morphological parse hover table.*
-
-![Current paragraph syntax mode with expanded Aa formatting row](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-current-syntax.png)
-
-*`Current` mode showing syntax-colored FWMD source for the active paragraph and the expanded `Aa` formatting row.*
 
 ![Alt+/ menu action search](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-menu-search.png)
 
@@ -91,7 +85,7 @@ await api.revealRange(uri, range, { preserveFocus: true }); // selects and scrol
 - Positions fit the text of `document` at `documentVersion`. Typing reaches the document about 250 ms late, so a caret on newer text is sent once that text is there. After another edit, `getActiveLiveEditor()` returns positions moved along with it.
 - The active editor follows `vscode.window.activeTextEditor`: it stays active while focus is in the Side Bar or Panel, and is `undefined` once another editor tab takes over.
 - `visibleLiveEditors` has one entry per visible panel, so a document shown twice appears twice. Selection and visible-range events also fire for visible editors that are not active. `onDidChangeVisibleLiveEditors` fires only when the set of editors changes.
-- A panel appears once its editor has loaded. `visibleRanges` covers whole blocks. While the block source has uncommitted typing (Current mode), the caret is not reported.
+- A panel appears once its editor has loaded. `visibleRanges` covers whole blocks.
 - To narrow or widen the API at run time, test for the member (`'revealRange' in api`); `apiVersion` stays 1.
 
 **Code actions.** The Rich editor's quick fixes (`Ctrl+.`) show every enabled action your `CodeActionProvider` returns that has an edit, a command or both. An edit reaches the document before the command runs, and a failing command shows its error.

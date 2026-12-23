@@ -327,7 +327,7 @@ test('slash-menu: triggers at empty start & after whitespace, ignores mid-word/c
 });
 
 // ============================================================================
-// 3. Full 3-way Mode Transition Matrix (Rich <-> Current <-> Source)
+// 3. The Source button
 // ============================================================================
 
 test('Source button: only with the host callback and the full toolbar, and hidden when read-only', () => {
