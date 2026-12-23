@@ -1,22 +1,10 @@
-export interface WritingSystemOverride {
-  name?: string;
-  font?: string;
-  direction?: 'ltr' | 'rtl';
-  fontSizeScale?: number;
-  keyboard?: string;
-}
+import type {
+  WritingSystemMap,
+  WritingSystemOverride,
+  WritingSystemProvider,
+} from '@fwmd/editor/vscode-api';
 
-export type WritingSystemMap = Record<string, WritingSystemOverride>;
-
-export interface WritingSystemProvider {
-  /**
-   * Synchronously returns writing-system overrides keyed by BCP 47 tag
-   * (matched case-insensitively). `documentUri` is provided when known.
-   */
-  getWritingSystems(documentUri?: string): WritingSystemMap | undefined;
-  /** Optional change notification hook when the provider's overrides update. */
-  onDidChange?(listener: () => void): { dispose(): void };
-}
+export type { WritingSystemMap, WritingSystemOverride, WritingSystemProvider };
 
 export interface DisposableLike {
   dispose(): void;

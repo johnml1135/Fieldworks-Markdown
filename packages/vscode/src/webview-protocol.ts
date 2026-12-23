@@ -1,3 +1,4 @@
+import type { CustomBlockRenderResult } from '@fwmd/editor/vscode-api';
 import type {
   ActiveSpanInfo,
   EditorCodeAction,
@@ -16,10 +17,7 @@ export type LiveEditorCommand =
   | 'exitSpan'
   | 'insertGloss';
 
-export interface CustomBlockRenderResult {
-  text?: string;
-  html?: string;
-}
+export type { CustomBlockRenderResult };
 
 export type HostToWebview =
   | {

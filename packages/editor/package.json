@@ -36,6 +36,9 @@
       "types": "./dist/core.d.ts",
       "import": "./dist/core.js"
     },
+    "./vscode-api": {
+      "types": "./dist/vscode-api.d.cts"
+    },
     "./style.css": "./style/fwmd-editor.css",
     "./package.json": "./package.json"
   },
@@ -69,11 +72,20 @@
     "prosemirror-transform": "^1.9.0",
     "prosemirror-view": "^1.35.0"
   },
+  "peerDependencies": {
+    "@types/vscode": "^1.100.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/vscode": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^22.0.0",
     "jsdom": "^31.3.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "@types/vscode": "^1.100.0"
   },
   "repository": {
     "type": "git",
