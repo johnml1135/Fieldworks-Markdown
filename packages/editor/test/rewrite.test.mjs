@@ -237,3 +237,62 @@ test('a break is written as `---` until a later line would make it front matter'
   assert.equal(h.text(), '---\n');
   h.destroy();
 });
+
+const BLOCKS = [
+  '## Head ##',
+  'one  two\nwrapped   line',
+  '*   loose\n*   list',
+  '| a |    b |\n|---|-----:|\n| 1 |    2 |',
+  '> quoted\nlazy',
+  'see [the docs][d] &amp; __more__',
+  '```{.gloss}\n\\tx  mbuzi\n\\ge  goat\n```',
+  'Setext\n------',
+  'last one',
+];
+const DOCUMENT = `---\nfwmd: 1\n---\n\n${BLOCKS.join('\n\n\n')}\n\n[d]: /u "T"\n`;
+
+/** The top-level positions of the blocks of `BLOCKS`, which follow the front matter. */
+const startOf = (doc, i) => {
+  let pos = 0;
+  for (let j = 0; j <= i; j++) pos += doc.child(j).nodeSize;
+  return pos;
+};
+
+const STRUCTURAL = {
+  move: (tr, doc, i) => tr.delete(startOf(doc, i), startOf(doc, i) + doc.child(i + 1).nodeSize).insert(0 + doc.child(0).nodeSize, doc.child(i + 1)),
+  delete: (tr, doc, i) => tr.delete(startOf(doc, i), startOf(doc, i) + doc.child(i + 1).nodeSize),
+  split: (tr, doc, i) => (doc.child(i + 1).isTextblock ? tr.split(startOf(doc, i) + 3) : null),
+  join: (tr, doc, i) => (doc.child(i + 1).isTextblock && doc.maybeChild(i + 2)?.isTextblock ? tr.join(startOf(doc, i + 1)) : null),
+};
+
+test('moving, deleting, splitting and joining blocks leaves every other block byte for byte', () => {
+  for (const source of [DOCUMENT, `\uFEFF${DOCUMENT.replace(/\n/g, '\r\n')}`]) {
+    const eol = source.includes('\r\n') ? '\r\n' : '\n';
+    const done = {};
+    for (const [name, act] of Object.entries(STRUCTURAL)) {
+      for (let i = 0; i < BLOCKS.length; i++) {
+        const h = open(source);
+        const { doc } = h.view.state;
+        const tr = act(h.view.state.tr, doc, i);
+        if (tr) {
+          h.view.dispatch(tr);
+          done[name] = (done[name] ?? 0) + 1;
+          const out = h.text();
+          const at = `${name} ${i}: ${JSON.stringify(out)}`;
+          // The blocks the edit took part in; a move takes only its place from the one it moves.
+          const touched = new Set(name === 'join' ? [i, i + 1] : [i]);
+          BLOCKS.forEach((block, j) => {
+            if (!touched.has(j) || name === 'move') assert.ok(out.includes(block.replace(/\n/g, eol)), `${j} is kept, ${at}`);
+          });
+          assert.ok(out.startsWith(`${source.startsWith('\uFEFF') ? '\uFEFF' : ''}---${eol}fwmd: 1${eol}---${eol}`), at);
+          assert.equal(out.split('[d]: /u "T"').length, 2, at);
+          assert.ok(eol === '\n' ? !out.includes('\r') : !/(^|[^\r])\n/.test(out), at);
+          assert.deepEqual(h.rewrites, [], at);
+          assert.equal(undone(h), source);
+        }
+        h.destroy();
+      }
+    }
+    assert.ok(Object.keys(done).length === 4, JSON.stringify(done));
+  }
+});

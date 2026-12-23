@@ -90,3 +90,26 @@ test('a span whose text a definition names is not read as that link', () => {
   const out = serializeBlock(span, parse('[d]: /u').references);
   assert.match(seen(`${out}\n\n[d]: /u`), /<p><span[^>]*>d<\/span><\/p>/, out);
 });
+
+test('a line that would draw a table is escaped where a list or quote indents it', () => {
+  for (const delimiter of ['--- | ---', '|---|', ':-:', '-|']) {
+    const paragraph = p(S.text('a | b'), S.node('hard_break'), S.text(delimiter));
+    for (const doc of [paragraph, list(item(paragraph)), S.node('blockquote', null, [paragraph])]) {
+      const out = serializeBlock(doc);
+      let tables = 0;
+      parse(out).doc.descendants((node) => void (tables += node.type.name === 'table'));
+      assert.equal(tables, 0, JSON.stringify(out));
+      assert.equal(parse(out).doc.textContent, `a | b${delimiter}`, JSON.stringify(out));
+    }
+  }
+});
+
+test('a backslash in an attribute value is read as it is on a div, a heading and a line of its own', () => {
+  for (const source of ['::: {k="C:\\.x"}\ntext\n:::', '# a {k="C:\\.x"}', '{k="C:\\.x"}\ntext', '[a]{k="C:\\.x"}']) {
+    const out = same(source);
+    assert.ok(out.includes('k="C:\\.x"'), out);
+  }
+  // A code fence reads the backslash as an escape, so there it is written doubled.
+  const code = same('```{k="C:\\\\.x"}\ny\n```');
+  assert.ok(code.includes('k="C:\\\\.x"'), code);
+});

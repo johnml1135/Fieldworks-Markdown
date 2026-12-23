@@ -166,21 +166,55 @@ function closeDivs(raw: string): string {
   return closed;
 }
 
-/** A block's meaning: what the writer takes from it, without the fence it has or the spaces beside a line break. */
-function said(node: PmNode): string {
-  const json = JSON.stringify(prepare(node).toJSON(), (key, value) => {
-    if (key === 'fence') return undefined;
-    if (key !== 'content') return value;
-    const all = value as { type: string; text?: string }[];
-    const beside = (i: number) => all[i]?.type === 'hard_break';
-    return all.map((c, i) => {
-      if (c.text === undefined) return c;
-      let text = beside(i - 1) ? c.text.replace(/^[ \t]+/, '') : c.text;
-      if (beside(i + 1)) text = text.replace(/[ \t]+$/, '');
-      return { ...c, text };
-    });
+/** A piece of a textblock's content, as `toJSON` gives it. */
+interface Inline {
+  type: string;
+  text?: string;
+  marks?: { type: string }[];
+}
+
+/**
+ * `inline` with emphasis taken off the spaces at its edges, where Markdown cannot say it, and spaces beside a line
+ * break gone.
+ */
+function saidInline(inline: Inline[]): Inline[] {
+  const blank = (c: Inline | undefined) => c?.text !== undefined && !c.text.trim();
+  const pieces = inline.flatMap((c, i) => {
+    if (c.text === undefined) return [c];
+    let text = c.text;
+    if (inline[i - 1]?.type === 'hard_break') text = text.replace(/^[ \t]+/, '');
+    if (inline[i + 1]?.type === 'hard_break') text = text.replace(/[ \t]+$/, '');
+    return text.split(/([ \t]+)/).filter(Boolean).map((part): Inline => ({ ...c, text: part }));
   });
-  return json;
+  const out: Inline[] = [];
+  pieces.forEach((piece, i) => {
+    let c = piece;
+    if (blank(c) && c.marks) {
+      let before = i - 1;
+      let after = i + 1;
+      while (blank(pieces[before])) before--;
+      while (blank(pieces[after])) after++;
+      const has = (other: Inline | undefined, mark: string) => !!other?.marks?.some((m) => JSON.stringify(m) === mark);
+      const marks = c.marks.filter((m) => {
+        const json = JSON.stringify(m);
+        return !['em', 'strong', 'strike'].includes(m.type) || (has(pieces[before], json) && has(pieces[after], json));
+      });
+      c = { type: c.type, text: c.text, ...(marks.length && { marks }) };
+    }
+    const last = out[out.length - 1];
+    if (c.text !== undefined && last?.text !== undefined && JSON.stringify(c.marks) === JSON.stringify(last.marks)) {
+      out[out.length - 1] = { ...last, text: last.text + c.text };
+    } else out.push(c);
+  });
+  return out;
+}
+
+/** A block's meaning: what the writer takes from it, without the fence it has. */
+function said(node: PmNode): string {
+  return JSON.stringify(prepare(node).toJSON(), (key, value) => {
+    if (key === 'fence') return undefined;
+    return key === 'content' ? saidInline(value as Inline[]) : value;
+  });
 }
 
 /** The link definitions written inside a quote or list item, which its node does not hold. */
@@ -317,7 +351,15 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
       if (plain && j !== newFirst && (moved(j) || moved(above)) && !/^\n[ \t>]*\n/.test(sepBefore)) {
         sepBefore = `\n\n${sepBefore.replace(/^\s+/, '')}`;
       }
-      if (spell && !source.kept) raw = serializeBlock(node, state.references, true);
+      if (spell && !source.kept) {
+        // Only where it makes the block read as shown: elsewhere the references would be there for nothing.
+        const spelled = serializeBlock(node, state.references, true);
+        const reads = (text: string) => {
+          const read = parseFwmd(`\n${text}`, state.references);
+          return read.ok && !!read.blockEntries[0] && said(read.blockEntries[0].node) === said(node);
+        };
+        if (spelled !== raw && !reads(raw) && reads(spelled)) raw = spelled;
+      }
       if (plain === 2) {
         if (node.type.name === 'fenced_div') raw = closeDivs(raw);
         else if (source.kept && /^[ \t]/.test(raw)) raw = serializeBlock(node, state.references);
@@ -358,7 +400,7 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
   }
   // Nothing reads back as shown: the text is still written, as plainly as it can be, and named in the report.
   if (wrong) {
-    chosen = write({ plain: 1, spell: false });
+    chosen = write({ plain: 1, spell: true });
     wrong = misread(chosen) ?? [];
   }
 
