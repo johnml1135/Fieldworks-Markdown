@@ -12,6 +12,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - More Google Docs keys in the Rich Text Editor: Ctrl+Alt+A analysis (Ctrl+Shift+A still works), Ctrl+K link, Ctrl+Shift+7 numbered list, Ctrl+] and Ctrl+[ indent and outdent, Ctrl+Alt+0 to 6 paragraph and headings, Ctrl+\ clear formatting, Alt+Shift+5 strikethrough (not on macOS).
 - A key the editor uses is no longer also used by VS Code: **Ctrl+B** bolds without opening or closing the side bar.
 - Ctrl+Alt shortcuts work on keyboard layouts that are not Latin.
+- A file with text such as `a \{.v}{.v}` no longer hangs the preview or the Rich Text Editor. Text right after a `{...}` block, as in `[w]{.a}x.b}`, is no longer lost from the preview.
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
 - **Ctrl+F** finds text in the Rich Text Editor.
 - The text sits in a centred page column, with more room around headings. A wide table scrolls by itself instead of widening the whole page.
