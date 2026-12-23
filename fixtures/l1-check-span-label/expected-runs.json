@@ -1,0 +1,6 @@
+[
+  {"text":"d is a span, d a link, and !d is text and a span.","from":1,"to":70,"map":[[0,1,1,1],[1,7,12,12],[13,20,1,1],[14,29,14,14],[28,44,1,1],[29,50,20,20]],"kind":"prose","group":1},
+  {"text":"a","from":74,"to":75,"map":[[0,74,1,1]],"kind":"prose","group":74},
+  {"text":"!d then ","from":86,"to":100,"map":[[0,86,1,1],[1,88,1,1],[2,94,6,6]],"kind":"prose","group":86},
+  {"text":" and d","from":119,"to":126,"map":[[0,119,5,5],[5,125,1,1]],"kind":"prose","group":119}
+]

@@ -104,6 +104,12 @@ l1-check-not-a-block:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
+l1-check-span-label:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
 l1-check-undeclared-ws:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
@@ -136,11 +142,19 @@ l1-footnote-lang:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l1-private-script:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l1-resolution-front-matter-wins:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
 l1-rtl-script-default:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l1-span-label:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
@@ -378,6 +392,10 @@ l1-check-bad-keyboard:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
+l1-label-code-span:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l1-likely-script:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
@@ -506,6 +524,10 @@ l1-check-yaml-comments:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: untested
+l1-div-trailing-colons:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l1-div-unclosed:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass

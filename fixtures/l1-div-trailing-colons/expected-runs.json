@@ -1,0 +1,7 @@
+[
+  {"text":":::","from":0,"to":3,"map":[[0,0,3,3]],"kind":"prose","group":0},
+  {"text":" ","from":3,"to":4,"map":[[0,3,1,1]],"kind":"prose","group":0,"lang":"fr"},
+  {"text":" :::\nColons after the attributes: this is text, not a div.\n:::","from":13,"to":75,"map":[[0,13,62,62]],"kind":"prose","group":0},
+  {"text":"::: note ::::\nColons after the name, with a space: text too.\n:::","from":77,"to":141,"map":[[0,77,64,64]],"kind":"prose","group":77},
+  {"text":"Colons in the name are part of it.","from":155,"to":189,"map":[[0,155,34,34]],"kind":"prose","group":155}
+]

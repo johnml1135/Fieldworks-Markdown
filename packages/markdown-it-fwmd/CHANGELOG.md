@@ -4,6 +4,10 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- A tag with a private-use script (Qaaa to Qabx) gets no direction and no default font, in both readers, not those of the language's usual script (#72).
+- A code span after a `[` is read as code also when a later backtick is never closed, as in Pandoc: in a link or span label, and in plain text after a `[`. In a span label it could also be read twice (#107).
+- `[d]{lang=fr}` is a tagged span, not a link, also when `d` is a link label, as in Pandoc; `![d]{lang=fr}` is a `!` and a span (#134).
+- The text of `markdown-it-fwmd/runs` changes in three places. A code span of the first kind above gives no run: before, its backticks and content were prose, sometimes twice. `![d]{lang=fr}` with a link label `d` gives `!` and `d`: before, nothing. In `[[d]{lang=fr}](u)` with a link label `d`, the outer link is read, so only `d` is text: before, `[` and `](u)` were too.
 - A quoted attribute value is read whole, as Pandoc reads it, also when it holds `}`, `*`, `_`, `<` or a backtick; an extension attribute on a code span is written as `data-<name>` (#52).
 - `check()` reports `fwmd.attr.bad-value` for a quoted value that breaks R-L0-1, on the same line and columns as `filters/fwmd.lua` (#52).
 - `filters/fwmd.lua` counts a morpheme token of only `-` or `=`, such as `--`, as one morpheme, as this package does (R-L2-4, #115).
