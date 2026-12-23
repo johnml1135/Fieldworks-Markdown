@@ -5,6 +5,7 @@ All notable changes to this package. It is versioned with the repository release
 ## Unreleased
 
 - `@fwmd/editor/vscode-api` holds the types of the VS Code extension's API (`FwmdApi` and what it takes and returns), for other extensions; `@types/vscode` is an optional peer dependency (#48).
+- Switching to **Source** and back keeps CRLF line endings, and sends no change when nothing was typed (#136).
 - A language you set, change or remove on a word shows at once (#78).
 - You can drop dragged text on the line above the selection; the selection menu no longer takes the drop.
 - A block with a language, all of its text dragged or pasted into other text, keeps the language on that text only (#79).

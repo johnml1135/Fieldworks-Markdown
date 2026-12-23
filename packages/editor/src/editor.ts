@@ -139,6 +139,21 @@ function computeMinimalChanges(prev: string, next: string): TextChange[] {
   return [{ from: start, to: prevEnd, insert: next.slice(start, nextEnd) }];
 }
 
+/**
+ * `before` with the change the source box made to it. The box holds LF line endings whatever the text has, so
+ * the line endings of everything that was not typed over are those of `before`.
+ */
+function fromSourceBox(before: string, box: string, eol: '\n' | '\r\n'): string {
+  const [change] = computeMinimalChanges(before.replace(/\r\n?/g, '\n'), box);
+  if (!change) return before;
+  const offset = (at: number): number => {
+    let i = 0;
+    for (let n = 0; n < at; n++) i += before.startsWith('\r\n', i) ? 2 : 1;
+    return i;
+  };
+  return before.slice(0, offset(change.from)) + change.insert.replace(/\n/g, eol) + before.slice(offset(change.to));
+}
+
 function markInputRule(regexp: RegExp, markType: MarkType): InputRule {
   return new InputRule(regexp, (state, match, start, end) => {
     const $start = state.doc.resolve(start);
@@ -473,10 +488,13 @@ export function createFwmdEditor(
     }
   };
 
+  /** The text the source box now stands for. */
+  const sourceBoxText = (box: string): string => fromSourceBox(lastEmittedText, box, prevSerialize?.eol ?? '\n');
+
   const flushFullSourceChange = () => {
     clearFullSourceTimer();
     if (!fullSourceHandle) return;
-    const nextText = fullSourceHandle.getValue();
+    const nextText = sourceBoxText(fullSourceHandle.getValue());
     currentText = nextText;
     if (nextText !== lastEmittedText) {
       const changes = computeMinimalChanges(lastEmittedText, nextText);
@@ -646,7 +664,7 @@ export function createFwmdEditor(
           highlight: highlightFwmd,
           onInput(val) {
             fullSourceDirty = true;
-            currentText = val;
+            currentText = sourceBoxText(val);
             clearFullSourceTimer();
             fullSourceTimer = setTimeout(() => {
               flushFullSourceChange();
@@ -878,10 +896,9 @@ export function createFwmdEditor(
       back = ctx ? readViewState(ctx)?.head : undefined;
     }
     if (mode === 'source' && fullSourceHandle) {
-      const nextText = fullSourceHandle.getValue();
-      const needsReparse = fullSourceDirty || nextText !== pmText;
       flushFullSourceChange();
-      if (needsReparse) {
+      const nextText = currentText;
+      if (nextText !== pmText) {
         const parsed = parseFwmd(nextText);
         if (!parsed.ok) {
           reportError(parsed);
@@ -948,11 +965,7 @@ export function createFwmdEditor(
 
     setText(text: string): void {
       if (destroyed || text === currentText) return;
-      if (mode === 'source' && fullSourceHandle) {
-        const box = fullSourceHandle.getValue();
-        // The box holds LF line endings whatever the text has.
-        takeSourceTyping(!fullSourceDirty ? currentText : prevSerialize?.eol === '\r\n' ? box.replace(/\n/g, '\r\n') : box);
-      }
+      if (mode === 'source' && fullSourceHandle) takeSourceTyping(currentText);
       clearFullSourceTimer();
       fullSourceDirty = false;
       currentText = text;
