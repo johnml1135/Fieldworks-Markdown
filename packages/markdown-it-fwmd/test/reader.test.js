@@ -18,7 +18,7 @@ const fm = '---\nvernacular: seh\n---\n\n';
 const shape = (html) => html
   .replace(/<([a-z0-9]+)((?:\s+[a-z-]+="[^"]*")*)\s*>/g, (m, tag) => `<${tag}>`)
   .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/>\s+</g, '><').replace(/\n+(?=<\/code>)/g, '')
-  .replace(/<p>[^<]*<\/p>/g, (p) => p.replace(/\n/g, ' ')).trim(); // a soft line break reads as a space
+  .replace(/<p>[\s\S]*?<\/p>/g, (p) => p.replace(/\n/g, ' ')).trim(); // a soft line break reads as a space
 
 // Pandoc re-lays the white space around raw HTML, and the expected files drop comments and processing instructions.
 const rawShape = (html) => shape(html.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g, '').replace(/\s+/g, ' ').replace(/ ?(<[^>]*>) ?/g, '$1'));
