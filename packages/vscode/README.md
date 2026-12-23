@@ -113,6 +113,19 @@ await api.revealRange(uri, range, { preserveFocus: true }); // selects and scrol
 
 The command reads the word from `api.getActiveLiveEditor()`. A picker provider that throws has its message shown to the Writer; return `null` for a cancelled pick.
 
+### What other extensions may rely on
+
+Vern builds on these names. `test/public-names.test.mjs` fails when one is renamed or removed.
+
+- The extension id `johnml1135.fwmd`, and the editor ids `fwmd.liveEditor` and `fwmd.liveEditorMarkdown`.
+- The `webview/context` keys `webviewId` (the editor id) and `webviewSection == 'fwmdEditor'`.
+- The front matter marker `fwmd: 1`.
+- Every type and member in `@fwmd/editor/vscode-api`: `FwmdApi` (`apiVersion: 1`), the live editor snapshot, and what pickers, custom block renderers and writing-system providers take and return.
+- The exports of `markdown-it-fwmd`, `markdown-it-fwmd/ws` and `markdown-it-fwmd/runs`.
+- `packages/vscode` is a loadable extension folder after `npm run build`.
+
+A change to any of these needs a changelog entry and a message to vern. A new member or export is added to the test too.
+
 ## Install from VSIX
 
 From a release `.vsix` file:
