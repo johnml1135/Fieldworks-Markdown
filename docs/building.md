@@ -21,7 +21,9 @@ PANDOC=/path/to/pandoc .venv/bin/pytest conformance
 
 `npm test` builds first, and the build type checks `markdown-it-fwmd` and the editor; do not run `npm run build` before it. The Chromium and Electron tests (`npm run test:smoke`) run in CI on every pull request; run them locally only when you change what they cover, and never on a real display (`xvfb-run`).
 
-On a machine that runs stile, put every one of these behind it: `stile run --class normal --name fwmd-<what> -- <command>`. One run at a time.
+On a machine that runs stile, put every one of these behind it: `stile run --class normal --memory-max 4G --name fwmd-<what> -- <command>`. One run at a time.
+
+Do not give an element, a view or a document to `assert.equal` or `deepEqual`: when it fails, printing a jsdom element has taken over 20 GB. Use `sameNode` from `packages/editor/test/_same-node.mjs`.
 
 ## Random tests
 
@@ -31,7 +33,7 @@ A test that tries random documents or edits takes its number of seeds from `FWMD
 const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
 ```
 
-Run the big count once before review, on the file you changed: `FWMD_FUZZ_SEEDS=5000 stile run --class background --name fwmd-fuzz -- npm test -- <file>`. CI runs 1,000 seeds, not the big count. For the editor's structural-edit test 5,000 seeds took 79 CPU seconds, so 1,000 cost CI about a quarter of a minute and 5,000 would cost it more than a minute for each such test.
+Run the big count once before review, on the file you changed: `FWMD_FUZZ_SEEDS=5000 stile run --class background --memory-max 4G --name fwmd-fuzz -- npm test -- <file>`. CI runs 1,000 seeds, not the big count. For the editor's structural-edit test 5,000 seeds took 79 CPU seconds, so 1,000 cost CI about a quarter of a minute and 5,000 would cost it more than a minute for each such test.
 
 ## How the build decides
 

@@ -11,6 +11,7 @@ import {
   toggleWritingSystem,
 } from '../dist/index.js';
 import { makePasteEvent, mountTestEditor } from './_dom-harness.mjs';
+import { sameNode } from './_same-node.mjs';
 
 function applyCmd(state, cmd) {
   let next = state;
@@ -280,7 +281,7 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     assert.ok(pop);
     h.typeIn(pop.querySelector('.fwmd-link-input'), 'https://example.org/plain');
     h.clickButton(pop.querySelector('.is-primary'));
-    assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+    sameNode(h.document.querySelector('.fwmd-link-popover'), null);
     assert.ok(h.editor.getText().includes('[Plain](https://example.org/plain)'));
 
     // Link on [vern]{.v} via Enter
@@ -344,7 +345,7 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     // Escape cancels without modifying document
     h.typeIn(pop.querySelector('.fwmd-link-input'), 'https://should-not-apply.org');
     h.pressKey(pop.querySelector('.fwmd-link-input'), 'Escape');
-    assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+    sameNode(h.document.querySelector('.fwmd-link-popover'), null);
     assert.equal(h.editor.getText(), 'See [item](https://example.org) and plain.');
 
     // Submitting empty URL on plain text no-ops cleanly
@@ -673,7 +674,7 @@ describe('External Host Mutation & Race Matrix', () => {
     h.editor.setText('After link popover.');
     assert.equal(h.uncaughtErrors.length, 0);
     assert.equal(h.editor.getText(), 'After link popover.');
-    assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+    sameNode(h.document.querySelector('.fwmd-link-popover'), null);
 
     // MenuSearch open
     reset('Hello world.');
@@ -803,7 +804,7 @@ describe('External Host Mutation & Race Matrix', () => {
 
     h.editor.revealRange(6, 10); // "beta"
     assert.equal(h.editor.getMode(), 'rich');
-    assert.equal(h.container.querySelector('.fwmd-full-source'), null);
+    sameNode(h.container.querySelector('.fwmd-full-source'), null);
     assert.notEqual(h.pmEl().style.display, 'none');
 
     // Bold applies to the revealed selection ("beta")
@@ -1072,7 +1073,7 @@ describe('Paste & HTML parseDOM edge cases', () => {
     const { md, parsed } = h.assertValidMarkdown('malicious link paste');
     assert.equal(md, 'Check evil and evil2 here.');
     assert.equal(md.toLowerCase().includes('javascript:'), false, `Unsafe scheme leaked into markdown: ${md}`);
-    assert.equal(h.pmEl().querySelector('a[href]'), null, 'No a[href] element should be rendered');
+    sameNode(h.pmEl().querySelector('a[href]'), null, 'No a[href] element should be rendered');
     assert.equal(
       h.pmEl().innerHTML.toLowerCase().includes('javascript:'),
       false,

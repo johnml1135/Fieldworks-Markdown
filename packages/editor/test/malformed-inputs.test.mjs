@@ -20,6 +20,7 @@ import {
   serializeFwmd,
 } from '../dist/index.js';
 import { mountTestEditor } from './_dom-harness.mjs';
+import { sameNode } from './_same-node.mjs';
 
 function stripHighlightTags(html) {
   return html
@@ -257,7 +258,7 @@ test('2 & 3. Malformed gloss blocks mount in raw fallback and recover to grid mo
     // Edit raw textarea into valid gloss -> .is-invalid clears & Grid toggle appears -> click Grid -> grid view renders!
     ed.typeIn(rawTa, '\\tx  kata\n\\mb  kata\n\\ge  word');
     assert.equal(glossEl.classList.contains('is-invalid'), false, 'Expected .is-invalid cleared');
-    assert.equal(glossEl.querySelector('.fwmd-gloss-invalid-note'), null);
+    sameNode(glossEl.querySelector('.fwmd-gloss-invalid-note'), null);
     const toggleBtn = glossEl.querySelector('.fwmd-gloss-raw-toggle');
     assert.ok(toggleBtn && toggleBtn.hidden === false && toggleBtn.textContent === 'Grid');
     ed.clickButton(toggleBtn);
@@ -495,7 +496,7 @@ test('5. Merge conflicts: parse refusal, error banner, Source mode & Current mod
     edSource.typeIn(srcTa, '# Title\n\nResolved paragraph.');
     edSource.clickMode('Rich');
     assert.equal(edSource.editor.getMode(), 'rich');
-    assert.equal(edSource.container.querySelector('.fwmd-error-banner'), null);
+    sameNode(edSource.container.querySelector('.fwmd-error-banner'), null);
     assert.ok(edSource.editor.getText().includes('Resolved paragraph.'));
     assert.equal(edSource.uncaughtErrors.length, 0);
   } finally {
@@ -942,7 +943,7 @@ test('7c. diagnostics.ts Quick Fix popover via Mod+. and Quick Fix… button, em
     await flushMicrotasks();
     const roTip = ro.document.querySelector('.fwmd-tooltip');
     assert.ok(roTip && !roTip.hidden, 'Diagnostic tooltip should still appear in read-only mode');
-    assert.equal(roTip.querySelector('.fwmd-tooltip-action'), null, 'Read-only tooltip must omit Quick Fix…');
+    sameNode(roTip.querySelector('.fwmd-tooltip-action'), null, 'Read-only tooltip must omit Quick Fix…');
     assert.deepEqual(ro.uncaughtErrors, []);
   } finally {
     ro.destroy();

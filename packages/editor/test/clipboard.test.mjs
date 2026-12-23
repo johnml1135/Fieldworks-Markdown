@@ -171,3 +171,24 @@ test('a FieldWorks link and picture copied from another window keep their addres
   assert.equal(pasteHtml(html.replace(/data-fwmd-own="[^"]*"/g, 'data-fwmd-own="other"')), source);
   assert.equal(pasteHtml('<p><a href="javascript:alert(1)">x</a> <a href="file:///c">y</a> <img src="SILFW:\u0001"></p>'), 'x y');
 });
+
+describe('copying as plain text loses nothing', () => {
+  /** `text/plain` of everything in `source`. */
+  const plain = (source) => {
+    let text;
+    after(source, (view) => (all(view), (text = view.serializeForClipboard(view.state.selection.content()).text)));
+    return text;
+  };
+  const gloss = '```{.gloss}\n\\tx a\n\\ge b\n```';
+  const cases = {
+    'a gloss block gives its source': [`a\n\n${gloss}\n\nb`, `a\n\n${gloss}\n\nb`],
+    'raw HTML gives its source': ['a\n\n<div>raw</div>\n\nb', 'a\n\n<div>raw</div>\n\nb'],
+    'front matter gives its source': ['---\ntitle: t\n---\n\nb', '---\ntitle: t\n---\n\nb'],
+    'a rule gives ---': ['a\n\n---\n\nb', 'a\n\n---\n\nb'],
+    'a hard break gives a line break': ['x  \ny', 'x\ny'],
+    'what already had text keeps it': ['a <kbd>k</kbd>[^n] ![p](q.png)\n\n[^n]: note', 'a <kbd>k</kbd>[^n] ![p](q.png)\n\n[^n]: note'],
+  };
+  for (const [name, [source, expected]] of Object.entries(cases)) {
+    test(name, () => assert.equal(plain(source), expected));
+  }
+});

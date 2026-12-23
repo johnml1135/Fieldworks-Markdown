@@ -72,3 +72,21 @@ test('deleting what stands between a footnote definition and indented code fence
   });
   assert.equal(out, 't[^a]\n\n[^a]: n\n\n```\ncode\n```\n');
 });
+
+// White space at the start of a paragraph says nothing, and written there it can change what the line means.
+test('#67: a space typed before a list item keeps the list below it nested', () => {
+  for (const space of [' ', '\t', '    ']) {
+    for (const eol of ['\n', '\r\n']) {
+      const source = ['- one', '- two', '  - three'].join(eol);
+      const out = after(source, (e) => e.view.dispatch(e.view.state.tr.insertText(space, e.at('two'))));
+      assert.equal(out, source, JSON.stringify(space));
+    }
+  }
+});
+
+test('#67: space typed before a paragraph makes it no code block, and a marker after it starts nothing', () => {
+  for (const [typed, written] of [['    ', 'two'], ['\t', 'two'], [' # ', '\\# two'], ['  - ', '\\- two']]) {
+    const out = after('one\n\ntwo', (e) => e.view.dispatch(e.view.state.tr.insertText(typed, e.at('two'))));
+    assert.equal(out, `one\n\n${written}`, JSON.stringify(typed));
+  }
+});

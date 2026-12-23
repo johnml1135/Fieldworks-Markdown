@@ -15,6 +15,7 @@ import {
 import { createHighlightedTextarea } from '../dist/highlighted-textarea.js';
 import { createFloatingOverlay } from '../dist/plugins/floating-overlay.js';
 import { FLOATING_SELECTORS, makePasteEvent, mountTestEditor } from './_dom-harness.mjs';
+import { sameNode } from './_same-node.mjs';
 
 function findNodePos(doc, predicate) {
   let found = null;
@@ -67,7 +68,7 @@ test('menu-search: opens from Rich/Current/Menus, filters, wraps arrows, execute
     h.setCursorAt('Alpha', 0);
     h.pressKey(h.pmEl(), '/', { altKey: true });
     assert.equal(pop.hidden, false);
-    assert.equal(h.document.activeElement, input);
+    sameNode(h.document.activeElement, input);
     h.pressKey(input, 'Escape');
     assert.equal(pop.hidden, true);
     assert.equal(h.editor.getText(), src);
@@ -75,7 +76,7 @@ test('menu-search: opens from Rich/Current/Menus, filters, wraps arrows, execute
     // 2. Open via clicking Menus toolbar button
     h.clickToolbar('Search menus');
     assert.equal(pop.hidden, false);
-    assert.equal(h.document.activeElement, input);
+    sameNode(h.document.activeElement, input);
     h.pressKey(input, 'Escape');
     assert.equal(pop.hidden, true);
 
@@ -87,7 +88,7 @@ test('menu-search: opens from Rich/Current/Menus, filters, wraps arrows, execute
     curTextarea.focus();
     h.pressKey(curTextarea, '/', { altKey: true });
     assert.equal(pop.hidden, false);
-    assert.equal(h.document.activeElement, input);
+    sameNode(h.document.activeElement, input);
     h.pressKey(input, 'Escape');
     assert.equal(pop.hidden, true);
     h.clickMode('Rich');
@@ -151,10 +152,10 @@ test('menu-search: opens from Rich/Current/Menus, filters, wraps arrows, execute
     const linkInput = h.document.querySelector('.fwmd-link-input');
     assert.ok(linkPop, 'LinkPopover must open');
     assert.ok(linkInput, 'LinkPopover input must exist');
-    assert.equal(h.document.activeElement, linkInput, 'LinkPopover input must retain focus');
+    sameNode(h.document.activeElement, linkInput, 'LinkPopover input must retain focus');
     h.typeIn(linkInput, 'https://example.org');
     h.pressKey(linkInput, 'Enter');
-    assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+    sameNode(h.document.querySelector('.fwmd-link-popover'), null);
     assert.ok(h.editor.getText().includes('[gamma](https://example.org)'));
 
     // Execute Insert table via Enter
@@ -805,7 +806,7 @@ test('gloss-nodeview: keyboard navigation (Tab/Shift+Tab/Arrows/Escape) and Mod+
 
     // Escape exits cell focus cleanly to ProseMirror view
     h.pressKey(txCell(), 'Escape');
-    assert.equal(h.document.activeElement, h.pmEl());
+    sameNode(h.document.activeElement, h.pmEl());
 
     // Mod+Z / Mod+Y inside GlossNodeView grid cell
     txCell().focus();
@@ -1080,7 +1081,7 @@ test('custom-block-nodeview: host.renderCustomBlock lifecycle, editability, stop
     assert.ok(customWrap);
     assert.equal(customWrap.getAttribute('data-language'), 'motif-query');
     assert.ok(customWrap.querySelector('.test-custom-widget'));
-    assert.equal(h.pmEl().querySelector('.fwmd-code-block-wrap'), null);
+    sameNode(h.pmEl().querySelector('.fwmd-code-block-wrap'), null);
 
     // ctx.updateBody updates doc & emits onChange
     const changesBefore = h.changes.length;
@@ -1128,7 +1129,7 @@ test('custom-block-nodeview: host.renderCustomBlock lifecycle, editability, stop
     renderCustomBlock: () => null,
   });
   try {
-    assert.equal(hNull.pmEl().querySelector('.fwmd-custom-block'), null);
+    sameNode(hNull.pmEl().querySelector('.fwmd-custom-block'), null);
     const fallback = hNull.pmEl().querySelector('.fwmd-code-block-wrap');
     assert.ok(fallback);
     assert.equal(fallback.querySelector('.fwmd-code-badge')?.textContent, 'motif-query');
@@ -1163,7 +1164,7 @@ test('front-matter-nodeview: toolbar none expand/collapse, YAML edit, Mod+Z undo
 
   const h = mountTestEditor(src, { toolbar: 'none' });
   try {
-    assert.equal(h.container.querySelector('.fwmd-toolbar'), null);
+    sameNode(h.container.querySelector('.fwmd-toolbar'), null);
     const fmCard = h.pmEl().querySelector('.fwmd-frontmatter');
     assert.ok(fmCard);
     const strip = fmCard.querySelector('.fwmd-fm-strip');
@@ -1675,14 +1676,14 @@ test('gloss-nodeview: Undo and external setText repair invalid glosses back to g
 
     assert.equal(glossEl().classList.contains('is-invalid'), true);
     assert.ok(glossEl().querySelector('.fwmd-gloss-invalid-note'));
-    assert.equal(glossEl().querySelector('.fwmd-flex-wrap'), null);
+    sameNode(glossEl().querySelector('.fwmd-flex-wrap'), null);
     assert.equal(toggleBtn().hidden, true);
 
     h1.editor.setText(validGloss);
 
     assert.equal(glossEl().classList.contains('is-invalid'), false);
     assert.equal(glossEl().classList.contains('is-raw'), false);
-    assert.equal(glossEl().querySelector('.fwmd-gloss-invalid-note'), null);
+    sameNode(glossEl().querySelector('.fwmd-gloss-invalid-note'), null);
     assert.ok(glossEl().querySelector('.fwmd-flex-wrap'));
     assert.equal(toggleBtn().hidden, false);
     assert.equal(toggleBtn().textContent, 'Source');
@@ -1717,7 +1718,7 @@ test('gloss-nodeview: Undo and external setText repair invalid glosses back to g
     // Must snap straight back to grid mode without needing blur or reload
     assert.equal(glossEl().classList.contains('is-invalid'), false);
     assert.equal(glossEl().classList.contains('is-raw'), false);
-    assert.equal(glossEl().querySelector('.fwmd-gloss-invalid-note'), null);
+    sameNode(glossEl().querySelector('.fwmd-gloss-invalid-note'), null);
     assert.ok(glossEl().querySelector('.fwmd-flex-wrap'));
     assert.equal(toggleBtn().hidden, false);
     assert.equal(toggleBtn().textContent, 'Source');
@@ -1735,7 +1736,7 @@ test('gloss-nodeview: Undo and external setText repair invalid glosses back to g
 
     h2.pressKey(rawTa2, 'z', { ctrlKey: true });
     assert.equal(glossEl().classList.contains('is-invalid'), false);
-    assert.equal(glossEl().querySelector('.fwmd-gloss-invalid-note'), null);
+    sameNode(glossEl().querySelector('.fwmd-gloss-invalid-note'), null);
     assert.equal(glossEl().classList.contains('is-raw'), true);
     assert.equal(toggleBtn().hidden, false);
     assert.equal(toggleBtn().textContent, 'Grid');

@@ -50,6 +50,8 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
 
       let linkPopover: LinkPopoverHandle | null = null;
       let suppressed = false;
+      // The menu stands over the line above the selection, where it would take a drop.
+      let dragging = false;
 
       const wsOverlay = createFloatingOverlay({
         doc,
@@ -170,6 +172,7 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
         const editorMode = options.getEditorMode ? options.getEditorMode() : 'rich';
         const shouldShow =
           !suppressed &&
+          !dragging &&
           options.isEditable() &&
           editorMode === 'rich' &&
           !sel.empty &&
@@ -212,6 +215,18 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
 
       editorView.dom.addEventListener('blur', onBlur);
 
+      const onDragStart = () => {
+        dragging = true;
+        hide();
+      };
+      const onDragDone = () => {
+        dragging = false;
+      };
+      editorView.dom.addEventListener('dragstart', onDragStart);
+      // on the document, as a move takes away the node the drag started on
+      doc.addEventListener('dragend', onDragDone, true);
+      doc.addEventListener('drop', onDragDone, true);
+
       const unsubEditable = options.subscribeEditable?.(() => {
         if (!options.isEditable()) hide();
       });
@@ -228,6 +243,9 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
           unsubEditable?.();
           linkPopover?.destroy();
           editorView.dom.removeEventListener('blur', onBlur);
+          editorView.dom.removeEventListener('dragstart', onDragStart);
+          doc.removeEventListener('dragend', onDragDone, true);
+          doc.removeEventListener('drop', onDragDone, true);
           wsOverlay.destroy();
           menuOverlay.destroy();
         },

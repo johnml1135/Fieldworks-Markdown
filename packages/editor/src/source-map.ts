@@ -392,12 +392,13 @@ class BlockAligner {
   private transitionMarks(nextMarks: readonly Mark[], _limit?: number): void {
     const prev = this.activeMarks;
     let common = 0;
-    while (common < prev.length && common < nextMarks.length && prev[common].eq(nextMarks[common])) {
-      common++;
-    }
+    while (common < prev.length && common < nextMarks.length && prev[common].eq(nextMarks[common])) common++;
+    // Past the common start, a mark both have stays open unless the source closes it here. The set's order is not the order of
+    // nesting: a span inside a link sorts before the link.
+    const kept = prev.filter((m, i) => i < common || (m.isInSet(nextMarks) && !this.closesHere(m)));
 
     // Close the marks that end here, innermost first: take whichever one's syntax comes next.
-    const closing = prev.slice(common);
+    const closing = prev.filter((m) => !kept.includes(m));
     while (closing.length > 0) {
       let i = closing.length - 1;
       while (i >= 0 && !this.closesHere(closing[i])) i--;
@@ -405,12 +406,12 @@ class BlockAligner {
       this.skipClosingMark(mark);
     }
 
-    // Open new marks from `common` to end of `nextMarks`
-    if (common < nextMarks.length) {
-      this.skipOpeningMarks(nextMarks.slice(common));
+    const opening = nextMarks.filter((m) => !kept.some((k) => k.eq(m)));
+    if (opening.length > 0) {
+      this.skipOpeningMarks(opening);
     }
 
-    this.activeMarks = nextMarks;
+    this.activeMarks = [...kept, ...opening];
   }
 
   private closesHere(mark: Mark): boolean {

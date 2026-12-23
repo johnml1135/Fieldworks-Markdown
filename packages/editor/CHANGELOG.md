@@ -4,10 +4,18 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- You can drop dragged text on the line above the selection; the selection menu no longer takes the drop.
+- A block with a language, all of its text dragged or pasted into other text, keeps the language on that text only (#79).
 - You can write a new footnote in the Rich Text Editor: choose **Insert footnote** in the `/` menu or Menus, and type the note. It gets the next free number. Typing `[^a]` gives a reference when `[^a]:` is defined, and a line that starts with `[^a]:` and a space becomes a definition (#119).
 - A range revealed across two gloss cells is reported as asked; before, the whole block was (#64).
 - `revealRange` scrolls only when the word itself is not on screen below the toolbar, and reaches it in a tall block inside a scrolling box of the host page. With `focus: false`, Source text that cannot be read no longer takes the focus (#80).
 - **Quick Fix** in a hover keeps the hover until the menu opens. When the fixes cannot be loaded, the menu says so (`getCodeActions` rejecting); before, nothing showed (#83).
+- Diagnostics, hovers and jumps point at the right text after a span inside struck or emphasised link text (#98).
+- A span whose text is also the label of a link or footnote definition is written with its first letter as a character reference (`[&#100;]{lang=fr}`), so that it is not read as that link or note (#89).
+- Text dragged out of a div, list or heading with a language, or copied out of one, keeps its language; a drag within it no longer nests a second div. Text dropped from another window is read where it lands, not where the caret is (#79).
+- Typing `**`, `*` or `~~` around a word that has a language keeps the language, and bold across the edge of a span with an id no longer writes the id twice (#79).
+- A space or tab typed at the start of a list item or paragraph is not written to the file, where it could end a list's nesting or turn the line into code (#67).
+- Copying as plain text keeps glosses, raw HTML, front matter, horizontal rules and line breaks (#130).
 - **Current** mode: when the Markdown box leaves a code block, gloss, comment or HTML tag open, or closes one, the page now shows the file as it will open again. One Undo restores it. Before, the blocks below looked unchanged although the file had taken them into the open block (#126).
 - An attribute value is written in double quotes unless it holds only ASCII letters, digits and `- _ . : # /` (R-L0-1, #52).
 - Typing ```` ```gloss ```` in the Rich editor makes a gloss at once, not only when the file is opened again.

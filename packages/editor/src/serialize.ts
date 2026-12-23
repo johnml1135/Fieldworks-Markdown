@@ -8,6 +8,7 @@ import {
 } from './attrs.js';
 import { type ContainerTools, type Patched, patchContainer, divFence } from './containers.js';
 import { LineIndex } from './lines.js';
+import { keyOf } from './notes.js';
 import { mergeEdit } from './patch.js';
 import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
@@ -68,9 +69,28 @@ export function describeRewrite({ type, line, before, after, removed, inexact }:
   return `${what} Undo brings the earlier text back.`;
 }
 
+/** The link and footnote definitions of the document being written. */
+let defined: References = {};
+
+/**
+ * The text of a span as written between its brackets. Where it is also the label of a definition, a reader takes
+ * `[text]{...}` for a link or a note, so its first letter is written as a character reference, which no label
+ * matches and every reader reads as that letter.
+ */
+function spanText(text: string): string {
+  const md = getParser();
+  const note = text.startsWith('^') && keyOf(md, text.slice(1)) in defined;
+  if (!note && !(md.utils.normalizeReference(text) in defined)) return text;
+  return text.replace(
+    /^((?:[*_~]|\\[!-/:-@[-`{-~])*)([\p{L}\p{N}^])/u,
+    (_all, before: string, first: string) => `${before}&#${first.codePointAt(0)};`,
+  );
+}
+
 /** `text` without block markers, escapes and spacing. */
 const content = (text: string): string =>
   text
+    .replace(/&#(\d+);/g, (_all, code: string) => String.fromCodePoint(Math.min(Number(code), 0x10ffff)))
     .replace(/^(?:[ \t]*(?:>|#{1,6}(?=\s)|[-+*](?=\s)|\d{1,9}[.)](?=\s)))+/gm, '')
     .replace(/^[ \t]*(?:=+|-+)[ \t]*$/gm, '')
     .replace(/[ \t]#+[ \t]*$/gm, '')
@@ -142,14 +162,18 @@ function escapeInlineText(text: string, isLineStart: boolean): string {
     }
   }
   if (isLineStart && out.length > 0) {
-    if (/^(?:#{1,6}(?:[ \t]|$)|>[ \t]?|[-+*][ \t]|\d+[.)][ \t])/.test(out)) {
-      if (out[0] === '#' || out[0] === '>' || out[0] === '-' || out[0] === '+' || out[0] === '*') {
-        out = '\\' + out;
+    // a marker starts its block after up to three spaces too
+    const indent = /^[ \t]*/.exec(out)![0];
+    let rest = out.slice(indent.length);
+    if (/^(?:#{1,6}(?:[ \t]|$)|>[ \t]?|[-+*][ \t]|\d+[.)][ \t])/.test(rest)) {
+      if (rest[0] === '#' || rest[0] === '>' || rest[0] === '-' || rest[0] === '+' || rest[0] === '*') {
+        rest = '\\' + rest;
       } else {
-        const m = /^(\d+)([.)][ \t])/.exec(out);
-        if (m) out = m[1] + '\\' + m[2] + out.slice(m[0].length);
+        const m = /^(\d+)([.)][ \t])/.exec(rest);
+        if (m) rest = m[1] + '\\' + m[2] + rest.slice(m[0].length);
       }
     }
+    out = indent + rest;
   }
   return out;
 }
@@ -318,6 +342,15 @@ function buildSpanTree(fragment: Fragment): SpanGroup {
         break;
       }
     }
+    // A span with an id is written once: bold, italic or strikethrough that ends inside one that starts here
+    // closes before it and opens again within it.
+    const id = nextMarks.find((m) => m.type.name === 'ws' && m.attrs.id && !stack.some((g) => g.mark && hasMark([g.mark], m)));
+    if (id) {
+      const cut = stack.findIndex(
+        (g) => g.mark && DELIM_MARK_NAMES.has(g.mark.type.name) && markRunLength(children, i, g.mark) < markRunLength(children, i, id),
+      );
+      if (cut > 0 && (popTo === -1 || cut < popTo)) popTo = cut;
+    }
     if (popTo !== -1) {
       stack.length = popTo;
     }
@@ -439,6 +472,8 @@ function serializeSpanNodes(
         inner = `[${inner.slice(0, -attrs.length)}]${attrs}`;
       }
       const close = item.mark ? serializeMarkClose(item.mark) : '';
+      // a span with nothing in braces is no span, and is left as it is
+      if (item.mark?.type.name === 'ws' && close.length > 1) inner = spanText(inner);
       if (close) isAtBlockStart.value = false;
       out += `${open}${inner}${close}`;
       continue;
@@ -450,7 +485,8 @@ function serializeSpanNodes(
       } else {
         out += escapeInlineText(item.text, escapeBlockStart && isAtBlockStart.value);
       }
-      isAtBlockStart.value = false;
+      // a line of nothing but space so far is still at its start
+      if (item.isCode || /[^ \t]/.test(item.text)) isAtBlockStart.value = false;
     } else if (item.node) {
       const child = item.node;
       if (child.type.name === 'hard_break') {
@@ -558,7 +594,7 @@ function spanned(paragraph: PmNode, attrs: ElementAttrs): PmNode {
  * the same. The spaces at the edges of a block say nothing, so none goes inside.
  */
 function withSpan(text: string, attrs: ElementAttrs): string {
-  return `[${text.replace(/^[ \t]+|[ \t]+$/g, '')}]${formatElement({ ...attrs })}`;
+  return `[${spanText(text.replace(/^[ \t]+|[ \t]+$/g, ''))}]${formatElement({ ...attrs })}`;
 }
 
 /** `text {attrs}`: the space keeps the block's attributes off the construct that ends the text. */
@@ -618,7 +654,9 @@ export function serializeBlock(node: PmNode): string {
       return String(node.attrs.raw || '');
 
     case 'paragraph': {
-      const text = trimBreaks(serializeInline(node.content, true));
+      // White space at the start of a paragraph says nothing, and would end a list item's indent early or make
+      // the paragraph a code block.
+      const text = trimBreaks(serializeInline(node.content, true)).replace(/^[ \t]+/, '');
       if (BLANK_RE.test(text)) return '';
       const attrs = pickElementAttrs(node.attrs);
       return hasElementAttrs(attrs) ? withSpan(text, attrs) : text;
@@ -1444,6 +1482,7 @@ export function serializeFwmd(
     ? [newNodes[0] === oldNodes[0] ? state.blocks[0] : { raw: String(newNodes[0].attrs.raw || ''), sepBefore: '' }]
     : [];
 
+  defined = state.references;
   const result = splice(
     oldNodes.slice(oldFront),
     closeOld(oldNodes.slice(oldFront), newNodes.slice(newFront), state.blocks.slice(oldFront)),
