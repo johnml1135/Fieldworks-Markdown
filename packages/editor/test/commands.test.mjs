@@ -721,8 +721,8 @@ test('buildFwmdKeymap: inline marks, WS bindings, Escape guard, and undo/redo', 
   ({ state } = pressFwmdKey(state, { key: '`', keyCode: 192, mod: true }));
   assert.equal(isMarkActive(state, fwmdSchema.marks.code), false);
 
-  // Mod-Shift-v and Mod-Shift-a
-  ({ state } = pressFwmdKey(state, { key: 'V', keyCode: 86, mod: true, shift: true }));
+  // Mod-Alt-v and Mod-Shift-a
+  ({ state } = pressFwmdKey(state, { key: 'v', keyCode: 86, mod: true, alt: true }));
   assert.equal(getActiveWritingSystemFromState(state)?.via, 'v');
   assert.ok(serializeFwmd(state.doc, parsed).markdown.endsWith('[hello]{.v} world'));
 

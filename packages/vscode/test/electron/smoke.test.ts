@@ -414,17 +414,19 @@ async function keyboard() {
     socket.onerror = reject;
   });
   let id = 0;
-  const send = (params: Record<string, unknown>) =>
-    new Promise<void>((resolve) => {
+  const call = (method: string, params: Record<string, unknown>) =>
+    new Promise<any>((resolve) => {
       const mine = ++id;
       const listen = (event: MessageEvent) => {
-        if (JSON.parse(String(event.data)).id !== mine) return;
+        const reply = JSON.parse(String(event.data));
+        if (reply.id !== mine) return;
         socket.removeEventListener('message', listen);
-        resolve();
+        resolve(reply.result);
       };
       socket.addEventListener('message', listen);
-      socket.send(JSON.stringify({ id: mine, method: 'Input.dispatchKeyEvent', params }));
+      socket.send(JSON.stringify({ id: mine, method, params }));
     });
+  const send = (params: Record<string, unknown>) => call('Input.dispatchKeyEvent', params);
   return {
     async type(text: string) {
       for (const key of text) {
@@ -437,6 +439,18 @@ async function keyboard() {
       const key = { key: letter, code: `Key${letter.toUpperCase()}`, windowsVirtualKeyCode: letter.toUpperCase().charCodeAt(0) };
       await send({ type: 'rawKeyDown', modifiers: 2, ...key });
       await send({ type: 'keyUp', modifiers: 2, ...key });
+    },
+    /** A letter with modifiers: Ctrl is 2, Shift is 8. */
+    async chord(letter: string, modifiers: number) {
+      const code = letter.toUpperCase();
+      const key = { key: modifiers & 8 ? code : letter, code: `Key${code}`, windowsVirtualKeyCode: code.charCodeAt(0) };
+      await send({ type: 'rawKeyDown', modifiers, ...key });
+      await send({ type: 'keyUp', modifiers, ...key });
+    },
+    /** Which of the workbench's side bar and panel are hidden. */
+    async hidden(): Promise<string> {
+      const expression = `['nosidebar', 'nopanel'].filter((c) => document.querySelector('.monaco-workbench').classList.contains(c)).join(' ')`;
+      return (await call('Runtime.evaluate', { expression, returnByValue: true })).result.value;
     },
     close: () => socket.close(),
   };
@@ -556,6 +570,44 @@ suite('FWMD undo in VS Code', () => {
     } finally {
       keys.close();
       for (const d of disposables) d.dispose();
+      await doc.save();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(uri);
+    }
+  });
+
+  test('a key the Rich editor uses does not also run in VS Code, and others still do', async function () {
+    this.timeout(60_000);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'keys.tmp.fw.md'));
+    await vscode.workspace.fs.writeFile(uri, Buffer.from('---\nfwmd: 1\n---\n\nFirst.\n'));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const keys = await keyboard();
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor');
+      await waitFor(() => api.getActiveLiveEditor());
+      await pause(1_000);
+      await driveCaretAfter(api, doc, 'First');
+      const before = await keys.hidden();
+
+      await keys.chord('b', 2);
+      await keys.type('x');
+      await waitFor(() => doc.getText().includes('First**x**'), 5_000);
+      await pause(800);
+      assert.strictEqual(await keys.hidden(), before, 'Ctrl+B also toggled the side bar');
+
+      await keys.chord('b', 2);
+      await vscode.env.clipboard.writeText('pasted');
+      await keys.chord('v', 10);
+      await waitFor(() => doc.getText().includes('pasted'), 5_000);
+
+      // The editor does nothing with Ctrl+J, so VS Code still gets it.
+      await keys.chord('j', 2);
+      await waitFor(async () => (await keys.hidden()) !== before, 5_000);
+      await vscode.commands.executeCommand('workbench.action.togglePanel');
+    } finally {
+      keys.close();
       await doc.save();
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       await vscode.workspace.fs.delete(uri);

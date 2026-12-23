@@ -2,6 +2,7 @@ import {
   describeRewrite,
   CUSTOM_BLOCK_HTML_POLICY,
   createFwmdEditor,
+  isMacPlatform,
   renderSanitizedHtml,
   type CustomBlockContext,
   type CustomBlockInstance,
@@ -548,20 +549,25 @@ export function mountWebviewClient(
     }
   }
 
-  // Undo and redo belong to the editor's history. VS Code forwards every key that reaches the window
-  // and would undo the document a second time, so these keys stop at the document.
-  const onHistoryKey = (e: KeyboardEvent) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-    if (!/^[yz]$/i.test(e.key) && e.keyCode !== 89 && e.keyCode !== 90) return;
-    e.stopPropagation();
+  // VS Code runs its own binding for every key that reaches the window, also one the editor has used: Ctrl+B
+  // made the text bold and toggled the side bar. So a used key with Ctrl, Cmd or Alt stops at the document;
+  // Escape, Enter, Tab and the F keys alone go on. `defaultPrevented` says used, except where the editor marks
+  // the key `fwmdUnused`. Two more stop: undo and redo, which belong to the editor's history, and Ctrl+Shift+V,
+  // which is left to the browser to paste as plain text. macOS has no such paste of its own.
+  const onKey = (e: KeyboardEvent & { fwmdUnused?: boolean }) => {
+    const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+    const history = mod && (/^[yz]$/i.test(e.key) || e.keyCode === 89 || e.keyCode === 90);
+    const plainPaste = mod && e.shiftKey && !isMacPlatform() && (e.key.toLowerCase() === 'v' || e.keyCode === 86);
+    const used = e.defaultPrevented && !e.fwmdUnused && (e.ctrlKey || e.metaKey || e.altKey);
+    if (used || history || plainPaste) e.stopPropagation();
     const target = e.target as HTMLElement;
-    if (e.defaultPrevented || target.isContentEditable || target.matches('input, textarea')) return;
+    if (!history || e.defaultPrevented || target.isContentEditable || target.matches('input, textarea')) return;
     // Pressed on a button or on the page: give the key to the editor.
     editor?.focus();
     const focused = doc.activeElement as HTMLElement | null;
     if (focused?.isContentEditable) focused.dispatchEvent(new KeyboardEvent('keydown', e));
   };
-  doc.addEventListener('keydown', onHistoryKey);
+  doc.addEventListener('keydown', onKey);
 
   const unsubscribe = host.onMessage(handleMessage);
   host.postMessage({ type: 'ready' });
@@ -571,7 +577,7 @@ export function mountWebviewClient(
       if (disposed) return;
       disposed = true;
       unsubscribe();
-      doc.removeEventListener('keydown', onHistoryKey);
+      doc.removeEventListener('keydown', onKey);
       if (viewStateTimer !== null) clearTimeout(viewStateTimer);
       if (pendingReveal) clearTimeout(pendingReveal.timer);
       for (const name of viewEvents) doc.removeEventListener(name, scheduleViewState);

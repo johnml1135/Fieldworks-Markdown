@@ -3,10 +3,13 @@
  * (plugins/menu-actions.ts), the toolbar and the selection menu read it.
  */
 import { redo, undo } from 'prosemirror-history';
+import { keydownHandler } from 'prosemirror-keymap';
 import type { MarkType } from 'prosemirror-model';
-import type { Command, EditorState } from 'prosemirror-state';
+import { liftListItem, sinkListItem } from 'prosemirror-schema-list';
+import { type Command, type EditorState, Plugin } from 'prosemirror-state';
 import {
   type ActiveBlockType,
+  clearFormatting,
   exitWritingSystem,
   getActiveBlockType,
   insertGlossExample,
@@ -24,6 +27,8 @@ import {
   toggleStrike,
   toggleWritingSystem,
 } from './commands.js';
+import { openLinkFromKey } from './plugins/link-popover.js';
+import { isMacPlatform } from './plugins/shortcut.js';
 import { getActiveWritingSystemFromState } from './plugins/ws-decorations.js';
 import { fwmdSchema } from './schema.js';
 
@@ -34,6 +39,8 @@ export interface EditorAction {
   /** ProseMirror key name, and a second one that does the same. */
   key?: string;
   alias?: string;
+  /** A key everywhere but macOS, where menus show it instead of `key`. On macOS it types a character. */
+  pcKey?: string;
   run?: Command;
   isActive?: (state: EditorState) => boolean;
   /** How a button shows it: `aria` and `tip` where they are not the title, `orKey` a further key the tooltip names. */
@@ -56,7 +63,7 @@ const list = (type: 'bullet_list' | 'ordered_list') => (state: EditorState) => {
   return false;
 };
 
-const heading = (level: 1 | 2 | 3 | 4) => ({
+const heading = (level: 1 | 2 | 3 | 4 | 5 | 6) => ({
   id: `fmt-h${level}`,
   title: `Heading ${level}`,
   key: `Mod-Alt-${level}`,
@@ -74,16 +81,17 @@ export const ACTIONS = {
     button: { label: 'I', className: 'fwmd-tb-italic' },
   },
   strike: {
-    id: 'fmt-strike', title: 'Strikethrough', key: 'Mod-Shift-x', run: toggleStrike(), isActive: mark(fwmdSchema.marks.strike),
+    id: 'fmt-strike', title: 'Strikethrough', key: 'Mod-Shift-x', pcKey: 'Alt-Shift-5', run: toggleStrike(), isActive: mark(fwmdSchema.marks.strike),
     button: { label: 'S', className: 'fwmd-tb-strike' },
   },
   code: {
     id: 'fmt-code', title: 'Inline code', key: 'Mod-`', run: toggleCode(), isActive: mark(fwmdSchema.marks.code),
     button: { label: '</>', className: 'fwmd-tb-mono' },
   },
-  /** Each menu opens the link box where it stands, so there is no command. */
+  clear: { id: 'fmt-clear', title: 'Clear formatting', key: 'Mod-\\', run: clearFormatting() },
+  /** Each menu opens the link box where it stands; `run` is for the key, which opens it at the selection. */
   link: {
-    id: 'fmt-link', title: 'Link', isActive: mark(fwmdSchema.marks.link),
+    id: 'fmt-link', title: 'Link', key: 'Mod-k', run: openLinkFromKey, isActive: mark(fwmdSchema.marks.link),
     button: { label: 'Link', tip: 'Insert or edit link' },
   },
   paragraph: { id: 'fmt-paragraph', title: 'Paragraph', key: 'Mod-Alt-0', run: setParagraph(), isActive: block('paragraph') },
@@ -91,6 +99,8 @@ export const ACTIONS = {
   h2: heading(2),
   h3: heading(3),
   h4: heading(4),
+  h5: heading(5),
+  h6: heading(6),
   quote: {
     id: 'fmt-quote', title: 'Quote', run: toggleBlockquote(), isActive: block('blockquote'),
     button: { label: '❝', aria: 'Blockquote', tip: 'Blockquote' },
@@ -101,9 +111,12 @@ export const ACTIONS = {
     button: { label: '•' },
   },
   ordered: {
-    id: 'fmt-ordered', title: 'Numbered list', key: 'Mod-Shift-9', run: toggleOrderedList(), isActive: list('ordered_list'),
+    id: 'fmt-ordered', title: 'Numbered list', key: 'Mod-Shift-7', alias: 'Mod-Shift-9', run: toggleOrderedList(), isActive: list('ordered_list'),
     button: { label: '1.' },
   },
+  /** Beside Tab and Shift+Tab. Outside a list they do nothing, so the host has the key. */
+  indent: { id: 'fmt-indent', title: 'Indent list item', key: 'Mod-]', run: sinkListItem(fwmdSchema.nodes.list_item) },
+  outdent: { id: 'fmt-outdent', title: 'Outdent list item', key: 'Mod-[', run: liftListItem(fwmdSchema.nodes.list_item) },
   divider: {
     id: 'fmt-divider', title: 'Divider', run: insertHorizontalRule(),
     button: { label: '—', aria: 'Insert divider', tip: 'Insert divider (---)' },
@@ -111,11 +124,11 @@ export const ACTIONS = {
   undo: { id: 'fmt-undo', title: 'Undo', key: 'Mod-z', run: undo, button: { label: '↶' } },
   redo: { id: 'fmt-redo', title: 'Redo', key: 'Mod-y', alias: 'Mod-Shift-z', run: redo, button: { label: '↷' } },
   vernacular: {
-    id: 'ws-vernacular', title: 'Vernacular', key: 'Mod-Shift-v', run: toggleWritingSystem({ via: 'v' }), isActive: span('v'),
+    id: 'ws-vernacular', title: 'Vernacular', key: 'Mod-Alt-v', run: toggleWritingSystem({ via: 'v' }), isActive: span('v'),
     button: { label: 'V', aria: 'Vernacular writing system', tip: 'Vernacular span (.v)' },
   },
   analysis: {
-    id: 'ws-analysis', title: 'Analysis', key: 'Mod-Shift-a', run: toggleWritingSystem({ via: 'a' }), isActive: span('a'),
+    id: 'ws-analysis', title: 'Analysis', key: 'Mod-Alt-a', alias: 'Mod-Shift-a', run: toggleWritingSystem({ via: 'a' }), isActive: span('a'),
     button: { label: 'A', aria: 'Analysis writing system', tip: 'Analysis span (.a)' },
   },
   exitSpan: {
@@ -129,8 +142,8 @@ export const ACTIONS = {
 } satisfies Record<string, EditorAction>;
 
 /** The key as menus show it, `Mod+Shift+X`, which formatShortcut turns into the platform's. */
-export function shortcutOf({ key }: EditorAction): string | undefined {
-  return key?.split('-').map((part) => (part.length === 1 ? part.toUpperCase() : part)).join('+');
+export function shortcutOf({ key, pcKey }: EditorAction): string | undefined {
+  return ((!isMacPlatform() && pcKey) || key)?.split('-').map((part) => (part.length === 1 ? part.toUpperCase() : part)).join('+');
 }
 
 /** A button's tooltip, before formatShortcut. */
@@ -141,9 +154,37 @@ export function tooltipOf(action: EditorAction, tip = action.button?.tip ?? acti
 }
 
 export function keyBindings(actions: readonly EditorAction[] = Object.values(ACTIONS)): Record<string, Command> {
+  const mac = isMacPlatform();
   return Object.fromEntries(
-    actions.flatMap(({ key, alias, run }) => (run ? [key, alias].flatMap((k) => (k ? [[k, run]] : [])) : [])),
+    actions.flatMap(({ key, alias, pcKey, run }) =>
+      run ? [key, alias, mac ? undefined : pcKey].flatMap((k) => (k ? [[k, run]] : [])) : [],
+    ),
   );
+}
+
+/**
+ * A keymap whose Ctrl+Alt shortcuts also work on a keyboard layout that is not Latin. Ctrl+Alt is also how
+ * Windows reports AltGr, so nothing here may take a typed character: a key with `AltGraph` is left alone, and a
+ * letter is read by its position only if it is not a Latin letter, a digit or a sign.
+ */
+export function keys(bindings: Record<string, Command>): Plugin {
+  const handle = keydownHandler(bindings);
+  return new Plugin({
+    props: {
+      handleKeyDown(view, event) {
+        const { ctrlKey, altKey, metaKey, shiftKey, key, keyCode } = event;
+        if ((ctrlKey || altKey) && event.getModifierState?.('AltGraph')) return false;
+        if (handle(view, event)) return true;
+        // prosemirror-keymap does not look at the position of a key under Ctrl+Alt on Windows.
+        if (!ctrlKey || !altKey || metaKey || shiftKey || key.length !== 1) return false;
+        const digit = keyCode >= 48 && keyCode <= 57;
+        const letter = keyCode >= 65 && keyCode <= 90 && !/[\p{Script=Latin}\p{N}\p{P}\p{S}]/u.test(key);
+        if (!digit && !letter) return false;
+        const at = String.fromCharCode(keyCode).toLowerCase();
+        return at !== key && handle(view, { key: at, keyCode, ctrlKey, altKey, metaKey, shiftKey } as KeyboardEvent);
+      },
+    },
+  });
 }
 
 /**
@@ -151,6 +192,6 @@ export function keyBindings(actions: readonly EditorAction[] = Object.values(ACT
  * caption editor share them, so a mark shortcut works the same in both.
  */
 export function markKeyBindings(): Record<string, Command> {
-  const { bold, italic, strike, code, vernacular, analysis, exitSpan } = ACTIONS;
-  return keyBindings([bold, italic, strike, code, vernacular, analysis, exitSpan]);
+  const { bold, italic, strike, code, clear, vernacular, analysis, exitSpan } = ACTIONS;
+  return keyBindings([bold, italic, strike, code, clear, vernacular, analysis, exitSpan]);
 }

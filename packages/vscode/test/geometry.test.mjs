@@ -1410,3 +1410,104 @@ test('wide (1120px): text in a centred 750px column, and a wider table scrolls b
     await close();
   }
 });
+
+// VS Code takes its keys from the window of the webview, so what reaches the window is what it can act on.
+const KEYS_DOC = [
+  '---',
+  'fwmd: 1',
+  'vernacular: swh',
+  '---',
+  '',
+  'hello world',
+  '',
+  '```',
+  'code here',
+  '```',
+  '',
+  '![a caption](missing.png)',
+  '',
+  '```{.gloss}',
+  '\\tx abcd ij',
+  '\\mb abcd ij',
+  '\\ge house dog',
+  '```',
+  '',
+].join('\n');
+
+test('a key the editor used stops before the window, in the text, a caption, a gloss cell and the metadata', { skip: skipReason }, async () => {
+  const file = join(tmpDir, 'keys.html');
+  writeFileSync(file, buildHarnessHtml({ text: KEYS_DOC }));
+  const { page, close } = await openPage(browserWsUrl, pathToFileURL(file).href, 1120, 820);
+  const chord = async (key, code, vk, modifiers) => {
+    await page.eval('window.__keys = [];');
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await page.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers });
+    }
+    await new Promise((r) => setTimeout(r, 60));
+    return page.eval('return window.__keys;');
+  };
+  const B = ['b', 'KeyB', 66, 2];
+  const J = ['j', 'KeyJ', 74, 2];
+  const CTRL_ALT_V = ['v', 'KeyV', 86, 3];
+  const CTRL_SHIFT_V = ['V', 'KeyV', 86, 10];
+  const Z = ['z', 'KeyZ', 90, 2];
+  const ESCAPE = (modifiers) => ['Escape', 'Escape', 27, modifiers];
+  const ENTER = (modifiers) => ['Enter', 'Enter', 13, modifiers];
+  const [CTRL, SHIFT] = [2, 8];
+  const focus = (expression) =>
+    page.eval(`
+      const el = ${expression};
+      el.focus();
+      const range = document.createRange();
+      range.selectNodeContents(el.firstElementChild ?? el);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      await new Promise((r) => setTimeout(r, 50));
+    `);
+  const stopped = async (keys, where) => assert.deepEqual(await chord(...keys), [], `${where}: ${keys[0]} must stop`);
+  const passed = async (keys, where) =>
+    assert.equal((await chord(...keys)).length, 1, `${where}: ${keys[0]} must reach the window`);
+  try {
+    await page.send('Page.bringToFront');
+    await page.eval(`window.addEventListener('keydown', (e) => window.__keys.push({ key: e.key }));`);
+
+    await focus(`document.querySelector('.fwmd-pm > p')`);
+    await page.eval(`getSelection().selectAllChildren(document.querySelector('.fwmd-pm > p')); await new Promise((r) => setTimeout(r, 50));`);
+    for (const keys of [B, CTRL_ALT_V, CTRL_SHIFT_V, Z]) await stopped(keys, 'text');
+    await passed(J, 'text');
+    // prosemirror-view prevents these whether or not anything uses them.
+    await focus(`document.querySelector('.fwmd-pm > p')`);
+    await page.eval(`getSelection().collapseToStart(); await new Promise((r) => setTimeout(r, 50));`);
+    for (const keys of [ESCAPE(0), ESCAPE(SHIFT), ESCAPE(CTRL), ENTER(CTRL), ENTER(0), ENTER(SHIFT)]) await passed(keys, 'text');
+
+    await focus(`document.querySelector('.fwmd-pm pre code').closest('.fwmd-pm')`);
+    await page.eval(`
+      const code = document.querySelector('.fwmd-pm pre code');
+      getSelection().collapse(code.firstChild, 2);
+      await new Promise((r) => setTimeout(r, 50));
+    `);
+    // No bold in a code block; Ctrl+Enter leaves it, so there the editor has used the key.
+    await passed(B, 'code block');
+    await stopped(ENTER(CTRL), 'code block');
+
+    await focus(`document.querySelector('.fwmd-caption')`);
+    for (const keys of [B, CTRL_ALT_V, CTRL_SHIFT_V, Z]) await stopped(keys, 'caption');
+    await passed(J, 'caption');
+
+    for (const [where, selector] of [['gloss cell', '[data-fwmd-cell="ge"]'], ['metadata', null]]) {
+      if (selector) await focus(`document.querySelector('${selector}')`);
+      else {
+        await page.eval(`document.querySelector('.fwmd-tb-meta').click(); await new Promise((r) => setTimeout(r, 50));`);
+        await page.eval(`
+          document.querySelector('.fwmd-toolbar-meta-drawer').querySelector('input, textarea').focus();
+          await new Promise((r) => setTimeout(r, 50));
+        `);
+      }
+      // Undo and plain paste are used there; a key the field does not use is the host's.
+      for (const keys of [Z, CTRL_SHIFT_V]) await stopped(keys, where);
+      for (const keys of [B, CTRL_ALT_V, J]) await passed(keys, where);
+    }
+  } finally {
+    await close();
+  }
+});

@@ -13,6 +13,7 @@ import {
   type Command,
   EditorState,
   NodeSelection,
+  Plugin,
   Selection,
   TextSelection,
   type Transaction,
@@ -26,7 +27,8 @@ import {
   isMarkActive,
   toggleWritingSystem,
 } from './commands.js';
-import { keyBindings } from './actions.js';
+import { keyBindings, keys } from './actions.js';
+import { linkPopoverPlugin } from './plugins/link-popover.js';
 import { footnoteInputRules } from './footnotes.js';
 import type {
   ActiveSpanInfo,
@@ -230,7 +232,7 @@ function buildFwmdKeymap() {
     return true;
   });
 
-  return keymap({
+  return keys({
     ...keyBindings(),
     Escape: (state, dispatch, view) =>
       state.selection.empty ? exitWritingSystem()(state, dispatch, view) : false,
@@ -238,6 +240,21 @@ function buildFwmdKeymap() {
     'Shift-Enter': hardBreakCmd,
     Tab: chainCommands(goToNextCell(1), sinkListItem(fwmdSchema.nodes.list_item)),
     'Shift-Tab': chainCommands(goToNextCell(-1), liftListItem(fwmdSchema.nodes.list_item)),
+  });
+}
+
+/**
+ * prosemirror-view prevents Enter, Escape, Mod-B and Mod-I even when nothing uses them. This plugin comes last,
+ * so it sees only keys that no handler took, and marks them for a host that asks whether the editor used a key.
+ */
+function unusedKeys(): Plugin {
+  return new Plugin({
+    props: {
+      handleKeyDown(_view, event) {
+        if ([13, 27, 66, 73].includes(event.keyCode)) Object.assign(event, { fwmdUnused: true });
+        return false;
+      },
+    },
   });
 }
 
@@ -325,6 +342,7 @@ export function createFwmdEditorState(
     }),
     ...(options.withUiPlugins
       ? [
+          linkPopoverPlugin(),
           toolbarPlugin({
             mode: options.toolbar ?? 'full',
             onRequestNativeSource: options.onRequestNativeSource,
@@ -339,6 +357,7 @@ export function createFwmdEditorState(
           }),
         ]
       : []),
+    unusedKeys(),
   ];
 
   return EditorState.create({
