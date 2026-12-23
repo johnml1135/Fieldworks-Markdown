@@ -469,10 +469,55 @@ local function script_of(tag)
   return script, ipa
 end
 
+-- The parts of a tag that matching compares, lower-cased; script is the written one, else the likely one, else ''.
+-- nil for a private-use tag, which matches only as a whole.
+local function tag_parts(tag)
+  local p = split(tag:lower(), '-')
+  if p[1] == 'x' then return nil end
+  local i, script, region = 2, nil, ''
+  if p[i] and p[i]:match('^%a%a%a%a$') then script, i = p[i], i + 1 end
+  if p[i] and (p[i]:match('^%a%a$') or p[i]:match('^%d%d%d$')) then region, i = p[i], i + 1 end
+  script = script or (likely_script(p[1], region) or ''):lower()
+  return { lang = p[1], script = script, region = region, rest = table.concat(p, '-', i) }
+end
+
+-- Which of `ids` (lower-cased tags) a tag uses (spec R-L1-29 to R-L1-31): returns id and reason ('exact',
+-- 'implied-script', 'region-ignored'), or nil, nil and the sorted ids of the same language. Twin of
+-- matchWritingSystem in ws.ts.
+local function match_ws(tag, ids)
+  local lower = tag:lower()
+  for _, id in ipairs(ids) do if id == lower then return id, 'exact' end end
+  local t = tag_parts(tag)
+  if not t then return nil, nil, {} end
+  local same, fits, plain = {}, {}, {}
+  for _, id in ipairs(ids) do
+    local p = tag_parts(id)
+    if p and p.lang == t.lang then
+      same[#same + 1] = id
+      if p.script == t.script and p.rest == t.rest then
+        if p.region == t.region then return id, 'implied-script' end
+        fits[#fits + 1] = id
+        if p.region == '' then plain[#plain + 1] = id end
+      end
+    end
+  end
+  if #fits == 1 then return fits[1], 'region-ignored' end
+  if #plain == 1 then return plain[1], 'region-ignored' end
+  table.sort(same)
+  return nil, nil, same
+end
+
+local function ws_ids()
+  local ids = {}
+  for id in pairs(ctx.ws) do ids[#ids + 1] = id end
+  return ids
+end
+
 -- Returns direction (ltr, rtl or nil when unknown) and font (or nil) for a tag.
--- Per property: front matter first, then the script defaults (step 4).
+-- Per property: the matching front matter entry first, then the script defaults (step 4).
 local function resolve_ws(tag)
-  local fm = ctx.ws[tag:lower()] or {}
+  local id = match_ws(tag, ws_ids())
+  local fm = id and ctx.ws[id] or {} -- only font and direction are read, which a region match gives too
   local script, ipa = script_of(tag)
   local dir = fm.direction
   if dir ~= 'ltr' and dir ~= 'rtl' then
@@ -521,8 +566,6 @@ local function drop_class(el, c)
   el.classes = out
 end
 
-local function lc_eq(a, b) return a ~= nil and b ~= nil and a:lower() == b:lower() end
-
 -- Position of a token of a gloss tier line: bytes [b1, b2) of `raw`, the tier line as Pandoc gives it (container
 -- prefix removed), found at the end of the source line. nil when the source is not available.
 local function gloss_at(line, raw, b1, b2)
@@ -545,10 +588,23 @@ local function fence_at(line)
   return at_bytes(line, s, #(text:gsub('%s+$', '')) + 1)
 end
 
--- fwmd.ws.undeclared: a tag that is neither listed under writing-systems nor the vernacular or analysis.
+-- Whether `id` names the writing system of the tag: the same tag, or one that differs by the implied script only.
+local function same_ws(tag, id)
+  if not id then return false end
+  local _, reason = match_ws(tag, { id:lower() })
+  return reason == 'exact' or reason == 'implied-script'
+end
+
+-- fwmd.ws.region-ignored: a tag that borrows the entry of another region. fwmd.ws.undeclared: one with no entry
+-- under writing-systems that names neither the vernacular's nor the analysis' writing system.
 local function check_declared(tag, line, at)
-  if ctx.ws_declared and not ctx.ws[tag:lower()] and not lc_eq(tag, ctx.vernacular) and not lc_eq(tag, ctx.analysis) then
-    report('warning', 'fwmd.ws.undeclared', line, 'writing system ' .. tag .. ' is not in writing-systems', at)
+  local id, reason, near = match_ws(tag, ws_ids())
+  if reason == 'region-ignored' then
+    report('info', 'fwmd.ws.region-ignored', line,
+      'writing system ' .. tag .. ' uses the font, direction and keyboard of ' .. id, at)
+  elseif not id and ctx.ws_declared and not same_ws(tag, ctx.vernacular) and not same_ws(tag, ctx.analysis) then
+    local missed = near and #near > 0 and ' (not used for it: ' .. table.concat(near, ', ') .. ')' or ''
+    report('warning', 'fwmd.ws.undeclared', line, 'writing system ' .. tag .. ' is not in writing-systems' .. missed, at)
   end
 end
 

@@ -2,6 +2,11 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
+## Unreleased
+
+- A `writing-systems` entry also applies to a tag that differs from its key only by the implied script (`ta-Taml` and `ta`), and gives its font, direction and keyboard, not its name, to the same language and script of another region (`ta-IN` and `ta`); the checker notes the latter as the info `fwmd.ws.region-ignored`, in both readers (#59).
+- `matchWritingSystem(tag, ids)` is exported: the matched id and why, or the near misses (#59).
+
 ## 0.5.0 - 2026-12-23
 
 **Changes to how files are read**

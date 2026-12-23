@@ -73,9 +73,79 @@ function scriptOf(tag: string): { script?: string; ipa: boolean } {
   return { script, ipa };
 }
 
-// Per property: front matter entry first, then the script defaults. direction is undefined when unknown.
-export function resolveWs(entries: { [lowerTag: string]: WsProps }, tag: string): ResolvedWs {
-  const fm = entries[tag.toLowerCase()] || {};
+export type WsMatchReason = 'exact' | 'implied-script' | 'region-ignored';
+export interface WsMatch {
+  /** The matched id, as given; absent when nothing matches. */
+  id?: string;
+  reason?: WsMatchReason;
+  /** When nothing matches, the ids of the same language, sorted. */
+  nearMisses: string[];
+}
+
+// The parts of a tag that matching compares, lower-cased; script is the written one, else the likely one, else ''.
+// undefined for a private-use tag, which matches only as a whole.
+function tagParts(tag: string): { lang: string; script: string; region: string; rest: string } | undefined {
+  const p = tag.toLowerCase().split('-');
+  if (p[0] === 'x') return undefined;
+  let i = 1;
+  const written = /^[a-z]{4}$/.test(p[i] ?? '') ? p[i++] : undefined;
+  const region = /^([a-z]{2}|\d{3})$/.test(p[i] ?? '') ? p[i++] : '';
+  const script = written ?? likelyScript(p[0], region)?.toLowerCase() ?? '';
+  return { lang: p[0], script, region, rest: p.slice(i).join('-') };
+}
+
+/**
+ * Which of `ids` (writing-system tags) a BCP 47 tag uses (spec R-L1-29 to R-L1-31): the same tag ignoring case
+ * ('exact'); else one that differs only by the implied script ('implied-script'); else one of the same language,
+ * script and remaining subtags with another region, the one without a region when several fit ('region-ignored':
+ * borrow its font, direction and keyboard, not its name). The text keeps its own tag in every case.
+ */
+export function matchWritingSystem(tag: string, ids: Iterable<string>): WsMatch {
+  const list = [...ids];
+  const lower = tag.toLowerCase();
+  const exact = list.find((id) => id.toLowerCase() === lower);
+  if (exact !== undefined) return { id: exact, reason: 'exact', nearMisses: [] };
+  const t = tagParts(tag);
+  if (!t) return { nearMisses: [] };
+  const same = list.flatMap((id) => {
+    const p = tagParts(id);
+    return p && p.lang === t.lang ? [{ id, ...p }] : [];
+  });
+  const fits = same.filter((c) => c.script === t.script && c.rest === t.rest);
+  const implied = fits.find((c) => c.region === t.region);
+  if (implied) return { id: implied.id, reason: 'implied-script', nearMisses: [] };
+  const plain = fits.length > 1 ? fits.filter((c) => !c.region) : fits;
+  if (plain.length === 1) return { id: plain[0].id, reason: 'region-ignored', nearMisses: [] };
+  return { nearMisses: same.map((c) => c.id).sort() };
+}
+
+// What the entries of each source give a tag, per property: an entry for the same writing system beats one matched
+// across a region, and an earlier source beats a later one.
+function entryFor(tag: string, sources: { [lowerTag: string]: WsProps }[]): WsProps {
+  const own: WsProps[] = [];
+  const borrowed: WsProps[] = [];
+  for (const entries of sources) {
+    const m = matchWritingSystem(tag, Object.keys(entries));
+    if (m.id === undefined) continue;
+    const e = entries[m.id];
+    if (m.reason !== 'region-ignored') own.push(e);
+    else borrowed.push({ font: e.font, direction: e.direction, keyboard: e.keyboard });
+  }
+  const out: WsProps = {};
+  for (const e of [...own, ...borrowed]) {
+    out.name ??= e.name;
+    out.font ??= e.font;
+    out.direction ??= e.direction;
+    out.keyboard ??= e.keyboard;
+  }
+  return out;
+}
+
+// Per property: the matching entry first (front matter, then a host's), then the script defaults. direction is undefined when unknown.
+export function resolveWs(
+  entries: { [lowerTag: string]: WsProps }, tag: string, hostEntries: { [lowerTag: string]: WsProps } = {},
+): ResolvedWs {
+  const fm = entryFor(tag, [entries, hostEntries]);
   const { script, ipa } = scriptOf(tag);
   let direction: 'ltr' | 'rtl' | undefined = fm.direction === 'ltr' || fm.direction === 'rtl' ? fm.direction : undefined;
   if (!direction) direction = script ? (RTL_SCRIPTS.has(script) ? 'rtl' : 'ltr') : ipa ? 'ltr' : undefined;
@@ -117,7 +187,7 @@ export function wsEntries(frontMatter: unknown): { [lowerTag: string]: WsProps }
 /**
  * The writing system an editor should use for a BCP 47 tag: name, font, direction and keyboard.
  * frontMatter is the parsed YAML front matter object (or null). Tags match case-insensitively.
- * Per property the front matter entry wins, then the built-in script defaults; a property with
+ * Per property the matching front matter entry wins (see matchWritingSystem), then the built-in script defaults; a property with
  * neither is left out (spec L1, "Writing-system resolution", steps 1, 3 and 4).
  */
 export function resolveWritingSystem(tag: string, frontMatter?: unknown): ResolvedWs {

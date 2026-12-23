@@ -1,0 +1,13 @@
+[
+{"text":"a","from":209,"to":210,"map":[[0,209,1,1]],"kind":"prose","group":209,"lang":"ta-Taml"},
+{"text":", ","from":225,"to":227,"map":[[0,225,2,2]],"kind":"prose","group":209},
+{"text":"b","from":228,"to":229,"map":[[0,228,1,1]],"kind":"prose","group":209,"lang":"TA-taml"},
+{"text":" and ","from":244,"to":249,"map":[[0,244,5,5]],"kind":"prose","group":209},
+{"text":"c","from":250,"to":251,"map":[[0,250,1,1]],"kind":"prose","group":209,"lang":"ta-Taml"},
+{"text":".","from":256,"to":257,"map":[[0,256,1,1]],"kind":"prose","group":209},
+{"text":"d","from":260,"to":261,"map":[[0,260,1,1]],"kind":"prose","group":260,"lang":"de"},
+{"text":" and ","from":271,"to":276,"map":[[0,271,5,5]],"kind":"prose","group":260},
+{"text":"e","from":277,"to":278,"map":[[0,277,1,1]],"kind":"prose","group":260,"lang":"swh-Latn"},
+{"text":".","from":294,"to":295,"map":[[0,294,1,1]],"kind":"prose","group":260},
+{"text":"f","from":298,"to":299,"map":[[0,298,1,1]],"kind":"prose","group":298,"lang":"ml-Mlym-IN"}
+]

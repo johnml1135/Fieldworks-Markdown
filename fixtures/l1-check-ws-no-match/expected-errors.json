@@ -1,0 +1,58 @@
+[
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.undeclared",
+    "line": 18,
+    "column": 10,
+    "endColumn": 17
+  },
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.undeclared",
+    "line": 18,
+    "column": 28,
+    "endColumn": 38
+  },
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.undeclared",
+    "line": 18,
+    "column": 49,
+    "endColumn": 62
+  },
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.undeclared",
+    "line": 20,
+    "column": 10,
+    "endColumn": 26
+  },
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.undeclared",
+    "line": 20,
+    "column": 37,
+    "endColumn": 42
+  },
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.undeclared",
+    "line": 20,
+    "column": 53,
+    "endColumn": 62
+  },
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.undeclared",
+    "line": 22,
+    "column": 10,
+    "endColumn": 18
+  },
+  {
+    "severity": "info",
+    "code": "fwmd.ws.region-ignored",
+    "line": 24,
+    "column": 33,
+    "endColumn": 39
+  }
+]

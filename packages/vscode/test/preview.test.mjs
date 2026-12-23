@@ -211,3 +211,15 @@ test('picks up dynamic writing-system override updates across renders', () => {
   assert.doesNotMatch(html3, /Gentium Plus/);
   assert.doesNotMatch(html3, /dir="rtl"/);
 });
+
+test('a companion entry applies to a near tag, below front matter', () => {
+  const md = new MarkdownIt({ html: true });
+  createFwmdMarkdownExtender(() => ({ ta: { font: 'Latha' }, seh: { font: 'From host' } }))(md);
+  const doc = [
+    '---', 'fwmd: 1', 'writing-systems:', '  seh-Latn:', '    font: From file', '---', '',
+    '[a]{lang=ta-IN} [b]{lang=seh}', '',
+  ].join('\n');
+  const html = md.render(doc, {});
+  assert.match(html, /lang="ta-IN"[^>]*font-family: 'Latha'/);
+  assert.match(html, /lang="seh"[^>]*font-family: 'From file'/);
+});
