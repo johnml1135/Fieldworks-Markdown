@@ -9,9 +9,8 @@ import { parseFwmd } from '../parse.js';
 import { markKeyBindings } from '../commands.js';
 import { keepAttrsPlugin } from '../plugins/keep-attrs.js';
 import { fwmdSchema } from '../schema.js';
-import { serializeBlock } from '../write.js';
+import { serializeCaption } from '../write.js';
 
-const BRACE = '\uE000';
 const EMPTY_CAPTION = 'fwmd-caption-empty';
 
 /** The caption's inline content as an editor document: one paragraph. */
@@ -31,22 +30,7 @@ function captionDoc(alt: string): PmNode {
 
 /** What the caption stores for an editor document: the paragraph's Markdown, on one line. */
 export function docToAlt(doc: PmNode): string {
-  // A typed `{` is a letter, not the start of an attribute block; the body serializer leaves it bare.
-  const mapText = (frag: Fragment): Fragment => {
-    const out: PmNode[] = [];
-    frag.forEach((n) => {
-      // In a code span a backslash is literal, so a `{` there needs no escape.
-      if (n.isText) {
-        const code = n.marks.some((m) => m.type.name === 'code');
-        out.push(code ? n : fwmdSchema.text((n.text as string).replace(/\{/g, BRACE), n.marks));
-      }
-      else out.push(n.copy(mapText(n.content)));
-    });
-    return Fragment.from(out);
-  };
-  const para = doc.firstChild as PmNode;
-  const text = serializeBlock(para.copy(mapText(para.content)));
-  return text.replace(/\s*[\r\n]+\s*/g, ' ').replace(new RegExp(BRACE, 'g'), '\\{');
+  return serializeCaption(doc.firstChild as PmNode).replace(/\s*[\r\n]+\s*/g, ' ');
 }
 
 /** Pasted content becomes inline content only, joined with spaces, so the caption stays one paragraph. */

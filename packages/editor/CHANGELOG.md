@@ -2,6 +2,10 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
+## Unreleased
+
+- The private-use character U+E000, which some fonts give a letter of their own, is no longer shown and saved as `{` (#173).
+
 ## 0.5.0 - 2026-12-23
 
 **Breaking**

@@ -92,10 +92,16 @@ function spanBeforeLabel(md: MarkdownIt, name: 'link' | 'image', bracket: number
 }
 
 // markdown-it-bracketed-spans writes tokens also when it is only asked what stands at a `[`, as the label of an outer
-// bracket is looked for: a code span there was then read twice, the second time as Markdown (#107).
+// bracket is looked for: a code span there was then read twice, the second time as Markdown (#107). It also takes any
+// braces after `]`; Pandoc reads them as attributes only when they are well formed, else the brackets are text too.
 function quietSpans(md: MarkdownIt): void {
   const read = ruleOf<Parameters<typeof md.inline.ruler.at>[1]>(md.inline.ruler, 'bracketed-spans');
-  md.inline.ruler.at('bracketed-spans', (state, silent) => !silent && read(state, silent));
+  md.inline.ruler.at('bracketed-spans', (state, silent) => {
+    if (silent || state.src.charCodeAt(state.pos) !== 0x5b) return false;
+    const after = state.md.helpers.parseLinkLabel(state, state.pos, false) + 1;
+    if (after > 0 && after < state.posMax && state.src.charCodeAt(after) === 0x7b && !blockAt(state.src, after)) return false;
+    return read(state, silent);
+  });
 }
 
 // markdown-it remembers where runs of backticks of other lengths stand, but not the run that closed a code span. Read
