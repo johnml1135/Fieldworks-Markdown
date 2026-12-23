@@ -145,6 +145,11 @@ const ATTR_OPEN = /\{(?=\s*(?:[#.][^{}\s]|[^{}\s=]+=)[^{}]*\})/g;
 // marked, and looked at again once the block is written. No text holds the mark, as reading makes U+0000 U+FFFD, and
 // it starts and ends like the brace, which prosemirror-markdown looks at where it repairs the edge of an emphasis.
 const BRACE = '{\0{';
+/**
+ * prosemirror-markdown sees half of a symbol outside the first plane, such as an emoji, beside an emphasis marker, and
+ * parts them with a space. Until it has, such a symbol starts and ends with a `.` marked as above.
+ */
+const WRAPPED = /\.\0|\0\./g;
 /** An attribute block as markdown-it-fwmd reads it (locate.ts, blockAt). */
 const TOKEN = `(?:#[\\p{L}\\p{M}\\p{N}_.:-]+|\\.[\\p{L}\\p{M}\\p{N}_-]+|[A-Za-z_:][A-Za-z0-9_.:-]*=(?:"[^"\\n]*(?:\\n[^"\\n]*)*"|[^\\s"'=<>\`}]+))`;
 const ATTR_BLOCK = new RegExp(`\\{[^\\S\\n]*${TOKEN}(?:[^\\S\\n]+${TOKEN})*[^\\S\\n]*\\}`, 'uy');
@@ -262,7 +267,10 @@ const writeText: Write = (state, node, parent, index) => {
   if (node.marks.some((m) => m.type.name === 'ws') && isDefined(node.text!, references)) {
     rest = `&#${node.text!.codePointAt(0)};${rest.replace(/^\\?./u, '')}`;
   }
-  state.text(out + rest.replace(/\\[^]|\{/g, (c) => (c === '{' ? BRACE : c)), false);
+  const marked = rest
+    .replace(/\\[^]|\{/g, (c) => (c === '{' ? BRACE : c))
+    .replace(/[\p{P}\p{S}]/gu, (c) => (c.length > 1 ? `.\0${c}\0.` : c));
+  state.text(out + marked, false);
 };
 
 // ---------------------------------------------------------------- marks
@@ -474,7 +482,8 @@ const listItem: Write = (state, node) => {
  */
 function markerFor(list: PmNode, taken: readonly string[]): string {
   const own = list.type.name === 'ordered_list' ? ['.', ')'] : [list.attrs.bullet || '-', '-', '*', '+'];
-  return own.find((marker) => !taken.includes(marker)) ?? own[0];
+  // With all taken it avoids the first, that of the list above: the kept list below is written anew.
+  return own.find((marker) => !taken.includes(marker)) ?? own.find((marker) => marker !== taken[0]) ?? own[0];
 }
 
 /** The marker of the list at `index`, after those of its kind right above it. */
@@ -560,7 +569,7 @@ const serializer = new MarkdownSerializer(nodes as ConstructorParameters<typeof 
 
 function render(node: PmNode, options: State['options']): string {
   const doc = node.type.schema.nodes.doc.create(null, prepare(node));
-  const [start, ...rest] = serializer.serialize(doc, options as object).split(BRACE);
+  const [start, ...rest] = serializer.serialize(doc, options as object).replace(WRAPPED, '').split(BRACE);
   const written = [start, ...rest].join('{');
   let at = start.length;
   return rest.reduce((out, part) => {

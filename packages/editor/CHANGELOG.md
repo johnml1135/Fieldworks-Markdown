@@ -19,6 +19,7 @@ All notable changes to this package. It is versioned with the repository release
 - A paragraph that starts `a.`, `i)`, `(a)` or `(1)` is saved with a backslash, so that Pandoc shows a paragraph, as the editor does, not a list.
 - The private-use character U+E000, which some fonts give a letter of their own, is no longer shown and saved as `{` (#173).
 - Editing a line no longer drops the backslash before a `{`, which hid the text in the braces (#174).
+- No space is added between an emoji and bold, italic or struck text that starts or ends with punctuation, and a list made between two numbered lists no longer joins the one above (#169).
 
 ## 0.5.0 - 2026-12-23
 
