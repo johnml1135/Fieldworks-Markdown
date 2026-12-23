@@ -6,6 +6,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 - A file with text such as `a \{.v}{.v}` no longer hangs the preview or the Rich Text Editor. Text right after a `{...}` block, as in `[w]{.a}x.b}`, is no longer lost from the preview.
 - The private-use character U+E000, which some fonts give a letter of their own, is no longer shown and saved as `{` (#173).
+- Editing a line no longer drops the backslash before a `{`, which hid the text in the braces (#174).
 
 ## 0.5.0 - 2026-12-23
 

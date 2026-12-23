@@ -5,6 +5,7 @@ All notable changes to this package. It is versioned with the repository release
 ## Unreleased
 
 - The private-use character U+E000, which some fonts give a letter of their own, is no longer shown and saved as `{` (#173).
+- Editing a line no longer drops the backslash before a `{`, which hid the text in the braces (#174).
 
 ## 0.5.0 - 2026-12-23
 
