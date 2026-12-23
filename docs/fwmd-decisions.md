@@ -109,4 +109,4 @@ Vern tested `markdown-it-fwmd` 0.1.0 and asked for four changes; each is decided
 
 36. An edited block is written in ProseMirror's own Markdown style; only its meaning is kept, not the author's line breaks and markers. Blocks nobody edits keep their bytes. The editor adds only what is specific to FieldWorks to ProseMirror. ADR 0007, implementation notes.
 
-37. The editor should look and feel like Google Docs, with writing systems. The selection bubble and `Alt+/` stay and the `/` menu goes. ADR 0008.
+37. The editor should look and feel like Google Docs, with writing systems. The selection bubble and `Alt+/` fit that best. The toolbar and the `/` menu stay too until writers have used the editor; an option may show more or less. ADR 0008.
