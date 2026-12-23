@@ -3,7 +3,7 @@
  * aligned words, lists with their markers and tables with a row per line. The table also holds the gloss's
  * source, so that this editor reads it back exactly (schema.ts).
  */
-import { DOMSerializer, type Fragment, type Node as PmNode } from 'prosemirror-model';
+import { DOMSerializer, type Fragment, type Node as PmNode, type Slice } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { type GlossModel, parseGlossTiers } from '../gloss-model.js';
@@ -189,20 +189,24 @@ function glossText(model: GlossModel, label: string | null): string {
 /**
  * A slice as plain text. ProseMirror's own leaves out what a node holds in its attributes: a gloss is its aligned
  * words, raw HTML and front matter their source, a rule `---` and a hard break a new line. Lists keep their markers
- * and a table row is one line.
+ * and a table row is one line. Text from inside one block is only that text.
+ *
+ * Below, `cut` is the depth of a node that the start of the slice is on, or 0: there the selection in the view
+ * says whether an item is copied from its start, and which number it has.
  */
-function plainText(content: Fragment, view: EditorView): string {
+function plainText(slice: Slice, view: EditorView): string {
+  const { $from } = view.state.selection;
   const used = new Set<number>();
   const inline = (node: PmNode): string => {
     if (node.isText) return node.text!;
     if (node.type.name === 'hard_break') return '\n';
     return node.type.spec.leafText?.(node) ?? '';
   };
-  const blocks = (fragment: Fragment, between = '\n\n'): string => {
+  const blocks = (fragment: Fragment, between = '\n\n', cut = 0): string => {
     let out = '';
     let started = false;
     fragment.forEach((node) => {
-      const text = node.isInline ? inline(node) : block(node);
+      const text = node.isInline ? inline(node) : block(node, started || cut > slice.openStart ? 0 : cut);
       // A block that is not text, such as a `{...}` line, takes no line of its own.
       if (text === null) return;
       out += (started && !node.isInline ? between : '') + text;
@@ -210,16 +214,19 @@ function plainText(content: Fragment, view: EditorView): string {
     });
     return out;
   };
-  const list = (node: PmNode): string => {
+  const list = (node: PmNode, cut: number): string => {
     const items: string[] = [];
+    const first = Number(node.attrs.order) + (cut ? $from.index(cut) : 0);
     node.forEach((item, _offset, i) => {
-      const marker = node.type.name === 'ordered_list' ? `${Number(node.attrs.order) + i}. ` : '- ';
-      const text = blocks(item.content, node.attrs.tight ? '\n' : '\n\n');
+      const depth = cut && i === 0 && cut < slice.openStart ? cut + 1 : 0;
+      const partly = depth > 0 && $from.pos > $from.start(depth) + $from.depth - depth;
+      const marker = partly ? '' : node.type.name === 'ordered_list' ? `${first + i}. ` : '- ';
+      const text = blocks(item.content, node.attrs.tight ? '\n' : '\n\n', depth && depth + 1);
       items.push(marker + text.replace(/\n(?!\n)/g, `\n${' '.repeat(marker.length)}`));
     });
     return items.join(node.attrs.tight ? '\n' : '\n\n');
   };
-  const block = (node: PmNode): string | null => {
+  const block = (node: PmNode, cut: number): string | null => {
     switch (node.type.name) {
       case 'gloss_block': {
         const model = parseGlossTiers(String(node.attrs.raw), getWsResolverFromState(view.state).defaults);
@@ -233,7 +240,7 @@ function plainText(content: Fragment, view: EditorView): string {
         return '---';
       case 'bullet_list':
       case 'ordered_list':
-        return list(node);
+        return list(node, cut);
       case 'table':
         return blocks(node.content, '\n');
       case 'table_row': {
@@ -243,11 +250,22 @@ function plainText(content: Fragment, view: EditorView): string {
       }
       default:
         if (node.isTextblock) return blocks(node.content);
-        return node.isLeaf ? null : blocks(node.content);
+        return node.isLeaf ? null : blocks(node.content, '\n\n', cut && cut + 1);
     }
   };
-  return blocks(content);
+
+  // Open on both sides with one block all the way down: the selection is inside that block.
+  let inside = slice.content;
+  for (let depth = 1; depth <= Math.min(slice.openStart, slice.openEnd); depth++) {
+    const nodes = inside.content.filter((node) => node.type.name !== 'attr_line');
+    if (nodes.length !== 1) break;
+    if (nodes[0].isTextblock) return blocks(nodes[0].content);
+    inside = nodes[0].content;
+  }
+  return blocks(slice.content, '\n\n', 1);
 }
+
+
 
 export function clipboardPlugin(): Plugin {
   let view: EditorView;
@@ -258,7 +276,7 @@ export function clipboardPlugin(): Plugin {
     },
     props: {
       clipboardSerializer: htmlSerializer(() => view),
-      clipboardTextSerializer: (slice) => plainText(slice.content, view),
+      clipboardTextSerializer: (slice) => plainText(slice, view),
     },
   });
 }

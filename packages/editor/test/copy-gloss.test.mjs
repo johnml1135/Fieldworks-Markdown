@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test, { describe } from 'node:test';
 
-import { AllSelection, NodeSelection } from 'prosemirror-state';
+import { AllSelection, NodeSelection, TextSelection } from 'prosemirror-state';
 
 import { open } from './_operate.mjs';
 
@@ -210,5 +210,78 @@ describe('copying as plain text reads as the page does', () => {
 
   test('a table row is one line with tabs between the cells', () => {
     assert.equal(copied('x\n\n| A | B |\n| --- | --- |\n| one |  |\n\ny').text, 'x\n\nA\tB\none\t\n\ny');
+  });
+});
+
+describe('part of a document as plain text', () => {
+  /** Where `text` starts, or ends, in the document. */
+  const at = (doc, text, end) => {
+    let found;
+    doc.descendants((node, pos) => {
+      if (found === undefined && node.isText && node.text.includes(text)) {
+        found = pos + node.text.indexOf(text) + (end ? text.length : 0);
+      }
+    });
+    assert.ok(found !== undefined, text);
+    return found;
+  };
+  /** What Copy gives from the start of `from` to the end of `to`, and what ProseMirror's own text is. */
+  const part = (source, from, to = from) =>
+    using(source, (view) => {
+      select(view, TextSelection.create(view.state.doc, at(view.state.doc, from), at(view.state.doc, to, true)));
+      const slice = view.state.selection.content();
+      return {
+        text: view.serializeForClipboard(slice).text,
+        bare: slice.content.textBetween(0, slice.content.size, '\n\n'),
+      };
+    });
+
+  const inside = {
+    'a list item': ['- alpha beta', 'beta'],
+    'the start of a list item': ['- alpha beta', 'alpha'],
+    'a whole list item’s text': ['- alpha beta', 'alpha beta'],
+    'a numbered item': ['3. gamma delta', 'delta'],
+    'a nested item': ['- a\n  - one word', 'word'],
+    'a list in a quote': ['> - item text', 'text'],
+    'a quote': ['> quoted words', 'words'],
+    'a table cell': ['| A | B |\n| --- | --- |\n| one two | c |', 'two'],
+    'a footnote definition': ['A.[^a]\n\n[^a]: the note', 'note'],
+    'a list item in a language div': ['::: {lang=ta}\n\n- alpha beta\n\n:::', 'beta'],
+    'a heading': ['# Head line', 'line'],
+    'a paragraph': ['some plain words', 'plain'],
+  };
+  for (const [name, [source, word]] of Object.entries(inside)) {
+    test(`inside ${name} is only the text`, () => assert.equal(part(source, word).text, word));
+  }
+
+  const same = {
+    'two paragraphs': ['one two\n\nthree four', 'two', 'three'],
+    'a heading and a paragraph': ['# Head line\n\nbody text', 'line', 'body'],
+    'two paragraphs in a quote': ['> one two\n>\n> three four', 'two', 'three'],
+  };
+  for (const [name, [source, from, to]] of Object.entries(same)) {
+    test(`over ${name} is as ProseMirror has it`, () => {
+      const { text, bare } = part(source, from, to);
+      assert.equal(text, bare);
+    });
+  }
+
+  test('a first item cut into has no marker, one copied from its start has', () => {
+    const source = '- alpha beta\n- gamma delta';
+    assert.equal(part(source, 'beta', 'gamma').text, 'beta\n- gamma');
+    assert.equal(part(source, 'alpha', 'gamma').text, '- alpha beta\n- gamma');
+    assert.equal(part(`before\n\n${source}`, 'fore', 'gamma').text, 'fore\n\n- alpha beta\n- gamma');
+  });
+
+  test('numbered items keep their numbers', () => {
+    const source = '1. ay\n2. bee\n3. cee\n4. dee';
+    assert.equal(part(source, 'cee', 'dee').text, '3. cee\n4. dee');
+    assert.equal(part(source, 'ee', 'dee').text, 'ee\n3. cee\n4. dee');
+  });
+
+  test('over nested items', () => {
+    const source = '- top\n  1. one\n  2. two words\n  3. three';
+    assert.equal(part(source, 'two', 'three').text, '2. two words\n3. three');
+    assert.equal(part(source, 'words', 'three').text, 'words\n3. three');
   });
 });
