@@ -65,12 +65,24 @@ export type DivStack = readonly OpenDiv[];
 /** A fenced code block that is open. */
 export interface FenceState { char: '`' | '~'; length: number }
 
+/** A list item around a cut: its marker (`-`, `+`, `*`, `.` or `)`) and the columns of the marker and of its text. */
+export interface OpenItem { marker: string; indent: number; content: number }
+/**
+ * What a piece that starts at a cut of findCuts() is inside of, besides divs: a list, with the items around its
+ * first line, and the language of that list. Plain data: compare two with JSON.stringify.
+ */
+export type Inside = { list: readonly OpenItem[]; lang?: string };
+/** A place where a piece may start: what readBlock() takes as `offset`, `line`, `divs` and `inside`. */
+export interface Cut { offset: number; line: number; divs: DivStack; inside?: Inside }
+
 export interface BlockAt {
   context: DocContext;
   /** UTF-16 offset of the block in the file, a byte order mark counted. */
   offset: number;
   /** The divs open where the block starts, from advanceDivs(). */
   divs?: DivStack;
+  /** The `inside` of the cut from findCuts() where the block starts. */
+  inside?: Inside;
   /** The labels of the link reference and footnote definitions of the whole document, from readDefinitions(). */
   definitions?: readonly string[];
   /** 1-based line of the file where the block starts, for the lines of the diagnostics. Default 1. */
@@ -84,6 +96,8 @@ export interface PieceStart {
   offset: number;
   /** The divs open where the piece starts. */
   divs?: DivStack;
+  /** The `inside` of the cut from findCuts() where the piece starts. */
+  inside?: Inside;
 }
 
 export interface ReadResult {
@@ -183,10 +197,20 @@ const toCtx = (context: DocContext): Ctx => ({
   offset: 0,
 });
 
-// The opening lines that put a piece back inside the divs, and the code fence, it was cut out of. The plugin's own
-// rules then decide what closes them.
-const reopen = (divs: DivStack, fence?: FenceState): string =>
-  divs.map((d) => ':'.repeat(d.fence) + ' x\n').join('') + (fence ? fence.char.repeat(fence.length) + '\n' : '');
+// An item of the same kind with its marker and text in the same columns.
+function itemLine({ marker, indent, content }: OpenItem): string {
+  const ordered = marker === '.' || marker === ')';
+  const written = ordered ? '1'.padStart(content - indent - 5, '0') + marker : marker;
+  return ' '.repeat(indent) + written + ' '.repeat(content - indent - written.length) + 'x';
+}
+
+// The opening lines that put a piece back inside the divs, the list items and the code fence it was cut out of.
+// The plugin's own rules then decide what closes them.
+function reopen(divs: DivStack, inside?: Inside, fence?: FenceState): string {
+  let out = divs.map((d) => ':'.repeat(d.fence) + ' x\n').join('');
+  if (inside) out += inside.list.map((item) => itemLine(item) + '\n\n').join('');
+  return fence ? out + fence.char.repeat(fence.length) + '\n' : out;
+}
 
 const ownLang = (t: Token, inherited: string | undefined): string | undefined => {
   const lang = t.hidden ? null : t.attrGet('lang');
@@ -206,11 +230,12 @@ function parseBlocks(block: string, at: PieceStart, fence?: FenceState) {
   let body = block.slice(headLength(block, at.context, at.offset));
   if (body && !/[\r\n]$/.test(body)) body += '\n'; // the last line counts, ended or not
   const open = at.context.fwmd ? at.divs || [] : [];
-  const src = (reopen(open, fence) + body).replace(/\r\n?/g, '\n').replace(/\0/g, '\uFFFD');
+  const prefix = reopen(open, at.inside, fence);
+  const src = (prefix + body).replace(/\r\n?/g, '\n').replace(/\0/g, '\uFFFD');
   const env: { references?: { [label: string]: unknown } } & NoteEnv = {};
   const tokens: Token[] = [];
   md.block.parse(src, md, env, tokens);
-  return { tokens, src, open, env };
+  return { tokens, src, open, env, prefix };
 }
 
 /**
@@ -263,6 +288,104 @@ export function advanceDivs(
     }
   }
   return code ? { divs: stack, fence: code } : { divs: stack };
+}
+
+// ---- where a piece may start ---------------------------------------------------------------
+
+// A line that would turn the line above it into a table header where that line starts a piece.
+const DELIMITER_ROW = /^[ \t]*(?!- )[|:-][|:\- \t]+$/;
+
+/**
+ * The places inside `block` where a piece may start, in order, also inside long lists, where canCutBefore() says
+ * no. `block` runs from a cut (`at`, or the start of the file) to the end of the file, or to any line end. The
+ * first line and the last are never offered. `null`: what `at` says the block is inside of no longer holds, so
+ * start further back.
+ */
+export function findCuts(block: string, at: PieceStart & { line?: number }): Cut[] | null {
+  const { context, inside } = at;
+  const { tokens, src, open, prefix } = parseBlocks(block, at);
+  if (context.fwmd) {
+    markLostLines(tokens);
+    applyAttrLines(tokens);
+  }
+  const ctx = toCtx(context);
+  const skip = headLength(block, context, at.offset);
+  const headLines = splitLines(block.slice(0, skip).replace(/^\uFEFF/, ''), 0).length;
+  const lines = splitLines(block.slice(skip), at.offset + skip);
+  const text = src.split('\n');
+  const first = prefix.split('\n').length - 1; // the line of `text` where the block starts
+
+  const found: Cut[] = [];
+  const divs: OpenDiv[] = [];
+  const items: OpenItem[] = []; // the list items around, outside quotes and footnotes
+  let others = 0; // block quotes, footnotes and list items open
+  let seen = 0;
+  let itemLineSeen = -1;
+  // The outermost list open. Its cuts count only when it ends with no `{...}` line in it: only there does the
+  // list being tight or loose, which later lines decide, change the reading.
+  let list: {
+    level: number; line: number; divs: number; lang?: string; carried: boolean; marked: boolean; cuts: Cut[];
+  } | undefined;
+  let held = !inside; // the first line of the block is still what `inside` says
+
+  const cut = (into: Cut[], n: number, within?: Inside): void => {
+    if (n <= first || n - first >= lines.length - 1) return;
+    const line = (at.line ?? 1) + headLines + n - first;
+    into.push({ offset: lines[n - first].start, line, divs: divs.slice(), ...(within && { inside: within }) });
+  };
+
+  for (const t of tokens) {
+    if (t.type === 'inline') continue;
+    if (t.nesting === -1) {
+      if (t.type === 'div_close') divs.pop();
+      else if (t.type === 'list_item_close') {
+        others--;
+        if (others < items.length) items.pop();
+      } else if (t.type === 'blockquote_close' || t.type === 'fwmd_note_close') others--;
+      else if (list && t.level === list.level && /_list_close$/.test(t.type)) {
+        if (!list.marked) for (const c of list.cuts) found.push(c);
+        else if (list.carried) return null;
+        list = undefined;
+      }
+      continue;
+    }
+    const n = t.map ? t.map[0] : -1;
+    if (t.type === 'fwmd_attr_line') {
+      if (list) list.marked = true;
+    } else if (t.type === 'div_open') {
+      const meta = t.meta as DivMeta;
+      let lang: string | undefined;
+      if (seen < open.length) lang = open[seen].lang;
+      else {
+        resolveToken(ctx, t);
+        lang = ownLang(t, divs[divs.length - 1]?.lang);
+      }
+      seen++;
+      divs.push(lang === undefined ? { fence: meta.fence } : { fence: meta.fence, lang });
+    } else if (t.type === 'blockquote_open' || t.type === 'fwmd_note_open') others++;
+    else if (/_list_open$/.test(t.type) && !list && !others) {
+      const carried = !!inside && n >= open.length && !held;
+      if (context.fwmd && resolvable(t)) resolveToken(ctx, t);
+      const lang = carried ? inside!.lang : ownLang(t, divs[divs.length - 1]?.lang);
+      list = { level: t.level, line: n, divs: divs.length, lang, carried, marked: false, cuts: [] };
+    } else if (t.type === 'list_item_open') {
+      if (list && others === items.length) {
+        if (inside && n === first && items.length === inside.list.length) held = true;
+        // Not the first item of the outermost list, where the list starts. Not the second item of a line, and not
+        // one in a div that is inside the list.
+        if (n !== itemLineSeen && (items.length || n !== list.line) && divs.length === list.divs &&
+          !DELIMITER_ROW.test(text[n + 1] ?? '')) {
+          const within: Inside = { list: items.slice() };
+          if (list.lang !== undefined) within.lang = list.lang;
+          cut(list.cuts, n, within);
+        }
+        items.push({ marker: t.markup, ...(t.meta as Omit<OpenItem, 'marker'>) });
+      }
+      itemLineSeen = n;
+      others++;
+    }
+  }
+  return held ? found : null;
 }
 
 // ---- where the content of a block came from ------------------------------------------------
@@ -338,7 +461,26 @@ function cellsOf(text: string, from: number): { text: string; at: number[] }[] {
   });
 }
 
-// The block parser, noting for each table cell the column its row starts at: inside a list item or block quote
+// The columns of the list item that starts at the line being parsed, as rules_block/list.mjs counts them.
+function itemColumns(state: InstanceType<MarkdownIt['block']['State']>): Omit<OpenItem, 'marker'> {
+  const { line, src } = state;
+  const start = state.bMarks[line] + state.tShift[line];
+  let pos = start;
+  while (src[pos] >= '0' && src[pos] <= '9') pos++;
+  pos++; // the marker
+  const indent = state.sCount[line];
+  const after = indent + pos - start;
+  let column = after;
+  for (; pos < state.eMarks[line]; pos++) {
+    if (src[pos] === '\t') column += 4 - ((column + state.bsCount[line]) % 4);
+    else if (src[pos] === ' ') column++;
+    else break;
+  }
+  const space = pos >= state.eMarks[line] || column - after > 4 ? 1 : column - after;
+  return { indent, content: after + space };
+}
+
+// The block parser, noting for each list item its columns and for each table cell the column its row starts at: inside a list item or block quote
 // that is known only while the block is being parsed.
 function noteRows(md: MarkdownIt): void {
   const Base = md.block.State;
@@ -347,7 +489,8 @@ function noteRows(md: MarkdownIt): void {
     push(type: string, tag: string, nesting: MarkdownIt.Token.Nesting): Token {
       const self = this as unknown as Block & { row?: Token; cell: number };
       const t = super.push(type, tag, nesting);
-      if (type === 'tr_open') {
+      if (type === 'list_item_open') t.meta = itemColumns(self);
+      else if (type === 'tr_open') {
         self.row = t;
         self.cell = 0;
       } else if (type === 'inline' && self.parentType === ('table' as typeof self.parentType) && self.row?.map) {
@@ -514,9 +657,10 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
   const parser = parserFor(context.fwmd);
   const { md } = parser;
   const divs = context.fwmd ? at.divs || [] : [];
-  const prefix = reopen(divs);
-  // the reopened lines are not in the file
-  const lines: Line[] = divs.map(() => ({ text: '', start: -1 })).concat(splitLines(body, at.offset + skip));
+  const prefix = reopen(divs, at.inside);
+  const added = prefix.split('\n').length - 1; // the reopened lines, which are not in the file
+  const lines: Line[] = Array.from({ length: added }, () => ({ text: '', start: -1 }))
+    .concat(splitLines(body, at.offset + skip));
   const references: { [label: string]: { href: string; title: string } } = {};
   const notes: { [label: string]: true } = {};
   for (const label of at.definitions || []) {
@@ -545,8 +689,9 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
   let diagnostics: Diagnostic[] = [];
   if (context.fwmd) {
     // before resolveToken rewrites .v and .a
-    const found = checkTokens(tokens, ctx, lines.map((l) => (l.start < 0 ? '::: x' : l.text)), false);
-    const move = (line: number) => line - divs.length + headLines.length;
+    const source = lines.map((l, i) => (i < divs.length ? '::: x' : l.text));
+    const found = checkTokens(tokens, ctx, source, false);
+    const move = (line: number) => line - added + headLines.length;
     for (const d of found) {
       d.line = move(d.line);
       if (d.endLine !== undefined) d.endLine = move(d.endLine);
@@ -567,6 +712,7 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
   let row = -1;
   let cells: { text: string; at: number[] }[] = [];
   let seen = 0;
+  let carried = at.inside; // its language is that of the first list, which may be one reopened here
   for (const t of tokens) {
     if (t.type === 'div_open') {
       if (seen < divs.length) {
@@ -580,7 +726,10 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
     if (t.type === 'heading_open') atx = t.markup[0] === '#';
     else if (t.type === 'heading_close') atx = false;
     // a footnote takes no language from what surrounds its definition: it is shown at the end of the document
-    if (t.nesting === 1) langs.push(t.type === 'fwmd_note_open' ? undefined : ownLang(t, langs[langs.length - 1]));
+    if (carried && t.map && t.map[0] >= divs.length && /_list_open$/.test(t.type)) {
+      langs.push(carried.lang);
+      carried = undefined;
+    } else if (t.nesting === 1) langs.push(t.type === 'fwmd_note_open' ? undefined : ownLang(t, langs[langs.length - 1]));
     else if (t.nesting === -1) {
       if (langs.length > 1) langs.pop();
     } else if (isGloss(t) && t.map) {
@@ -588,6 +737,7 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
       yield;
     } else if (t.type === 'inline') {
       const meta = t.meta as { row: number; from: number; cell: number } | null;
+      if ((meta ? meta.row : t.map ? t.map[0] : blockLine) < added) continue; // the text of a reopened line
       let where: Int32Array;
       let line: Line;
       if (meta) {
