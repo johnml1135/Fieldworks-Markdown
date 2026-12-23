@@ -33,3 +33,21 @@ test('escaped ^ and ~ stay escaped, and bare ones stay bare', () => {
   const doc = new Transform(prev.doc).insert(at, S.text('Z')).doc;
   assert.equal(serializeFwmd(doc, prev).markdown, '| a\\^b\\^ | cZd |\n| --- | --- |\n');
 });
+
+test('emphasis beside a word that ends in a combining mark or joiner adds no space', () => {
+  for (const [word, mark] of [
+    ['\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD', 'strong'],
+    ['\u0915\u093F', 'strong'],
+    ['cafe\u0301', 'em'],
+    ['ab\u200C', 'strong'],
+  ]) {
+    const source = `${word}(x) y\n`;
+    const prev = parse(source);
+    const from = 1 + word.length;
+    const doc = new Transform(prev.doc).addMark(from, from + 3, S.mark(mark)).doc;
+    const { markdown, rewritten } = serializeFwmd(doc, prev);
+    assert.deepEqual(rewritten, [], markdown);
+    assert.equal(parse(markdown).doc.textContent, `${word}(x) y`, markdown);
+    assert.match(seen(markdown), new RegExp(`<${mark}>\\(x\\)</${mark}>`));
+  }
+});

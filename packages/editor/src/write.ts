@@ -195,8 +195,9 @@ const writeText: Write = (state, node, parent, index) => {
     // the marker then has punctuation on both sides, and opens or closes there.
     const marked = (other: PmNode | null) => !!other?.marks.some((mark) => mark.type.name !== 'literal' && !mark.isInSet(node.marks));
     const spelled = (c: string) => `&#${c.codePointAt(0)};`;
-    if (marked(parent.maybeChild(index - 1))) rest = rest.replace(/^[\p{L}\p{N}]/u, spelled);
-    if (marked(parent.maybeChild(index + 1))) rest = rest.replace(/[\p{L}\p{N}]$/u, spelled);
+    // Not only letters and digits: a vowel sign, virama, combining accent or joiner ends a word too.
+    if (marked(parent.maybeChild(index - 1))) rest = rest.replace(/^[^\s\p{P}\p{S}]/u, spelled);
+    if (marked(parent.maybeChild(index + 1))) rest = rest.replace(/[^\s\p{P}\p{S}]$/u, spelled);
   }
   // A `^` that opens a span's text would make `[^d]{...}` a footnote mark, where a definition has that name.
   if (inLabel) rest = rest.replace(/^\^/, '\\^');
