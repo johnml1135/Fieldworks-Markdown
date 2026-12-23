@@ -194,16 +194,10 @@ function definitionsIn(raw: string): string[] {
 }
 
 /**
- * The letter beside an emphasis marker that has punctuation on its other side, written as a character reference: the
- * marker then has punctuation on both sides, and opens or closes there.
- */
-const beside = /[\p{L}\p{N}](?=(?:\*+|~~)(?![\p{L}\p{N}\s]))|(?<=[^\p{L}\p{N}\s*~](?:\*+|~~))[\p{L}\p{N}]/gu;
-const spelledOut = (text: string): string => text.replace(beside, (c) => `&#${c.codePointAt(0)};`);
-
-/**
  * The ways to write a changed run, tried until one reads back as what is shown: as the writer has it; with a blank
  * line around what changed; with the blocks that a neighbor can change made to stand
- * alone: an open div closed, a kept block that is indented written anew. Each with and without {@link spelledOut}.
+ * alone: an open div closed, a kept block that is indented written anew. Each with and without the letters beside an emphasis marker
+ * spelled out (see {@link serializeBlock}).
  */
 const WAYS = [0, 1, 2].flatMap((plain) => [false, true].map((spell) => ({ plain, spell })));
 
@@ -220,14 +214,10 @@ interface Source {
 
 /**
  * Serializes `doc`, an edited form of `prev.doc`. Blocks the edit left alone keep their text; the others are written
- * anew, and definitions above or inside a block that goes stay. `hints` give the text of blocks that were just read
- * from source. Nothing is refused: `rewritten` names a block whose text does not read back as shown.
+ * anew, and definitions above or inside a block that goes stay. Nothing is refused: `rewritten` names a block whose
+ * text does not read back as shown.
  */
-export function serializeFwmd(
-  doc: PmNode,
-  prev: SerializePrev,
-  hints?: ReadonlyMap<PmNode, BlockOrigin>,
-): SerializedDoc & { rewritten: RewrittenBlock[] } {
+export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc & { rewritten: RewrittenBlock[] } {
   const state = textStateOf(prev);
   const old = prev.doc.content.content;
   const next = doc.content.content;
@@ -264,7 +254,7 @@ export function serializeFwmd(
 
   const texts = new Map<number, string>();
   for (const [j, { node, from, kept }] of sources) {
-    texts.set(j, kept ? state.blocks[from!].raw : (hints?.get(node)?.raw ?? serializeBlock(node, state.references)));
+    texts.set(j, kept ? state.blocks[from!].raw : serializeBlock(node, state.references));
   }
 
   // What a block that goes, or is written anew, said besides what its node holds.
@@ -327,7 +317,7 @@ export function serializeFwmd(
       if (plain && j !== newFirst && (moved(j) || moved(above)) && !/^\n[ \t>]*\n/.test(sepBefore)) {
         sepBefore = `\n\n${sepBefore.replace(/^\s+/, '')}`;
       }
-      if (spell && !source.kept) raw = spelledOut(raw);
+      if (spell && !source.kept) raw = serializeBlock(node, state.references, true);
       if (plain === 2) {
         if (node.type.name === 'fenced_div') raw = closeDivs(raw);
         else if (source.kept && /^[ \t]/.test(raw)) raw = serializeBlock(node, state.references);

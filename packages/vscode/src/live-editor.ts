@@ -382,7 +382,6 @@ class LiveSession {
           diagnosticsVersion: 0,
           customBlockLanguages: this.deps.customBlockRegistry.languages(),
           pickerKinds: this.deps.pickerRegistry.kinds(),
-          nativeSource: true,
           ignoreDiagnosticSourcesInVernacular:
             this.deps.getIgnoreDiagnosticSourcesInVernacular?.() ?? ['cSpell'],
         });

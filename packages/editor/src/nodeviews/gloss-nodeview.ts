@@ -12,11 +12,7 @@ import {
   splitMorphCell,
   writeGlossTiers,
 } from '../gloss-model.js';
-import { highlightGlossBody } from '../highlight.js';
-import {
-  createHighlightedTextarea,
-  type HighlightedTextareaHandle,
-} from '../highlighted-textarea.js';
+import { createSourceTextarea, type SourceTextarea } from '../source-textarea.js';
 import type { FwmdEditorHost, PickerKind, PickerResult } from '../host.js';
 import { getExampleNumber } from '../plugins/example-numbers.js';
 import { escapeCssFontName, getWsResolverFromState } from '../plugins/ws-decorations.js';
@@ -119,21 +115,6 @@ function formatTierTag(marker: string, tag: string | null): string {
   return tag !== null ? `\\${marker}-${tag}` : `\\${marker}`;
 }
 
-const focusedGlossViews = new WeakMap<EditorView, GlossNodeView>();
-
-export function getFocusedGlossPosOnView(view: EditorView): number | null {
-  const nv = focusedGlossViews.get(view);
-  if (!nv) return null;
-  const pos = nv.getNodePos();
-  if (pos === undefined) return null;
-  const node = view.state.doc.nodeAt(pos);
-  if (!node || node.type.name !== 'gloss_block') {
-    focusedGlossViews.delete(view);
-    return null;
-  }
-  return pos;
-}
-
 export class GlossNodeView implements NodeView {
   readonly dom: HTMLElement;
   private readonly numEl: HTMLSpanElement;
@@ -148,8 +129,7 @@ export class GlossNodeView implements NodeView {
   private rendering = false;
   private destroyed = false;
   private model: GlossModel | null = null;
-  private rawHandle: HighlightedTextareaHandle | null = null;
-  private rawTextarea: HTMLTextAreaElement | null = null;
+  private rawBox: SourceTextarea | null = null;
   private invalidNoteEl: HTMLDivElement | null = null;
   private cells: CellEntry[] = [];
   /** Set while the text has more morphemes in one column than the grid shows, until the cell is left. */
@@ -185,8 +165,6 @@ export class GlossNodeView implements NodeView {
     this.dom.className = 'fwmd-gloss';
     this.dom.setAttribute('data-fwmd-gloss', 'true');
     Object.assign(this.dom, { fwmdGetPos: getPos });
-    this.dom.addEventListener('focusin', this.onDomFocusIn);
-    this.view.dom?.addEventListener?.('focusin', this.onViewFocusIn);
 
     this.numEl = doc.createElement('span');
     this.numEl.className = 'fwmd-gloss-num';
@@ -202,7 +180,7 @@ export class GlossNodeView implements NodeView {
     this.rawToggleBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.rawMode = this.rawHandle === null;
+      this.rawMode = this.rawBox === null;
       this.renderBody();
     });
 
@@ -261,7 +239,7 @@ export class GlossNodeView implements NodeView {
     raw: string,
     reparsed = parseGlossTiers(raw, this.lastResolver.defaults),
   ): void {
-    if (!this.rawHandle) return;
+    if (!this.rawBox) return;
     if (reparsed.ok) {
       this.dom.classList.remove('is-invalid');
       this.invalidNoteEl?.remove();
@@ -275,7 +253,7 @@ export class GlossNodeView implements NodeView {
       if (!this.invalidNoteEl) {
         const note = this.view.dom.ownerDocument.createElement('div');
         note.className = 'fwmd-gloss-invalid-note';
-        this.bodyEl.insertBefore(note, this.rawHandle.wrapper);
+        this.bodyEl.insertBefore(note, this.rawBox.textarea);
         this.invalidNoteEl = note;
       }
       this.invalidNoteEl.textContent = reparsed.message;
@@ -389,11 +367,12 @@ export class GlossNodeView implements NodeView {
   private captureFocus(doc: Document): SavedFocus | null {
     const activeEl = doc.activeElement;
     if (!activeEl || !this.bodyEl.contains(activeEl)) return null;
-    if (this.rawTextarea && activeEl === this.rawTextarea) {
+    const raw = this.rawBox?.textarea;
+    if (raw && activeEl === raw) {
       return {
         mode: 'raw',
-        selStart: this.rawTextarea.selectionStart ?? 0,
-        selEnd: this.rawTextarea.selectionEnd ?? 0,
+        selStart: raw.selectionStart ?? 0,
+        selEnd: raw.selectionEnd ?? 0,
       };
     }
     const entry = this.cells.find((c) => c.el === activeEl || c.el.contains(activeEl));
@@ -425,12 +404,13 @@ export class GlossNodeView implements NodeView {
 
   private restoreFocus(saved: SavedFocus | null, doc: Document): void {
     if (!saved) return;
-    if (saved.mode === 'raw' && this.rawTextarea) {
-      this.rawTextarea.focus();
-      const len = this.rawTextarea.value.length;
+    const raw = this.rawBox?.textarea;
+    if (saved.mode === 'raw' && raw) {
+      raw.focus();
+      const len = raw.value.length;
       const start = Math.max(0, Math.min(len, saved.selStart ?? len));
       const end = Math.max(start, Math.min(len, saved.selEnd ?? start));
-      this.rawTextarea.setSelectionRange(start, end);
+      raw.setSelectionRange(start, end);
       return;
     }
     if (saved.mode === 'cell' && this.cells.length > 0) {
@@ -483,9 +463,8 @@ export class GlossNodeView implements NodeView {
     this.lastEditable = editable;
     this.divided = null;
     this.cells = [];
-    this.rawHandle?.destroy();
-    this.rawHandle = null;
-    this.rawTextarea = null;
+    this.rawBox?.destroy();
+    this.rawBox = null;
     this.invalidNoteEl = null;
     // Removing the focused cell fires its `blur`, which is not the person leaving it.
     this.rendering = true;
@@ -515,13 +494,11 @@ export class GlossNodeView implements NodeView {
         this.bodyEl.appendChild(note);
       }
 
-      const handle = createHighlightedTextarea({
+      const box = createSourceTextarea({
         doc,
         className: 'fwmd-gloss-raw',
         readOnly: !editable,
-        autoResize: true,
         minRows: 2,
-        highlight: highlightGlossBody,
         onInput: (val) => this.commitRaw(val),
         onFocus: () => this.dom.classList.add('is-focused'),
         onBlur: () => {
@@ -534,10 +511,10 @@ export class GlossNodeView implements NodeView {
           }
         },
       });
-      handle.setValue(raw);
-      this.rawHandle = handle;
-      this.rawTextarea = handle.textarea;
-      this.bodyEl.appendChild(handle.wrapper);
+      this.bodyEl.appendChild(box.textarea);
+      // After it is in the page, where its height can be measured.
+      box.setValue(raw);
+      this.rawBox = box;
       this.restoreFocus(savedFocus, doc);
       return;
     }
@@ -1074,13 +1051,13 @@ export class GlossNodeView implements NodeView {
 
     if (nextRaw !== this.lastCommittedRaw || editableChanged || resolverChanged) {
       this.lastCommittedRaw = nextRaw;
-      if (this.rawHandle && !editableChanged && nextRaw !== this.rawHandle.getValue()) {
+      if (this.rawBox && !editableChanged && nextRaw !== this.rawBox.textarea.value) {
         const reparsed = parseGlossTiers(nextRaw, this.lastResolver.defaults);
         if (!this.rawMode && reparsed.ok) {
           this.renderBody();
         } else {
           this.divided = null;
-          this.rawHandle.setValue(nextRaw);
+          this.rawBox.setValue(nextRaw);
           this.syncRawValidity(nextRaw, reparsed);
         }
       } else {
@@ -1117,31 +1094,10 @@ export class GlossNodeView implements NodeView {
     this.dom.classList.remove('ProseMirror-selectednode');
   }
 
-  private readonly onDomFocusIn = (): void => {
-    focusedGlossViews.set(this.view, this);
-  };
-
-  private readonly onViewFocusIn = (e: FocusEvent): void => {
-    const target = e.target as Node | null;
-    if (target && !this.dom.contains(target) && focusedGlossViews.get(this.view) === this) {
-      focusedGlossViews.delete(this.view);
-    }
-  };
-
-  getNodePos(): number | undefined {
-    return this.getPos();
-  }
-
   destroy(): void {
     this.destroyed = true;
-    this.dom.removeEventListener('focusin', this.onDomFocusIn);
-    this.view.dom?.removeEventListener?.('focusin', this.onViewFocusIn);
-    if (focusedGlossViews.get(this.view) === this) {
-      focusedGlossViews.delete(this.view);
-    }
-    this.rawHandle?.destroy();
-    this.rawHandle = null;
-    this.rawTextarea = null;
+    this.rawBox?.destroy();
+    this.rawBox = null;
     this.unsubscribeEditable?.();
     this.unsubscribeEditable = undefined;
   }

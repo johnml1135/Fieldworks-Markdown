@@ -1,16 +1,6 @@
 export * from './core.js';
 export { glossSpans, type EditorViewState, type GlossSpan } from './view-state.js';
 export { createFwmdEditor, createFwmdEditorState, type EditorStateOptions } from './editor.js';
-export {
-  highlightFwmd,
-  highlightGlossBody,
-  highlightYaml,
-} from './highlight.js';
-export {
-  createHighlightedTextarea,
-  type HighlightedTextareaHandle,
-  type HighlightedTextareaOptions,
-} from './highlighted-textarea.js';
 export { renderHoverContent } from './hover-sanitize.js';
 export {
   CUSTOM_BLOCK_HTML_POLICY,
@@ -113,19 +103,8 @@ export {
   type MenuSearchController,
 } from './plugins/menu-search.js';
 export {
-  commitCurrentSourceOnView,
-  currentSourcePlugin,
-  currentSourcePluginKey,
-  getActiveTopLevelBlock,
-  setCurrentSourceModeMeta,
-  type ActiveTopLevelBlock,
-  type CurrentSourcePluginOptions,
-  type CurrentSourceState,
-} from './plugins/current-source.js';
-export {
   openMenuSearchOnView,
   setFormatRowOpenOnView,
-  syncToolbarOnView,
   toolbarPlugin,
   toolbarPluginKey,
   type ToolbarPluginOptions,
@@ -181,7 +160,6 @@ export type {
   EditorCodeAction,
   EditorDiagnostic,
   EditorHover,
-  EditorMode,
   FwmdEditor,
   FwmdEditorHost,
   RewrittenBlock,

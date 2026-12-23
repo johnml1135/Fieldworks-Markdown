@@ -66,13 +66,13 @@ describe('attributes the editor writes itself', () => {
       'Enter in the middle of a span',
       '[Bonjour monde]{lang=fr}',
       (e) => (e.start('monde'), e.key('Enter')),
-      '[Bonjour ]{lang=fr}\n\n[monde]{lang=fr}',
+      '[Bonjour]{lang=fr}\n\n[monde]{lang=fr}',
     ],
     [
       'a list item split',
       '- [Bonjour monde]{lang=fr}',
       (e) => (e.start('monde'), e.key('Enter')),
-      '- [Bonjour ]{lang=fr}\n- [monde]{lang=fr}',
+      '- [Bonjour]{lang=fr}\n- [monde]{lang=fr}',
     ],
     [
       'a whole block copied and pasted',
@@ -122,8 +122,8 @@ describe('a line of only {...}', () => {
     ['typing above, before a line and a heading', 'xx\n\n{lang=fr}\n# Titre', x('xx'), 'xx!\n\n{lang=fr}\n# Titre'],
     ['typing above a line that ends the document', 'autre\n\n{lang=fr}', x('autre'), 'autre!\n\n{lang=fr}'],
     ['a line nobody can read', '{foo}\n\nautre', x('autre'), '{foo}\n\nautre!'],
-    ['inside a quote', '> {lang=fr}\n> # Titre', x('Titre'), '> {lang=fr}\n> # Titre!'],
-    ['inside a div', '::: note\n{lang=fr}\n# Titre\n:::', x('Titre'), '::: note\n{lang=fr}\n# Titre!\n:::'],
+    ['inside a quote', '> {lang=fr}\n> # Titre', x('Titre'), '> {lang=fr}\n>\n> # Titre!'],
+    ['inside a div', '::: note\n{lang=fr}\n# Titre\n:::', x('Titre'), '::: {.note}\n\n{lang=fr}\n\n# Titre!\n\n:::'],
     ['Enter above it', 'xx\n\n{lang=fr}\n# Titre', (e) => (e.end('xx'), e.key('Enter')), 'xx\n\n{lang=fr}\n# Titre'],
     ['Backspace at the start of the block below', '{lang=fr}\n# Titre', (e) => (e.start('Titre'), e.key('Backspace')), '{lang=fr}\n# Titre'],
     ['Delete at the end of the block above', 'xx\n\n{lang=fr}\n# Titre', (e) => (e.end('xx'), e.key('Delete')), 'xx\n\n{lang=fr}\n# Titre'],
@@ -253,26 +253,15 @@ describe('the caret never starts on a {...} line', () => {
     ['first in the file', '{lang=fr}\n# Titre\n', '{lang=fr}\n# ZTitre\n'],
     ['after front matter', '---\nfwmd: 1\n---\n\n{lang=fr}\n# Titre\n', '---\nfwmd: 1\n---\n\n{lang=fr}\n# ZTitre\n'],
     ['two lines first', '{lang=fr}\n\n{.x}\n\n# Titre\n', '{lang=fr}\n\n{.x}\n\n# ZTitre\n'],
-    ['in a leading quote', '> {lang=fr}\n> # Titre\n', '> {lang=fr}\n> # ZTitre\n'],
+    ['in a leading quote', '> {lang=fr}\n> # Titre\n', '> {lang=fr}\n>\n> # ZTitre\n'],
     ['after a link definition', '[d]: /u\n\n{lang=fr}\n# Titre\n', '[d]: /u\n\n{lang=fr}\n# ZTitre\n'],
-    ['in a leading div', '::: {.a}\n\n{lang=fr}\n# Titre\n\n:::\n', '::: {.a}\n\n{lang=fr}\n# ZTitre\n\n:::\n'],
+    ['in a leading div', '::: {.a}\n\n{lang=fr}\n# Titre\n\n:::\n', '::: {.a}\n\n{lang=fr}\n\n# ZTitre\n\n:::\n'],
     ['the only block', '{lang=fr}\n', '{lang=fr}\n\nZ\n'],
     ['two lines and no text', '{lang=fr}\n\n{.x}\n', '{lang=fr}\n\n{.x}\n\nZ\n'],
   ];
   for (const [name, source, expected] of cases) {
     test(name, () => assert.equal(typed(source), expected));
   }
-
-  test('after switching from source mode', () => {
-    const text = typed('a\n', (h) => {
-      h.editor.setMode('source');
-      const box = h.container.querySelector('.fwmd-full-source-wrap textarea');
-      box.value = '{lang=fr}\n# Titre\n';
-      box.dispatchEvent(new box.ownerDocument.defaultView.Event('input'));
-      h.editor.setMode('rich');
-    });
-    assert.equal(text, '{lang=fr}\n# ZTitre\n');
-  });
 
   test('after an outside change', () => {
     const text = typed('a\n', (h) => h.editor.setText('{lang=fr}\n# Titre\n'));
@@ -514,13 +503,6 @@ describe('a {...} line follows the block it marks (#97)', () => {
     box.dispatchEvent(event('input'));
     box.dispatchEvent(event('blur'));
   };
-  const inSource = (e, word, next) => {
-    e.start(word);
-    e.h.editor.setMode('current');
-    const box = e.h.container.querySelector('.fwmd-current-source-input');
-    e.h.typeIn(box, box.value.replace(word, next));
-    e.h.editor.setMode('rich');
-  };
   const put = (e, type, node) => {
     const { pos, node: old } = e.block(type);
     e.view.dispatch(e.view.state.tr.replaceRangeWith(pos, pos + old.nodeSize, node));
@@ -535,16 +517,9 @@ describe('a {...} line follows the block it marks (#97)', () => {
       e.h.typeIn(box, box.value.replace('mwana', 'nyumba'));
       box.dispatchEvent(new box.ownerDocument.defaultView.Event('blur', { bubbles: true }));
     }, `${L}\n${gloss.replace('mwana', 'nyumba')}\n\nfin`],
-    ['a gloss edited in Current mode', `${L}\n${gloss}\n\nfin`, (e) => {
-      e.node('gloss_block');
-      e.h.editor.setMode('current');
-      const box = e.h.container.querySelector('.fwmd-current-source-input');
-      e.h.typeIn(box, box.value.replace('mwana', 'nyumba'));
-      e.h.editor.setMode('rich');
-    }, `${L}\n${gloss.replace('mwana', 'nyumba')}\n\nfin`],
-    ['a paragraph edited in Current mode', `${L}\nun deux\n\nfin`, (e) => inSource(e, 'deux', 'trois'), `${L}\nun trois\n\nfin`],
-    ['a heading edited in Current mode', `${F}\n# un deux\n\nfin`, (e) => inSource(e, 'deux', 'trois'), `${F}\n# un trois\n\nfin`],
-    ['a list edited in Current mode', `${L}\n- un deux\n- b\n\nfin`, (e) => inSource(e, 'deux', 'trois'), `${L}\n- un trois\n- b\n\nfin`],
+    ['a word replaced in a paragraph', `${L}\nun deux\n\nfin`, (e) => (e.text('deux'), e.insert('trois')), `${L}\nun trois\n\nfin`],
+    ['a word replaced in a heading', `${F}\n# un deux\n\nfin`, (e) => (e.text('deux'), e.insert('trois')), `${F}\n# un trois\n\nfin`],
+    ['a word replaced in a list', `${L}\n- un deux\n- b\n\nfin`, (e) => (e.text('deux'), e.insert('trois')), `${L}\n- un trois\n- b\n\nfin`],
     ['a gloss given new attributes', `${L}\n${gloss}\n\nfin`, (e) => {
       const { pos, node } = e.block('gloss_block');
       e.view.dispatch(e.view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, raw: '\\tx  a' }));
@@ -626,16 +601,16 @@ describe('a {...} line follows the block it marks (#97)', () => {
     }, '- [la]{lang=fr}\n- b'],
     ['typed over', `${L}\nun deux\n\nfin`, (e) => (e.text('un deux'), e.insert('la')), `${L}\nla\n\nfin`],
     // the line stays inside the div or quote: above it, the div's own language would override the line's
-    ['Enter at the start of a marked block in a div', `::: {lang=fr}\n\n${L}\n# un\n\n:::`, (e) => (e.start('un'), e.key('Enter')), `::: {lang=fr}\n\n${L}\n# un\n\n:::`],
-    ['Enter at the start of a marked block in a quote', `> ${L}\n> # un`, (e) => (e.start('un'), e.key('Enter')), `> ${L}\n> # un`],
-    ['split', `${L}\nun deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\nun \n\n${F}\n\ndeux`],
+    ['Enter at the start of a marked block in a div', `::: {lang=fr}\n\n${L}\n# un\n\n:::`, (e) => (e.start('un'), e.key('Enter')), `::: {lang=fr}\n\n${L}\n\n# un\n\n:::`],
+    ['Enter at the start of a marked block in a quote', `> ${L}\n> # un`, (e) => (e.start('un'), e.key('Enter')), `> ${L}\n>\n> # un`],
+    ['split', `${L}\nun deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\nun\n\n${F}\n\ndeux`],
     ['split at its start, then typed above', `${L}\nun`, (e) => (e.start('un'), e.key('Enter'), e.key('ArrowUp'), e.select(1), e.insert('x')), `x\n\n${L}\nun`],
-    ['a heading split', `${L}\n# un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n# un \n\n${F}\n\n# deux`],
-    ['an item split', `${L}\n- un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n- un \n- deux`],
+    ['a heading split', `${L}\n# un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n# un\n\n${F}\n\n# deux`],
+    ['an item split', `${L}\n- un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n- un\n- deux`],
     ['a middle item lifted out', `${L}\n- un\n- deux\n- trois`, (e) => (e.start('deux'), e.key('Tab', { shiftKey: true })), `${L}\n- un\n\n${F}\n\ndeux\n\n${F}\n\n- trois`],
     ['the first item lifted out', `${L}\n- un\n- deux`, (e) => (e.start('un'), e.key('Tab', { shiftKey: true })), `${L}\nun\n\n${F}\n\n- deux`],
     ['a quoted paragraph lifted out', `${L}\n> un\n>\n> deux`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n> un\n\n${F}\n\ndeux`],
-    ['lifted out of a div', `${L}\n::: note\nun\n\ndeux\n:::`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n::: note\nun\n\n:::\n\n${F}\n\ndeux`],
+    ['lifted out of a div', `${L}\n::: note\nun\n\ndeux\n:::`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n::: {.note}\n\nun\n\n:::\n\n${F}\n\ndeux`],
     ['a plain block joined to a marked one', `${L}\nun\n\ndeux`, (e) => (e.start('deux'), e.key('Backspace')), `${L}\nundeux`],
     ['a marked block joined to a plain one', `un\n\n${L}\ndeux`, (e) => e.view.dispatch(e.view.state.tr.delete(e.at('un') + 2, e.at('deux'))), 'un[deux]{lang=fr}'],
     ['two marked blocks joined', `${L}\nun\n\n{lang=de}\ndeux`, (e) => e.view.dispatch(e.view.state.tr.delete(e.at('un') + 2, e.at('deux'))), `${L}\nun[deux]{lang=de}`],

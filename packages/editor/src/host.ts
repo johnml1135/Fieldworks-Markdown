@@ -67,7 +67,6 @@ export interface EditorChangeEvent {
 }
 
 export type ToolbarMode = 'full' | 'compact' | 'none';
-export type EditorMode = 'rich' | 'current' | 'source';
 
 export interface AvailableWritingSystem {
   tag: string;
@@ -88,9 +87,7 @@ export interface FwmdEditorHost {
   editable?: boolean;
   spellcheck?: boolean;
   toolbar?: ToolbarMode;
-  mode?: EditorMode;
   onChange?(event: EditorChangeEvent): void;
-  onModeChange?(mode: EditorMode): void;
   onActiveWritingSystemChange?(info: ActiveSpanInfo | null): void;
   getHover?(mdOffset: number): Promise<EditorHover | null> | EditorHover | null;
   onHoverCommand?(commandUri: string): void;
@@ -115,6 +112,10 @@ export interface FwmdEditorHost {
   onRewrite?(block: RewrittenBlock): void;
   onError?(error: { reason: string; message: string; line?: number }): void;
   onReady?(editor: FwmdEditor): void;
+  /**
+   * Opens the Markdown source in the host's own text editor. Without it there is no Source button: the editor
+   * has no source view of its own.
+   */
   onRequestNativeSource?(): void;
 }
 
@@ -122,8 +123,6 @@ export interface FwmdEditor {
   getText(): string;
   setText(text: string): void;
   setEditable(editable: boolean): void;
-  getMode(): EditorMode;
-  setMode(mode: EditorMode): void;
   openMenuSearch(): void;
   setFormatRowOpen(open: boolean): void;
   setWritingSystems(ws: Record<string, WritingSystemOverride>): void;
@@ -133,7 +132,7 @@ export interface FwmdEditor {
   setDiagnostics(diagnostics: EditorDiagnostic[], version?: number): void;
   /** Selects and scrolls to the range; `focus: false` leaves the keyboard focus where it is. */
   revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void;
-  /** Null while the caret has no position in `getText()` (uncommitted source typing). */
+  /** Null while there is no Rich view, as with a merge conflict in the text. */
   getViewState(): EditorViewState | null;
   /** Moves the caret to a screen point, unless the point is inside the current selection. */
   setCaretAtPoint(clientX: number, clientY: number): void;

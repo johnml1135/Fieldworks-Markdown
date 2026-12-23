@@ -20,7 +20,7 @@ import {
   toggleWritingSystem,
 } from '../commands.js';
 import { createFrontMatterPanel } from '../front-matter-panel.js';
-import type { EditorMode, ToolbarMode, WritingSystemOverride } from '../host.js';
+import type { ToolbarMode, WritingSystemOverride } from '../host.js';
 import { fwmdSchema } from '../schema.js';
 import { getMetaDefaults } from '../ws-resolve.js';
 import { createFloatingOverlay } from './floating-overlay.js';
@@ -38,25 +38,20 @@ export const toolbarPluginKey = new PluginKey('fwmd-toolbar');
 
 export interface ToolbarPluginOptions {
   mode: ToolbarMode;
-  getEditorMode?: () => EditorMode;
-  setEditorMode?: (mode: EditorMode) => void;
+  /** Opens the source in the host's text editor; absent, there is no Source button. */
+  onRequestNativeSource?: () => void;
   isEditable: () => boolean;
   subscribeEditable?: (cb: () => void) => () => void;
   getHostWs?: () => Record<string, WritingSystemOverride>;
 }
 
 interface ToolbarController {
-  sync: () => void;
   openMenuSearch: () => void;
   setFormatRowOpen: (open: boolean) => void;
   toggleMetaDrawer: () => void;
 }
 
 const toolbarControllers = new WeakMap<EditorView, ToolbarController>();
-
-export function syncToolbarOnView(view: EditorView): void {
-  toolbarControllers.get(view)?.sync();
-}
 
 export function openMenuSearchOnView(view: EditorView): void {
   toolbarControllers.get(view)?.openMenuSearch();
@@ -124,8 +119,6 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       }
 
       const isCompact = options.mode === 'compact';
-      const getEditorMode = options.getEditorMode ?? (() => 'rich' as EditorMode);
-      const setEditorMode = options.setEditorMode ?? (() => {});
 
       const toolbarEl = doc.createElement('div');
       toolbarEl.className = isCompact ? 'fwmd-toolbar is-compact' : 'fwmd-toolbar';
@@ -264,8 +257,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
 
       const getMenuActionContext = () => ({
         hostWs: options.getHostWs?.(),
-        mode: getEditorMode(),
-        setMode: (next: EditorMode) => setEditorMode(next),
+        openSource: options.onRequestNativeSource,
         toggleFormatRow: () => {
           formatRowOpen = !formatRowOpen;
           syncState(editorView);
@@ -559,57 +551,21 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           })
         : null;
 
-      // Mode segmented pill & Meta button (Full mode)
-      const modePill = doc.createElement('div');
-      modePill.className = 'fwmd-mode-pill';
-      modePill.setAttribute('role', 'radiogroup');
-      modePill.setAttribute('aria-label', 'Editor view mode');
-
-      const makeModeBtn = (
-        mode: EditorMode,
-        fullLabel: string,
-        shortLabel: string,
-        title: string,
-      ): HTMLButtonElement => {
-        const btn = doc.createElement('button');
-        btn.type = 'button';
-        btn.className = 'fwmd-mode-btn';
-        btn.setAttribute('role', 'radio');
-        btn.setAttribute('aria-checked', 'false');
-        btn.title = title;
-        if (fullLabel === shortLabel) {
-          btn.textContent = fullLabel;
-        } else {
-          const full = doc.createElement('span');
-          full.className = 'fwmd-label-full';
-          full.textContent = fullLabel;
-          const short = doc.createElement('span');
-          short.className = 'fwmd-label-short';
-          short.textContent = shortLabel;
-          btn.appendChild(full);
-          btn.appendChild(short);
-        }
-        btn.addEventListener('mousedown', (e) => e.preventDefault());
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          closeDropdown();
-          setEditorMode(mode);
-        });
-        return btn;
-      };
-
-      const richBtn = makeModeBtn('rich', 'Rich', 'Rich', 'WYSIWYG everywhere');
-      const currentBtn = makeModeBtn(
-        'current',
-        'Current',
-        'Cur',
-        'Show Markdown for the active paragraph',
-      );
-      const sourceBtn = makeModeBtn('source', 'Source', 'Src', 'Edit full Markdown source');
-      modePill.appendChild(richBtn);
-      modePill.appendChild(currentBtn);
-      modePill.appendChild(sourceBtn);
+      // Source & Meta buttons (Full mode)
+      const openSource = options.onRequestNativeSource;
+      const sourceBtn =
+        !isCompact && openSource
+          ? makeBtn({
+              label: 'Source',
+              title: 'Edit the Markdown source in the text editor',
+              ariaLabel: 'Source',
+              className: 'fwmd-tb-source',
+              onClick: () => {
+                closeDropdown();
+                openSource();
+              },
+            })
+          : null;
 
       const metaBtn = !isCompact
         ? makeBtn({
@@ -643,7 +599,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       });
 
       metaDrawer.appendChild(metaPanel.headerEl);
-      metaDrawer.appendChild(metaPanel.textareaWrapper);
+      metaDrawer.appendChild(metaPanel.textarea);
 
       // Desktop slots for responsive relocation (no duplicated button instances)
       const desktopHistorySlot = doc.createElement('span');
@@ -728,7 +684,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         if (sectionBtn) desktopInsertSlot.appendChild(sectionBtn);
         leftGroup.appendChild(desktopInsertSlot);
 
-        rightGroup.appendChild(modePill);
+        if (sourceBtn) rightGroup.appendChild(sourceBtn);
         if (metaBtn) rightGroup.appendChild(metaBtn);
 
         formatInlineGroup.appendChild(boldBtn);
@@ -789,6 +745,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         quoteBtn,
         hrBtn,
         plainBtn,
+        sourceBtn,
         metaBtn,
       ];
 
@@ -814,39 +771,18 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         }
         if (searchBtn) searchBtn.disabled = false;
 
-        const editorMode = getEditorMode();
-        const isSourceMode = editorMode === 'source';
-
-        if (isSourceMode) {
-          formatRowOpen = false;
-          metaDrawerOpen = false;
-          closeDropdown();
-          linkPopover?.close();
-        }
-
-        formatRow.hidden = !formatRowOpen || isSourceMode;
-        aaBtn.classList.toggle('is-active', formatRowOpen && !isSourceMode);
-        aaBtn.setAttribute('aria-expanded', formatRowOpen && !isSourceMode ? 'true' : 'false');
+        formatRow.hidden = !formatRowOpen;
+        aaBtn.classList.toggle('is-active', formatRowOpen);
+        aaBtn.setAttribute('aria-expanded', formatRowOpen ? 'true' : 'false');
 
         if (!isCompact) {
-          metaDrawer.hidden = !metaDrawerOpen || isSourceMode;
-          metaBtn?.classList.toggle('is-active', metaDrawerOpen && !isSourceMode);
-          metaBtn?.setAttribute(
-            'aria-expanded',
-            metaDrawerOpen && !isSourceMode ? 'true' : 'false',
-          );
-
-          const updateModeBtn = (btn: HTMLButtonElement, active: boolean) => {
-            btn.classList.toggle('is-active', active);
-            btn.setAttribute('aria-checked', active ? 'true' : 'false');
-          };
-          updateModeBtn(richBtn, editorMode === 'rich');
-          updateModeBtn(currentBtn, editorMode === 'current');
-          updateModeBtn(sourceBtn, editorMode === 'source');
+          metaDrawer.hidden = !metaDrawerOpen;
+          metaBtn?.classList.toggle('is-active', metaDrawerOpen);
+          metaBtn?.setAttribute('aria-expanded', metaDrawerOpen ? 'true' : 'false');
         }
 
         for (const b of formatAndInsertButtons) {
-          if (b) b.disabled = isSourceMode;
+          if (b) b.disabled = false;
         }
 
         const state = view.state;
@@ -856,8 +792,6 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
             : null;
         const fmRaw = fmNode ? String(fmNode.attrs.raw || '') : '';
         metaPanel.sync(fmRaw, { autoSize: !metaDrawer.hidden });
-
-        if (isSourceMode) return;
 
         if (blockBtn) {
           blockBtn.textContent = `${BLOCK_LABELS[getActiveBlockType(state)]} ▾`;
@@ -925,7 +859,6 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       }
 
       const controller: ToolbarController = {
-        sync: () => syncState(editorView),
         openMenuSearch: () => {
           closeDropdown();
           menuSearch?.open(searchBtn ?? undefined);

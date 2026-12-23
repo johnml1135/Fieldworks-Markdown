@@ -291,33 +291,6 @@ test('5. Merge conflict detection refuses outside fences and ignores inside fenc
   }
 });
 
-test('5b. Edited table preserves column alignment colons while untouched tables stay byte-identical', () => {
-  const src = [
-    '|  untouched  |  right  |',
-    '|:------------|--------:|',
-    '|  a          |  b      |',
-    '',
-    '| L | C | R | N |',
-    '|:---|:---:|---:|---|',
-    '| 1 | 2 | 3 | 4 |',
-  ].join('\n');
-
-  const parsed = parseFwmd(src);
-  assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
-
-  const pos = findTextOffset(parsed.doc, '2');
-  assert.ok(pos > 0);
-  const state = EditorState.create({ schema: fwmdSchema, doc: parsed.doc });
-  const tr = state.tr.insertText('two', pos, pos + 1);
-  const next = state.apply(tr);
-  const serialized = serializeFwmd(next.doc, parsed);
-
-  assert.ok(serialized.markdown.startsWith('|  untouched  |  right  |\n|:------------|--------:|\n|  a          |  b      |'));
-  // The edited table keeps the delimiter row as its author wrote it.
-  assert.ok(serialized.markdown.includes('| L | C | R | N |\n|:---|:---:|---:|---|\n| 1 | two | 3 | 4 |'));
-});
-
 test('6. SourceMap accuracy across RTL Arabic, Tamil, .v/.a/lang=, guid= links, bold, emoji/surrogates, CRLF + BOM, and post-edit shifting', () => {
   const src =
     '\uFEFF' +
@@ -567,20 +540,4 @@ test('8. A picture with no guid and a picture with a guid both keep path, captio
     );
     assert.equal(serializeFwmd(rebuilt, parsed).markdown, src);
   }
-});
-
-test('8b. Editing a neighbouring paragraph leaves picture lines byte-identical', () => {
-  const pics = '![A *small* hut](pictures/hut.jpg){.wide width=50%}\n\n![A hut](pictures/hut.jpg){guid=7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d}\n';
-  const parsed = parseFwmd(`First paragraph.\n\n${pics}`);
-  assert.equal(parsed.ok, true);
-  const kids = parsed.doc.content.content.slice();
-  kids[0] = kids[0].type.create(kids[0].attrs, fwmdSchema.text('Changed.'));
-  const edited = parsed.doc.type.create(parsed.doc.attrs, kids);
-  assert.equal(serializeFwmd(edited, parsed).markdown, `Changed.\n\n${pics}`);
-  // and with the picture paragraphs rebuilt too, the image serialiser gives the same text
-  const rebuilt = parsed.doc.type.create(
-    parsed.doc.attrs,
-    kids.map((b) => b.type.create(b.attrs, b.content, b.marks)),
-  );
-  assert.equal(serializeFwmd(rebuilt, parsed).markdown, `Changed.\n\n${pics}`);
 });

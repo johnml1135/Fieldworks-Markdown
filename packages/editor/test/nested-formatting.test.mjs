@@ -114,7 +114,6 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
 
   function reset(text) {
     h.editor.setEditable(true);
-    h.editor.setMode('rich');
     h.editor.setText(text);
   }
 
@@ -403,7 +402,7 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     );
   });
 
-  test('3a. BubbleMenu visibility: rich selection vs collapsed, code_block, Current, Source, read-only, Escape', () => {
+  test('3a. BubbleMenu visibility: rich selection vs collapsed, code_block, read-only, Escape', () => {
     reset('Alpha beta gamma.\n\n```js\nconst x = 1;\n```');
     const getMenu = () => h.document.querySelector('.fwmd-bubble-menu');
 
@@ -425,21 +424,7 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     h.selectText('const');
     assert.equal(getMenu().hidden, true);
 
-    // Hidden in Current mode
-    h.selectText('beta');
-    assert.equal(getMenu().hidden, false);
-    h.clickMode('Current');
-    assert.equal(getMenu().hidden, true);
-
-    // Hidden in Source mode
-    h.clickMode('Rich');
-    h.selectText('beta');
-    assert.equal(getMenu().hidden, false);
-    h.clickMode('Source');
-    assert.equal(getMenu().hidden, true);
-
     // Hidden in read-only mode
-    h.clickMode('Rich');
     h.selectText('beta');
     assert.equal(getMenu().hidden, false);
     h.editor.setEditable(false);
@@ -609,47 +594,8 @@ describe('External Host Mutation & Race Matrix', () => {
 
   function reset(text) {
     h.editor.setEditable(true);
-    h.editor.setMode('rich');
     h.editor.setText(text);
   }
-
-  test('5a. setText in dirty Current mode replaces cleanly without stale card text', () => {
-    reset('First block.\n\nSecond block.');
-    h.clickMode('Current');
-    const csInput = h.container.querySelector('.fwmd-current-source-input');
-    assert.ok(csInput);
-    h.typeIn(csInput, 'Dirty uncommitted edit');
-
-    h.editor.setText('Brand new external doc.');
-    assert.equal(h.uncaughtErrors.length, 0);
-    assert.equal(h.editor.getMode(), 'current');
-    const nextCsInput = h.container.querySelector('.fwmd-current-source-input');
-    assert.ok(nextCsInput);
-    assert.equal(nextCsInput.value, 'Brand new external doc.');
-    assert.equal(h.editor.getText(), 'Brand new external doc.');
-
-    h.clickMode('Rich');
-    assert.equal(h.editor.getText(), 'Brand new external doc.');
-  });
-
-  test('5b. setText in dirty Source mode updates source & PM without spurious onChange', () => {
-    reset('Initial doc.');
-    h.clickMode('Source');
-    const srcTa = h.container.querySelector('.fwmd-full-source');
-    assert.ok(srcTa);
-    h.typeIn(srcTa, 'Dirty source text');
-
-    const changesBefore = h.changes.length;
-    h.editor.setText('Host replaced text.');
-    assert.equal(h.uncaughtErrors.length, 0);
-    assert.equal(srcTa.value, 'Host replaced text.');
-    assert.equal(h.changes.length, changesBefore);
-
-    h.clickMode('Rich');
-    assert.equal(h.changes.length, changesBefore);
-    assert.equal(h.editor.getText(), 'Host replaced text.');
-    assert.ok(h.pmEl().textContent.includes('Host replaced text.'));
-  });
 
   test('5c. setText while toolbar dropdown, LinkPopover, or MenuSearch is open', () => {
     // Toolbar dropdown open
@@ -693,35 +639,18 @@ describe('External Host Mutation & Race Matrix', () => {
     );
   });
 
-  test('5d. applyEdits in Rich, Current, Source, read-only (ignored), and merge-conflict (onError)', () => {
+  test('5d. applyEdits in Rich, read-only (ignored), and merge-conflict (onError)', () => {
     reset('Alpha beta gamma.');
 
     // Rich mode
     h.editor.applyEdits([{ from: 6, to: 10, insert: 'BETA' }]);
     assert.equal(h.editor.getText(), 'Alpha BETA gamma.');
 
-    // Current mode
-    h.clickMode('Current');
-    h.editor.applyEdits([{ from: 6, to: 10, insert: 'delta' }]);
-    const csInput = h.container.querySelector('.fwmd-current-source-input');
-    assert.ok(csInput);
-    assert.equal(csInput.value, 'Alpha delta gamma.');
-    assert.equal(h.editor.getText(), 'Alpha delta gamma.');
-
-    // Source mode
-    h.clickMode('Source');
-    h.editor.applyEdits([{ from: 0, to: 5, insert: 'Omega' }]);
-    const srcTa = h.container.querySelector('.fwmd-full-source');
-    assert.ok(srcTa);
-    assert.equal(srcTa.value, 'Omega delta gamma.');
-    h.clickMode('Rich');
-    assert.equal(h.editor.getText(), 'Omega delta gamma.');
-
     // Read-only mode -> ignored
     h.editor.setEditable(false);
     const changesBeforeRo = h.changes.length;
     h.editor.applyEdits([{ from: 0, to: 5, insert: 'Ignored' }]);
-    assert.equal(h.editor.getText(), 'Omega delta gamma.');
+    assert.equal(h.editor.getText(), 'Alpha BETA gamma.');
     assert.equal(h.changes.length, changesBeforeRo);
 
     // Invalid / merge-conflict edit -> calls onError without crashing or destroying view
@@ -732,7 +661,7 @@ describe('External Host Mutation & Race Matrix', () => {
     ]);
     assert.equal(h.errors.length, errorsBefore + 1);
     assert.ok(h.pmEl(), 'ProseMirror view must remain intact after failed applyEdits');
-    assert.equal(h.editor.getText(), 'Omega delta gamma.');
+    assert.equal(h.editor.getText(), 'Alpha BETA gamma.');
     assert.equal(h.uncaughtErrors.length, 0);
   });
 
@@ -797,21 +726,6 @@ describe('External Host Mutation & Race Matrix', () => {
     assert.equal(h.pmEl().querySelectorAll('.fwmd-diag-warning').length, 0);
   });
 
-  test('5g. revealRange while in Source mode switches cleanly to Rich and selects target text', () => {
-    reset('Alpha beta gamma.');
-    h.clickMode('Source');
-    assert.equal(h.editor.getMode(), 'source');
-
-    h.editor.revealRange(6, 10); // "beta"
-    assert.equal(h.editor.getMode(), 'rich');
-    sameNode(h.container.querySelector('.fwmd-full-source'), null);
-    assert.notEqual(h.pmEl().style.display, 'none');
-
-    // Bold applies to the revealed selection ("beta")
-    h.clickToolbar('Aa');
-    h.clickToolbar('Bold');
-    assert.equal(h.editor.getText(), 'Alpha **beta** gamma.');
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -831,27 +745,22 @@ describe('Cross-Mode & Cross-Widget Undo/Redo', () => {
 
   function reset(text) {
     h.editor.setEditable(true);
-    h.editor.setMode('rich');
     h.editor.setText(text);
   }
 
-  test('6a. Rich edit -> Current edit -> Rich -> Undo -> Redo restores exact text', () => {
+  test('6a. Bold -> replace another paragraph -> Undo -> Redo restores exact text', () => {
     reset('Alpha line.\n\nSecond line.');
     h.clickToolbar('Aa');
     h.selectText('Alpha');
     h.clickToolbar('Bold');
     assert.equal(h.editor.getText(), '**Alpha** line.\n\nSecond line.');
 
-    // Move caret into second paragraph and switch to Current mode
-    h.setCursorAt('Second', 2);
-    h.clickMode('Current');
-    const csInput = h.container.querySelector('.fwmd-current-source-input');
-    assert.ok(csInput);
-    h.typeIn(csInput, 'Updated second.');
-    h.clickMode('Rich');
+    // Replace the second paragraph
+    h.selectText('Second line.');
+    h.pasteText(h.pmEl(), 'Updated second.');
     assert.equal(h.editor.getText(), '**Alpha** line.\n\nUpdated second.');
 
-    // Undo Current edit, then Undo Rich edit
+    // Undo the replacement, then the bold
     h.clickToolbar('Undo');
     assert.equal(h.editor.getText(), '**Alpha** line.\n\nSecond line.');
     h.clickToolbar('Undo');
@@ -862,27 +771,6 @@ describe('Cross-Mode & Cross-Widget Undo/Redo', () => {
     assert.equal(h.editor.getText(), '**Alpha** line.\n\nSecond line.');
     h.clickToolbar('Redo');
     assert.equal(h.editor.getText(), '**Alpha** line.\n\nUpdated second.');
-  });
-
-  test('6b. Source edit -> Rich -> Undo does NOT revert past Source sync boundary', () => {
-    reset('Original text.');
-    h.clickToolbar('Aa');
-    h.selectText('Original');
-    h.clickToolbar('Bold');
-    assert.equal(h.editor.getText(), '**Original** text.');
-
-    h.clickMode('Source');
-    const srcTa = h.container.querySelector('.fwmd-full-source');
-    assert.ok(srcTa);
-    h.typeIn(srcTa, 'Edited in source.');
-    h.clickMode('Rich');
-    assert.equal(h.editor.getText(), 'Edited in source.');
-
-    // Undo button is disabled / Mod-z cannot cross the Source sync boundary
-    const undoBtn = h.findToolbarButton('Undo');
-    assert.equal(undoBtn.disabled, true);
-    h.pressKey(h.pmEl(), 'z', { ctrlKey: true });
-    assert.equal(h.editor.getText(), 'Edited in source.');
   });
 
   test('6c. Meta drawer edit -> Undo restores previous front matter', () => {
@@ -901,7 +789,7 @@ describe('Cross-Mode & Cross-Widget Undo/Redo', () => {
     assert.equal(metaTa.value, '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---');
   });
 
-  test('6d. Table edit (edit cell + add row) -> Undo -> Redo AND Source <-> Rich preserves alignment colons', () => {
+  test('6d. Table edit (edit cell + add row) -> Undo -> Redo preserves alignment colons', () => {
     const initialTable = [
       '| Left | Center | Right |',
       '| :--- | :---: | ---: |',
@@ -940,16 +828,6 @@ describe('Cross-Mode & Cross-Widget Undo/Redo', () => {
     assert.equal(h.editor.getText(), afterAddRow);
     h.clickToolbar('Redo');
     assert.equal(h.editor.getText(), afterEdit);
-
-    // Source <-> Rich round-trip preserves alignment colons (:---, :---:, ---:)
-    h.clickMode('Source');
-    const srcTa = h.container.querySelector('.fwmd-full-source');
-    assert.ok(srcTa);
-    assert.ok(srcTa.value.includes('| :--- | :---: | ---: |'));
-    h.typeIn(srcTa, `${afterEdit}\n| x | y | z |`);
-    h.clickMode('Rich');
-    assert.equal(h.editor.getText(), `${afterEdit}\n| x | y | z |`);
-    assert.ok(h.editor.getText().includes('| :--- | :---: | ---: |'));
   });
 });
 
@@ -970,7 +848,6 @@ describe('Paste & HTML parseDOM edge cases', () => {
 
   function reset(text) {
     h.editor.setEditable(true);
-    h.editor.setMode('rich');
     h.editor.setText(text);
   }
 

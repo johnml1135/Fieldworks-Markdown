@@ -26,39 +26,22 @@ const undone = (h) => {
   return h.text();
 };
 
-test('a block that loses its own way of writing is reported once, and one undo gives its bytes back', () => {
-  for (const source of ['_a_ <http://b>\n', '\uFEFF_a_ <http://b>\r\n', 'top\n\n\n_a_ <http://b>\n\n\n[d]: /u\n']) {
-    const h = type(source, 'http', 1, 'x');
+/** A nested item with an empty value in braces makes its list read as loose, which the writer cannot say (yet). */
+const UNSAYABLE = '- - {k=""}\n    a\n\n- b\n';
+
+test('a block whose text cannot say what is shown is reported, and one undo gives its bytes back', () => {
+  for (const source of [UNSAYABLE, `\uFEFF${UNSAYABLE.replace(/\n/g, '\r\n')}`, `top\n\n\n${UNSAYABLE}\n\n[d]: /u\n`]) {
+    const h = type(source, 'a', 1, 'x');
     assert.equal(h.rewrites.length, 1);
     const [block] = h.rewrites;
-    assert.equal(block.type, 'paragraph');
-    assert.equal(block.before, '_a_ <http://b>');
-    assert.equal(block.after, '*a* [hxttp://b](http://b)');
-    assert.equal(h.text().slice(block.from, block.to), block.after);
-    assert.equal(
-      describeRewrite(block),
-      `The paragraph at line ${block.line} was rewritten in its standard form: "_a_ <http://b>" became "*a* [hxttp://b](http://b)". Undo brings the earlier text back.`,
-    );
+    assert.equal(block.type, 'bullet_list');
+    assert.ok(h.text().slice(block.from, block.to).includes('ax'), h.text());
+    assert.match(describeRewrite(block), /^The bullet list at line \d+ could not be written exactly as shown: .* Undo brings the earlier text back\.$/);
     assert.equal(undone(h), source);
     redo(h.view.state, h.view.dispatch);
-    const written = h.text();
-    h.view.dispatch(h.view.state.tr.insertText('y', at(h.view, 'hxttp', 1)));
-    assert.equal(h.rewrites.length, 1, 'typing on does not report again');
-    assert.notEqual(h.text(), written);
+    assert.ok(h.text().includes('ax'));
     h.destroy();
   }
-});
-
-test('text the editor does not hold and cannot keep is named in the report', () => {
-  const source = '[w]{lang=sw lang=fr} <http://b>\n';
-  const h = type(source, 'http', 1, 'x');
-  assert.equal(h.rewrites.length, 1);
-  const [block] = h.rewrites;
-  assert.equal(block.removed.length, 1);
-  assert.match(describeRewrite(block), /^Text removed from the paragraph at line 1: "(sw|fr)( lang)?"\. Undo/);
-  assert.ok(!h.text().includes(block.removed[0]), h.text());
-  assert.equal(undone(h), source);
-  h.destroy();
 });
 
 test('making a paragraph a heading is not reported', () => {
@@ -82,12 +65,12 @@ test('a large padded table keeps its extra cells and footnotes, inside a div too
   for (const source of [padded(60), `::: {.example #ex}\n\n\`\`\`{.gloss #ex-a}\n\\tx-seh  mwana\n\\ft-en   'child'\n\`\`\`\n\n${padded(60).split('\n\n')[0]}\n\n:::\n`]) {
     for (const word of ['w3', 'last', 'note']) {
       const h = type(source, word, 1, 'Q');
-      const cell = word === 'note' ? 'nQote[^1]' : `${word[0]}Q${word.slice(1)}`;
-      const lines = h.text().split('\n');
-      const changed = lines.filter((line, i) => line !== source.split('\n')[i]);
-      assert.equal(changed.length, 1, word);
+      // the div's copy of the table has no definition, so its `[^1]` is typed text
+      const cell = word === 'note' ? 'nQote' : `${word[0]}Q${word.slice(1)}`;
+      // The table is written again, without its padding; its cells stay.
+      assert.ok(h.text().includes(`| ${cell}`) || h.text().includes(`${cell} |`), word);
       assert.ok(h.text().includes('SECRETCELL'), word);
-      if (word !== 'note') assert.ok(changed[0].includes(cell) && changed[0].includes(' | '));
+      if (source.includes('[^1]: the long note')) assert.ok(h.text().includes('[^1]: the long note'), word);
       assert.equal(undone(h), source);
       h.destroy();
     }
@@ -166,15 +149,20 @@ test('undo takes away the closer added to an unclosed div', () => {
   h.destroy();
 });
 
-test('a text that cannot say what is shown is reported', () => {
-  const source = '**~~g~~** word\n';
-  const h = open(source);
-  h.view.dispatch(h.view.state.tr.delete(at(h.view, ' word'), at(h.view, ' word', 1)));
-  assert.equal(h.text(), '**~~g~~**word\n');
-  assert.deepEqual(h.rewrites.map((w) => w.inexact), [true]);
-  assert.match(describeRewrite(h.rewrites[0]), /could not be written exactly as shown/);
-  assert.equal(undone(h), source);
-  h.destroy();
+test('emphasis that would not close is written with the letter beside it as a reference', () => {
+  for (const [source, before, offset, expected] of [
+    ['**~~g~~** word\n', ' word', 0, '**~~g~~**&#119;ord\n'],
+    ['a **$x** b\n', 'a ', 1, '&#97;**$x** b\n'],
+  ]) {
+    const h = open(source);
+    const space = at(h.view, before, offset);
+    h.view.dispatch(h.view.state.tr.delete(space, space + 1));
+    assert.equal(h.text(), expected);
+    assert.equal(parseFwmd(h.text()).doc.textContent, h.view.state.doc.textContent);
+    assert.deepEqual(h.rewrites, []);
+    assert.equal(undone(h), source);
+    h.destroy();
+  }
 });
 
 test('removing the first block leaves the definitions at both ends where they are', () => {

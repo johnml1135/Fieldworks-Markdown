@@ -82,7 +82,6 @@ export function mountWebviewClient(
   let lastEditable = true;
   let lastPickerKinds: PickerKind[] | undefined;
   let lastDiagnostics: EditorDiagnostic[] = [];
-  let lastNativeSource = false;
   let lastIgnoreDiagnosticSources: string[] = ['cSpell'];
   let localEditorVersion = 0;
   let nextRequestId = 1;
@@ -320,7 +319,6 @@ export function mountWebviewClient(
     lastWritingSystems = msg.writingSystems;
     lastEditable = msg.editable;
     lastDiagnostics = msg.diagnostics;
-    lastNativeSource = !!msg.nativeSource;
     lastPickerKinds = msg.pickerKinds;
     lastIgnoreDiagnosticSources = msg.ignoreDiagnosticSourcesInVernacular ?? ['cSpell'];
     customBlockLanguages = new Set(
@@ -335,9 +333,7 @@ export function mountWebviewClient(
       editable: msg.editable,
       pickerKinds: lastPickerKinds,
       ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
-      onRequestNativeSource: lastNativeSource
-        ? () => host.postMessage({ type: 'openAsText' })
-        : undefined,
+      onRequestNativeSource: () => host.postMessage({ type: 'openAsText' }),
       onChange(event) {
         hasActiveError = false;
         localEditorVersion = event.version;
@@ -519,7 +515,6 @@ export function mountWebviewClient(
             diagnosticsVersion: 0,
             customBlockLanguages: [...customBlockLanguages],
             pickerKinds: lastPickerKinds,
-            nativeSource: lastNativeSource,
             ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
           });
           host.postMessage({ type: 'versionSync', version: 0, remounted: true });

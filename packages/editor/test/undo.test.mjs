@@ -134,57 +134,28 @@ test('random edits, quick fixes and outside edits undo and redo to the exact ear
   assert.ok(changes > 0.8 * SEEDS, `only ${changes} changes`);
 });
 
-for (const mode of ['rich', 'source']) {
-  test(`an outside edit and a quick fix leave the reported caret on the same text (${mode} mode)`, () => {
-    const source = 'first words\n\nmiddle\n\nthe last one here\n';
-    let reported = null;
-    let h = null;
-    h = mountTestEditor(source, {
-      freshDom: true,
-      onViewStateChange: () => (reported = h?.editor.getViewState()?.head),
-    });
-    if (mode === 'source') h.editor.setMode('source');
-    const at = source.indexOf('one here');
-    if (mode === 'source') h.container.querySelector('.fwmd-full-source-wrap textarea').setSelectionRange(at, at);
-    else h.editor.revealRange(at);
-    assert.equal(h.editor.getViewState().head, at);
-
-    const outside = source.replace('first words', 'first few more words');
-    reported = null;
-    h.editor.setText(outside);
-    assert.equal(h.editor.getViewState().head, outside.indexOf('one here'));
-    assert.equal(reported, outside.indexOf('one here'));
-
-    reported = null;
-    const from = outside.indexOf('few more ');
-    h.editor.applyEdits([{ from, to: from + 'few more '.length, insert: '' }]);
-    assert.equal(h.editor.getViewState().head, at);
-    assert.equal(reported, at);
-    h.destroy();
+test(`an outside edit and a quick fix leave the reported caret on the same text`, () => {
+  const source = 'first words\n\nmiddle\n\nthe last one here\n';
+  let reported = null;
+  let h = null;
+  h = mountTestEditor(source, {
+    freshDom: true,
+    onViewStateChange: () => (reported = h?.editor.getViewState()?.head),
   });
-}
+  const at = source.indexOf('one here');
+  h.editor.revealRange(at);
+  assert.equal(h.editor.getViewState().head, at);
 
-for (const outside of ['quick fix', 'outside edit']) {
-  test(`after source mode, undoing a ${outside} keeps what was typed in the source box`, () => {
-    const source = 'alpha\n\nwrng\n';
-    const h = open(source);
-    h.editor.setMode('source');
-    const box = h.container.querySelector('.fwmd-full-source-wrap textarea');
-    box.value = 'alpha typed in source\n\nwrng\n';
-    box.dispatchEvent(new (box.ownerDocument.defaultView.Event)('input', { bubbles: true }));
-    const typed = box.value;
-    const fixed = typed.replace('wrng', 'wrong');
-    if (outside === 'quick fix') h.editor.applyEdits([{ from: typed.indexOf('wrng'), to: typed.indexOf('wrng') + 4, insert: 'wrong' }]);
-    else h.editor.setText(fixed);
-    assert.equal(h.text(), fixed);
-    h.editor.setMode('rich');
-    ctrlZ(h);
-    assert.equal(h.text(), typed);
-    ctrlZ(h);
-    assert.equal(h.text(), source);
-    ctrlY(h);
-    ctrlY(h);
-    assert.equal(h.text(), fixed);
-    h.destroy();
-  });
-}
+  const outside = source.replace('first words', 'first few more words');
+  reported = null;
+  h.editor.setText(outside);
+  assert.equal(h.editor.getViewState().head, outside.indexOf('one here'));
+  assert.equal(reported, outside.indexOf('one here'));
+
+  reported = null;
+  const from = outside.indexOf('few more ');
+  h.editor.applyEdits([{ from, to: from + 'few more '.length, insert: '' }]);
+  assert.equal(h.editor.getViewState().head, at);
+  assert.equal(reported, at);
+  h.destroy();
+});

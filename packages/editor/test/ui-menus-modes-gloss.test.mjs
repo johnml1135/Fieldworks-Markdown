@@ -7,12 +7,11 @@ import {
   buildMenuActions,
   createFwmdEditorState,
   formatShortcut,
-  highlightYaml,
   isSlashMenuOpen,
   parseFwmd,
   slashMenuPluginKey,
 } from '../dist/index.js';
-import { createHighlightedTextarea } from '../dist/highlighted-textarea.js';
+import { createSourceTextarea } from '../dist/source-textarea.js';
 import { createFloatingOverlay } from '../dist/plugins/floating-overlay.js';
 import { FLOATING_SELECTORS, makePasteEvent, mountTestEditor } from './_dom-harness.mjs';
 import { sameNode } from './_same-node.mjs';
@@ -34,7 +33,7 @@ function findNodePos(doc, predicate) {
 // 1. Alt+/ Menu Search (menu-search.ts)
 // ============================================================================
 
-test('menu-search: opens from Rich/Current/Menus, filters, wraps arrows, executes actions & LinkPopover focus, Escape/read-only', () => {
+test('menu-search: opens from keyboard/Menus, filters, wraps arrows, executes actions & LinkPopover focus, Escape/read-only', () => {
   const src = [
     '---',
     'fwmd: 1',
@@ -47,7 +46,8 @@ test('menu-search: opens from Rich/Current/Menus, filters, wraps arrows, execute
     '',
     'Alpha beta gamma.',
   ].join('\n');
-  const h = mountTestEditor(src);
+  let sourceRequests = 0;
+  const h = mountTestEditor(src, { onRequestNativeSource: () => sourceRequests++ });
   try {
     const pop = h.document.querySelector('.fwmd-menu-search-popover');
     const input = h.document.querySelector('.fwmd-menu-search-input');
@@ -80,26 +80,13 @@ test('menu-search: opens from Rich/Current/Menus, filters, wraps arrows, execute
     h.pressKey(input, 'Escape');
     assert.equal(pop.hidden, true);
 
-    // 3. Open via Alt+/ from inside Current mode textarea
-    h.clickMode('Current');
-    assert.equal(h.editor.getMode(), 'current');
-    const curTextarea = h.container.querySelector('.fwmd-current-source-input');
-    assert.ok(curTextarea);
-    curTextarea.focus();
-    h.pressKey(curTextarea, '/', { altKey: true });
-    assert.equal(pop.hidden, false);
-    sameNode(h.document.activeElement, input);
-    h.pressKey(input, 'Escape');
-    assert.equal(pop.hidden, true);
-    h.clickMode('Rich');
-
-    // 4. Filter queries
+    // 3. Filter queries
     h.pressKey(h.pmEl(), '/', { altKey: true });
     const queries = [
       ['table', (titles) => titles.some((t) => t.includes('Insert 3×3 table'))],
       ['gloss', (titles) => titles.some((t) => t.includes('Insert interlinear gloss'))],
       ['bold', (titles) => titles.includes('Bold')],
-      ['source', (titles) => titles.some((t) => t.includes('Full Markdown source'))],
+      ['source', (titles) => titles.some((t) => t === 'Source')],
       ['link', (titles) => titles.includes('Link')],
       ['arabic', (titles) => titles.some((t) => /Arabic \(ar\)/i.test(t))],
     ];
@@ -171,12 +158,11 @@ test('menu-search: opens from Rich/Current/Menus, filters, wraps arrows, execute
     assert.equal(pop.hidden, true);
     h.editor.setEditable(true);
 
-    // Execute View: Full Markdown source via Enter
+    // Execute View: Source via Enter
     h.pressKey(h.pmEl(), '/', { altKey: true });
     h.typeIn(input, 'source');
     h.pressKey(input, 'Enter');
-    assert.equal(h.editor.getMode(), 'source');
-    h.clickMode('Rich');
+    assert.equal(sourceRequests, 1);
     h.assertValidMarkdown('menu-search');
     assert.deepEqual(h.uncaughtErrors, []);
   } finally {
@@ -341,266 +327,40 @@ test('slash-menu: triggers at empty start & after whitespace, ignores mid-word/c
 });
 
 // ============================================================================
-// 3. Full 3-way Mode Transition Matrix (Rich <-> Current <-> Source)
+// 3. The Source button
 // ============================================================================
 
-test('modes: 3-way transition matrix across 11 block/inline contexts', () => {
-  const docSrc = [
-    '---',
-    'fwmd: 1',
-    'vernacular: seh',
-    'analysis: en',
-    '---',
-    '',
-    '## Section Heading',
-    '',
-    'Plain paragraph with [ndapalita]{.v} and [meaning]{.a}.',
-    '',
-    '```{.gloss #g1}',
-    '\\tx-seh  mwana',
-    '\\mb-seh  mwana',
-    '\\ge-en   child',
-    "\\ft-en   'child'",
-    '```',
-    '',
-    '| ColA | ColB |',
-    '| --- | --- |',
-    '| Cell1 | Cell2 |',
-    '',
-    '::: {lang=ar}',
-    '',
-    'Arabic fenced div text.',
-    '',
-    ':::',
-    '',
-    '- Bullet item one',
-    '',
-    '> Blockquote line.',
-  ].join('\n');
-
-  const h = mountTestEditor(docSrc);
-  try {
-    const targets = [
-      { name: 'heading', needle: 'Section Heading', expectCurrent: '## Section Heading' },
-      { name: 'paragraph', needle: 'Plain paragraph', expectCurrent: 'Plain paragraph' },
-      { name: '.v span', needle: 'ndapalita', expectCurrent: '[ndapalita]{.v}' },
-      { name: '.a span', needle: 'meaning', expectCurrent: '[meaning]{.a}' },
-      { name: 'front_matter fallback', needle: 'vernacular: seh', expectCurrent: '## Section Heading' },
-      { name: 'gloss_block', needle: 'mwana', expectCurrent: '\\tx-seh  mwana' },
-      { name: 'table cell', needle: 'Cell1', expectCurrent: '| ColA | ColB |' },
-      { name: 'fenced_div', needle: 'Arabic fenced div', expectCurrent: '::: {lang=ar}' },
-      { name: 'bullet_list', needle: 'Bullet item', expectCurrent: '- Bullet item one' },
-      { name: 'blockquote', needle: 'Blockquote line', expectCurrent: '> Blockquote line.' },
-    ];
-
-    const verifyCurrentTextarea = (expectedSnippet, ctx) => {
-      const ta = h.container.querySelector('.fwmd-current-source-input');
-      assert.ok(ta, `Current textarea missing for ${ctx}`);
-      assert.ok(
-        ta.value.includes(expectedSnippet),
-        `Expected Current textarea for ${ctx} to include "${expectedSnippet}", got:\n${ta.value}`,
-      );
-    };
-
-    for (const t of targets) {
-      // Rich -> Current -> Rich
-      h.setCursorAt(t.needle, 1);
-      h.clickMode('Current');
-      assert.equal(h.editor.getMode(), 'current', t.name);
-      verifyCurrentTextarea(t.expectCurrent, `${t.name} R->C`);
-      h.clickMode('Rich');
-      assert.equal(h.editor.getMode(), 'rich', t.name);
-
-      // Rich -> Source -> Current -> Rich on 3 representative non-empty contexts (+ empty = 4 total)
-      if (t.name === 'heading' || t.name === 'gloss_block' || t.name === 'fenced_div') {
-        h.setCursorAt(t.needle, 1);
-        h.clickMode('Source');
-        assert.equal(h.editor.getMode(), 'source', t.name);
-        assert.ok(h.container.querySelector('.fwmd-full-source'), t.name);
-        h.clickMode('Current');
-        assert.equal(h.editor.getMode(), 'current', t.name);
-        assert.ok(h.container.querySelector('.fwmd-current-source-input'), t.name);
-        h.clickMode('Rich');
-        assert.equal(h.editor.getMode(), 'rich', t.name);
-      }
+test('Source button: only with the host callback and the full toolbar, and hidden when read-only', () => {
+  const button = (h) => h.container.querySelector('.fwmd-tb-source');
+  for (const options of [{}, { toolbar: 'compact', onRequestNativeSource: () => {} }]) {
+    const h = mountTestEditor('Text.', options);
+    try {
+      sameNode(button(h), null);
+      if (options.toolbar === 'compact') continue;
+      h.pressKey(h.pmEl(), '/', { altKey: true });
+      h.typeIn(h.document.querySelector('.fwmd-menu-search-input'), 'source');
+      const titles = [...h.document.querySelectorAll('.fwmd-menu-search-title')].map((el) => el.textContent);
+      assert.equal(titles.includes('Source'), Boolean(options.onRequestNativeSource));
+    } finally {
+      h.destroy();
     }
+  }
 
-    h.assertValidMarkdown('3-way matrix');
-    assert.deepEqual(h.uncaughtErrors, []);
+  const texts = [];
+  const h = mountTestEditor('Before.', { onRequestNativeSource: () => texts.push(h.editor.getText()) });
+  try {
+    assert.equal(button(h).textContent, 'Source');
+    assert.equal(button(h).getAttribute('aria-label'), 'Source');
+    h.setCursorAt('Before.', 7);
+    h.pasteText(h.pmEl(), ' After.');
+    h.clickButton(button(h));
+    // The host has the typed text when it is asked to open its editor.
+    assert.deepEqual(texts, ['Before. After.']);
+    assert.equal(h.changes.at(-1).text, 'Before. After.');
+    h.editor.setEditable(false);
+    assert.equal(h.container.querySelector('.fwmd-toolbar').hidden, true);
   } finally {
     h.destroy();
-  }
-
-  // 11. Empty paragraph: Rich <-> Current <-> Rich + Rich -> Source -> Current -> Rich
-  const hEmpty = mountTestEditor('');
-  try {
-    hEmpty.clickMode('Current');
-    assert.equal(hEmpty.editor.getMode(), 'current');
-    assert.equal(hEmpty.container.querySelector('.fwmd-current-source-input')?.value, '');
-    hEmpty.clickMode('Rich');
-    assert.equal(hEmpty.editor.getMode(), 'rich');
-
-    hEmpty.clickMode('Source');
-    assert.equal(hEmpty.editor.getMode(), 'source');
-    assert.ok(hEmpty.container.querySelector('.fwmd-full-source'));
-    hEmpty.clickMode('Current');
-    assert.equal(hEmpty.editor.getMode(), 'current');
-    hEmpty.clickMode('Rich');
-    assert.equal(hEmpty.editor.getMode(), 'rich');
-    assert.deepEqual(hEmpty.uncaughtErrors, []);
-  } finally {
-    hEmpty.destroy();
-  }
-});
-
-test('modes: Current editing edge cases (split, transform, same-length+undo, Escape/Ctrl+Enter, sync getText, merge conflict)', (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
-  let h;
-  try {
-    h = mountTestEditor('Initial cat text.');
-    const curTa = () => h.container.querySelector('.fwmd-current-source-input');
-    const curErr = () => h.container.querySelector('.fwmd-current-source-error');
-
-    // 1. Split 1 paragraph into 2 paragraphs via \n\n and switch to Rich
-    h.clickMode('Current');
-    h.typeIn(curTa(), 'First part.\n\nSecond part.');
-    h.clickMode('Rich');
-    assert.equal(h.editor.getMode(), 'rich');
-    assert.equal(h.editor.getText(), 'First part.\n\nSecond part.');
-
-    // 2. Transform paragraph -> heading -> bullet list -> table -> gloss block
-    h.setCursorAt('First part', 0);
-    h.clickMode('Current');
-    h.typeIn(curTa(), '### New');
-    h.clickMode('Rich');
-    assert.ok(h.pmEl().querySelector('h3'));
-    assert.ok(h.editor.getText().includes('### New'));
-
-    h.setCursorAt('New', 0);
-    h.clickMode('Current');
-    h.typeIn(curTa(), '- Item 1\n- Item 2');
-    h.clickMode('Rich');
-    assert.equal(h.pmEl().querySelectorAll('ul li').length, 2);
-
-    h.setCursorAt('Item 1', 0);
-    h.clickMode('Current');
-    h.typeIn(curTa(), '| H1 | H2 |\n| --- | --- |\n| V1 | V2 |');
-    h.clickMode('Rich');
-    assert.ok(h.pmEl().querySelector('table'));
-
-    h.setCursorAt('V1', 0);
-    h.clickMode('Current');
-    h.typeIn(curTa(), '```{.gloss}\n\\tx  w1\n\\ge  g1\n```');
-    h.clickMode('Rich');
-    assert.ok(h.pmEl().querySelector('.fwmd-gloss'));
-
-    // 3. Same-length edit (cat -> dog) + Undo + re-edit (dog -> cat)
-    h.setCursorAt('Second part', 0);
-    h.clickMode('Current');
-    h.typeIn(curTa(), 'cat');
-    h.pressKey(curTa(), 'Escape');
-    assert.equal(h.editor.getMode(), 'rich');
-    assert.ok(h.editor.getText().endsWith('cat'));
-
-    t.mock.timers.tick(600);
-    h.setCursorAt('cat', 0);
-    h.clickMode('Current');
-    h.typeIn(curTa(), 'dog');
-    h.pressKey(curTa(), 'Enter', { ctrlKey: true });
-    assert.equal(h.editor.getMode(), 'rich');
-    assert.ok(h.editor.getText().endsWith('dog'));
-
-    h.clickToolbar('Undo');
-    assert.ok(h.editor.getText().endsWith('cat'));
-
-    h.setCursorAt('cat', 0);
-    h.clickMode('Current');
-    assert.equal(curTa().value, 'cat');
-    h.typeIn(curTa(), 'dog');
-    h.clickMode('Rich');
-    assert.ok(h.editor.getText().endsWith('dog'));
-
-    h.setCursorAt('dog', 0);
-    h.clickMode('Current');
-    assert.equal(curTa().value, 'dog');
-    h.typeIn(curTa(), 'cat');
-    h.clickMode('Rich');
-    assert.ok(h.editor.getText().endsWith('cat'));
-
-    // 4. editor.getText() while actively typing in Current flushes live edit synchronously
-    h.setCursorAt('cat', 0);
-    h.clickMode('Current');
-    h.typeIn(curTa(), 'live flushed');
-    assert.ok(h.editor.getText().endsWith('live flushed'));
-    assert.equal(h.editor.getMode(), 'current');
-
-    // 5. Typing invalid merge conflict keeps error visible and stays in Current
-    h.typeIn(curTa(), '<<<<<<< HEAD\na\n=======\nb\n>>>>>>> c');
-    h.clickMode('Source');
-    assert.equal(h.editor.getMode(), 'current');
-    assert.equal(curErr().hidden, false);
-
-    h.typeIn(curTa(), 'recovered');
-    h.pressKey(curTa(), 'Escape');
-    assert.equal(h.editor.getMode(), 'rich');
-    assert.ok(h.editor.getText().endsWith('recovered'));
-    h.assertValidMarkdown('current edge cases');
-    assert.deepEqual(h.uncaughtErrors, []);
-  } finally {
-    t.mock.timers.reset();
-    h?.destroy();
-  }
-});
-
-test('modes: Current mode clearing a block completely keeps error visible and stays in Current', () => {
-  const h = mountTestEditor('Non-empty block.');
-  try {
-    h.clickMode('Current');
-    const curTa = h.container.querySelector('.fwmd-current-source-input');
-    const curErr = h.container.querySelector('.fwmd-current-source-error');
-    h.typeIn(curTa, '');
-    h.clickMode('Rich');
-    assert.equal(h.editor.getMode(), 'current');
-    assert.equal(curErr.hidden, false);
-  } finally {
-    h.destroy();
-  }
-});
-
-test('modes: Source immediate switch before 150ms debounce emits onChange + nativeSource commits Current first', () => {
-  const h = mountTestEditor('Before edit.');
-  try {
-    h.clickMode('Source');
-    assert.equal(h.editor.getMode(), 'source');
-    const srcTa = h.container.querySelector('.fwmd-full-source');
-    assert.ok(srcTa);
-
-    const beforeCount = h.changes.length;
-    h.typeIn(srcTa, '# Immediate Heading\n\nUpdated body.');
-    h.clickMode('Rich');
-    assert.equal(h.editor.getMode(), 'rich');
-    assert.ok(h.changes.length > beforeCount, 'onChange must fire synchronously on Source->Rich');
-    assert.equal(h.changes.at(-1).text, '# Immediate Heading\n\nUpdated body.');
-    assert.equal(h.editor.getText(), '# Immediate Heading\n\nUpdated body.');
-    assert.equal(h.pmEl().querySelector('h1')?.textContent, 'Immediate Heading');
-    assert.deepEqual(h.uncaughtErrors, []);
-  } finally {
-    h.destroy();
-  }
-
-  const hNative = mountTestEditor('Native source test.', { nativeSource: true });
-  try {
-    hNative.clickMode('Current');
-    assert.equal(hNative.editor.getMode(), 'current');
-    const curTa = hNative.container.querySelector('.fwmd-current-source-input');
-    hNative.typeIn(curTa, 'Committed before native source.');
-    hNative.clickMode('Source');
-    assert.equal(hNative.nativeSourceCalls, 1);
-    assert.equal(hNative.editor.getMode(), 'current');
-    assert.equal(hNative.editor.getText(), 'Committed before native source.');
-    assert.deepEqual(hNative.uncaughtErrors, []);
-  } finally {
-    hNative.destroy();
   }
 });
 
@@ -1278,7 +1038,7 @@ test('meta-drawer: edits vernacular/analysis live with WS resolution update & in
   }
 });
 
-test('lifecycle: repeated 3x mount + open menus/tooltips/popovers/Current/Source + destroy leaves zero floating DOM leaks', async (t) => {
+test('lifecycle: repeated 3x mount + open menus/tooltips/popovers + destroy leaves zero floating DOM leaks', async (t) => {
   const floatingSelectors = [...FLOATING_SELECTORS, '.fwmd-menu-search-popover'];
 
   const src = 'Hello / and word with typo.';
@@ -1316,9 +1076,6 @@ test('lifecycle: repeated 3x mount + open menus/tooltips/popovers/Current/Source
       );
       t.mock.timers.tick(260);
       await Promise.resolve();
-      h.clickMode('Current');
-      h.clickMode('Source');
-
       h.editor.destroy();
       h.flushRaf();
 
@@ -1339,7 +1096,7 @@ test('lifecycle: repeated 3x mount + open menus/tooltips/popovers/Current/Source
 });
 
 // ============================================================================
-// 6. Round 3: ws-picker validation, current-source lock & multi-block, FloatingOverlay & MenuAction
+// 6. Round 3: ws-picker validation, FloatingOverlay & MenuAction
 // ============================================================================
 
 test('ws-picker: invalid BCP 47 tags show error & keep doc unchanged, valid tag clears error & applies', () => {
@@ -1428,106 +1185,6 @@ test('ws-picker: invalid BCP 47 tags show error & keep doc unchanged, valid tag 
   }
 });
 
-test('current-source: invalid edit locks on paragraph 1 with error & text preserved, then recovers; multi-block conversion', () => {
-  const hLock = mountTestEditor('First paragraph.\n\nSecond paragraph.');
-  try {
-    hLock.setCursorAt('First', 2);
-    hLock.clickMode('Current');
-    assert.equal(hLock.editor.getMode(), 'current');
-
-    const curTa = () => hLock.container.querySelector('.fwmd-current-source-input');
-    const curErr = () => hLock.container.querySelector('.fwmd-current-source-error');
-    const getParagraph = (needle) =>
-      [...hLock.pmEl().querySelectorAll('p')].find((p) => p.textContent.includes(needle));
-
-    const assertLockedOnParagraph1 = (expectedText) => {
-      assert.equal(hLock.editor.getMode(), 'current');
-      assert.equal(curErr().hidden, false);
-      assert.ok(curErr().textContent.trim().length > 0);
-      assert.equal(curTa().value, expectedText);
-      assert.equal(getParagraph('First paragraph').classList.contains('fwmd-current-source-hidden'), true);
-      assert.equal(getParagraph('Second paragraph').classList.contains('fwmd-current-source-hidden'), false);
-    };
-
-    // 1. Empty invalid edit -> blur & mousedown on paragraph 2 stay locked on paragraph 1 with text preserved
-    hLock.typeIn(curTa(), '');
-    curTa().dispatchEvent(new hLock.window.FocusEvent('blur', { bubbles: false }));
-    hLock.flushRaf();
-    assertLockedOnParagraph1('');
-
-    const mdEmpty = new hLock.window.MouseEvent('mousedown', { bubbles: true, cancelable: true });
-    getParagraph('Second paragraph').dispatchEvent(mdEmpty);
-    hLock.flushRaf();
-    assert.equal(mdEmpty.defaultPrevented, true);
-    assertLockedOnParagraph1('');
-    assert.equal(hLock.editor.getText(), 'First paragraph.\n\nSecond paragraph.');
-    assert.equal(curTa().value, '');
-
-    // 2. Merge conflict invalid edit -> blur & mousedown on paragraph 2 stay locked with edited text preserved
-    const conflictText = '<<<<<<< HEAD\na\n=======\nb\n>>>>>>> c';
-    hLock.typeIn(curTa(), conflictText);
-    curTa().dispatchEvent(new hLock.window.FocusEvent('blur', { bubbles: false }));
-    hLock.flushRaf();
-    assertLockedOnParagraph1(conflictText);
-
-    const mdConflict = new hLock.window.MouseEvent('mousedown', { bubbles: true, cancelable: true });
-    getParagraph('Second paragraph').dispatchEvent(mdConflict);
-    hLock.flushRaf();
-    assert.equal(mdConflict.defaultPrevented, true);
-    assertLockedOnParagraph1(conflictText);
-
-    // 3. Fix text and exit cleanly to Rich
-    hLock.typeIn(curTa(), 'Fixed first paragraph.');
-    hLock.clickMode('Rich');
-    assert.equal(hLock.editor.getMode(), 'rich');
-    assert.equal(hLock.editor.getText(), 'Fixed first paragraph.\n\nSecond paragraph.');
-    hLock.assertValidMarkdown('current invalid lock recovery');
-    assert.deepEqual(hLock.uncaughtErrors, []);
-  } finally {
-    hLock.destroy();
-  }
-
-  // Multi-block conversion: 1 paragraph -> heading + gloss_block + paragraph
-  const hMulti = mountTestEditor('Single paragraph.');
-  try {
-    hMulti.clickMode('Current');
-    const curTa = hMulti.container.querySelector('.fwmd-current-source-input');
-    const multiMd = [
-      '### New Heading',
-      '',
-      '```{.gloss}',
-      '\\tx  a',
-      '\\mb  a',
-      '\\ge  b',
-      '```',
-      '',
-      'After paragraph.',
-    ].join('\n');
-    hMulti.typeIn(curTa, multiMd);
-    hMulti.clickMode('Rich');
-
-    assert.equal(hMulti.editor.getMode(), 'rich');
-    assert.equal(hMulti.pmEl().children.length, 3);
-    assert.equal(hMulti.pmEl().querySelector('h3')?.textContent, 'New Heading');
-    const glossEl = hMulti.pmEl().querySelector('.fwmd-gloss');
-    assert.ok(glossEl);
-    assert.equal(glossEl.querySelector('.fwmd-flex-tx .fwmd-flex-cell-input')?.textContent, 'a');
-    assert.equal(glossEl.querySelector('.fwmd-flex-mb .fwmd-flex-cell-input')?.textContent, 'a');
-    assert.equal(glossEl.querySelector('.fwmd-flex-ge .fwmd-flex-cell-input')?.textContent, 'b');
-    assert.equal(hMulti.pmEl().querySelector('p')?.textContent, 'After paragraph.');
-
-    const { md } = hMulti.assertValidMarkdown('current multi-block');
-    assert.ok(md.includes('### New Heading'));
-    assert.ok(md.includes('\\tx  a'));
-    assert.ok(md.includes('\\mb  a'));
-    assert.ok(md.includes('\\ge  b'));
-    assert.ok(md.includes('After paragraph.'));
-    assert.deepEqual(hMulti.uncaughtErrors, []);
-  } finally {
-    hMulti.destroy();
-  }
-});
-
 test('floating-overlay & menu-actions: toolbar dropdowns match buildMenuActions, dismiss on Escape/outside/blur/scroll, zero leaks', () => {
   const src = [
     '---',
@@ -1568,8 +1225,6 @@ test('floating-overlay & menu-actions: toolbar dropdowns match buildMenuActions,
       return buildMenuActions({
         state,
         dispatch: () => {},
-        mode: 'rich',
-        setMode: () => {},
         toggleFormatRow: () => {},
         toggleMetaDrawer: () => {},
       }).filter((a) => a.menuGroup === group && a.enabled !== false);
@@ -1750,84 +1405,51 @@ test('gloss-nodeview: Undo and external setText repair invalid glosses back to g
   }
 });
 
-test('highlighted-textarea: scroll sync, autoResize, ResizeObserver RAF cancel, readOnly, and placeholder', () => {
+test('source-textarea: a plain box that grows with its text and stops watching its width when destroyed', () => {
   const h = mountTestEditor('');
   const origRO = globalThis.ResizeObserver;
   const origRAF = globalThis.requestAnimationFrame;
   const origCAF = globalThis.cancelAnimationFrame;
-
   try {
-    let roCallback = null;
+    let resize = null;
     let disconnected = false;
-    globalThis.ResizeObserver = class MockResizeObserver {
+    const frames = [];
+    const cancelled = [];
+    globalThis.ResizeObserver = class {
       constructor(cb) {
-        roCallback = cb;
+        resize = cb;
       }
       observe() {}
       disconnect() {
         disconnected = true;
       }
     };
+    globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+    globalThis.cancelAnimationFrame = (id) => cancelled.push(id);
 
-    const rafQueue = new Map();
-    let nextRafId = 1;
-    const cancelled = [];
-    globalThis.requestAnimationFrame = (fn) => {
-      const id = nextRafId++;
-      rafQueue.set(id, fn);
-      return id;
-    };
-    globalThis.cancelAnimationFrame = (id) => {
-      cancelled.push(id);
-      rafQueue.delete(id);
-    };
-
-    const handle = createHighlightedTextarea({
+    const typed = [];
+    const box = createSourceTextarea({
       doc: h.document,
-      wrapperClassName: 'custom-wrap',
       className: 'custom-input',
       placeholder: 'Enter YAML',
       readOnly: false,
-      autoResize: true,
       minRows: 3,
-      highlight: highlightYaml,
+      onInput: (value) => typed.push(value),
     });
-    h.document.body.appendChild(handle.wrapper);
+    h.document.body.appendChild(box.textarea);
+    assert.equal(box.textarea.className, 'fwmd-code-input custom-input');
+    assert.equal(box.textarea.placeholder, 'Enter YAML');
+    box.setValue('a');
+    assert.equal(box.textarea.rows, 3);
+    h.typeIn(box.textarea, 'a\nb\nc\nd');
+    assert.equal(box.textarea.rows, 4);
+    assert.deepEqual(typed, ['a\nb\nc\nd']);
 
-    assert.equal(handle.wrapper.className, 'fwmd-code-overlay custom-wrap is-auto-resize');
-    assert.equal(handle.textarea.placeholder, 'Enter YAML');
-    assert.equal(handle.textarea.readOnly, false);
-
-    Object.defineProperty(handle.textarea, 'scrollHeight', { configurable: true, value: 140 });
-    handle.setValue('fwmd: 1\nvernacular: seh\n');
-    assert.equal(handle.textarea.style.height, '140px');
-    assert.equal(handle.pre.style.height, '140px');
-    assert.ok(handle.code.innerHTML.endsWith('\n'));
-
-    // Scroll sync copies scrollTop/scrollLeft from textarea to pre
-    handle.textarea.scrollTop = 32;
-    handle.textarea.scrollLeft = 14;
-    handle.textarea.dispatchEvent(new h.window.Event('scroll'));
-    assert.equal(handle.pre.scrollTop, 32);
-    assert.equal(handle.pre.scrollLeft, 14);
-
-    // Rapid ResizeObserver callbacks cancel prior RAF and run latest
-    assert.ok(roCallback);
-    roCallback([{ contentRect: { width: 300 } }]);
-    roCallback([{ contentRect: { width: 420 } }]);
-    assert.equal(cancelled.length, 1);
-    const pendingFn = [...rafQueue.values()][0];
-    rafQueue.clear();
-    pendingFn();
-
-    // Schedule another RAF and destroy while pending -> cancels RAF & disconnects observer
-    roCallback([{ contentRect: { width: 500 } }]);
-    handle.setReadOnly(true);
-    assert.equal(handle.textarea.readOnly, true);
-    handle.destroy();
-    assert.equal(cancelled.length, 2);
+    resize([{ contentRect: { width: 300 } }]);
+    box.destroy();
+    assert.deepEqual(cancelled, [frames.length]);
     assert.equal(disconnected, true);
-    assert.equal(handle.wrapper.isConnected, false);
+    assert.equal(box.textarea.isConnected, false);
   } finally {
     globalThis.ResizeObserver = origRO;
     globalThis.requestAnimationFrame = origRAF;

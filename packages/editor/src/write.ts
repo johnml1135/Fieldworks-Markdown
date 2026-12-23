@@ -15,7 +15,7 @@ type State = MarkdownSerializerState & {
   inAutolink?: boolean;
   inTightList: boolean;
   flushClose(size: number): void;
-  options: { references: References; cell?: boolean };
+  options: { references: References; cell?: boolean; spell?: boolean };
 };
 type Write = (state: State, node: PmNode, parent: PmNode, index: number) => void;
 
@@ -187,6 +187,14 @@ const writeText: Write = (state, node, parent, index) => {
   let above = index - 2;
   while (above >= 0 && /^[ \t]*$/.test(parent.child(above).text ?? '-')) above--;
   if (before === 'note_ref' && (above < 0 || parent.child(above).type.name === 'hard_break')) rest = rest.replace(/^:/, '\\:');
+  if (state.options.spell) {
+    // The letter beside an emphasis marker that has punctuation on its other side, written as a character reference:
+    // the marker then has punctuation on both sides, and opens or closes there.
+    const marked = (other: PmNode | null) => !!other?.marks.some((mark) => !mark.isInSet(node.marks));
+    const spelled = (c: string) => `&#${c.codePointAt(0)};`;
+    if (marked(parent.maybeChild(index - 1))) rest = rest.replace(/^[\p{L}\p{N}]/u, spelled);
+    if (marked(parent.maybeChild(index + 1))) rest = rest.replace(/[\p{L}\p{N}]$/u, spelled);
+  }
   // A `^` that opens a span's text would make `[^d]{...}` a footnote mark, where a definition has that name.
   if (inLabel) rest = rest.replace(/^\^/, '\\^');
   // A heading's closing `#`s are not read as its text.
@@ -458,7 +466,10 @@ function render(node: PmNode, options: State['options']): string {
   return serializer.serialize(doc, options as object);
 }
 
-/** One block as Markdown. `references` are the document's definitions, which text must not come to use. */
-export function serializeBlock(node: PmNode, references: References = {}): string {
-  return render(node, { references });
+/**
+ * One block as Markdown. `references` are the document's definitions, which text must not come to use. `spell` is for
+ * emphasis that would not otherwise open or close where it does.
+ */
+export function serializeBlock(node: PmNode, references: References = {}, spell = false): string {
+  return render(node, { references, spell });
 }

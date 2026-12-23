@@ -8,8 +8,6 @@ import {
   createFwmdEditor,
   createFwmdEditorState,
   createWsResolver,
-  currentSourcePlugin,
-  currentSourcePluginKey,
   diagnosticsPlugin,
   diagnosticsPluginKey,
   escapeCssFontName,
@@ -28,7 +26,6 @@ import {
   isMacPlatform,
   parseFwmd,
   serializeFwmd,
-  setCurrentSourceModeMeta,
   setDiagnosticsMeta,
   setIgnoreDiagnosticSourcesMeta,
   setWritingSystemsMeta,
@@ -789,11 +786,8 @@ test('regression 6: ws-decorations with cursor inside .v/.a/lang= survives repea
     const activeBefore = wsDecorationsPluginKey.getState(state).activeInfo;
     assert.ok(activeBefore, `expected activeInfo inside ${word}`);
 
-    // Dispatch metadata-only transactions (like Rich <-> Current mode switches)
-    state = state.apply(state.tr.setMeta(setCurrentSourceModeMeta, 'current'));
-    state = state.apply(state.tr.setMeta(setCurrentSourceModeMeta, 'rich'));
-    state = state.apply(state.tr.setMeta(setCurrentSourceModeMeta, 'current'));
-    state = state.apply(state.tr.setMeta(setCurrentSourceModeMeta, 'rich'));
+    // Transactions that change neither the text nor the selection
+    for (let i = 0; i < 4; i++) state = state.apply(state.tr.setMeta('fwmd-test', i));
 
     const activeAfter = wsDecorationsPluginKey.getState(state).activeInfo;
     assert.deepEqual(activeAfter, activeBefore);
@@ -802,33 +796,6 @@ test('regression 6: ws-decorations with cursor inside .v/.a/lang= survives repea
       true,
     );
   }
-});
-
-test('regression 7: current-source falls back to first body block when cursor starts on front_matter', () => {
-  const src = ['---', 'fwmd: 1', 'vernacular: ta', '---', '', 'Body paragraph.'].join('\n');
-  const parsed = parseFwmd(src);
-  assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
-
-  let state = createFwmdEditorState(parsed.doc, {
-    withUiPlugins: false,
-  });
-  state = state.reconfigure({
-    plugins: [
-      ...state.plugins,
-      currentSourcePlugin({
-        initialMode: 'rich',
-        isEditable: () => true,
-        getSerialized: () => parsed,
-      }),
-    ],
-  });
-
-  // Selection starts at pos 0 (front_matter)
-  state = state.apply(state.tr.setMeta(setCurrentSourceModeMeta, 'current'));
-  const ps = currentSourcePluginKey.getState(state);
-  assert.equal(ps?.activeBlock?.index, 1);
-  assert.equal(ps?.activeBlock?.node.textContent, 'Body paragraph.');
 });
 
 test('diagnosticsPlugin suppresses cSpell in vernacular/gloss/front-matter/non-analysis spans while keeping English prose and Vern spell/fwmd', () => {

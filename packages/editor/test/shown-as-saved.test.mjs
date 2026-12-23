@@ -128,7 +128,7 @@ describe('a removal between two lists', () => {
 
 describe('a line break at the edge of a paragraph', () => {
   const unsaved = (h) => h.pmEl().querySelectorAll('br.fwmd-unsaved-break').length;
-  for (const [where, pos, typed] of [['end', 4, 'one  \nX\n\ntwo\n'], ['start', 1, 'Xone\n\ntwo\n']]) {
+  for (const [where, pos, typed] of [['end', 4, 'one\\\nX\n\ntwo\n'], ['start', 1, 'Xone\n\ntwo\n']]) {
     test(`at the ${where} is shown while the caret is there, and not after`, () => {
       const h = open('one\n\ntwo\n');
       try {

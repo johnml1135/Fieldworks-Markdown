@@ -10,8 +10,6 @@ import {
   addRowAfter,
   buildMenuActions,
   createFwmdEditorState,
-  currentSourcePlugin,
-  currentSourcePluginKey,
   deleteTable,
   filterMenuActions,
   filterSlashItems,
@@ -19,7 +17,6 @@ import {
   fwmdSchema,
   getActiveBlockType,
   getActiveLinkAttrs,
-  getActiveTopLevelBlock,
   getActiveWritingSystemFromState,
   getAvailableWritingSystems,
   getSlashItems,
@@ -33,7 +30,6 @@ import {
   parseFwmd,
   removeLink,
   serializeFwmd,
-  setCurrentSourceModeMeta,
   setHeading,
   setLink,
   setParagraph,
@@ -330,7 +326,7 @@ test('buildMenuActions & filterMenuActions match table, gloss, source, bold, and
   if (!parsed.ok) return;
 
   let state = createFwmdEditorState(parsed.doc);
-  let chosenMode = 'rich';
+  let sourceRequests = 0;
   let formatToggles = 0;
   let metaToggles = 0;
 
@@ -339,9 +335,8 @@ test('buildMenuActions & filterMenuActions match table, gloss, source, bold, and
     dispatch(tr) {
       state = state.apply(tr);
     },
-    mode: 'rich',
-    setMode(m) {
-      chosenMode = m;
+    openSource() {
+      sourceRequests++;
     },
     toggleFormatRow() {
       formatToggles++;
@@ -359,8 +354,8 @@ test('buildMenuActions & filterMenuActions match table, gloss, source, bold, and
   assert.ok(filterMenuActions(actions, 'arabic').some((a) => a.id === 'ins-section-ar'));
 
   // Execute View: Source & toggleFormatRow & toggleMetaDrawer
-  filterMenuActions(actions, 'full markdown source')[0].run();
-  assert.equal(chosenMode, 'source');
+  filterMenuActions(actions, 'source')[0].run();
+  assert.equal(sourceRequests, 1);
   filterMenuActions(actions, 'formatting row')[0].run();
   assert.equal(formatToggles, 1);
   filterMenuActions(actions, 'metadata')[0].run();
@@ -406,53 +401,6 @@ test('ws-decorations: non-empty selection spanning an entire .v or .a mark repor
   // Mixed selection ("From விலிருந்து") must not highlight .v
   state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 2, pmVTo)));
   assert.equal(getActiveWritingSystemFromState(state), null);
-});
-
-test('current-source plugin: getActiveTopLevelBlock skips front_matter and tracks mode switches', () => {
-  const src = [
-    '---',
-    'fwmd: 1',
-    'vernacular: ta',
-    '---',
-    '',
-    'First block.',
-    '',
-    'Second block.',
-  ].join('\n');
-  const parsed = parseFwmd(src);
-  assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
-
-  let state = createFwmdEditorState(parsed.doc);
-  state = state.reconfigure({
-    plugins: [
-      ...state.plugins,
-      currentSourcePlugin({
-        initialMode: 'rich',
-        isEditable: () => true,
-        getSerialized: () => parsed,
-      }),
-    ],
-  });
-
-  // In rich mode, activeBlock is null
-  assert.equal(currentSourcePluginKey.getState(state)?.mode, 'rich');
-  assert.equal(currentSourcePluginKey.getState(state)?.activeBlock, null);
-
-  // Move caret into Second block and switch to 'current' mode
-  const secondPos = 1 + state.doc.child(1).nodeSize + 2;
-  state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, secondPos)));
-  state = state.apply(state.tr.setMeta(setCurrentSourceModeMeta, 'current'));
-
-  const ps = currentSourcePluginKey.getState(state);
-  assert.equal(ps?.mode, 'current');
-  assert.equal(ps?.activeBlock?.index, 2);
-  assert.equal(ps?.activeBlock?.node.textContent, 'Second block.');
-  assert.equal(getActiveTopLevelBlock(state)?.index, 2);
-
-  // Switch back to 'rich' -> clears activeBlock
-  state = state.apply(state.tr.setMeta(setCurrentSourceModeMeta, 'rich'));
-  assert.equal(currentSourcePluginKey.getState(state)?.activeBlock, null);
 });
 
 test('formatShortcut formats Mod safely without navigator in headless Node', () => {
@@ -546,46 +494,6 @@ test('fenced_div decorations emit semantic Option B classes and data-fwmd-label'
   // .example group has no label
   assert.ok(divAttrs[4].class.includes('fwmd-div-example'));
   assert.equal(divAttrs[4]['data-fwmd-label'], undefined);
-});
-
-test('current-source plugin: same-length edits produce distinct widget keys and expose destroy hook', () => {
-  const src1 = '---\nfwmd: 1\n---\n\nfoo';
-  const parsed1 = parseFwmd(src1);
-  assert.equal(parsed1.ok, true);
-  if (!parsed1.ok) return;
-
-  let activeSerialized = parsed1;
-  const plugin = currentSourcePlugin({
-    initialMode: 'current',
-    isEditable: () => true,
-    getSerialized: () => activeSerialized,
-  });
-
-  let state = createFwmdEditorState(parsed1.doc);
-  state = state.reconfigure({ plugins: [...state.plugins, plugin] });
-  const decos1 = plugin.props.decorations.call(plugin, state);
-  const w1 = decos1.find().find((d) => d.spec?.key);
-  assert.ok(w1, 'expected widget decoration for foo');
-  assert.equal(typeof w1.type.spec.destroy, 'function', 'widget must wire destroy callback');
-
-  // Same-length replacement 'foo' -> 'bar'
-  const src2 = '---\nfwmd: 1\n---\n\nbar';
-  const parsed2 = parseFwmd(src2);
-  assert.equal(parsed2.ok, true);
-  if (!parsed2.ok) return;
-
-  const pPos = 1; // after front_matter (nodeSize 1)
-  const tr = state.tr.replaceWith(
-    pPos,
-    pPos + state.doc.child(1).nodeSize,
-    parsed2.doc.child(1),
-  );
-  activeSerialized = parsed2;
-  state = state.apply(tr);
-  const decos2 = plugin.props.decorations.call(plugin, state);
-  const w2 = decos2.find().find((d) => d.spec?.key);
-  assert.ok(w2, 'expected widget decoration for bar');
-  assert.notEqual(w1.spec.key, w2.spec.key, 'same-length edits must produce distinct widget keys');
 });
 
 // ---------------------------------------------------------------------------
@@ -886,7 +794,7 @@ test('buildFwmdKeymap: headings, Shift-Enter, lists (Enter/Tab/Shift-Tab), table
     const hbRes = pressFwmdKey(state, { key: 'Enter', keyCode: 13, shift: true });
     assert.equal(hbRes.handled, true);
     state = hbRes.state;
-    assert.equal(serializeFwmd(state.doc, parsed).markdown, 'Al  \npha');
+    assert.equal(serializeFwmd(state.doc, parsed).markdown, 'Al\\\npha');
   }
 
   // Shift-Enter inside code_block triggers exitCode -> new paragraph below

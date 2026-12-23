@@ -60,7 +60,7 @@ export class FrontMatterNodeView implements NodeView {
     });
     this.panel.sync(String(node.attrs.raw || ''));
 
-    this.editorWrap.appendChild(this.panel.textareaWrapper);
+    this.editorWrap.appendChild(this.panel.textarea);
     this.dom.appendChild(this.panel.headerEl);
     this.dom.appendChild(this.editorWrap);
 

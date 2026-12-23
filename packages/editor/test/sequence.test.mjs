@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closeHistory, redo, undo } from 'prosemirror-history';
-import { NodeSelection, TextSelection } from 'prosemirror-state';
+import { TextSelection } from 'prosemirror-state';
 import { lineAttrs, markedBlocks } from '../dist/line-attrs.js';
 import { parseFwmd, serializeFwmd } from '../dist/index.js';
 import { open, operate } from './_operate.mjs';
@@ -255,7 +255,7 @@ test('typing beside an empty paragraph does not add blank lines', () => {
 
 const GLOSS = '```{.gloss}\n\\tx  mwana\n\\mb  mw-ana\n\\ge  CL1-child\n\\ps  n-n\n```';
 
-/** Edits that put a new node where a block was: a gloss cell, and a block edited as source. */
+/** Edits that put a new node where a block was: a gloss cell, and a gloss edited as source. */
 const IN_PLACE = {
   cell(r, h) {
     const cells = [...h.pmEl().querySelectorAll('.fwmd-flex-cell-input')];
@@ -269,24 +269,21 @@ const IN_PLACE = {
     return true;
   },
   source(r, h) {
-    const places = [];
-    h.view.state.doc.descendants((node, pos) => {
-      if (node.isTextblock && node.content.size) places.push(TextSelection.create(h.view.state.doc, pos + 1));
-      else if (node.type.name === 'gloss_block') places.push(NodeSelection.create(h.view.state.doc, pos));
-    });
-    if (!places.length) return false;
-    h.view.dispatch(h.view.state.tr.setSelection(r.pick(places)));
-    h.editor.setMode('current');
-    const box = h.container.querySelector('.fwmd-current-source-input');
-    const next = box?.value.replace(/(mwana|child|\p{L}{3,})(?![^{}\n]*\})/u, '$1z');
-    const changes = !!box && next !== box.value;
+    const toggles = [...h.pmEl().querySelectorAll('.fwmd-gloss-raw-toggle')].filter((b) => !b.hidden);
+    if (!toggles.length) return false;
+    const toggle = r.pick(toggles);
+    const block = toggle.closest('.fwmd-gloss');
+    h.clickButton(toggle);
+    const box = block.querySelector('.fwmd-gloss-raw');
+    const next = box.value.replace(/(mwana|child)/, '$1z');
+    const changes = next !== box.value;
     if (changes) h.typeIn(box, next);
-    h.editor.setMode('rich');
+    h.clickButton(toggle);
     return changes;
   },
 };
 
-test('editing a gloss or the source of a block keeps every line', () => {
+test('editing a gloss cell or its source keeps every line', () => {
   const done = { cell: 0, source: 0 };
   for (let seed = 1; seed <= Math.ceil(0.03 * SEEDS); seed++) {
     const r = rng(seed);

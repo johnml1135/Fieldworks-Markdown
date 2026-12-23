@@ -38,7 +38,7 @@ test('::: typed as a line of code in a div lengthens the div fence', () => {
 test('Enter before ::: text in a code line inside a div lengthens the fence, of nested divs too', () => {
   const source = '::: {lang=ar}\n::: {.note}\n```\nx::::\n```\n:::\n\nfin\n:::\n';
   const out = edited(source, 'x', (h) => h.pressKey(h.pmEl(), 'Enter'));
-  assert.equal(out, '::::: {lang=ar}\n::::: {.note}\n```\nx\n::::\n```\n:::::\n\nfin\n:::::\n');
+  assert.equal(out, '::::: {lang=ar}\n\n::::: {.note}\n\n```\nx\n::::\n```\n\n:::::\n\nfin\n\n:::::\n');
 });
 
 test('a ::: line in code inside a quote does not lengthen the fence', () => {
