@@ -10,12 +10,18 @@ import { getParser, type References } from './parse.js';
 
 const defaults = defaultMarkdownSerializer;
 
+/**
+ * Which letters beside an emphasis marker are written as character references: those CommonMark needs, or, should a
+ * block still not read back, every letter beside one.
+ */
+export type Spell = 'needed' | 'all';
+
 /** What the serializer's state holds that its types leave out. */
 type State = MarkdownSerializerState & {
   inAutolink?: boolean;
   inTightList: boolean;
   flushClose(size: number): void;
-  options: { references: References; cell?: boolean; spell?: boolean };
+  options: { references: References; cell?: boolean; spell?: Spell; taken?: string[] };
 };
 type Write = (state: State, node: PmNode, parent: PmNode, index: number) => void;
 
@@ -137,6 +143,16 @@ const ENTITY = /&(?=#[xX]?[0-9a-fA-F]{1,7};|[a-zA-Z][a-zA-Z0-9]{1,31};)/g;
 const ATTR_OPEN = /\{(?=\s*(?:[#.][^{}\s]|[^{}\s=]+=)[^{}]*\})/g;
 /** Markers that would start a list, heading, quote, div, table, rule or setext underline. */
 const LINE_STARTS = [/^([ \t]*)((?=[^\n]*-)(?=[^\n]*[|:])[|:-](?=[-|: \t]*$))/, /^([ \t]*)(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|:::|[-=](?=[-= \t]*$))/, /^([ \t]*\d{1,9})([.)](?=\s|$))/];
+/**
+ * A block that starts `a.`, `i)`, `(A)` or `(1)` is a list to Pandoc (fancy lists), though not to markdown-it. After a
+ * capital's `.` Pandoc wants two spaces. Such a list cannot interrupt a paragraph, so later lines need nothing.
+ */
+const FANCY_STARTS = [
+  /^([ \t]*)(\((?:[\p{Ll}\p{Lt}\p{Lu}]\p{M}*|[ivxlcdm]+|[IVXLCDM]+|\d{1,9})\)(?=\s|$))/u,
+  /^([ \t]*(?:[\p{Ll}\p{Lt}\p{Lu}]\p{M}*|[ivxlcdm]+|[IVXLCDM]+))(\)(?=\s|$))/u,
+  /^([ \t]*(?:[\p{Ll}\p{Lt}]\p{M}*|[ivxlcdm]+))(\.(?=\s|$))/u,
+  /^([ \t]*(?:\p{Lu}\p{M}*|[IVXLCDM]+))(\.(?=  | ?\t|$))/u,
+];
 const ALERT = /^(\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\])(?: |$)/;
 
 /** Whether `label` is a link definition's, or with a `^` a footnote's. */
@@ -149,7 +165,7 @@ function isDefined(label: string, references: References): boolean {
  * `text` escaped. A bracket is written plain where it can open no link, note or span, so that task boxes and GitHub
  * alerts stay readable.
  */
-function escapeText(text: string, lineStart: boolean, inLabel: boolean, references: References): string {
+function escapeText(text: string, lineStart: boolean, inLabel: boolean, references: References, blockStart: boolean): string {
   const bracket = (c: string, i: number): boolean => {
     if (inLabel || text[i - 1] === '^') return true;
     if (c === ']') return i === text.length - 1 || '([{:'.includes(text[i + 1]);
@@ -164,10 +180,32 @@ function escapeText(text: string, lineStart: boolean, inLabel: boolean, referenc
     })
     .replace(ENTITY, '\\&')
     .replace(ATTR_OPEN, '\\{');
-  // `x^2^`, `H~2~O` and a line's `(1)` or `(a)` are left as typed, though Pandoc reads markup there: an escape would
-  // take away what the author wrote for Pandoc.
+  // `x^2^` and `H~2~O` are left as typed, though Pandoc reads markup there: an escape would take away what the author
+  // wrote for Pandoc.
   if (lineStart) for (const start of LINE_STARTS) out = out.replace(start, '$1\\$2');
+  if (blockStart) for (const start of FANCY_STARTS) out = out.replace(start, '$1\\$2');
   return out;
+}
+
+const graphemes = new Intl.Segmenter();
+
+/** `grapheme` as character references, from its first code point that is part of a word: never half a letter. */
+const spelled = (grapheme: string): string =>
+  grapheme.replace(/[^\s\p{P}\p{S}].*$/su, (word) => [...word].map((c) => `&#${c.codePointAt(0)};`).join(''));
+
+/**
+ * Whether the letter in `node` beside `other` (`side` -1 before it, 1 after) keeps an emphasis marker between them from
+ * opening or closing. CommonMark: a marker with punctuation on its inner side needs space or punctuation on its outer
+ * side. The inner side is `other`'s, the one with more marks: its own punctuation, or what another mark writes there.
+ */
+function edgeNeeds(node: PmNode, other: PmNode | null, side: -1 | 1, how: Spell): boolean {
+  const extra = other?.marks.filter((m) => m.type.name !== 'literal' && !m.isInSet(node.marks)) ?? [];
+  if (!other || !extra.length) return false;
+  if (how === 'all') return true;
+  const has = (names: RegExp) => extra.some((m) => names.test(m.type.name));
+  if (!has(/^(em|strong|strike)$/)) return false;
+  if (!other.isText || has(/^(code|link|ws)$/) || (has(/^strike$/) && has(/^(em|strong)$/))) return true;
+  return (side < 0 ? /[\p{P}\p{S}]$/u : /^[\p{P}\p{S}]/u).test(other.text!);
 }
 
 const writeText: Write = (state, node, parent, index) => {
@@ -184,20 +222,27 @@ const writeText: Write = (state, node, parent, index) => {
     out = `${alert[1]}${alert[0].endsWith(' ') ? '\n' : ''}`;
     text = text.slice(alert[0].length);
   }
-  let rest = escapeText(text, lineStart, inLabel, references);
+  // the rest of an alert's text is a later line
+  const blockStart = !cell && parent.type.name !== 'heading' && before === null && !alert;
+  let rest = escapeText(text, lineStart, inLabel, references, blockStart);
   if (node.marks.some((m) => m.type.name === 'literal')) rest = text.replace(/[\^~]/g, '\\$&');
   // after a reference that starts a line, `:` would make a definition of it
   let above = index - 2;
   while (above >= 0 && /^[ \t]*$/.test(parent.child(above).text ?? '-')) above--;
   if (before === 'note_ref' && (above < 0 || parent.child(above).type.name === 'hard_break')) rest = rest.replace(/^:/, '\\:');
-  if (state.options.spell) {
-    // The letter beside an emphasis marker that has punctuation on its other side, written as a character reference:
-    // the marker then has punctuation on both sides, and opens or closes there.
-    const marked = (other: PmNode | null) => !!other?.marks.some((mark) => mark.type.name !== 'literal' && !mark.isInSet(node.marks));
-    const spelled = (c: string) => `&#${c.codePointAt(0)};`;
-    // Not only letters and digits: a vowel sign, virama, combining accent or joiner ends a word too.
-    if (marked(parent.maybeChild(index - 1))) rest = rest.replace(/^[^\s\p{P}\p{S}]/u, spelled);
-    if (marked(parent.maybeChild(index + 1))) rest = rest.replace(/[^\s\p{P}\p{S}]$/u, spelled);
+  const how = state.options.spell;
+  if (how) {
+    // The letter beside an emphasis marker, written as a character reference: the marker then has punctuation on both
+    // sides, and opens or closes there. Not only letters and digits: a vowel sign, virama, combining accent or joiner
+    // ends a word too, and is written with the letter it belongs to.
+    if (/^[^\s\p{P}\p{S}]/u.test(rest) && edgeNeeds(node, parent.maybeChild(index - 1), -1, how)) {
+      const first = graphemes.segment(rest).containing(0)!.segment;
+      rest = spelled(first) + rest.slice(first.length);
+    }
+    if (/[^\s\p{P}\p{S}]$/u.test(rest) && edgeNeeds(node, parent.maybeChild(index + 1), 1, how)) {
+      const last = graphemes.segment(rest).containing(rest.length - 1)!.segment;
+      rest = rest.slice(0, -last.length) + spelled(last);
+    }
   }
   // A `^` that opens a span's text would make `[^d]{...}` a footnote mark, where a definition has that name.
   if (inLabel) rest = rest.replace(/^\^/, '\\^');
@@ -414,6 +459,40 @@ const listItem: Write = (state, node) => {
   state.inTightList = tight;
 };
 
+/**
+ * The marker of a list: `.` or `)` for an ordered one. A list joins one of its own kind that has the same marker, so it
+ * takes one that is not `taken` by a neighbor.
+ */
+function markerFor(list: PmNode, taken: readonly string[]): string {
+  const own = list.type.name === 'ordered_list' ? ['.', ')'] : [list.attrs.bullet || '-', '-', '*', '+'];
+  return own.find((marker) => !taken.includes(marker)) ?? own[0];
+}
+
+/** The marker of the list at `index`, after those of its kind right above it. */
+function markerAt(state: MarkdownSerializerState, parent: PmNode, index: number): string {
+  const list = parent.child(index);
+  // A block written by itself is told what its neighbors in the file have.
+  if (parent.type.name === 'doc') return markerFor(list, (state as State).options.taken ?? []);
+  let first = index;
+  while (first > 0 && parent.child(first - 1).type === list.type) first--;
+  let marker = markerFor(parent.child(first), []);
+  while (first < index) marker = markerFor(parent.child(++first), [marker]);
+  return marker;
+}
+
+const bulletList: Write = (state, node, parent, index) => {
+  const marker = markerAt(state, parent, index);
+  state.renderList(node, '  ', () => `${marker} `);
+};
+
+/** prosemirror-markdown's ordered list, with its delimiter chosen. */
+const orderedList: Write = (state, node, parent, index) => {
+  const marker = markerAt(state, parent, index);
+  const start = Number(node.attrs.order ?? 1);
+  const width = String(start + node.childCount - 1).length;
+  state.renderList(node, ' '.repeat(width + 2), (i) => `${String(start + i).padStart(width)}${marker} `);
+};
+
 const nodes: Record<string, Write> = {
   ...(defaults.nodes as Record<string, Write>),
   front_matter: raw,
@@ -425,8 +504,8 @@ const nodes: Record<string, Write> = {
   note_def: (state, node) => lines(state, node, node.textContent),
   text: writeText,
   list_item: listItem,
-  bullet_list: lineAbove(defaults.nodes.bullet_list as Write),
-  ordered_list: lineAbove(defaults.nodes.ordered_list as Write),
+  bullet_list: lineAbove(bulletList),
+  ordered_list: lineAbove(orderedList),
   horizontal_rule: lineAbove(defaults.nodes.horizontal_rule as Write),
   table: lineAbove(table),
   fenced_div: fencedDiv,
@@ -477,8 +556,8 @@ function render(node: PmNode, options: State['options']): string {
 
 /**
  * One block as Markdown. `references` are the document's definitions, which text must not come to use. `spell` is for
- * emphasis that would not otherwise open or close where it does.
+ * emphasis that would not otherwise open or close where it does. `taken` are the list markers of its neighbors.
  */
-export function serializeBlock(node: PmNode, references: References = {}, spell = false): string {
-  return render(node, { references, spell });
+export function serializeBlock(node: PmNode, references: References = {}, spell?: Spell, taken?: string[]): string {
+  return render(node, { references, spell, taken });
 }

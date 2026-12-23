@@ -6,6 +6,9 @@ All notable changes to this package. It is versioned with the repository release
 
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
 - The text sits in a centred page column about 750 px wide, with more room around headings. A wide table scrolls by itself instead of widening the whole page. A host can set `--fwmd-page-width` to change the width.
+- Bolding or italicizing part of a word next to a hyphen no longer splits a letter in the saved file, and only that spot is written as a character code.
+- A numbered list that starts again, or a second list right after another, is saved so that it stays a list of its own. It may use `)` instead of `.`, or `*` instead of `-`.
+- A paragraph that starts `a.`, `i)`, `(a)` or `(1)` is saved with a backslash, so that Pandoc shows a paragraph, as the editor does, not a list.
 
 ## 0.5.0 - 2026-12-23
 

@@ -3,7 +3,7 @@ import { LineIndex } from './lines.js';
 import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
 import { computeMinimalChanges } from './text-change.js';
-import { isBlank, prepare, serializeBlock } from './write.js';
+import { isBlank, prepare, serializeBlock, type Spell } from './write.js';
 
 export interface TextChange {
   from: number;
@@ -216,9 +216,16 @@ function saidInline(inline: Inline[]): Inline[] {
 function said(node: PmNode): string {
   return JSON.stringify(prepare(node).toJSON(), (key, value) => {
     if (key === 'fence') return undefined;
+    // nor the bullet a list is written with, which changes to keep it apart from its neighbor
+    if (key === 'bullet') return undefined;
     return key === 'content' ? saidInline(value as Inline[]) : value;
   });
 }
+
+const isList = (node: PmNode): boolean => /_list$/.test(node.type.name);
+
+/** The `.`, `)` or bullet that the text of a list was written with, below any line of its attributes. */
+const markerIn = (raw: string): string => /^(?:\{.*\n)?[ \t]*(?:\d+([.)])|([-+*]))/.exec(raw)?.slice(1).join('') ?? '';
 
 /** The link definitions written inside a quote or list item, which its node does not hold. */
 function definitionsIn(raw: string): string[] {
@@ -234,7 +241,7 @@ function definitionsIn(raw: string): string[] {
  * The ways to write a changed run, tried until one reads back as what is shown: as the writer has it; with a blank
  * line around what changed; with the blocks that a neighbor can change made to stand
  * alone: an open div closed, a kept block that is indented written anew. Each with and without the letters beside an emphasis marker
- * spelled out (see {@link serializeBlock}).
+ * spelled out (see {@link serializeBlock}). The last also gives a kept list another marker where it joins the one above.
  */
 const WAYS = [0, 1, 2].flatMap((plain) => [false, true].map((spell) => ({ plain, spell })));
 
@@ -340,7 +347,22 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
   };
 
   const write = ({ plain, spell }: (typeof WAYS)[number]) => {
-    const blocks = next.map((node, j): BlockOrigin => {
+    const done: BlockOrigin[] = [];
+    /**
+     * The markers a list at `j` must not take: of the written list of its kind above, and, for one written anew, of a
+     * kept one below.
+     */
+    const takenAt = (j: number, above: number): string[] => {
+      let below = j + 1;
+      while (below < next.length && !solid(next[below])) below++;
+      const source = sources.get(below);
+      const texted = (k: number) => (k < start ? state.blocks[k] : state.blocks[k - next.length + old.length]).raw;
+      const same = (k: number) => next[k]?.type === next[j].type;
+      const out = same(above) ? [markerIn(done[above].raw)] : [];
+      if (!sources.get(j)!.kept && same(below) && (!source || source.kept)) out.push(markerIn(source ? texts.get(below)! : texted(below)));
+      return out;
+    };
+    const block = (node: PmNode, j: number): BlockOrigin => {
       if (node === front) return node === old[0] ? state.blocks[0] : { raw: String(node.attrs.raw), sepBefore: '' };
       if (!solid(node)) return { raw: '', sepBefore: '' };
       const source = sources.get(j);
@@ -350,25 +372,29 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
       let raw = texts.get(j)!;
       let above = j - 1;
       while (above >= 0 && !solid(next[above])) above--;
+      const taken = isList(node) ? takenAt(j, above) : [];
+      const anew = (how?: Spell) => serializeBlock(node, state.references, how, taken);
+      if (!source.kept && taken.includes(markerIn(raw))) raw = anew();
       // what parts a block from the one above is the blank line right after that one
       if (plain && j !== newFirst && (moved(j) || moved(above)) && !/^\n[ \t>]*\n/.test(sepBefore)) {
         sepBefore = `\n\n${sepBefore.replace(/^\s+/, '')}`;
       }
       if (spell && !source.kept) {
         // Only where it makes the block read as shown: elsewhere the references would be there for nothing.
-        const spelled = serializeBlock(node, state.references, true);
         const reads = (text: string) => {
           const read = parseFwmd(`\n${text}`, state.references);
           return read.ok && !!read.blockEntries[0] && said(read.blockEntries[0].node) === said(node);
         };
-        if (spelled !== raw && !reads(raw) && reads(spelled)) raw = spelled;
+        if (!reads(raw)) raw = [anew('needed'), anew('all')].find(reads) ?? raw;
       }
       if (plain === 2) {
         if (node.type.name === 'fenced_div') raw = closeDivs(raw);
-        else if (source.kept && /^[ \t]/.test(raw)) raw = serializeBlock(node, state.references);
+        else if (source.kept && (/^[ \t]/.test(raw) || (isList(node) && taken.includes(markerIn(raw))))) raw = anew();
       }
       return { raw, sepBefore };
-    });
+    };
+    next.forEach((node, j) => done.push(block(node, j)));
+    const blocks = done;
     let tail = trailing;
     // What follows the last block, such as a link definition, must not run into a changed one.
     if (plain && tail.trim() && moved(newSolid[newSolid.length - 1])) tail = `\n\n${tail.replace(/^\n+/, '')}`;
