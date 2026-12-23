@@ -633,7 +633,8 @@ const marks: Record<string, MarkSpec> = {
 
   code: {
     code: true,
-    excludes: 'code',
+    // Code says a `^` or `~` as it is, without an escape.
+    excludes: 'code literal',
     attrs: { ...elementAttrSpec(), nest: { default: 0 } },
     parseDOM: [withStored('code')],
     toDOM(mark) {

@@ -80,3 +80,14 @@ test('an address or title holding what reads as an entity keeps it', () => {
     assert.equal(seen(markdown.replace('Z', '')), seen(source), markdown);
   }
 });
+
+test('text with an escaped ^ or ~ made code is one code span, without the backslashes', () => {
+  const h = open('H\\~2\\~O and a\\^b\\^ end\n');
+  try {
+    const { state } = h.view;
+    h.view.dispatch(state.tr.addMark(1, state.doc.child(0).nodeSize - 1, state.schema.marks.code.create()));
+    assert.equal(h.text(), '`H~2~O and a^b^ end`\n');
+  } finally {
+    h.destroy();
+  }
+});
