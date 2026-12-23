@@ -25,6 +25,7 @@ import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
 import { serializeBlock } from '../write.js';
 import { copyWithLines, followLines, linesOutOfCells, languageAt, languageAround, placePastedLine } from './follow-lines.js';
+import { transformPastedHTML } from '../paste-html.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */
 export const attrsChangedOnPurpose = 'fwmd-attrs-on-purpose';
@@ -590,6 +591,7 @@ export function keepAttrsPlugin(): Plugin {
       },
       transformCopied: (slice, view) => copyWithLines(slice, view.state),
       clipboardTextSerializer: plainText,
+      transformPastedHTML,
       transformPasted: (slice, view) => {
         const copy = copyDrop ?? !view.dragging?.move;
         const at = dropAt;

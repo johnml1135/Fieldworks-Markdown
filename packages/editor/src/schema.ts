@@ -680,7 +680,7 @@ const marks: Record<string, MarkSpec> = {
     // Code says a `^` or `~` as it is, without an escape.
     excludes: 'code literal',
     attrs: { ...elementAttrSpec(), nest: { default: 0 } },
-    parseDOM: [withStored('code')],
+    parseDOM: [withStored('code'), { tag: 'span.code' }], // Confluence's inline code
     toDOM(mark) {
       return contentDom('code', mark.attrs);
     },

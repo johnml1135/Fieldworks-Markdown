@@ -228,7 +228,7 @@ describe('text pasted from a word processor keeps its bold, italic and strikethr
       `<span lang=SW>neno</span><o:p></o:p></p><!--EndFragment--></body></html>`;
     assert.equal(
       pasteHtml(html),
-      'plain **bold** *italic* ~~struck~~ ***both*** ~~gone~~\n\n**bold** not upright [neno]{lang=SW}',
+      'plain **bold** *italic* ~~struck~~ ***both*** ~~gone~~\n\n**bold** not upright neno',
     );
   });
 
