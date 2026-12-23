@@ -6,6 +6,9 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 - Other extensions can import the API's types from `@fwmd/editor/vscode-api` (#48).
 - The README lists what other extensions may rely on, and a test fails when one of those names is renamed or removed (#68).
+- Removing or emptying a heading or paragraph between two lists keeps them two lists, with an empty comment `<!-- -->` between; typing in the emptied paragraph takes the comment away again, and removing the comment joins the lists (#67).
+- A line break at the start or end of a paragraph, which the file cannot hold, is no longer shown once the caret leaves the paragraph (#67).
+- A language you set, change or remove on a word shows at once (#78).
 - You can drop dragged text on the line above the selection; the selection menu no longer takes the drop.
 - A block with a language, all of its text dragged or pasted into other text, keeps the language on that text only (#79).
 - You can write a new footnote in the Rich Text Editor: choose **Insert footnote** in the `/` menu or Menus, and type the note. It gets the next free number. Typing `[^a]` gives a reference when `[^a]:` is defined, and a line that starts with `[^a]:` and a space becomes a definition (#119).

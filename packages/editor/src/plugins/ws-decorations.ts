@@ -209,23 +209,25 @@ function collectWsDecorations(
   return decos;
 }
 
-function getChangedTopLevelRanges(tr: Transaction, newDoc: PmNode): [number, number][] {
+function getChangedTopLevelRanges(tr: Transaction, oldDoc: PmNode): [number, number][] {
   const ranges: [number, number][] = [];
+  const newDoc = tr.doc;
   const docSize = newDoc.content.size;
+  const add = (from: number, to: number): void => {
+    const mFrom = Math.max(0, Math.min(docSize, from));
+    const mTo = Math.max(mFrom, Math.min(docSize, to));
+    const $from = newDoc.resolve(mFrom);
+    const $to = newDoc.resolve(mTo);
+    // At the top level a position is already a block boundary.
+    ranges.push([$from.depth >= 1 ? $from.before(1) : mFrom, $to.depth >= 1 ? $to.after(1) : mTo]);
+  };
   for (let i = 0; i < tr.mapping.maps.length; i++) {
-    const map = tr.mapping.maps[i];
     const slice = tr.mapping.slice(i + 1);
-    map.forEach((_oldFrom, _oldTo, newFrom, newTo) => {
-      const mFrom = Math.max(0, Math.min(docSize, slice.map(newFrom, -1)));
-      const mTo = Math.max(0, Math.min(docSize, slice.map(newTo, 1)));
-      const $from = newDoc.resolve(mFrom);
-      const $to = newDoc.resolve(mTo);
-      // At the top level a position is already a block boundary.
-      const bFrom = $from.depth >= 1 ? $from.before(1) : mFrom;
-      const bTo = $to.depth >= 1 ? $to.after(1) : mTo;
-      ranges.push([bFrom, bTo]);
-    });
+    tr.mapping.maps[i].forEach((_oldFrom, _oldTo, newFrom, newTo) => add(slice.map(newFrom, -1), slice.map(newTo, 1)));
   }
+  // A step that only adds or removes a mark, or sets an attribute, moves nothing and so has no map.
+  const diffStart = oldDoc.content.findDiffStart(newDoc.content);
+  if (diffStart !== null) add(diffStart, oldDoc.content.findDiffEnd(newDoc.content)!.b);
   if (ranges.length <= 1) return ranges;
   ranges.sort((a, b) => a[0] - b[0]);
   const merged: [number, number][] = [ranges[0]];
@@ -430,8 +432,6 @@ export function wsDecorationsPlugin(options: {
         let metaChanged = false;
         if (tr.docChanged) {
           const newMeta = readMetaFromDoc(tr.doc);
-          const oldFm = prev.baseDecorations;
-          void oldFm;
           const prevFmRaw =
             _oldState.doc.childCount > 0 && _oldState.doc.child(0).type.name === 'front_matter'
               ? _oldState.doc.child(0).attrs.raw
@@ -457,7 +457,7 @@ export function wsDecorationsPlugin(options: {
           );
         } else if (tr.docChanged) {
           baseDecorations = baseDecorations.map(tr.mapping, tr.doc);
-          const ranges = getChangedTopLevelRanges(tr, tr.doc);
+          const ranges = getChangedTopLevelRanges(tr, _oldState.doc);
           for (const [bFrom, bTo] of ranges) {
             const existing = baseDecorations
               .find(bFrom, bTo)

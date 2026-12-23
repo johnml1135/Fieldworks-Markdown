@@ -91,6 +91,11 @@ body.vscode-dark,
   margin: 0 0 0.75em;
 }
 
+/* A break the file cannot hold, at the edge of a paragraph the caret has left (plugins/edge-breaks.ts). */
+.fwmd-pm br.fwmd-unsaved-break {
+  display: none;
+}
+
 .fwmd-pm h1,
 .fwmd-pm h2,
 .fwmd-pm h3,

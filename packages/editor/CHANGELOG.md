@@ -5,6 +5,10 @@ All notable changes to this package. It is versioned with the repository release
 ## Unreleased
 
 - `@fwmd/editor/vscode-api` holds the types of the VS Code extension's API (`FwmdApi` and what it takes and returns), for other extensions; `@types/vscode` is an optional peer dependency (#48).
+- Removing or emptying a heading or paragraph between two lists keeps them two lists, with an empty comment `<!-- -->` between; typing in the emptied paragraph takes the comment away again, and removing the comment joins the lists (#67).
+- A line break at the start or end of a paragraph, which the file cannot hold, is no longer shown once the caret leaves the paragraph (#67).
+- Switching to **Source** and back keeps CRLF line endings, and sends no change when nothing was typed (#136).
+- A language you set, change or remove on a word shows at once (#78).
 - You can drop dragged text on the line above the selection; the selection menu no longer takes the drop.
 - A block with a language, all of its text dragged or pasted into other text, keeps the language on that text only (#79).
 - You can write a new footnote in the Rich Text Editor: choose **Insert footnote** in the `/` menu or Menus, and type the note. It gets the next free number. Typing `[^a]` gives a reference when `[^a]:` is defined, and a line that starts with `[^a]:` and a space becomes a definition (#119).
