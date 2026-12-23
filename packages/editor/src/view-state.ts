@@ -346,7 +346,8 @@ export function selectInSurface(
     }
     textarea.focus({ preventScroll: true });
     textarea.setSelectionRange(from, to);
-    scrollToReveal(textarea);
+    // Behind the toolbar, the hidden card takes the page to the top.
+    scrollToReveal(view.nodeDOM(0) as Element | null);
     return true;
   }
   view.state.doc.descendants((node: PmNode, pos: number) => {
