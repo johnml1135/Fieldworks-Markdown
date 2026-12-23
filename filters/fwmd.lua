@@ -478,7 +478,14 @@ local function tag_parts(tag)
   if p[i] and p[i]:match('^%a%a%a%a$') then script, i = p[i], i + 1 end
   if p[i] and (p[i]:match('^%a%a$') or p[i]:match('^%d%d%d$')) then region, i = p[i], i + 1 end
   script = script or (likely_script(p[1], region) or ''):lower()
-  return { lang = p[1], script = script, region = region, rest = table.concat(p, '-', i) }
+  -- qaa to qtz, mis, mul and und name no language: the first subtag after x does (qaa-x-kal).
+  local lang = p[1]
+  if lang:match('^q[a-t][a-z]$') or lang == 'mis' or lang == 'mul' or lang == 'und' then
+    for j = i, #p do
+      if p[j] == 'x' then lang = lang .. '-x-' .. (p[j + 1] or ''); break end
+    end
+  end
+  return { lang = lang, script = script, region = region, rest = table.concat(p, '-', i) }
 end
 
 -- Which of `ids` (lower-cased tags) a tag uses (spec R-L1-29 to R-L1-31): returns id and reason ('exact',

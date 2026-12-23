@@ -167,7 +167,10 @@ test('matchWritingSystem says which id a tag uses and why, or names the near mis
   assert.deepStrictEqual(match('seh-fonipa', 'seh'), ['seh']);
   assert.deepStrictEqual(match('seh-MZ-fonipa', 'seh-fonipa'), ['seh-fonipa', 'region-ignored']);
   assert.deepStrictEqual(match('seh-x-dialect', 'seh'), ['seh']);
-  assert.deepStrictEqual(match('qaa-x-kal', 'qaa-x-foo'), ['qaa-x-foo']);
+  assert.deepStrictEqual(match('qaa-x-kal', 'qaa-x-foo'), []);
+  assert.deepStrictEqual(match('qaa-x-kal', 'qaa-x-kal-x2', 'qaa-x-foo', 'qaa-Latn-x-kal'), ['qaa-Latn-x-kal', 'qaa-x-kal-x2']);
+  assert.deepStrictEqual(match('und-x-kal', 'und-x-foo', 'und-Latn-x-kal'), ['und-Latn-x-kal']);
+  assert.deepStrictEqual(match('qua-x-kal', 'qua-x-foo'), ['qua-x-foo']); // Quapaw: outside qaa to qtz
   assert.deepStrictEqual(match('seh-Zxxx-x-audio', 'seh'), ['seh']);
   assert.deepStrictEqual(match('zzz-Latn', 'zzz'), ['zzz']);
   assert.deepStrictEqual(match('zzz', 'zzz-Latn'), ['zzz-Latn']);

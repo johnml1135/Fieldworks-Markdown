@@ -91,7 +91,10 @@ function tagParts(tag: string): { lang: string; script: string; region: string; 
   const written = /^[a-z]{4}$/.test(p[i] ?? '') ? p[i++] : undefined;
   const region = /^([a-z]{2}|\d{3})$/.test(p[i] ?? '') ? p[i++] : '';
   const script = written ?? likelyScript(p[0], region)?.toLowerCase() ?? '';
-  return { lang: p[0], script, region, rest: p.slice(i).join('-') };
+  // qaa to qtz, mis, mul and und name no language: the first subtag after x does (qaa-x-kal).
+  const x = /^(q[a-t][a-z]|mis|mul|und)$/.test(p[0]) ? p.indexOf('x', i) : -1;
+  const lang = x < 0 ? p[0] : `${p[0]}-x-${p[x + 1]}`;
+  return { lang, script, region, rest: p.slice(i).join('-') };
 }
 
 /**
