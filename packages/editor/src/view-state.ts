@@ -12,7 +12,8 @@ import { LineIndex } from './lines.js';
 import { parseFwmd } from './parse.js';
 import { blockPosOf, currentSourcePluginKey } from './plugins/current-source.js';
 import { scrollToReveal } from './reveal.js';
-import { serializeBlock, type SerializePrev } from './serialize.js';
+import { type SerializePrev } from './serialize.js';
+import { serializeBlock } from './write.js';
 
 export interface EditorViewState {
   /** Offsets in the text `getText()` returns; `head` is the caret. */

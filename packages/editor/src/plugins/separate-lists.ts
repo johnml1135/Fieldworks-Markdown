@@ -11,7 +11,7 @@ import { Plugin, type Transaction } from 'prosemirror-state';
 import { canJoin, Mapping } from 'prosemirror-transform';
 import { APPLY_EDITS_META } from '../meta.js';
 import { parseFwmd } from '../parse.js';
-import { serializeBlock } from '../serialize.js';
+import { serializeBlock } from '../write.js';
 import { says } from './edge-breaks.js';
 
 const EMPTY_COMMENT = '<!-- -->';

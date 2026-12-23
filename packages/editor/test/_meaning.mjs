@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { decodeHTML } from 'entities';
 import { EditorState } from 'prosemirror-state';
 
-import { fwmdSchema, parseFwmd, serializeFwmd, writeBlock } from '../dist/core.js';
+import { fwmdSchema, parseFwmd, serializeFwmd, serializeBlock } from '../dist/core.js';
 import { html } from './_fwmd-html.mjs';
 import { repoMarkdown } from './_random.mjs';
 
@@ -26,7 +26,7 @@ export const rewrite = (source) => {
   const { doc, references } = parse(source);
   // Footnote definitions are blocks and are written; link definitions are not, so links come out direct.
   const notes = Object.fromEntries(Object.entries(references).filter(([label]) => label.startsWith('\n^')));
-  return `${doc.content.content.map((node) => writeBlock(node, notes)).filter(Boolean).join('\n\n')}\n`;
+  return `${doc.content.content.map((node) => serializeBlock(node, notes)).filter(Boolean).join('\n\n')}\n`;
 };
 
 export const TYPED = 'Zqxj';

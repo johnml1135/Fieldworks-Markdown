@@ -15,7 +15,8 @@ import type { EditorMode } from '../host.js';
 import { APPLY_EDITS_META, SOURCE_HINTS_META } from '../meta.js';
 import { type BlockOrigin, parseFwmd } from '../parse.js';
 import { replaceDocument } from '../replace-document.js';
-import { serializeBlock, serializeFwmd, type SerializePrev } from '../serialize.js';
+import { serializeFwmd, type SerializePrev } from '../serialize.js';
+import { serializeBlock } from '../write.js';
 
 export interface ActiveTopLevelBlock {
   index: number;

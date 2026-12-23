@@ -22,7 +22,7 @@ type Write = (state: State, node: PmNode, parent: PmNode, index: number) => void
 // ---------------------------------------------------------------- the block as the text can say it
 
 /** Only spaces and hard breaks, which write nothing. */
-const isBlank = (node: PmNode): boolean =>
+export const isBlank = (node: PmNode): boolean =>
   node.type.name === 'paragraph' &&
   node.content.content.every((c) => c.type.name === 'hard_break' || (c.isText && !/[^ \t]/.test(c.text!) && !c.marks.length));
 
@@ -113,7 +113,8 @@ function attributed(node: PmNode): PmNode {
   return node.type.create({ ...node.attrs, ...NO_ATTRS }, node.content.replaceChild(0, inner));
 }
 
-function prepare(written: PmNode): PmNode {
+/** A block as the writer takes it: the form in which two blocks that say the same are equal. */
+export function prepare(written: PmNode): PmNode {
   const node = attributed(written);
   if (node.type.spec.code || node.isLeaf) return node;
   if (node.isTextblock) {
@@ -132,8 +133,8 @@ function prepare(written: PmNode): PmNode {
 /** What would be read as an entity, or as the attributes of what is before it. */
 const ENTITY = /&(?=#[xX]?[0-9a-fA-F]{1,7};|[a-zA-Z][a-zA-Z0-9]{1,31};)/g;
 const ATTR_OPEN = /\{(?=\s*(?:[#.][^{}\s]|[^{}\s=]+=)[^{}]*\})/g;
-/** Markers that would start a list, heading, quote, div, rule or setext underline. */
-const LINE_STARTS = [/^([ \t]*)(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|:::|[-=](?=[-= \t]*$))/, /^([ \t]*\d{1,9})([.)](?=\s|$))/];
+/** Markers that would start a list, heading, quote, div, table, rule or setext underline. */
+const LINE_STARTS = [/^([ \t]*)((?=[^\n]*-)(?=[^\n]*[|:])[|:-](?=[-|: \t]*$))/, /^([ \t]*)(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|:::|[-=](?=[-= \t]*$))/, /^([ \t]*\d{1,9})([.)](?=\s|$))/];
 const ALERT = /^(\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\])(?: |$)/;
 
 /** Whether `label` is a link definition's, or with a `^` a footnote's. */
@@ -161,6 +162,8 @@ function escapeText(text: string, lineStart: boolean, inLabel: boolean, referenc
     })
     .replace(ENTITY, '\\&')
     .replace(ATTR_OPEN, '\\{');
+  // `x^2^`, `H~2~O` and a line's `(1)` or `(a)` are left as typed, though Pandoc reads markup there: an escape would
+  // take away what the author wrote for Pandoc.
   if (lineStart) for (const start of LINE_STARTS) out = out.replace(start, '$1\\$2');
   return out;
 }
@@ -180,7 +183,10 @@ const writeText: Write = (state, node, parent, index) => {
     text = text.slice(alert[0].length);
   }
   let rest = escapeText(text, lineStart, inLabel, references);
-  if (before === 'note_ref') rest = rest.replace(/^:/, '\\:');
+  // after a reference that starts a line, `:` would make a definition of it
+  let above = index - 2;
+  while (above >= 0 && /^[ \t]*$/.test(parent.child(above).text ?? '-')) above--;
+  if (before === 'note_ref' && (above < 0 || parent.child(above).type.name === 'hard_break')) rest = rest.replace(/^:/, '\\:');
   // A `^` that opens a span's text would make `[^d]{...}` a footnote mark, where a definition has that name.
   if (inLabel) rest = rest.replace(/^\^/, '\\^');
   // A heading's closing `#`s are not read as its text.
@@ -234,6 +240,12 @@ function codeFence(node: PmNode): [string, string] {
   return [fence + pad, pad + fence];
 }
 
+/** Against another code span the backticks of this one would run into its own: brackets keep its attributes apart. */
+function bracketed(mark: Mark, parent: PmNode, index: number): boolean {
+  const code = (at: number) => !!parent.maybeChild(at)?.marks.some((m) => m.type === mark.type);
+  return !!attrsOf(mark.attrs) && (code(index - 1) || code(index + 1));
+}
+
 const marks: ConstructorParameters<typeof MarkdownSerializer>[1] = {
   ws: {
     open: (_state, mark) => (formatAttrBlock(mark.attrs) ? '[' : ''),
@@ -259,8 +271,11 @@ const marks: ConstructorParameters<typeof MarkdownSerializer>[1] = {
   },
   code: {
     escape: false,
-    open: (_state, _mark, parent, index) => codeFence(parent.child(index))[0],
-    close: (_state, mark, parent, index) => codeFence(parent.child(index - 1))[1] + attrsOf(mark.attrs),
+    open: (_state, mark, parent, index) => (bracketed(mark, parent, index) ? '[' : '') + codeFence(parent.child(index))[0],
+    close: (_state, mark, parent, index) => {
+      const end = codeFence(parent.child(index - 1))[1];
+      return bracketed(mark, parent, index - 1) ? `${end}]${attrsOf(mark.attrs)}` : end + attrsOf(mark.attrs);
+    },
   },
 };
 

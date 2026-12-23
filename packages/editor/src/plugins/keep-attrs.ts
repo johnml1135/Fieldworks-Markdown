@@ -23,7 +23,7 @@ import { SourceStep } from '../history-source.js';
 import { APPLY_EDITS_META } from '../meta.js';
 import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
-import { serializeBlock } from '../serialize.js';
+import { serializeBlock } from '../write.js';
 import { copyWithLines, followLines, linesOutOfCells, languageAt, languageAround, placePastedLine } from './follow-lines.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */

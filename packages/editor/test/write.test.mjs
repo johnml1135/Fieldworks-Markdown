@@ -5,10 +5,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { fwmdSchema as S, writeBlock } from '../dist/core.js';
+import { fwmdSchema as S, serializeBlock } from '../dist/core.js';
 import { parse, seen } from './_meaning.mjs';
 
-const writeAll = (doc, references) => doc.content.content.map((node) => writeBlock(node, references)).filter(Boolean).join('\n\n');
+const writeAll = (doc, references) => doc.content.content.map((node) => serializeBlock(node, references)).filter(Boolean).join('\n\n');
 
 /** `source` with every block written afresh. */
 const written = (source) => {
@@ -48,15 +48,15 @@ test('a div keeps a class that ends in :::, and lines of ::: inside it close not
 });
 
 test('a bracket without its partner in a picture caption is escaped', () => {
-  const image = (alt) => writeBlock(p(S.node('image', { src: 'a.png', alt })));
+  const image = (alt) => serializeBlock(p(S.node('image', { src: 'a.png', alt })));
   assert.equal(image('a ] b [ c'), '![a \\] b \\[ c](a.png)');
   assert.equal(image('[x](y) \\] z'), '![[x](y) \\] z](a.png)');
 });
 
 test('breaks and spaces at the edges of a block are not written', () => {
   const br = S.node('hard_break');
-  assert.equal(writeBlock(p(br, S.text(' a '), br)), 'a');
-  assert.equal(writeBlock(S.node('heading', { level: 2 }, [S.text('a'), br, S.text('b #')])), '## a b \\#');
+  assert.equal(serializeBlock(p(br, S.text(' a '), br)), 'a');
+  assert.equal(serializeBlock(S.node('heading', { level: 2 }, [S.text('a'), br, S.text('b #')])), '## a b \\#');
 });
 
 test('an empty nested item stays in its list, and a tight list stays tight', () => {
@@ -79,7 +79,7 @@ test('task boxes and alerts stay as GitHub reads them', () => {
 test('typed punctuation is read as typed', () => {
   const texts = ['[a](b)', '[a]: b', 'x <b> &amp; y', 'a {.x} b', '![a]', '~~a~~ __b__', '::: x', '1. a', '# a', '- a', '> a', '---', '===', 'a[^1]'];
   for (const text of texts) {
-    const out = writeBlock(p(S.text(text)));
+    const out = serializeBlock(p(S.text(text)));
     assert.equal(parse(out).doc.textContent, text, out);
     assert.equal(parse(out).doc.firstChild.type.name, 'paragraph', out);
   }
@@ -87,6 +87,6 @@ test('typed punctuation is read as typed', () => {
 
 test('a span whose text a definition names is not read as that link', () => {
   const span = p(S.text('d', [S.mark('ws', { lang: 'fr' })]));
-  const out = writeBlock(span, parse('[d]: /u').references);
+  const out = serializeBlock(span, parse('[d]: /u').references);
   assert.match(seen(`${out}\n\n[d]: /u`), /<p><span[^>]*>d<\/span><\/p>/, out);
 });
