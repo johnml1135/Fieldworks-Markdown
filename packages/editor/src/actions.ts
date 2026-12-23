@@ -7,6 +7,7 @@ import { keydownHandler } from 'prosemirror-keymap';
 import type { MarkType } from 'prosemirror-model';
 import { liftListItem, sinkListItem } from 'prosemirror-schema-list';
 import { type Command, type EditorState, Plugin } from 'prosemirror-state';
+import type { EditorView } from 'prosemirror-view';
 import {
   type ActiveBlockType,
   clearFormatting,
@@ -185,6 +186,13 @@ export function keys(bindings: Record<string, Command>): Plugin {
       },
     },
   });
+}
+
+/** Whether this is a key of one of the actions, matched as `keys()` matches it, so never a typed character. */
+export function isShortcut(event: KeyboardEvent): boolean {
+  const plugin = keys(Object.fromEntries(Object.keys(keyBindings()).map((key) => [key, () => true])));
+  // The commands above do not look at the view.
+  return plugin.props.handleKeyDown?.call(plugin, {} as EditorView, event) === true;
 }
 
 /**
