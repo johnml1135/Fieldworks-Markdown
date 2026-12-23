@@ -16,6 +16,7 @@ export {
   type SerializePrev,
   type TextChange,
 } from './serialize.js';
+export { serializeBlock as writeBlock } from './write.js';
 export {
   getBlockRuns,
   SourceMap,
