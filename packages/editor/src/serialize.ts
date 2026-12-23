@@ -11,6 +11,7 @@ import { LineIndex } from './lines.js';
 import { mergeEdit } from './patch.js';
 import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
+import { computeMinimalChanges } from './text-change.js';
 
 export interface TextChange {
   from: number;
@@ -787,14 +788,6 @@ export function serializeBlock(node: PmNode): string {
   }
 }
 
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
-function isLowSurrogate(code: number): boolean {
-  return code >= 0xdc00 && code <= 0xdfff;
-}
-
 function computeBlockChanges(
   prev: SerializePrev,
   prevNorm: string,
@@ -864,40 +857,15 @@ function computeBlockChanges(
       ? newNorm.length
       : newEntries[newLen - suffixCount].mdNormFrom;
 
-  // Narrow by common UTF-16 prefix and suffix inside the changed span
-  let oStart = oldStartNorm;
-  let oEnd = oldEndNorm;
-  let nStart = newStartNorm;
-  let nEnd = newEndNorm;
-
-  while (oStart < oEnd && nStart < nEnd && prevNorm.charCodeAt(oStart) === newNorm.charCodeAt(nStart)) {
-    oStart++;
-    nStart++;
-  }
-  if (oStart > oldStartNorm && isLowSurrogate(prevNorm.charCodeAt(oStart))) {
-    oStart--;
-    nStart--;
-  }
-
-  while (oEnd > oStart && nEnd > nStart && prevNorm.charCodeAt(oEnd - 1) === newNorm.charCodeAt(nEnd - 1)) {
-    oEnd--;
-    nEnd--;
-  }
-  if (oEnd < oldEndNorm && isHighSurrogate(prevNorm.charCodeAt(oEnd - 1))) {
-    oEnd++;
-    nEnd++;
-  }
-
-  const insertNorm = newNorm.slice(nStart, nEnd);
-  const insert = eol === '\r\n' ? insertNorm.replace(/\n/g, '\r\n') : insertNorm;
-
-  return [
-    {
-      from: prev.lineIndex.normToOrig(oStart),
-      to: prev.lineIndex.normToOrig(oEnd),
-      insert,
-    },
-  ];
+  // Narrowed inside the changed span. A span that reads the same as before gives no change.
+  return computeMinimalChanges(
+    prevNorm.slice(oldStartNorm, oldEndNorm),
+    newNorm.slice(newStartNorm, newEndNorm),
+  ).map(({ from, to, insert }) => ({
+    from: prev.lineIndex.normToOrig(oldStartNorm + from),
+    to: prev.lineIndex.normToOrig(oldStartNorm + to),
+    insert: eol === '\r\n' ? insert.replace(/\n/g, '\r\n') : insert,
+  }));
 }
 
 /** Origins whose raw is known to leave no div open. */

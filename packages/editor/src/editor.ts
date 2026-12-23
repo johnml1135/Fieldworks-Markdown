@@ -105,41 +105,7 @@ import { SourceStep } from './history-source.js';
 import { APPLY_EDITS_META, loadCountPlugin, SOURCE_HINTS_META } from './meta.js';
 import { afterNode, offLine } from './first-caret.js';
 import { replaceDocument } from './replace-document.js';
-
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
-function isLowSurrogate(code: number): boolean {
-  return code >= 0xdc00 && code <= 0xdfff;
-}
-
-function computeMinimalChanges(prev: string, next: string): TextChange[] {
-  if (prev === next) return [];
-  let start = 0;
-  const minLen = Math.min(prev.length, next.length);
-  while (start < minLen && prev.charCodeAt(start) === next.charCodeAt(start)) {
-    start++;
-  }
-  if (start > 0 && isLowSurrogate(prev.charCodeAt(start))) {
-    start--;
-  }
-  let prevEnd = prev.length;
-  let nextEnd = next.length;
-  while (
-    prevEnd > start &&
-    nextEnd > start &&
-    prev.charCodeAt(prevEnd - 1) === next.charCodeAt(nextEnd - 1)
-  ) {
-    prevEnd--;
-    nextEnd--;
-  }
-  if (prevEnd < prev.length && isHighSurrogate(prev.charCodeAt(prevEnd - 1))) {
-    prevEnd++;
-    nextEnd++;
-  }
-  return [{ from: start, to: prevEnd, insert: next.slice(start, nextEnd) }];
-}
+import { computeMinimalChanges } from './text-change.js';
 
 /**
  * `before` with the change the source box made to it. The box holds LF line endings whatever the text has, so
