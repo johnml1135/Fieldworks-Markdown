@@ -962,3 +962,17 @@ test('findCuts: what it does not offer, and when it answers null', () => {
   assert.strictEqual(lines('b\n- c\n- d\n', { offset: 4, inside }), undefined);
   assert.strictEqual(lines('# b\n- c\n- d\n', { offset: 4, inside: { table: 2 } }), undefined);
 });
+
+// The plugin matches a div's `:::` lines with its own reading of lists, which can see an item where markdown-it
+// has none. An indented line below such a marker must be read with it.
+test('findCuts: no cut where the lines above decide which div a later `:::` closes', () => {
+  for (const above of ['3)     \n\n', '-\n\n', '* a | b\n--|--\n\n', 'a\n2. b\n\n', '-\tb\n\n']) {
+    for (const src of [
+      `::: {lang=seh}\n${above}   ::: {lang=""}\n:::\nword\n`,
+      `::: {lang=seh}\n${above}   para\n\n   ::: {lang=""}\n:::\nword\n`,
+      `::: {lang=seh}\n${above}   - c\n   - d\n\n   ::: {lang=""}\n:::\nword\n`,
+    ]) {
+      sameAtCuts(src, true, () => 1, above);
+    }
+  }
+});

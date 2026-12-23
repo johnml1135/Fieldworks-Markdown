@@ -297,6 +297,36 @@ export function advanceDivs(
 
 // ---- where a piece may start ---------------------------------------------------------------
 
+const MARKER = /^[ \t>]*(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)/;
+
+// The plugin finds where a div ends with its own reading of list items (scanDivs in plugin.ts), from its opening
+// line down. After a marker that markdown-it reads otherwise (an empty item, a tab, a line that starts no item),
+// the indented lines below may count as that item's, so a piece must not start at one: it would not see the marker.
+// A line at the margin ends every item. Lines are asked about in order.
+function markerDoubt(text: string[], tokens: Token[]) {
+  const items = new Set(tokens.filter((t) => t.type === 'list_item_open').map((t) => t.map![0]));
+  let next = 0;
+  let doubt = false;
+  return {
+    /** An outermost div opens at line `n`: nothing above reaches its scan. */
+    from(n: number): void {
+      next = n + 1;
+      doubt = false;
+    },
+    at(n: number): boolean {
+      for (; next < n; next++) {
+        const line = text[next];
+        if (/^[^ \t]/.test(line)) doubt = false;
+        const m = MARKER.exec(line);
+        if (!m) continue;
+        const rest = line.slice(m[0].length);
+        if (!rest.trim() || rest[0] === '\t' || !items.has(next)) doubt = true;
+      }
+      return doubt && /^[ \t]/.test(text[n]);
+    },
+  };
+}
+
 // A line that would turn the line above it into a table header where that line starts a piece.
 const DELIMITER_ROW = /^[ \t]*(?!- )[|:-][|:\- \t]+$/;
 
@@ -320,6 +350,8 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
   const text = src.split('\n');
   const first = prefix.split('\n').length - 1; // the line of `text` where the block starts
 
+  const markers = markerDoubt(text, tokens);
+
   const found: Cut[] = [];
   const divs: OpenDiv[] = [];
   const items: OpenItem[] = []; // the list items around, outside quotes and footnotes
@@ -338,7 +370,7 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
   let table: { columns: number; lang?: string } | undefined; // under divs only
 
   const cut = (into: Cut[], n: number, within?: Inside): void => {
-    if (n <= first || n - first >= lines.length - 1) return;
+    if (n <= first || n - first >= lines.length - 1 || (divs.length && markers.at(n))) return;
     const line = (at.line ?? 1) + headLines + n - first;
     into.push({ offset: lines[n - first].start, line, divs: divs.slice(), ...(within && { inside: within }) });
   };
@@ -382,6 +414,7 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
         lang = ownLang(t, divs[divs.length - 1]?.lang);
       }
       seen++;
+      if (!divs.length) markers.from(n);
       divs.push(lang === undefined ? { fence: meta.fence } : { fence: meta.fence, lang });
     } else if (t.type === 'blockquote_open' || t.type === 'fwmd_note_open') others++;
     else if (/_list_open$/.test(t.type) && !list && !others) {
