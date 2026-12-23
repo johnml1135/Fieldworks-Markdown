@@ -409,8 +409,16 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
     wrong = misread(chosen) ?? [];
   }
 
+  // A heading is written on one line, so the break of a setext heading is lost with the first edit, whether the editor
+  // or the writer takes it out: the host is told.
+  const broken = (node: PmNode) => node.type.name === 'heading' && node.content.content.some((c) => c.type.name === 'hard_break');
+  const lost = newSolid.filter((j) => {
+    const { from, kept } = sources.get(j)!;
+    return !kept && from !== undefined && next[j].type.name === 'heading' && broken(old[from]);
+  });
+
   const written = assembleDoc(doc, { ...state, blocks: chosen.blocks, trailingSep: chosen.tail, text: undefined }, prev);
-  const rewritten = (wrong ?? []).map((j): RewrittenBlock => {
+  const rewritten = [...new Set([...(wrong ?? []), ...lost])].map((j): RewrittenBlock => {
     const entry = written.blockEntries[j];
     const { from } = sources.get(j)!;
     const [before, after] = differingLines(from === undefined ? '' : state.blocks[from].raw, entry.raw);

@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Transform } from 'prosemirror-transform';
 
 import { fwmdSchema as S, serializeFwmd } from '../dist/core.js';
+import { open } from './_operate.mjs';
 import { parse, seen } from './_meaning.mjs';
 
 /** `source` after typing `Z` before the last character of its first block. */
@@ -49,5 +50,22 @@ test('emphasis beside a word that ends in a combining mark or joiner adds no spa
     assert.deepEqual(rewritten, [], markdown);
     assert.equal(parse(markdown).doc.textContent, `${word}(x) y`, markdown);
     assert.match(seen(markdown), new RegExp(`<${mark}>\\(x\\)</${mark}>`));
+  }
+});
+
+test('an edited setext heading with a break tells the host that the break is gone', () => {
+  const source = 'Title\\\ntwo\n---\n';
+  // headless, and in the editor, which takes the break out as soon as the heading is typed in
+  assert.deepEqual(typed(source).rewritten.map((r) => r.type), ['heading']);
+  const told = [];
+  const h = open(source, { onRewrite: (block) => told.push(block) });
+  try {
+    h.view.dispatch(h.view.state.tr.insertText('Z', 2));
+    assert.equal(h.text(), '## TZitle two\n');
+    assert.deepEqual(told.map((r) => [r.type, r.line]), [['heading', 1]]);
+    h.view.dispatch(h.view.state.tr.insertText('Z', 2));
+    assert.equal(told.length, 1);
+  } finally {
+    h.destroy();
   }
 });
