@@ -188,6 +188,22 @@ suite('FWMD VS Code Electron smoke', () => {
     assert.strictEqual(plainLiveTab.uri.fsPath, plainUri.fsPath);
   });
 
+  test('the Source button opens the file in the text editor, and the live editor opens it again', async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'sample.fw.md'));
+    await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor');
+    await waitFor(() => api.getActiveLiveEditor());
+
+    // The webview may not be listening yet, so the button is pressed until the text editor shows.
+    await waitFor(async () => {
+      await vscode.commands.executeCommand('fwmd._drive', uri, { sourceButton: true });
+      return vscode.window.activeTextEditor?.document.uri.fsPath === uri.fsPath;
+    });
+    await vscode.commands.executeCommand('fwmd.openLive', uri);
+    await waitFor(() => api.getActiveLiveEditor()?.document.uri.fsPath === uri.fsPath);
+  });
+
   test('a companion follows the caret in the live editor, reveals a range and runs a command quick fix', async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();

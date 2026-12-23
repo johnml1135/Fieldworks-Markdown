@@ -90,4 +90,5 @@ export type TestDriveStep =
   | { caretAfter: string }
   | { type: string }
   | { quickFix: string }
-  | { contextMenuOn: string };
+  | { contextMenuOn: string }
+  | { sourceButton: true };
