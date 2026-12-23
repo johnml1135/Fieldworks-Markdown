@@ -19,11 +19,17 @@ npm test && npm run typecheck
 PANDOC=/path/to/pandoc .venv/bin/pytest conformance
 ```
 
-`npm test` builds first, and the build type checks `markdown-it-fwmd` and the editor; do not run `npm run build` before it. The Chromium and Electron tests (`npm run test:smoke`) run in CI on every pull request; run them locally only when you change what they cover, and never on a real display (`xvfb-run`).
+`npm test` builds first, and the build type checks `markdown-it-fwmd` and the editor; do not run a build before it. The Chromium and Electron tests (`npm run test:smoke`) run in CI on every pull request; run them locally only when you change what they cover, and never on a real display (`xvfb-run`).
+
+To reproduce a fault, write a failing test in the suite and run its file alone (`npm test -- <file>`); do not use a script outside the suite.
 
 On a machine that runs stile, put every one of these behind it: `stile run --class normal --memory-max 4G --name fwmd-<what> -- <command>`. One run at a time.
 
 Do not give an element, a view or a document to `assert.equal` or `deepEqual`: when it fails, printing a jsdom element has taken over 20 GB. Use `sameNode` from `packages/editor/test/_same-node.mjs`.
+
+## New worktrees
+
+`stile worktree new` runs `.stile/on-worktree-new`, which gives the worktree a `node_modules` that is a reflink copy of one install kept in the main clone's `.git/fwmd-modules`: it shares the data, so it costs little disk. The copy is for one lockfile, set of manifests and Node version. Without one (or without reflinks) the hook runs `npm ci` and saves the result; the last two used are kept. Run `node .stile/node-modules.mjs` to do the same by hand; deleting `.git/fwmd-modules` is safe.
 
 ## Random tests
 

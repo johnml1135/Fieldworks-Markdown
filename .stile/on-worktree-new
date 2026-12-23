@@ -1,0 +1,5 @@
+#!/bin/sh
+# stile runs the default branch's copy of this in each new worktree (`stile worktree new`), to give it node_modules.
+# A branch from before .stile/node-modules.mjs just installs.
+[ -f .stile/node-modules.mjs ] || exec npm ci
+exec node .stile/node-modules.mjs
