@@ -6,6 +6,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
 - **Ctrl+F** finds text in the Rich Text Editor.
+- The text sits in a centred page column, with more room around headings. A wide table scrolls by itself instead of being cut off.
 
 ## 0.5.0 - 2026-12-23
 
