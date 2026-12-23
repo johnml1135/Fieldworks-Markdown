@@ -151,11 +151,13 @@ function rememberSurface(view: EditorView, element: HTMLElement): void {
   const left = (event: Event) => {
     if (!element.contains(event.target as Node)) release();
   };
+  // On the document: the toolbar and the page margin are outside `view.dom`.
+  const doc = view.dom.ownerDocument;
   const release = () => {
     surfaces.delete(view);
-    for (const name of events) view.dom.removeEventListener(name, left, true);
+    for (const name of events) doc.removeEventListener(name, left, true);
   };
-  for (const name of events) view.dom.addEventListener(name, left, true);
+  for (const name of events) doc.addEventListener(name, left, true);
   surfaces.set(view, { element, release });
 }
 
@@ -166,7 +168,7 @@ function rememberSurface(view: EditorView, element: HTMLElement): void {
 function droppedSurface(view: EditorView): HTMLElement | null {
   const doc = view.dom.ownerDocument;
   const element = surfaces.get(view)?.element;
-  return element?.isConnected && (!doc.activeElement || doc.activeElement === doc.body) ? element : null;
+  return element?.isConnected && !element.closest('[hidden]') && (!doc.activeElement || doc.activeElement === doc.body) ? element : null;
 }
 
 /** Gives the keyboard back to a dropped surface, with the caret it had. False when none was dropped. */
@@ -176,6 +178,10 @@ export function focusDroppedSurface(view: EditorView): boolean {
   const sel = view.dom.ownerDocument.getSelection();
   const { anchorNode, anchorOffset, focusNode, focusOffset } = sel ?? {};
   element.focus({ preventScroll: true });
+  if (view.dom.ownerDocument.activeElement !== element) {
+    forgetSurface(view);
+    return false;
+  }
   if (anchorNode && focusNode && element.contains(anchorNode) && element.contains(focusNode)) {
     sel!.setBaseAndExtent(anchorNode, anchorOffset!, focusNode, focusOffset!);
   }

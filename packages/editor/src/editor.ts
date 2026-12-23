@@ -446,6 +446,7 @@ export function createFwmdEditor(
 
   const destroyView = () => {
     if (view) {
+      forgetSurface(view);
       view.destroy();
       view = null;
     }

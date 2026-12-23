@@ -152,6 +152,44 @@ test('a gloss cell is forgotten once the caret goes elsewhere', () => {
   h.destroy();
 });
 
+// jsdom does not blur an element that becomes hidden, as Chromium does, so the test blurs it.
+test('a box that has been closed again is not given the keyboard', () => {
+  const h = open(DOC, { toolbar: true });
+  const now = DOC.indexOf('now');
+  h.editor.revealRange(now);
+  caretInCell(h, '[data-fwmd-cell="ge"][data-word="1"][data-morph="0"]', 4);
+  h.editor.getViewState();
+  const meta = h.container.querySelector('.fwmd-tb-meta');
+  meta.click();
+  const box = h.container.querySelector('.fwmd-meta-textarea');
+  box.focus();
+  h.editor.getViewState();
+  meta.click();
+  box.blur();
+  assert.equal(h.caret(), now);
+  h.editor.focus();
+  assert.equal(h.document.activeElement.classList.contains('ProseMirror'), true);
+  h.destroy();
+});
+
+test('a gloss cell is forgotten once the mouse or keyboard goes outside the text', () => {
+  const h = open(DOC, { toolbar: true });
+  const outside = h.document.body.appendChild(h.document.createElement('button'));
+  for (const leave of [
+    () => outside.dispatchEvent(new h.document.defaultView.MouseEvent('mousedown', { bubbles: true })),
+    () => outside.focus(),
+  ]) {
+    const cell = caretInCell(h, '[data-fwmd-cell="ge"][data-word="1"][data-morph="0"]', 4);
+    h.editor.getViewState();
+    leave();
+    h.document.activeElement.blur();
+    cell.blur();
+    h.editor.focus();
+    assert.equal(h.document.activeElement.classList.contains('ProseMirror'), true);
+  }
+  h.destroy();
+});
+
 test('a gloss inside a quote still maps past the line prefixes', () => {
   const text = '> ```{.gloss}\n> \\tx-seh mbuzi\n> ```\n';
   const h = open(text);
