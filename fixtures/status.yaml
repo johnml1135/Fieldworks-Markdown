@@ -524,6 +524,10 @@ l1-check-yaml-comments:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: untested
+l1-div-trailing-colons:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l1-div-unclosed:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
