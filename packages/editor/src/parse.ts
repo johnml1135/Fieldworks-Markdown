@@ -233,6 +233,13 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
       }
       case 'span_open': {
         const close = c.meta?.fwmdBlock ? tokens.findIndex((t, j) => j > at && t.type === 'span_close' && t.level === c.level) : -1;
+        // a `{...}` that starts a line after a hard break is around the break alone
+        if (close === at + 2 && tokens[at + 1].type === 'hardbreak') {
+          out.push(fwmdSchema.nodes.hard_break.create(null, null, buildMarkSet(stack)));
+          out.push(fwmdSchema.nodes.attr_space.create({ raw: c.meta.fwmdBlock }, null, buildMarkSet(stack)));
+          at = close;
+          break;
+        }
         const space = close < 0 ? null : spaceOnly(tokens.slice(at + 1, close));
         if (space !== null) {
           if (space.length > 1) out.push(fwmdSchema.text(space.slice(0, -1), buildMarkSet(stack)));
@@ -318,6 +325,10 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
       }
       case 'fwmd_note_ref': {
         out.push(fwmdSchema.nodes.note_ref.create({ raw: c.content }, null, buildMarkSet(stack)));
+        break;
+      }
+      case 'fwmd_dropped': {
+        out.push(fwmdSchema.nodes.attr_space.create({ raw: c.meta.raw }, null, buildMarkSet(stack)));
         break;
       }
       case 'html_inline': {

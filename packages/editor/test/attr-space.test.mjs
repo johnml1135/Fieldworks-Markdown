@@ -223,3 +223,34 @@ test('a paragraph made a code block and back keeps the id and language of its {.
     assert.ok(back.includes('Bonjour') && !back.includes('```'), back);
   }
 });
+
+test('a block of blocks that starts a line stays when the text after it is edited', () => {
+  const cases = [
+    ['{lang=fr} texte\n', '{lang=fr} texte!\n'],
+    ['{lang=fr}{.g} texte\n', '{lang=fr}{.g} texte!\n'],
+    ['{lang=fr}texte\n', '{lang=fr}texte!\n'],
+    ['une\n{lang=fr} texte\n', 'une\n{lang=fr} texte!\n'],
+    ['- {lang=fr} texte\n', '- {lang=fr} texte!\n'],
+    ['> {lang=fr} texte\n', '> {lang=fr} texte!\n'],
+    ['## {#h} texte\n', '## {#h} texte!\n'],
+    ['| h |\n| --- |\n| {lang=fr} texte |\n', '| h |\n| --- |\n| {lang=fr} texte! |\n'],
+    ['une\\\n{lang=fr} texte\n', 'une\\\n{lang=fr} texte!\n'],
+    ['*{lang=fr} texte*\n', '*{lang=fr} texte!*\n'],
+    ['**{lang=fr} texte**\n', '**{lang=fr} texte!**\n'],
+    ['[{lang=fr} texte]{.g}\n', '[{lang=fr} texte!]{.g}\n'],
+    ['[{lang=fr} un texte la](u)\n', '[{lang=fr} un texte! la](u)\n'],
+  ];
+  for (const [source, saved] of cases) {
+    const h = open(source);
+    try {
+      let at;
+      h.view.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text.includes('texte')) at = pos + node.text.indexOf('texte') + 'texte'.length;
+      });
+      h.view.dispatch(h.view.state.tr.insertText('!', at));
+      assert.equal(h.text(), saved, JSON.stringify(source));
+    } finally {
+      h.destroy();
+    }
+  }
+});

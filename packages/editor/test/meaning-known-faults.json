@@ -1,6 +1,5 @@
 {
   "rewrite": {
-    "fixtures/l1-block-attrs-line-then-text/input.md": "a space that starts a paragraph is lost",
     "fixtures/l1-block-attrs-refdef/input.md": "a `{...}` line above a link definition comes to mark the paragraph below it",
     "fixtures/l1-check-bad-value-nested/input.md": "a list item with a `{...}` makes its list loose"
   },
@@ -13,13 +12,11 @@
     "docs/fwmd-decisions.md": "only Pandoc reads a `(1)` that starts a wrapped line as a list, and unwrapping the line ends that"
   },
   "typedRendering": {
-    "fixtures/l1-block-attrs-line-then-text/input.md:  texte sur la même ligne": "a space that starts a paragraph is lost",
     "fixtures/l1-check-bad-value-nested/input.md: H": "a list item with a `{...}` makes its list loose",
     "fixtures/l1-check-bad-value-nested/input.md: text": "a list item with a `{...}` makes its list loose",
     "fixtures/l1-check-bad-value-nested/input.md: code": "a list item with a `{...}` makes its list loose"
   },
   "typedWords": {
-    "fixtures/l1-block-attrs-line-then-text/input.md:  texte sur la même ligne": "a `{...}` that starts a line with text after it is shown nowhere and is lost",
     "fixtures/l1-check-not-a-block/input.md: a b": "braces in a link address are written percent-encoded",
     "fixtures/l1-span-label/input.md: A link still: d, x, d, d here and d{zz}.": "a reference link is written as a direct link, without its label",
     "styles: see the docs and d now http://e.org/a_b ": "a reference link is written as a direct link, without its label",

@@ -231,7 +231,15 @@ function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string):
   let i = out.length - 1;
   while (i >= 0 && out[i].type === 'text' && !out[i].content) i--;
   const last = out[i];
-  if (!last || last.nesting === 1) return true; // nothing before them: the braces are dropped
+  if (!last || last.nesting === 1) {
+    // nothing before them: the braces render as nothing, and the token keeps them for a reader that writes the text back
+    const dropped = new state.Token('fwmd_dropped', '', 0);
+    dropped.hidden = true;
+    dropped.level = last ? last.level + 1 : 0;
+    dropped.meta = { raw };
+    out.push(dropped);
+    return true;
+  }
   if (last.type === 'html_inline') return false;
   if (last.type === 'image' || last.type === 'code_inline') {
     addAttrs(last, pairs);
