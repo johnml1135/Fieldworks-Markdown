@@ -210,7 +210,7 @@ suite('FWMD VS Code Electron smoke', () => {
     const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
     const uri = vscode.Uri.file(path.join(workspaceRoot, 'place.tmp.fw.md'));
     const lines = Array.from({ length: 200 }, (_, i) => `Paragraph ${i}.`);
-    lines.splice(150, 0, ['```{.gloss}', '\\tx  mbuzi', '\\ge  goat', '```'].join('\r\n'));
+    lines.splice(150, 0, ['```{.gloss}', '\\tx  mbuzi', '\\mb  mbuzi', '\\ge  goat', '```'].join('\r\n'));
     // A byte order mark and CRLF, as Windows tools write them.
     const source = `\uFEFF${['---', 'fwmd: 1', '---', '', lines.join('\r\n\r\n'), ''].join('\r\n')}`;
     await vscode.workspace.fs.writeFile(uri, Buffer.from(source));
