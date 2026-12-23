@@ -68,7 +68,7 @@ export type WebviewToHost =
     }
   | { type: 'openAsText' }
   | { type: 'pickNotApplied'; message: string }
-  | { type: 'rewritten'; block: string; line: number; removed: string[]; before: string; after: string; message: string }
+  | { type: 'rewritten'; block: string; line: number; before: string; after: string; message: string }
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }
   | { type: 'error'; reason: string; message: string; line?: number }
   | { type: 'flushDone'; id: number; text: string }

@@ -6,6 +6,8 @@ All notable changes to this package. It is versioned with the repository release
 
 **Breaking**
 
+- An edited block is written by `prosemirror-markdown` with the FieldWorks additions, so its Markdown style may change (a wrapped paragraph becomes one line, list numbers run 1, 2, 3, indented code gets fences, reference-style links become direct links); blocks you did not edit keep their bytes.
+- `RewrittenBlock` has only `type`, `line`, `from`, `to`, `before` and `after` (`removed` and `inexact` are gone). `onRewrite` is called only for a block whose text cannot say what the view shows.
 - Removed exports that nothing used and the README did not name: `getMetaDefaults`, `openMenuSearchOnView`, `setFormatRowOpenOnView` (use `editor.openMenuSearch()` and `editor.setFormatRowOpen()`), `toolbarPlugin`, `toolbarPluginKey`, `ToolbarPluginOptions`, `bubbleMenuPlugin`, `bubbleMenuPluginKey`, `BubbleMenuPluginOptions`, `openLinkPopover`, `LinkPopoverHandle`, `triggerQuickFixOnView`, `exampleNumbersPluginKey`, `activeSpanInfoEquals` and `getWsResolverFromState`.
 - The **Current** view, the built-in full-document **Source** box and the mode switch are gone, with no replacement API. Removed: `EditorMode`, `host.mode`, `host.onModeChange`, `editor.getMode`, `editor.setMode`, the exports `highlightFwmd`, `highlightYaml`, `highlightGlossBody`, `createHighlightedTextarea`, the current-source plugin and `syncToolbarOnView`, and the `--fwmd-syn-*` tokens.
 - `Source` shows only when the host supplies `onRequestNativeSource`, which opens the host's own text editor. A file that cannot be read keeps its text and, in the built-in message, offers **Open source** through the same callback.

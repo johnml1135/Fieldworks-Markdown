@@ -4,6 +4,8 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- A block you edit in the Rich Text Editor is written afresh, so its Markdown style may change: a wrapped paragraph becomes one line, list numbers run 1, 2, 3, indented code gets fences, and reference-style links become direct links. Blocks you did not edit keep their bytes. You are warned only when the text cannot say what the view shows.
+
 - The **Current** view is gone, and so are the syntax colours in the raw boxes of a gloss and of the front matter. **Source** opens VS Code's own text editor, as before.
 
 - Text tagged `ta-Taml` or `ta-IN` uses the settings given for `ta`, from front matter or from another extension; across a region the name is not used (#59).
