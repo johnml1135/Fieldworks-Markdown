@@ -347,3 +347,93 @@ test('an alert keeps its mark when its text is deleted and typed again', () => {
     h.destroy();
   }
 });
+
+const t = (view, text, ...marks) => view.state.schema.text(text, marks.map((name) => view.state.schema.marks[name].create()));
+const paragraph = (view, ...content) => view.state.schema.nodes.paragraph.create(null, content);
+const list = (view, type, order, text) => {
+  const { schema } = view.state;
+  return schema.nodes[type].create(type === 'ordered_list' ? { order } : null, schema.nodes.list_item.create(null, paragraph(view, schema.text(text))));
+};
+
+/** What the file says, block by block: the type, a list's start number and the text. */
+const shown = (doc) => doc.content.content.map((n) => [n.type.name, n.attrs.order, n.textContent]);
+
+/** Puts `blocks` in place of everything from `from` on, and reads the saved file back. */
+function written(source, from, blocks) {
+  const h = open(source);
+  const { doc } = h.view.state;
+  h.view.dispatch(h.view.state.tr.replaceWith(from === 'end' ? doc.content.size : from, doc.content.size, blocks(h.view)));
+  const text = h.text();
+  assert.deepEqual(shown(parseFwmd(text).doc), shown(h.view.state.doc), text);
+  assert.deepEqual(h.rewrites, []);
+  h.destroy();
+  return text;
+}
+
+test('only the letter an emphasis marker needs is written as a reference, whole', () => {
+  for (const [content, expected] of [
+    [[['வீட்டு'], ['-இல்', 'strong']], 'வீட்&#2975;&#3009;**-இல்**\n'],
+    [[['cafe\u0301'], ['-x', 'strong']], 'caf&#101;&#769;**-x**\n'],
+    [[['வீட்டு'], ['-இல்', 'strong'], [' and '], ['plain', 'strong'], ['s']], 'வீட்&#2975;&#3009;**-இல்** and **plain**s\n'],
+    [[['ab'], ['-x-', 'em'], ['cd']], 'a&#98;*-x-*&#99;d\n'],
+    [[['a'], ['g', 'strong', 'strike'], ['word']], '&#97;**~~g~~**&#119;ord\n'],
+    [[['ok❤️'], ['-x', 'strong']], 'ok❤&#65039;**-x**\n'],
+    [[['a'], ['😀', 'strong'], ['b']], '&#97;**😀**&#98;\n'],
+    // the letter written as a reference is punctuation to the edge before it
+    [[['x'], ['b', 'em'], ['-c', 'strong']], '&#120;*&#98;***-c**\n'],
+  ]) {
+    assert.equal(written('z\n', 0, (v) => paragraph(v, ...content.map(([text, ...marks]) => t(v, text, ...marks)))), expected);
+  }
+});
+
+test('a paragraph that would be a lettered list to Pandoc is written as a paragraph', () => {
+  for (const [typed, expected] of [
+    ['a. x', 'a\\. x'],
+    ['i. x', 'i\\. x'],
+    ['p. 5', 'p\\. 5'],
+    ['a) x', 'a\\) x'],
+    ['A) x', 'A\\) x'],
+    ['A.  x', 'A\\.  x'],
+    ['(a) x', '\\(a) x'],
+    ['(1) x', '\\(1) x'],
+    ['iv.', 'iv\\.'],
+    ['A. Smith', 'A. Smith'],
+    ['#. x', '#. x'],
+    ['ab. x', 'ab. x'],
+    ['(see) x', '(see) x'],
+  ]) {
+    assert.equal(written('z\n', 0, (v) => paragraph(v, t(v, typed))), `${expected}\n`);
+  }
+});
+
+test('a list directly after another of its kind takes another marker', () => {
+  const ol = (order, text) => (v) => list(v, 'ordered_list', order, text);
+  const ul = (text) => (v) => list(v, 'bullet_list', null, text);
+  const all = (...blocks) => (v) => blocks.map((block) => block(v));
+  for (const [source, from, blocks, expected] of [
+    ['1. a\n', 'end', all(ol(5, 'b')), '1. a\n\n5) b\n'],
+    ['1) a\n', 'end', all(ol(5, 'b')), '1) a\n\n5. b\n'],
+    ['1. a\n', 'end', all(ol(5, 'b'), ol(9, 'c')), '1. a\n\n5) b\n\n9. c\n'],
+    ['* a\n', 'end', all(ul('b')), '* a\n\n- b\n'],
+    ['- a\n', 'end', all(ul('b')), '- a\n\n* b\n'],
+  ]) {
+    assert.equal(written(source, from, blocks), expected);
+  }
+  // above a list that keeps its text, and edited below one
+  const h = open('1. a\n');
+  h.view.dispatch(h.view.state.tr.insert(0, ol(5, 'b')(h.view)));
+  assert.equal(h.text(), '5) b\n\n1. a\n');
+  h.destroy();
+  const edited = type('1. a\n\n1) b\n', 'b', 1, 'x');
+  assert.equal(edited.text(), '1. a\n\n1) bx\n');
+  edited.destroy();
+});
+
+test('two kept lists that a removed block leaves together stay two', () => {
+  const h = open('1. a\n\nmid\n\n1. b\n');
+  const { doc } = h.view.state;
+  const from = doc.child(0).nodeSize;
+  h.view.dispatch(h.view.state.tr.delete(from, from + doc.child(1).nodeSize).setMeta('addToHistory', true));
+  assert.equal(parseFwmd(h.text()).doc.childCount, h.view.state.doc.childCount, h.text());
+  h.destroy();
+});
