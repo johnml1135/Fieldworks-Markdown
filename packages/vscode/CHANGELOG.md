@@ -5,6 +5,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 ## Unreleased
 
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
+- **Ctrl+F** finds text in the Rich Text Editor.
 
 ## 0.5.0 - 2026-12-23
 

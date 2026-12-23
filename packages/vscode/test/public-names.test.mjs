@@ -141,6 +141,7 @@ function activate() {
   const fake = fakeVscode();
   const nothing = () => ({ dispose() {} });
   const providers = {};
+  const options = {};
   Object.assign(fake.vscode, {
     Disposable: class {
       constructor(dispose) {
@@ -152,8 +153,9 @@ function activate() {
   });
   Object.assign(fake.vscode.window, {
     createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
-    registerCustomEditorProvider(viewType, provider) {
+    registerCustomEditorProvider(viewType, provider, given) {
       providers[viewType] = provider;
+      options[viewType] = given;
       return nothing();
     },
   });
@@ -185,7 +187,7 @@ function activate() {
     mod,
   );
   const context = { subscriptions: [], extensionPath: pkgDir, extensionUri: fake.vscode.Uri.file('/ext') };
-  return { ...fake, providers, context, api: mod.exports.activate(context) };
+  return { ...fake, providers, options, context, api: mod.exports.activate(context) };
 }
 
 test('activate() hands out every member of FwmdApi and of a live editor', async () => {
@@ -215,6 +217,13 @@ test('activate() hands out every member of FwmdApi and of a live editor', async 
 
   view.close();
   for (const subscription of context.subscriptions) subscription.dispose();
+});
+
+test('Ctrl+F finds text in the Rich Text Editor', () => {
+  const { options } = activate();
+  for (const viewType of ['fwmd.liveEditor', 'fwmd.liveEditorMarkdown']) {
+    assert.equal(options[viewType].webviewOptions.enableFindWidget, true, viewType);
+  }
 });
 
 test('@fwmd/editor/vscode-api has every type and member', () => {

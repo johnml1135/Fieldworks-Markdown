@@ -100,7 +100,7 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
   });
 
   const providerOptions = {
-    webviewOptions: { retainContextWhenHidden: true },
+    webviewOptions: { retainContextWhenHidden: true, enableFindWidget: true },
     supportsMultipleEditorsPerDocument: true,
   };
   const providerSub = vscode.window.registerCustomEditorProvider(
