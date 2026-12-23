@@ -50,6 +50,21 @@ describe('Word lists', () => {
     assert.equal(paste(html), '1. a\n\nbetween\n\n2. b');
   });
 
+  test('text between two items keeps its place', () => {
+    assert.equal(paste(item('1.', 'a') + 'STRAY ' + item('2.', 'b')), '1. a\n\nSTRAY\n\n2. b');
+  });
+
+  test('an item keeps its paragraph’s direction and language', () => {
+    const html = item('1.', 'a').replace('class=MsoListParagraph', 'dir=rtl lang=he');
+    const h = open('');
+    try {
+      h.editor.setWritingSystems({ he: {} });
+      assert.match(h.view.someProp('transformPastedHTML', (f) => f(html, h.view)), /<p dir="rtl" lang="he">/);
+    } finally {
+      h.destroy();
+    }
+  });
+
   test('a new list id starts a new list', () => {
     const html = item('·', 'a') + item('·', 'b', { lfo: 'lfo2' });
     const h = open('');
@@ -92,6 +107,21 @@ describe('merged cells', () => {
     assert.equal(paste(html), '| A | B |\n| --- | --- |\n| a | b |\n| c |  |');
   });
 
+  test('hidden columns are not counted, and each cell stays under its column', () => {
+    const html =
+      '<table><tr><td>A</td><td style="display:none" colspan="2">HID</td><td>D</td></tr>' +
+      '<tr><td>1</td><td style="display:none">2</td><td style="display:none">3</td><td>4</td></tr>' +
+      '<tr><td colspan="3">wide</td><td>d</td></tr></table>';
+    assert.equal(paste(html), '| A | D |\n| --- | --- |\n| 1 | 4 |\n| wide | d |');
+  });
+
+  test('a hidden cell in a column that is shown leaves an empty one, and a hidden row goes', () => {
+    const html =
+      '<table><tr><td>A</td><td>B</td></tr><tr><td rowspan="3">r</td><td style="display:none">no</td></tr>' +
+      '<tr style="display:none"><td>gone</td></tr><tr><td>b</td></tr></table>';
+    assert.equal(paste(html), '| A | B |\n| --- | --- |\n| r |  |\n|  | b |');
+  });
+
   test('a capture from Excel has rows of one width', () => {
     const rows = paste(fixture('wordpaste-excel16-mac-table')).split('\n').filter((line) => line.startsWith('|'));
     assert.ok(rows.length > 2);
@@ -116,12 +146,28 @@ describe('superscript and subscript', () => {
     test(`stay plain ${name}`, () => assert.equal(paste(html), expected));
   }
 
+  for (const [name, html, expected] of [
+    ['a space in its own element', '<p>x<sup><span> </span>2</sup>y</p>', 'x ^2^y'],
+    ['a space after bold', '<p>x<sup><b>2</b> </sup>y</p>', 'x^**2**^ y'],
+    ['a blank run before it', '<p>a<sup> </sup><sup><b> x </b></sup>b</p>', 'a ^**x**^ b'],
+    ['runs with their own formatting', '<p>x<sup>a</sup><span style="vertical-align:super;font-weight:700">b</span></p>', 'x^a**b**^'],
+    ['the whole text of a link', '<p><a href="u"><sup>1</sup></a></p>', '[1](u)'],
+    ['Confluence code', '<p><span class="code">a<sup>2</sup></span></p>', '`a2`'],
+  ]) {
+    test(`with ${name}`, () => assert.equal(paste(html), expected));
+  }
+
   test('a typed caret is left as typed', () => assert.equal(paste('<p>a^b^ c~d</p>'), 'a^b^ c~d'));
 });
 
 test('a picture the clipboard only points to leaves a note, and others stay', () => {
   const html = '<p>a <img src="file:///C:/x.png" alt="a\n map"> <img src="blob:https://x/y" alt=""> <img src="p.png" alt="p"></p>';
   assert.equal(paste(html), 'a (picture not pasted: a map) (picture not pasted) ![p](p.png)');
+});
+
+test('a picture note is spaced from a word, not from punctuation', () => {
+  assert.equal(paste('<p>before<img src="file:x">after</p>'), 'before (picture not pasted) after');
+  assert.equal(paste('<p><b>a</b><span><img src="file:x"></span>, b <img src="file:y">.</p>'), '**a** (picture not pasted), b (picture not pasted).');
 });
 
 test('hidden text is left out, and what is shown stays', () => {

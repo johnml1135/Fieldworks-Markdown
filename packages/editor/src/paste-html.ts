@@ -12,33 +12,80 @@ const OWN = /data-fwmd-|class="fwmd-/;
 const TABLE_PART = /^(?:\s|<meta[^>]*>|<!--[\s\S]*?-->)*<(?:thead|tbody|tfoot|caption|colgroup|col|tr|td|th)\b/i;
 const HIDDEN = /(?:^|;)\s*(?:display\s*:\s*none|mso-hide\s*:\s*all)\s*(?:!important\s*)?(?:;|$)/i;
 const RAISED = /(?:^|;)\s*vertical-align\s*:\s*(super|sub)\b/i;
+const BLOCK = /^(P|LI|TD|TH|H[1-6]|DIV|BODY)$/;
 const MSO_ITEM = /mso-list:\s*(l\d+)\s+level(\d+)\s+(lfo\d+)/i;
 const MSO_MARKER = /mso-list:\s*ignore/i;
 
 const style = (el: Element) => el.getAttribute('style') ?? '';
 const all = (root: Element, selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector));
 
-/** A spanned cell becomes one cell and empty ones, so that later cells stay under their own column. */
+const isHidden = (el: Element) => HIDDEN.test(style(el));
+
+/**
+ * A spanned cell becomes one cell and empty ones, and hidden rows and columns go, so that each cell that is left
+ * stays under its own column. A column is hidden when no shown cell of one column is in it and a hidden cell or
+ * `col` is; a hidden cell in any other column leaves an empty one.
+ */
 function unspan(table: HTMLTableElement): void {
   const rows = Array.from(table.rows);
-  const taken = rows.map(() => new Set<number>());
+  const hiddenRow = rows.map((row) => isHidden(row) || isHidden(row.parentElement!));
+  const grid: { cell: HTMLTableCellElement; row: number }[][] = rows.map(() => []);
+  const single = new Set<number>();
+  const hidden = new Set<number>();
+  const spans: { from: number; to: number }[] = [];
   rows.forEach((row, r) => {
-    const empty = (tag: string) => row.ownerDocument.createElement(tag);
     let col = 0;
     for (const cell of Array.from(row.cells)) {
-      for (; taken[r].has(col); col++) cell.before(empty(cell.localName));
+      while (grid[r][col]) col++;
       const wide = cell.colSpan;
       const tall = cell.getAttribute('rowspan') === '0' ? rows.length : cell.rowSpan;
-      for (let below = r + 1; below < r + tall && rows[below]?.parentNode === row.parentNode; below++) {
-        for (let i = 0; i < wide; i++) taken[below].add(col + i);
+      for (let below = r; below < r + tall && rows[below]?.parentNode === row.parentNode; below++) {
+        for (let i = 0; i < wide; i++) grid[below][col + i] = { cell, row: r };
       }
-      for (let i = 1; i < wide; i++) cell.after(empty(cell.localName));
+      if (!hiddenRow[r]) {
+        if (isHidden(cell)) for (let i = 0; i < wide; i++) hidden.add(col + i);
+        else if (wide === 1) single.add(col);
+        else spans.push({ from: col, to: col + wide });
+      }
       cell.removeAttribute('colspan');
       cell.removeAttribute('rowspan');
       col += wide;
     }
-    for (const last = Math.max(-1, ...taken[r]); col <= last; col++) row.append(empty(row.cells[0]?.localName ?? 'td'));
   });
+  let at = 0;
+  for (const col of all(table, ':scope > col, :scope > colgroup > col')) {
+    for (let n = (col as HTMLTableColElement).span; n > 0; n--, at++) if (isHidden(col)) hidden.add(at);
+  }
+  for (const col of single) hidden.delete(col);
+  // A shown cell keeps its text: where it spans only hidden columns, they are not hidden after all.
+  for (const { from, to } of spans) {
+    const cols = Array.from({ length: to - from }, (_, i) => from + i);
+    if (cols.every((col) => hidden.has(col))) for (const col of cols) hidden.delete(col);
+  }
+  rows.forEach((row, r) => {
+    if (hiddenRow[r]) return row.remove();
+    const placed = new Set<Element>();
+    const cells = Array.from(grid[r], (slot, col) => {
+      if (hidden.has(col)) return [];
+      if (slot && slot.row === r && !isHidden(slot.cell) && !placed.has(slot.cell)) {
+        placed.add(slot.cell);
+        return slot.cell;
+      }
+      return row.ownerDocument.createElement(slot?.cell.localName ?? row.cells[0]?.localName ?? 'td');
+    });
+    row.replaceChildren(...cells.flat());
+  });
+}
+
+/** The character next to `node` in its block; '' at the block's edge. */
+function beside(node: Node, side: 'previousSibling' | 'nextSibling'): string {
+  for (let n: Node | null = node; n && !BLOCK.test(n.nodeName); n = n.parentNode) {
+    for (let next = n[side]; next; next = next[side]) {
+      const text = next.nodeType === 8 /* comment */ ? '' : next.textContent!;
+      if (text) return side === 'previousSibling' ? text.slice(-1) : text[0];
+    }
+  }
+  return '';
 }
 
 /** `x^2^` and `H~2~O`, where Pandoc reads that back as super- or subscript; otherwise the text stays plain. */
@@ -49,33 +96,39 @@ function writeRaised(body: HTMLElement): void {
     const by = el.localName === 'sup' ? 'super' : el.localName === 'sub' ? 'sub' : RAISED.exec(style(el))?.[1].toLowerCase();
     return by === 'super' ? '^' : by === 'sub' ? '~' : null;
   };
-  for (const el of all(body, 'sup, sub, span, font')) {
-    const mark = kind(el);
-    if (!mark || !el.isConnected || el.closest('pre, code')) continue;
-    let outer = el.parentElement;
+  const done = new Set<Node>();
+  for (const first of all(body, 'sup, sub, span, font')) {
+    const mark = kind(first);
+    if (!mark || done.has(first) || first.closest('pre, code, span.code')) continue;
+    let outer = first.parentElement;
     while (outer && !kind(outer)) outer = outer.parentElement;
     if (outer) continue;
-    // Word splits one superscript into several runs.
-    while (kind(el.nextSibling) === mark) {
-      el.append(...Array.from(el.nextSibling!.childNodes));
-      (el.nextSibling as Element).remove();
+    // Word splits one superscript into several runs; one element around them leaves each its own formatting.
+    let el: Element = first;
+    if (kind(first.nextSibling) === mark) {
+      el = body.ownerDocument.createElement('span');
+      first.before(el);
+      el.append(first);
+      while (kind(el.nextSibling) === mark) {
+        done.add(el.nextSibling!);
+        el.append(el.nextSibling!);
+      }
     }
     const text = el.textContent!.trim();
     // A space or a second marker ends it; `^[` is a footnote; a struck `~` would make `~~~`.
     if (!text || /[\s^~]/.test(text) || text.startsWith('[') || el.querySelector('a, img, br, p, div')) continue;
     if (mark === '~' && el.closest('s, del, strike')) continue;
-    const range = body.ownerDocument.createRange();
-    range.setStart(el.closest('p, li, td, th, h1, h2, h3, h4, h5, h6, div') ?? body, 0);
-    range.setEndBefore(el);
-    const before = range.toString().slice(-1);
-    if (before === mark || before === '[' || el.nextSibling?.textContent?.startsWith('~')) continue;
+    // Carets as the whole text of a link would be written escaped.
+    if (el.closest('a')?.textContent!.trim() === text) continue;
+    const before = beside(el, 'previousSibling');
+    if (before === mark || before === '[' || beside(el, 'nextSibling') === '~') continue;
     // The markers go around the whole element, outside any bold in it, and its outer spaces outside them.
     const [, lead, trail] = /^(\s*)[^]*?(\s*)$/.exec(el.textContent!)!;
     const walker = body.ownerDocument.createTreeWalker(el, 4 /* text */);
     const texts: Text[] = [];
-    while (walker.nextNode()) if (/\S/.test((walker.currentNode as Text).data)) texts.push(walker.currentNode as Text);
-    texts[0].data = texts[0].data.trimStart();
-    texts[texts.length - 1].data = texts[texts.length - 1].data.trimEnd();
+    while (walker.nextNode()) texts.push(walker.currentNode as Text);
+    for (const node of texts) if ((node.data = node.data.trimStart())) break;
+    for (const node of texts.reverse()) if ((node.data = node.data.trimEnd())) break;
     el.prepend(mark);
     el.append(mark);
     el.before(lead);
@@ -126,8 +179,14 @@ function buildLists(body: HTMLElement): void {
     }
     if (kind) items.push({ p: block, marker, level: Number(item[2]), id: `${item[1]} ${item[3]}`, ...kind });
   }
-  // Paragraphs that follow one another make one run; anything between them ends it.
-  const follows = items.map((item, i) => i > 0 && items[i - 1].p.nextElementSibling === item.p);
+  // Paragraphs that follow one another make one run; anything between them, text too, ends it.
+  const follows = items.map((item, i) => {
+    let above = item.p.previousSibling;
+    while (above && (above.nodeType === 8 /* comment */ || (above.nodeType === 3 && !above.textContent!.trim()))) {
+      above = above.previousSibling;
+    }
+    return i > 0 && above === items[i - 1].p;
+  });
   let open: { level: number; id: string; ordered: boolean; list: HTMLElement }[] = [];
   items.forEach(({ p, marker, level, id, ordered, start }, i) => {
     const doc = body.ownerDocument;
@@ -147,7 +206,9 @@ function buildLists(body: HTMLElement): void {
     }
     marker.remove();
     const li = doc.createElement('li');
-    const text = doc.createElement('p');
+    const text = p.cloneNode(false) as HTMLElement;
+    text.removeAttribute('style');
+    text.removeAttribute('class');
     text.append(...Array.from(p.childNodes));
     li.append(text);
     top.list.append(li);
@@ -169,11 +230,12 @@ export function transformPastedHTML(html: string, view: EditorView): string {
   const { body } = new Parser().parseFromString(html, 'text/html');
 
   for (const table of all(body, 'table')) unspan(table as HTMLTableElement);
-  for (const el of all(body, '[style]')) if (HIDDEN.test(style(el))) el.remove();
+  for (const el of all(body, '[style]')) if (isHidden(el)) el.remove();
   for (const img of all(body, 'img')) {
     const alt = (img.getAttribute('alt') ?? '').replace(/\s+/g, ' ').trim();
     if (/^\s*(file|blob):/i.test(img.getAttribute('src') ?? '')) {
-      img.replaceWith(alt ? `(picture not pasted: ${alt})` : '(picture not pasted)');
+      const space = (side: 'previousSibling' | 'nextSibling') => (/[\p{L}\p{M}\p{N}]/u.test(beside(img, side)) ? ' ' : '');
+      img.replaceWith(`${space('previousSibling')}(picture not pasted${alt ? `: ${alt}` : ''})${space('nextSibling')}`);
     } else if (img.getAttribute('aria-roledescription') === 'checkbox') {
       // A Google Docs checklist box is a picture.
       const box = alt === 'checked' ? '☒ ' : '☐ ';
