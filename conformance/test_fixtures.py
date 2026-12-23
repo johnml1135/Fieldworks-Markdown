@@ -16,6 +16,10 @@ STATUS = yaml.safe_load((FIX / "status.yaml").read_text())
 IDS = sorted(p.name for p in FIX.iterdir() if p.is_dir())
 
 
+# A code fence that nothing closes: here Pandoc writes the final newline too, so markdown-it's stays.
+NEWLINE_KEPT = {"l1-div-code-fence-close"}
+
+
 def status_of(case, impl):
     return STATUS.get(case, {}).get(impl, "pass")
 
@@ -34,7 +38,7 @@ def test_render(case, impl):
         pytest.skip("not yet evaluated")
     inp = FIX / case / "input.md"
     expected = (FIX / case / "expected.html").read_text()
-    actual = normalize(IMPLS[impl](inp))
+    actual = normalize(IMPLS[impl](inp), impl == "markdown-it-fwmd" and case not in NEWLINE_KEPT)
     if st == "xfail":
         assert actual != expected, "xfail case now passes: update fixtures/status.yaml"
         pytest.xfail("known gap")
