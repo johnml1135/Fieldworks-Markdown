@@ -372,6 +372,18 @@ function parseContainerChildren(cur: TokenCursor, closeType: string): PmNode[] {
   return children;
 }
 
+/** The source of the cells of the row on `line` after the first `count`, when they say anything. */
+function extraCells(cur: TokenCursor, line: number, count: number): string {
+  const start = cur.bodyLineStarts[line];
+  const end = cur.body.indexOf('\n', start);
+  const row = cur.body
+    .slice(start, end < 0 ? undefined : end)
+    .replace(/^(?:[ \t>]|(?:[-+*]|\d{1,9}[.)])[ \t])*\|?/, '')
+    .replace(/(?<!\\)\|[ \t]*$/, '');
+  const extra = row.split(/(?<!\\)\|/).slice(count);
+  return extra.some((cell) => cell.trim()) ? `${extra.join('|').trimEnd()} |` : '';
+}
+
 function parseTable(cur: TokenCursor): PmNode {
   cur.idx++; // table_open
   const rows: PmNode[] = [];
@@ -387,6 +399,7 @@ function parseTable(cur: TokenCursor): PmNode {
       continue;
     }
     if (t.type === 'tr_open') {
+      const line = t.map?.[0];
       cur.idx++;
       const cells: PmNode[] = [];
       while (cur.idx < cur.tokens.length) {
@@ -418,7 +431,8 @@ function parseTable(cur: TokenCursor): PmNode {
         }
       }
       if (cells.length > 0) {
-        rows.push(fwmdSchema.nodes.table_row.create(null, cells));
+        const extra = line === undefined ? '' : extraCells(cur, line, cells.length);
+        rows.push(fwmdSchema.nodes.table_row.create({ extra }, cells));
       }
       continue;
     }

@@ -1,0 +1,92 @@
+/**
+ * write.ts, prosemirror-markdown with the FieldWorks additions, writes what reads back as the same document. Each case
+ * here is one the old writer or prosemirror-markdown's defaults got wrong.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { fwmdSchema as S, writeBlock } from '../dist/core.js';
+import { parse, seen } from './_meaning.mjs';
+
+const writeAll = (doc, references) => doc.content.content.map((node) => writeBlock(node, references)).filter(Boolean).join('\n\n');
+
+/** `source` with every block written afresh. */
+const written = (source) => {
+  const { doc, references } = parse(source);
+  return writeAll(doc, references);
+};
+
+/** Parsed, written and read by a viewer, `source` shows the same. */
+function same(source) {
+  const out = written(source);
+  assert.equal(seen(out + '\n'), seen(source + '\n'), JSON.stringify(out));
+  return out;
+}
+
+const p = (...content) => S.node('paragraph', null, content);
+const item = (...blocks) => S.node('list_item', null, blocks);
+const list = (...items) => S.node('bullet_list', null, items);
+
+test('cells beyond the header stay on their row', () => {
+  for (const source of ['| a | b |\n|---|---|\n| 1 | 2 | extra |\n| 3 | 4 |', '> a | b\n> ---|---\n> 1 | 2 | x \\| y | **z**']) {
+    const out = written(source);
+    assert.match(out, /\| (extra|x \\\| y \| \*\*z\*\*) \|/);
+    assert.equal(written(out), out);
+  }
+});
+
+test('a backslash in an attribute value is not doubled, except on a fence line, which reads it as an escape', () => {
+  assert.equal(same('[b]{custom-style="C:\\styles"}'), '[b]{custom-style="C:\\styles"}');
+  assert.match(same('```{k="a\\\\.b"}\nx\n```'), /k="a\\\\\.b"/);
+});
+
+test('a div keeps a class that ends in :::, and lines of ::: inside it close nothing', () => {
+  same('::: note:::\ntext\n:::');
+  same('::: {lang=ar}\n\n```\n:::\n```\n\n:::\n\nafter');
+  same('::: {lang=ar}\n\n-   a\n\n    \\:::\n\n:::\n\nafter');
+  same('::: {lang=ar}\n\n    :::\n\n:::\n\nafter');
+});
+
+test('a bracket without its partner in a picture caption is escaped', () => {
+  const image = (alt) => writeBlock(p(S.node('image', { src: 'a.png', alt })));
+  assert.equal(image('a ] b [ c'), '![a \\] b \\[ c](a.png)');
+  assert.equal(image('[x](y) \\] z'), '![[x](y) \\] z](a.png)');
+});
+
+test('breaks and spaces at the edges of a block are not written', () => {
+  const br = S.node('hard_break');
+  assert.equal(writeBlock(p(br, S.text(' a '), br)), 'a');
+  assert.equal(writeBlock(S.node('heading', { level: 2 }, [S.text('a'), br, S.text('b #')])), '## a b \\#');
+});
+
+test('an empty nested item stays in its list, and a tight list stays tight', () => {
+  for (const nested of [list(item(p())), list(item(p()), item(p(S.text('c'))))]) {
+    const doc = S.node('doc', null, [list(item(p(S.text('a')), nested), item(p(S.text('b'))))]);
+    const out = writeAll(doc);
+    const read = parse(out).doc;
+    assert.equal(read.childCount, 1, JSON.stringify(out));
+    assert.equal(read.firstChild.childCount, 2, JSON.stringify(out));
+  }
+  // An empty item cannot start a list on the line after text: only there does a blank line part the two.
+  same('- a\n  ```\n  code\n  ```\n- b\n  > quote\n- c\n  # head\n- d\n  - e');
+});
+
+test('task boxes and alerts stay as GitHub reads them', () => {
+  assert.equal(written('- [ ] todo\n- [x] done'), '- [ ] todo\n- [x] done');
+  assert.equal(written('> [!NOTE]\n> Take care.'), '> [!NOTE]\n> Take care.');
+});
+
+test('typed punctuation is read as typed', () => {
+  const texts = ['[a](b)', '[a]: b', 'x <b> &amp; y', 'a {.x} b', '![a]', '~~a~~ __b__', '::: x', '1. a', '# a', '- a', '> a', '---', '===', 'a[^1]'];
+  for (const text of texts) {
+    const out = writeBlock(p(S.text(text)));
+    assert.equal(parse(out).doc.textContent, text, out);
+    assert.equal(parse(out).doc.firstChild.type.name, 'paragraph', out);
+  }
+});
+
+test('a span whose text a definition names is not read as that link', () => {
+  const span = p(S.text('d', [S.mark('ws', { lang: 'fr' })]));
+  const out = writeBlock(span, parse('[d]: /u').references);
+  assert.match(seen(`${out}\n\n[d]: /u`), /<p><span[^>]*>d<\/span><\/p>/, out);
+});

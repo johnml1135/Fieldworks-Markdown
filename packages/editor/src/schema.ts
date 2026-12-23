@@ -279,6 +279,8 @@ const nodes: Record<string, NodeSpec> = {
 
   ...tables,
   table: tableSpec,
+  // `extra` is the source of the cells a row has beyond the header's: no reader shows them, and they stay in the file.
+  table_row: { ...tables.table_row, attrs: { extra: { default: '' } } },
 
   fenced_div: {
     content: 'block+',
