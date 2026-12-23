@@ -4,6 +4,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- `markdown-it-fwmd/runs` exports `findCuts(text, at)`: the places where a piece may start, also inside long lists, tables and runs of indented or attribute-line paragraphs, so an edit there does not mean reading all of it again (#137). `readBlock`, `readDefinitions` and `advanceDivs` take the cut's `inside`. `canCutBefore` answers as before.
 - A tag with a private-use script (Qaaa to Qabx) gets no direction and no default font, in both readers, not those of the language's usual script (#72).
 - A code span after a `[` is read as code also when a later backtick is never closed, as in Pandoc: in a link or span label, and in plain text after a `[`. In a span label it could also be read twice (#107).
 - `[d]{lang=fr}` is a tagged span, not a link, also when `d` is a link label, as in Pandoc; `![d]{lang=fr}` is a `!` and a span (#134).
