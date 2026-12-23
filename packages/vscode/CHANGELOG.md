@@ -6,7 +6,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 - Other extensions can import the API's types from `@fwmd/editor/vscode-api` (#48).
 - The README lists what other extensions may rely on, and a test fails when one of those names is renamed or removed (#68).
-- Removing a heading or paragraph between two lists keeps them two lists, with an empty comment `<!-- -->` between; removing the comment joins them (#67).
+- Removing or emptying a heading or paragraph between two lists keeps them two lists, with an empty comment `<!-- -->` between; removing the comment joins them (#67).
 - A line break at the start or end of a paragraph, which the file cannot hold, is no longer shown once the caret leaves the paragraph (#67).
 - A language you set, change or remove on a word shows at once (#78).
 - You can drop dragged text on the line above the selection; the selection menu no longer takes the drop.
