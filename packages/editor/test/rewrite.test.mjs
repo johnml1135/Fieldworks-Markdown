@@ -296,3 +296,13 @@ test('moving, deleting, splitting and joining blocks leaves every other block by
     assert.ok(Object.keys(done).length === 4, JSON.stringify(done));
   }
 });
+
+test('removing every block below the front matter leaves it closed, with the definitions below it', () => {
+  const h = open('---\ntitle: a\n---\n\n[d]: /u\n\nalpha\n\n[e]: /e\n');
+  const { doc } = h.view.state;
+  h.view.dispatch(h.view.state.tr.delete(doc.firstChild.nodeSize, doc.content.size));
+  assert.match(h.text(), /^---\ntitle: a\n---\n\n/);
+  assert.equal(parseFwmd(h.text()).doc.firstChild.type.name, 'front_matter');
+  for (const definition of ['[d]: /u', '[e]: /e']) assert.equal(h.text().split(definition).length, 2, h.text());
+  h.destroy();
+});

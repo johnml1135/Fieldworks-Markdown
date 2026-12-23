@@ -369,6 +369,8 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
     let tail = trailing;
     // What follows the last block, such as a link definition, must not run into a changed one.
     if (plain && tail.trim() && moved(newSolid[newSolid.length - 1])) tail = `\n\n${tail.replace(/^\n+/, '')}`;
+    // Nor may it join the line of the block above, as when every block below the front matter is gone.
+    if (tail.trim() && !tail.startsWith('\n') && blocks.some((b) => b.raw)) tail = `\n\n${tail}`;
     // A `---` break that comes to open the file, with a line further down to close it, would be front matter.
     if (!front && newFirst >= 0 && next[newFirst].type.name === 'horizontal_rule' && !blocks[newFirst].sepBefore) {
       if (FM_RE.test(blocks.map((b) => b.sepBefore + b.raw).join('') + tail)) {
