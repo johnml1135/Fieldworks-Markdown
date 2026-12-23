@@ -469,7 +469,10 @@ export function mountWebviewClient(
         break;
       case 'revealRange': {
         const focus = msg.focus !== false;
-        const reveal = () => editor?.revealRange(msg.from, msg.to, { focus });
+        const reveal = () => {
+          editor?.revealRange(msg.from, msg.to, { focus });
+          if (msg.top !== undefined) editor?.scrollToSource?.(msg.top);
+        };
         if (pendingReveal) clearTimeout(pendingReveal.timer);
         reveal();
         pendingReveal = { id: msg.id, again: reveal, timer: setTimeout(() => finishReveal(), REVEAL_FOCUS_WAIT_MS) };
@@ -534,6 +537,8 @@ export function mountWebviewClient(
         settleRequest(msg.id, msg.rendered);
         break;
       case 'flushRequest':
+        // The host may be about to open the text editor where the caret is now.
+        postViewState();
         host.postMessage({
           type: 'flushDone',
           id: msg.id,

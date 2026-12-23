@@ -62,3 +62,10 @@ export function scrollToReveal(
   const { top, bottom } = window();
   if (now.top < top || now.bottom > bottom) win.scrollBy(0, now.top - (top + bottom) / 2);
 }
+
+/** Scrolls until the line at `rect` is the first one below the sticky toolbar. */
+export function scrollToTop(el: Element, rect: () => Rect): void {
+  el.scrollIntoView({ block: 'start', inline: 'nearest' });
+  const toolbar = el.closest('.fwmd-editor')?.querySelector('.fwmd-toolbar')?.getBoundingClientRect().bottom ?? 0;
+  el.ownerDocument.defaultView?.scrollBy(0, rect().top - Math.max(0, toolbar));
+}

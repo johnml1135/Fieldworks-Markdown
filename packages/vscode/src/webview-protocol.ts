@@ -37,7 +37,8 @@ export type HostToWebview =
   | { type: 'setWritingSystems'; writingSystems: Record<string, WritingSystemOverride> }
   | { type: 'setIgnoreDiagnosticSources'; sources: string[] }
   | { type: 'setDiagnostics'; diagnostics: EditorDiagnostic[]; version: number }
-  | { type: 'revealRange'; from: number; to: number; focus?: boolean; id?: number }
+  /** `top`: an offset to scroll to the top of the view, when that is not where the range is. */
+  | { type: 'revealRange'; from: number; to: number; focus?: boolean; id?: number; top?: number }
   /** One user gesture for the smoke test, which cannot reach into the webview. */
   | { type: 'testDrive'; step: TestDriveStep }
   | { type: 'command'; command: LiveEditorCommand }

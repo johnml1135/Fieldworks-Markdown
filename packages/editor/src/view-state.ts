@@ -185,7 +185,9 @@ function normStart(sm: SerializePrev, pos: number): number {
 function surfaceSelection(ctx: ViewStateContext): Offsets | undefined {
   const { view, serialized } = ctx;
   const active = view.dom.ownerDocument.activeElement as HTMLElement | null;
-  if (!active || active === view.dom || !view.dom.contains(active)) return undefined;
+  // The toolbar's front matter box is outside `view.dom`.
+  const inDrawer = !!active?.matches('.fwmd-meta-textarea') && !!view.dom.closest('.fwmd-editor')?.contains(active);
+  if (!active || active === view.dom || (!view.dom.contains(active) && !inDrawer)) return undefined;
   const { lineIndex } = serialized;
   const toMd = (offsets: Offsets, base: number): Offsets => ({
     anchor: lineIndex.normToOrig(base + offsets.anchor),
@@ -300,8 +302,20 @@ export function readViewState(ctx: ViewStateContext): EditorViewState {
   return { ...(nested ?? heldSelection(ctx.view) ?? richSelection(ctx)), visible: visibleBlocks(ctx) };
 }
 
+/** The box that edits the front matter, opened: the toolbar's drawer, or else the card's. */
+function openFrontMatter(view: EditorView): HTMLTextAreaElement | null {
+  const toolbar = view.dom.closest('.fwmd-has-toolbar');
+  const card = view.nodeDOM(0) as HTMLElement | null;
+  const root = toolbar?.querySelector<HTMLElement>('.fwmd-toolbar-meta-drawer') ?? card;
+  const textarea = root?.querySelector('textarea') ?? null;
+  if (textarea?.closest('[hidden]')) {
+    (toolbar?.querySelector<HTMLElement>('.fwmd-tb-meta') ?? card?.querySelector<HTMLElement>('.fwmd-fm-strip'))?.click();
+  }
+  return textarea;
+}
+
 /**
- * Puts a revealed range that lies inside a gloss cell or a picture caption into that surface, so the caret
+ * Puts a revealed range that lies inside the front matter, a gloss cell or a picture caption into that surface, so the caret
  * the editor reports back is the one asked for. With `focus: false` the focus stays where it is and the range
  * is held instead. Returns false when the range is not inside one.
  */
@@ -322,6 +336,20 @@ export function selectInSurface(
     done = true;
     return false;
   };
+  // Left to ProseMirror, the whole front matter would be selected, and typing would replace it.
+  const first = view.state.doc.firstChild;
+  if (first?.type.name === 'front_matter' && to <= String(first.attrs.raw || '').length) {
+    const textarea = focus ? openFrontMatter(view) : null;
+    if (!textarea) {
+      hold(view.nodeDOM(0) as Element | null);
+      return true;
+    }
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(from, to);
+    // Behind the toolbar, the hidden card takes the page to the top.
+    scrollToReveal(view.nodeDOM(0) as Element | null);
+    return true;
+  }
   view.state.doc.descendants((node: PmNode, pos: number) => {
     if (done) return false;
     if (node.type.name === 'image') {
