@@ -224,7 +224,10 @@ const readable = (url: string): string =>
     }
   });
 
-/** An address, then its title. Spaces, angle brackets and unbalanced parentheses would end it early. */
+/**
+ * An address, then its title. Spaces, angle brackets and unbalanced parentheses would end it early. An `&` that would
+ * make an entity is written `&amp;`: in a title Pandoc still reads an entity after `\&`.
+ */
 function destination(href: string, title: string | null): string {
   let depth = 0;
   for (const c of href) {
@@ -233,8 +236,9 @@ function destination(href: string, title: string | null): string {
   }
   const url = readable(href)
     .replace(depth === 0 ? /[<>\\]/g : /[()<>\\]/g, '\\$&')
+    .replace(ENTITY, '&amp;')
     .replace(/ /g, '%20');
-  return title ? `${url} "${title.replace(/["\\]/g, '\\$&')}"` : url;
+  return title ? `${url} "${title.replace(/["\\]/g, '\\$&').replace(ENTITY, '&amp;')}"` : url;
 }
 
 const attrsOf = (attrs: Record<string, unknown>): string => formatAttrBlock(pickElementAttrs(attrs));
@@ -266,12 +270,12 @@ const marks: ConstructorParameters<typeof MarkdownSerializer>[1] = {
   },
   em: withAttrs('em', '*'),
   strong: withAttrs('strong', '**'),
+  literal: { open: '', close: '', mixable: true },
   strike: {
     open: '~~',
     close: (_state, mark) => `~~${attrsOf(mark.attrs)}`,
     mixable: true,
     expelEnclosingWhitespace: true,
-  literal: { open: '', close: '', mixable: true },
   },
   link: {
     ...defaults.marks.link,

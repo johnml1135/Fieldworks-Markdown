@@ -88,6 +88,8 @@ export const EXTRA = Object.entries({
     'an _em_ and __strong__ word, x **see `code` now** y, *a `b` c*, x &amp;copy; y &copy;\n\nalpha beta\ngamma delta\nline one\\\ntwo\n\n' +
     'Sub title\n---\n\n## Closed ##\n\n3) three\n4) four\n\n- a\n  - b\n  - c\n- d\n\n> quoted line\nlazy continuation\n\n' +
     '| A    |    B |\n|:-----|-----:|\n| one  |    2 |\n\n- [ ] todo item\n- [x] done item\n\n> [!NOTE]\n> Take care.\n',
+  'kept escapes':
+    'a\\^b\\^ and H\\~2\\~O, but x^2^ and H~2~O\n\n[x](a&amp;copy; "b &amp;copy; c") ![y](a&amp;#38;.png "d &amp;amp; e")\n',
 }).map(([name, text]) => ({ name, text }));
 
 /** What renders to nothing: a source, and the text of it that must stay in the file exactly once. */

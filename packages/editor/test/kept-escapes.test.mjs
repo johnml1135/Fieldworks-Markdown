@@ -69,3 +69,14 @@ test('an edited setext heading with a break tells the host that the break is gon
     h.destroy();
   }
 });
+
+test('an address or title holding what reads as an entity keeps it', () => {
+  for (const source of [
+    '[x](a&amp;copy;) end\n',
+    '[x](a "b &amp;copy; c") end\n',
+    '![x](a&amp;#38;.png) end\n',
+  ]) {
+    const { markdown } = typed(source);
+    assert.equal(seen(markdown.replace('Z', '')), seen(source), markdown);
+  }
+});
