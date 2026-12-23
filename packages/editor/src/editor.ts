@@ -60,6 +60,7 @@ import {
 import { cellsHoldText } from './plugins/cells.js';
 import { noteJoinsPlugin } from './plugins/note-joins.js';
 import { keepAttrsPlugin } from './plugins/keep-attrs.js';
+import { clipboardPlugin } from './plugins/clipboard.js';
 import { exampleNumbersPlugin } from './plugins/example-numbers.js';
 import { slashMenuPlugin } from './plugins/slash-menu.js';
 import {
@@ -323,6 +324,7 @@ export function createFwmdEditorState(
     separateLists(),
     edgeBreaksPlugin(),
     keepAttrsPlugin(),
+    clipboardPlugin(),
     cellsHoldText(),
     wsDecorationsPlugin({
       initialHostWs: options.hostWs,

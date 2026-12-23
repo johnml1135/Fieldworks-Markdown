@@ -4,6 +4,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- A gloss copied into Word, Google Docs or Confluence is a table with the words aligned over their glosses, not its source. As plain text it is aligned with spaces, lists keep their markers and a table row is one line. Copying and pasting within the editor is unchanged. (#165)
 - Pasting from Word, Excel, Google Docs or Confluence keeps more of what you copied: Word lists arrive as lists, merged table cells leave empty cells so that columns stay in place, and superscripts and subscripts are written as `^2^` and `~2~`.
 - A picture that cannot be pasted leaves "(picture not pasted)" in its place, and hidden text is left out.
 - A pasted language mark is kept only when it is one of your document's writing systems.
