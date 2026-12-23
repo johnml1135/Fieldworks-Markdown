@@ -5,6 +5,8 @@ All notable changes to this package. It is versioned with the repository release
 ## Unreleased
 
 - Text tagged `ta-Taml` or `ta-IN` uses the settings given for `ta`, from front matter or from another extension; across a region the name is not used (#59).
+- Without `DOMParser`, `sanitizeHtmlToFragment` and `renderSanitizedHtml` show the HTML as text; the second HTML parser is gone.
+- `@fwmd/editor/text-change` exports `computeMinimalChanges`, the smallest surrogate-safe change from one text to another.
 
 ## 0.4.0 - 2026-12-23
 
