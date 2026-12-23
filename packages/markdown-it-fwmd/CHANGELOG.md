@@ -4,6 +4,12 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+**Changes to how files are read**
+
+- A div with two ids, `::: {#a #b}`, takes the first, as Pandoc does; it took the last (#154).
+
+**Also**
+
 - A `writing-systems` entry also applies to a tag that differs from its key only by the implied script (`ta-Taml` and `ta`), and gives its font, direction and keyboard, not its name, to the same language and script of another region (`ta-IN` and `ta`); the checker notes the latter as the info `fwmd.ws.region-ignored`, in both readers (#59).
 - `matchWritingSystem(tag, ids)` is exported: the matched id and why, or the near misses (#59).
 - For `qaa` to `qtz`, `mis`, `mul` and `und`, the first subtag after `x` names the language: `qaa-x-foo` is no longer a near miss for `qaa-x-kal`, in both readers (#149).
