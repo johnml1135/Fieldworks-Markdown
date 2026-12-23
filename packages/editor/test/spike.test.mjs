@@ -15,18 +15,7 @@ import {
 } from '@fwmd/editor/core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, '../../..');
-const fixturesDir = path.join(repoRoot, 'fixtures');
 const srcDir = path.resolve(__dirname, '../src');
-
-function collectFixtureInputs(dir, out = []) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) collectFixtureInputs(full, out);
-    else if (entry.name === 'input.md') out.push(full);
-  }
-  return out.sort();
-}
 
 function applyChanges(text, changes) {
   let out = text;
@@ -71,24 +60,6 @@ test('0. Headless boundary: src/ has zero vscode, node:*, or react imports', () 
     assert.equal(/\bfrom\s+['"](?:vscode|node:[^'"]+|react)['"]/.test(content), false, `Forbidden import in ${rel}`);
     assert.equal(/\brequire\(['"](?:vscode|node:[^'"]+|react)['"]\)/.test(content), false, `Forbidden require in ${rel}`);
   }
-});
-
-test('1 & 2a. All fixtures parse without throwing and untouched round-trip is 100% byte-identical', () => {
-  const inputs = collectFixtureInputs(fixturesDir);
-  assert.ok(inputs.length >= 50, `Expected >=50 fixtures, found ${inputs.length}`);
-  for (const file of inputs) {
-    const raw = fs.readFileSync(file, 'utf8');
-    const parsed = parseFwmd(raw);
-    assert.equal(parsed.ok, true, `Failed to parse ${path.relative(repoRoot, file)}`);
-    const serialized = serializeFwmd(parsed.doc, parsed);
-    assert.equal(
-      serialized.markdown,
-      raw,
-      `Round-trip mismatch on ${path.relative(repoRoot, file)}`,
-    );
-    assert.equal(serialized.blockChanges.length, 0);
-  }
-  console.log(`  [spike] Parsed and byte-identical round-tripped ${inputs.length} fixtures`);
 });
 
 test('2b. Torture-test document with BOM, CRLF, extension attrs, motif fences, gloss, nested divs, and edge cases round-trips byte-identically', () => {

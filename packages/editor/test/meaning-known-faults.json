@@ -1,0 +1,33 @@
+{
+  "rewrite": {
+    "docs/fwmd-decisions.md": "a tight list is written loose",
+    "fixtures/l1-block-attrs-line-then-text/input.md": "a space that starts a paragraph is lost",
+    "fixtures/l1-block-attrs-refdef/input.md": "a `{...}` line above a link definition comes to mark the paragraph below it",
+    "fixtures/l1-check-attr-value-nfd-columns/input.md": "a backslash in an attribute value is doubled",
+    "fixtures/l1-check-bad-value-nested/input.md": "a list item with a `{...}` makes its list loose",
+    "fixtures/l1-check-bad-value/input.md": "a backslash in an attribute value is doubled",
+    "fixtures/l1-div-code-fence/input.md": "a `:::` in a list item in a div comes to close the div",
+    "fixtures/l1-div-trailing-colons/input.md": "a class that ends in `:::` is lost"
+  },
+  "rewriteMarks": {
+    "styles": "`[!NOTE]` is written `\\[!NOTE\\]`, which GitHub shows as text (#55)",
+    "alert": "`[!NOTE]` is written `\\[!NOTE\\]`, which GitHub shows as text (#55)"
+  },
+  "twice": {
+    "docs/fwmd-decisions.md": "a tight list is written loose",
+    "fixtures/l1-check-attr-value-nfd-columns/input.md": "a backslash in an attribute value is doubled",
+    "fixtures/l1-check-bad-value/input.md": "a backslash in an attribute value is doubled",
+    "fixtures/l1-div-code-fence/input.md": "a `:::` in a list item in a div comes to close the div",
+    "fixtures/l1-div-trailing-colons/input.md": "a class that ends in `:::` is lost"
+  },
+  "pandocRewrite": {
+    "docs/fwmd-decisions.md": "a tight list is written loose",
+    "fixtures/l1-block-attrs-refdef/input.md": "a `{...}` line above a link definition comes to mark the paragraph below it",
+    "fixtures/l1-check-attr-value-nfd-columns/input.md": "a backslash in an attribute value is doubled",
+    "fixtures/l1-check-bad-value-nested/input.md": "a list item with a `{...}` makes its list loose",
+    "fixtures/l1-check-bad-value/input.md": "a backslash in an attribute value is doubled",
+    "fixtures/l1-div-code-fence/input.md": "a `:::` in a list item in a div comes to close the div",
+    "fixtures/l1-div-trailing-colons/input.md": "a class that ends in `:::` is lost",
+    "fixtures/l1-check-not-a-block/input.md": "braces in a link address are written percent-encoded"
+  }
+}
