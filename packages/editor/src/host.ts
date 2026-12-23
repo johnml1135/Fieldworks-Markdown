@@ -136,6 +136,8 @@ export interface FwmdEditor {
   getViewState(): EditorViewState | null;
   /** Moves the caret to a screen point, unless the point is inside the current selection. */
   setCaretAtPoint(clientX: number, clientY: number): void;
+  /** Scrolls until the text at this offset is at the top of the view. The caret does not move. */
+  scrollToSource(mdOffset: number): void;
   /** False when the edits could not be applied. */
   applyEdits(edits: TextChange[]): boolean;
   getActiveWritingSystem(): ActiveSpanInfo | null;

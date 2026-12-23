@@ -6,7 +6,6 @@ import {
   FWMD_LIVE_MARKDOWN_VIEW_TYPE,
   FWMD_LIVE_VIEW_TYPE,
   FwmdCustomEditorProvider,
-  pickLiveViewType,
 } from './live-editor.js';
 import { CustomBlockRegistry, PickerRegistry } from './live-registries.js';
 import { hasFwmdMarker } from './marker.js';
@@ -68,8 +67,7 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
         ? arg
         : activeTabUri() ?? vscode.window.activeTextEditor?.document.uri;
     if (!target) return;
-    liveEditor.allowTextEditor(target);
-    await vscode.commands.executeCommand('vscode.openWith', target, 'default');
+    await liveEditor.openTextEditor(target);
   };
 
   const liveEditor = new FwmdCustomEditorProvider({
@@ -123,7 +121,7 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
           ? arg
           : vscode.window.activeTextEditor?.document.uri ?? activeTabUri();
       if (!target) return;
-      await vscode.commands.executeCommand('vscode.openWith', target, pickLiveViewType(target));
+      await liveEditor.openLiveEditor(target);
     }),
     vscode.commands.registerCommand('fwmd.openText', openAsText),
     // Internal: lets the smoke test read picture load results; not in package.json.

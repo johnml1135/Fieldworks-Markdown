@@ -48,7 +48,7 @@ import { ImageNodeView } from './nodeviews/image-nodeview.js';
 import { GlossNodeView } from './nodeviews/gloss-nodeview.js';
 import { pickElementAttrs } from './attrs.js';
 import { fwmdParser, parseFwmd, type ParsedDoc } from './parse.js';
-import { scrollToReveal } from './reveal.js';
+import { scrollToReveal, scrollToTop } from './reveal.js';
 import { edgeBreaksPlugin } from './plugins/edge-breaks.js';
 import { headingsOnOneLine, keepLines } from './plugins/keep-lines.js';
 import { separateLists } from './plugins/separate-lists.js';
@@ -774,6 +774,15 @@ export function createFwmdEditor(
       }
       const at = view.domAtPos(sel.from).node;
       scrollToReveal((at.nodeType === 1 ? at : at.parentElement) as Element | null, () => view!.coordsAtPos(sel.from));
+    },
+
+    scrollToSource(mdOffset: number): void {
+      if (destroyed || !view || !prevSerialize) return;
+      const { from } = prevSerialize.sourceMap.mdRangeToPm(mdOffset, mdOffset);
+      const pos = Math.max(0, Math.min(view.state.doc.content.size, from));
+      const at = view.domAtPos(pos).node;
+      const el = (at.nodeType === 1 ? at : at.parentElement) as Element | null;
+      if (el?.scrollIntoView) scrollToTop(el, () => view!.coordsAtPos(pos));
     },
 
     applyEdits(edits: TextChange[]): boolean {

@@ -244,3 +244,46 @@ test('visible ranges follow the blocks on screen', () => {
   assert.deepEqual(shown(), ['two']);
   h.destroy();
 });
+
+for (const eol of ['\n', '\r\n']) {
+  test(`a place in the front matter is revealed in its box and reported back (${eol === '\n' ? 'LF' : 'CRLF'})`, () => {
+    const text = DOC.replaceAll('\n', eol);
+    const h = open(text);
+    const from = text.indexOf('seh');
+    h.editor.revealRange(from, from + 3);
+    const box = h.document.activeElement;
+    assert.equal(box.className.includes('fwmd-meta-textarea'), true);
+    assert.equal(box.closest('[hidden]') === null, true);
+    const { anchor, head } = h.editor.getViewState();
+    assert.deepEqual([anchor, head], [from, from + 3]);
+    assert.equal(h.source(), text);
+    h.destroy();
+  });
+}
+
+test('a range revealed in the front matter without focus is reported, not opened', () => {
+  const h = open(DOC);
+  const from = DOC.indexOf('seh');
+  h.editor.revealRange(from, from + 3, { focus: false });
+  assert.equal(h.caret(), from + 3);
+  assert.equal(h.container.querySelector('.fwmd-toolbar-meta-drawer').hidden, true);
+  h.destroy();
+});
+
+test('a caret in a table cell maps to its source', () => {
+  const text = '| a | b |\n|---|---|\n| one | two |\n';
+  const h = open(text);
+  const at = text.indexOf('two') + 1;
+  h.editor.revealRange(at);
+  assert.equal(h.caret(), at);
+  h.destroy();
+});
+
+test('scrollToSource leaves the caret where it was', () => {
+  const h = open(DOC);
+  const at = DOC.indexOf('now');
+  h.editor.revealRange(at);
+  h.editor.scrollToSource(DOC.indexOf('hut'));
+  assert.equal(h.caret(), at);
+  h.destroy();
+});
