@@ -5,7 +5,7 @@ All notable changes to this package. It is versioned with the repository release
 ## Unreleased
 
 - `@fwmd/editor/vscode-api` holds the types of the VS Code extension's API (`FwmdApi` and what it takes and returns), for other extensions; `@types/vscode` is an optional peer dependency (#48).
-- Removing or emptying a heading or paragraph between two lists keeps them two lists, with an empty comment `<!-- -->` between; removing the comment joins them (#67).
+- Removing or emptying a heading or paragraph between two lists keeps them two lists, with an empty comment `<!-- -->` between; typing in the emptied paragraph takes the comment away again, and removing the comment joins the lists (#67).
 - A line break at the start or end of a paragraph, which the file cannot hold, is no longer shown once the caret leaves the paragraph (#67).
 - Switching to **Source** and back keeps CRLF line endings, and sends no change when nothing was typed (#136).
 - A language you set, change or remove on a word shows at once (#78).

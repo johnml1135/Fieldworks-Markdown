@@ -152,3 +152,88 @@ describe('a line break at the edge of a paragraph', () => {
     });
   }
 });
+
+describe('typing again between two lists that an emptied paragraph left', () => {
+  /** The caret at the end of the paragraph that says `words`. */
+  const caretAfter = (h, words) => {
+    const { view } = h;
+    let at = -1;
+    view.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'paragraph' && node.textContent === words) at = pos + 1 + node.content.size;
+    });
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at)));
+  };
+  const rubOut = (h, times) => {
+    for (let i = 0; i < times; i++) {
+      const { from } = h.view.state.selection;
+      h.view.dispatch(h.view.state.tr.delete(from - 1, from));
+    }
+  };
+  const type = (h, words) => {
+    for (const ch of words) h.view.dispatch(h.view.state.tr.insertText(ch));
+  };
+  /** Undoes or redoes until the file is `wanted`, and says whether it got there. */
+  const step = (h, key, wanted) => {
+    for (let i = 0; i < 12 && h.text() !== wanted; i++) h.pressKey(h.pmEl(), key, { ctrlKey: true });
+    return h.text();
+  };
+  const run = (source, act, expected) => {
+    for (const eol of ['\n', '\r\n']) {
+      const [before, after] = [source, expected].map((t) => t.replaceAll('\n', eol));
+      const h = open(before);
+      try {
+        act(h);
+        assert.equal(h.text(), after);
+        assert.equal(step(h, 'z', before), before, 'Undo');
+        assert.equal(step(h, 'y', after), after, 'Redo');
+      } finally {
+        h.destroy();
+      }
+    }
+  };
+  const retype = (h) => {
+    caretAfter(h, 'old');
+    rubOut(h, 3);
+    assert.ok(h.text().includes('<!-- -->'), 'kept apart while empty');
+    type(h, 'new');
+  };
+
+  test('takes the comment away again', () => {
+    run('- a\n\nold\n\n- b\n', retype, '- a\n\nnew\n\n- b\n');
+  });
+
+  test('takes it away in a quote too', () => {
+    run('> - a\n>\n> old\n>\n> - b\n', retype, '> - a\n>\n> new\n>\n> - b\n');
+  });
+
+  test('takes it away when a block is put where the empty paragraph was', () => {
+    run(
+      '- a\n\nold\n\n- b\n',
+      (h) => {
+        caretAfter(h, 'old');
+        rubOut(h, 3);
+        const { view } = h;
+        const at = view.state.selection.from - 1;
+        const heading = view.state.schema.nodes.heading.create({ level: 2 }, view.state.schema.text('T'));
+        view.dispatch(view.state.tr.replaceWith(at, at + 2, heading));
+      },
+      '- a\n\n## T\n\n- b\n',
+    );
+  });
+
+  for (const [where, source, expected] of [
+    ['before', '- a\n\nwords\n\n<!-- -->\n\n- b\n', '- a\n\nwordsX\n\n<!-- -->\n\n- b\n'],
+    ['after', '- a\n\n<!-- -->\n\nwords\n\n- b\n', '- a\n\n<!-- -->\n\nwordsX\n\n- b\n'],
+  ]) {
+    test(`leaves a comment the file had with text ${where} it`, () => {
+      run(
+        source,
+        (h) => {
+          caretAfter(h, 'words');
+          type(h, 'X');
+        },
+        expected,
+      );
+    });
+  }
+});
