@@ -101,3 +101,25 @@ test('an escaped brace before blocks opens, and reads the same once its line is 
     assert.equal(seen(markdown.replace('Z', '')), seen(source), markdown);
   }
 });
+
+test('an edited line keeps the escape of a brace that would open a block with what is written after it', () => {
+  for (const source of [
+    '[w]\\{lang=ta}{k=v} end\n',
+    '# a \\{lang=ta}{lang=ta}\n',
+    'a \\{.v **}** end\n',
+    '*a \\{lang=ta*}{.v} end\n',
+    '| [w]\\{lang=ta}{k=v} end |\n| --- |\n',
+    '- a \\{lang=ta}{lang=ta} end\n',
+    'a \\{k="**x**"} end\n',
+    // the brace right after an emphasis: no space may come between them
+    'a \\*_:]_{-y){a end\n',
+  ]) {
+    const prev = parse(source);
+    let at;
+    prev.doc.descendants((node, pos) => {
+      if (at === undefined && node.isText) at = pos + 1;
+    });
+    const { markdown } = serializeFwmd(new Transform(prev.doc).insert(at, S.text('Z', prev.doc.resolve(at).marks())).doc, prev);
+    assert.equal(seen(markdown.replace('Z', '')), seen(source), markdown);
+  }
+});

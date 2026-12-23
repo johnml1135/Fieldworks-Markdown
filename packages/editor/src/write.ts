@@ -141,6 +141,13 @@ export function prepare(written: PmNode): PmNode {
 /** What would be read as an entity, or as the attributes of what is before it. */
 const ENTITY = /&(?=#[xX]?[0-9a-fA-F]{1,7};|[a-zA-Z][a-zA-Z0-9]{1,31};)/g;
 const ATTR_OPEN = /\{(?=\s*(?:[#.][^{}\s]|[^{}\s=]+=)[^{}]*\})/g;
+// A `{` can also open a block that closes in what is written after its text node, so each one ATTR_OPEN leaves is
+// marked, and looked at again once the block is written. No text holds the mark, as reading makes U+0000 U+FFFD, and
+// it starts and ends like the brace, which prosemirror-markdown looks at where it repairs the edge of an emphasis.
+const BRACE = '{\0{';
+/** An attribute block as markdown-it-fwmd reads it (locate.ts, blockAt). */
+const TOKEN = `(?:#[\\p{L}\\p{M}\\p{N}_.:-]+|\\.[\\p{L}\\p{M}\\p{N}_-]+|[A-Za-z_:][A-Za-z0-9_.:-]*=(?:"[^"\\n]*(?:\\n[^"\\n]*)*"|[^\\s"'=<>\`}]+))`;
+const ATTR_BLOCK = new RegExp(`\\{[^\\S\\n]*${TOKEN}(?:[^\\S\\n]+${TOKEN})*[^\\S\\n]*\\}`, 'uy');
 /** In a caption a typed `{` is a letter wherever it stands. */
 const ANY_BRACE = /\{/g;
 /** Markers that would start a list, heading, quote, div, table, rule or setext underline. */
@@ -216,7 +223,7 @@ const writeText: Write = (state, node, parent, index) => {
   const before = index ? parent.child(index - 1).type.name : null;
   const lineStart = !cell && parent.type.name !== 'heading' && (before === null || before === 'hard_break');
   const inLabel = node.marks.some((m) => m.type.name === 'ws' || m.type.name === 'link');
-  let text = node.text!;
+  let text = node.text!.replace(/\0/g, '\uFFFD');
   let out = '';
   // GitHub takes the marker of an alert only on a line of its own; to the others the line break is a space.
   const alert = before === null && !cell && !inLabel && parent.type.name === 'paragraph' ? ALERT.exec(text) : null;
@@ -255,7 +262,7 @@ const writeText: Write = (state, node, parent, index) => {
   if (node.marks.some((m) => m.type.name === 'ws') && isDefined(node.text!, references)) {
     rest = `&#${node.text!.codePointAt(0)};${rest.replace(/^\\?./u, '')}`;
   }
-  state.text(out + rest, false);
+  state.text(out + rest.replace(/\\[^]|\{/g, (c) => (c === '{' ? BRACE : c)), false);
 };
 
 // ---------------------------------------------------------------- marks
@@ -553,7 +560,14 @@ const serializer = new MarkdownSerializer(nodes as ConstructorParameters<typeof 
 
 function render(node: PmNode, options: State['options']): string {
   const doc = node.type.schema.nodes.doc.create(null, prepare(node));
-  return serializer.serialize(doc, options as object);
+  const [start, ...rest] = serializer.serialize(doc, options as object).split(BRACE);
+  const written = [start, ...rest].join('{');
+  let at = start.length;
+  return rest.reduce((out, part) => {
+    ATTR_BLOCK.lastIndex = at;
+    at += 1 + part.length;
+    return `${out}${ATTR_BLOCK.test(written) ? '\\{' : '{'}${part}`;
+  }, start);
 }
 
 /**
