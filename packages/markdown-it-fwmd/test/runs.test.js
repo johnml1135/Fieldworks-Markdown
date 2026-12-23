@@ -701,3 +701,280 @@ test('a `]{` that nothing closes is text, with or without a `}` later in the fil
   assert.deepStrictEqual(read(src), ['x [y]{a b', 'y{a', 'y{a']);
   assert.deepStrictEqual(read(`${src}\n}\n`).slice(0, 3), read(src));
 });
+
+// ---- findCuts ------------------------------------------------------------------------------
+
+const { findCuts, readDefinitions } = runs;
+const START = { offset: 0, line: 1, divs: [] };
+const fileCuts = (src, context) => [START, ...findCuts(src, { context, offset: 0 })];
+
+// The file read a piece at a time, cut at `cuts`, the first of which is the start of the file.
+function readAt(src, cuts, context, definitions) {
+  const out = { runs: [], diagnostics: [], definitions: new Set() };
+  cuts.forEach((cut, i) => {
+    const block = src.slice(cut.offset, cuts[i + 1]?.offset ?? src.length);
+    const at = { ...cut, context };
+    const piece = readBlock(block, { ...at, definitions });
+    out.runs.push(...piece.runs);
+    out.diagnostics.push(...piece.diagnostics);
+    for (const label of readDefinitions(block, at)) out.definitions.add(label);
+  });
+  out.definitions = [...out.definitions].sort();
+  return out;
+}
+
+const readWhole = (src, context) => {
+  const definitions = [...new Set(readDefinitions(src, { context, offset: 0 }))].sort();
+  return { ...readBlock(src, { context, offset: 0, definitions }), definitions };
+};
+
+// Cut at every offered place and at some of them, the file reads as the whole. A search from a cut finds the
+// cuts that follow it, and advanceDivs carries the same divs to the next one.
+function sameAtCuts(src, fwmdOn, r, label) {
+  const context = readContext(src, { fwmd: fwmdOn });
+  const expected = readWhole(src, context);
+  const cuts = fileCuts(src, context);
+  const where = `${label} fwmd ${fwmdOn} ${JSON.stringify(src)}`;
+  for (const some of [cuts, cuts.filter((c, i) => !i || r(3) === 0)]) {
+    const got = readAt(src, some, context, expected.definitions);
+    for (const part of ['runs', 'diagnostics', 'definitions']) {
+      assert.deepStrictEqual(got[part], expected[part], `${part}, ${where} cuts ${JSON.stringify(some)}`);
+    }
+  }
+  for (let i = 1; i < cuts.length; i += 1 + r(4)) {
+    const { offset } = cuts[i];
+    assert.deepStrictEqual(findCuts(src.slice(offset), { ...cuts[i], context }), cuts.slice(i + 1), `after cut ${i}, ${where}`);
+    const before = cuts[i - 1];
+    const { divs } = advanceDivs(src.slice(before.offset, offset), { ...before, context });
+    assert.deepStrictEqual(divs, cuts[i].divs, `divs at cut ${i}, ${where}`);
+  }
+  return cuts;
+}
+
+// Lists, tables, indented and marked paragraphs, divs, quotes, definitions and gloss blocks, nested at random.
+function nested(seed) {
+  const r = random(seed);
+  let letter = 0x4e00;
+  const w = () => String.fromCharCode(letter++);
+  const text = () => r.pick([
+    w, w, w, () => `${w()} ${w()}`, () => `**${w()}** *${w()}*`, () => `[${w()}]{lang=${r.pick(['seh', 'fr'])}}`,
+    () => `[${w()}]{.v}`, () => `${w()}[^n]`, () => `[${w()}][r]`, () => `\`${w()}\` &amp;`, () => `${w()} | ${w()}`,
+    () => `<b>${w()}</b>`, () => `*${w()}`, () => `${w()}*`,
+  ])();
+  const lines = (n, make) => Array.from({ length: n }, make).join('\n');
+  const prefixed = (first, rest, s) => s.split('\n').map((l, i) => (i ? (l ? rest + l : '') : first + l)).join('\n');
+  const paragraph = () => lines(1 + r(3), () => r.pick(['', '', '  ']) + text());
+  const attr = () => r.pick(['{lang=ar}', '{.v}', '{.note}', '{lang=""}', '{.a}{#i}', '{lang=fr}']);
+  const row = () => r.pick([
+    () => `| ${text()} | ${text()} |`, () => `| ${text()} |`, () => `|${text()}|${text()}|${text()}|`,
+    () => `${text()} | ${text()}`, () => `| ${w()} \\| ${w()} | |`,
+  ])();
+  const table = () => r.pick(['', '', ' ']) + r.pick([
+    () => `| ${w()} | ${w()} |\n|---|:-:|`, () => `| ${w()} |\n| --- |`, () => `${w()} | ${w()}\n--|--`,
+  ])() + (r(6) ? '\n' + lines(1 + r(8), row) : '');
+  const gloss = () => `\`\`\`{.gloss}\n\\tx  ${w()} ${w()}\n\\ge ${w()} ${w()}\n\\ft ${w()}\n\`\`\``;
+  const list = (depth) => {
+    const kind = r.pick(['-', '-', '*', '+', '.', ')']);
+    const loose = r(3) === 0;
+    let n = r.pick([1, 1, 3, 99, 100000000]);
+    const items = Array.from({ length: 1 + r(depth ? 3 : 7) }, () => {
+      const marker = kind === '.' || kind === ')' ? n++ + kind : kind;
+      const space = r.pick([' ', ' ', ' ', '  ', '    ', '     ', '\t']);
+      const parts = [r.pick([paragraph, paragraph, paragraph, () => block(depth + 1), () => ''])()];
+      while (depth < 3 && r(3) === 0) parts.push(block(depth + 1));
+      const width = marker.length + (space === '\t' ? 4 - (marker.length % 4) : space.length > 4 ? 1 : space.length);
+      const pad = r.pick([width, width, width, width + 1, 4]);
+      const indent = pad === 4 && r(2) ? '\t' : ' '.repeat(pad);
+      return prefixed(marker + space, indent, parts.join(r.pick(['\n', '\n\n'])));
+    });
+    return items.join(loose ? '\n\n' : '\n');
+  };
+  const block = (depth = 0) => {
+    if (depth > 2) return paragraph();
+    return r.pick([
+      paragraph, paragraph, () => list(depth), () => list(depth), () => list(depth), table, table, attr,
+      () => r.pick([' ', '  ', '   ', '    ', '\t']) + paragraph(),
+      () => `${attr()}\n${block(depth + 1)}`, () => `${paragraph()}\n${attr()}`,
+      () => prefixed('> ', r.pick(['> ', '> ', '']), block(depth + 1)),
+      () => `::: ${r.pick(['{lang=ar}', 'note', '{.v}', '{lang=""}'])}\n${block(depth + 1)}\n\n${block(depth + 1)}${r.pick(['\n:::', '\n\n:::', ''])}`,
+      () => r.pick([':::', '::: note', ':::: {lang=fr}']),
+      () => r.pick(['[r]: /u', '[^n]: note', `[^m]: ${w()}\n\n    ${w()}`, '[r]:\n/u']),
+      gloss, () => `\`\`\`\n${w()}\n\n- ${w()}\n\`\`\``, () => `<!--\n\n- ${w()}\n-->`,
+      () => r.pick(['---', '***', '===', '- - -', '|---|', '--|--', '| - |', '-', '1.', `# ${w()}`, `- - ${w()}`]),
+    ])();
+  };
+  const front = r.pick(['---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n', '---\nvernacular: seh\n---\n', '', '']);
+  let body = '';
+  Array.from({ length: 2 + r(9) }, () => block()).forEach((b, i) => {
+    body += (i ? r.pick(['\n', '\n\n', '\n\n', '\n\n', '\n\n\n']) : '') + b;
+  });
+  const src = (r(8) === 0 ? '\uFEFF' : '') + front + body + r.pick(['\n', '\n', '']);
+  return { src: r(3) ? src : src.replace(/\n/g, '\r\n'), r };
+}
+
+test('findCuts: random documents read in pieces as the whole', () => {
+  let cuts = 0;
+  for (let seed = 1; seed <= SEEDS * 5; seed++) {
+    const { src, r } = nested(seed);
+    for (const fwmdOn of [true, false]) cuts += sameAtCuts(src, fwmdOn, r, `nested ${seed}`).length;
+  }
+  for (let seed = 1; seed <= SEEDS * 5; seed++) {
+    const { src, r } = scraps(seed);
+    cuts += sameAtCuts(src, true, r, `scraps ${seed}`).length;
+  }
+  for (let seed = 1; seed <= SEEDS; seed++) {
+    const { src, r } = document(seed);
+    cuts += sameAtCuts(src, true, r, `document ${seed}`).length;
+  }
+  assert.ok(cuts > SEEDS * 20, String(cuts));
+});
+
+// What the README tells a caller to do after an edit: `old` are the cuts of the text before, in which the lines
+// from `first` to `last` (in the old text) were changed, and `moved` characters and `lines` lines were added.
+function cutsAfter(src, context, old, { first, last, moved, lines }, reach) {
+  let k = old.findLastIndex((c, i) => !i || c.line <= first - 2);
+  const later = old.filter((c) => c.line >= last + 2)
+    .map((c) => ({ ...c, offset: c.offset + moved, line: c.line + lines }));
+  for (let n = reach; ;) {
+    const from = old[k];
+    const end = later[n]?.offset ?? src.length;
+    const found = findCuts(src.slice(from.offset, end), { ...from, context });
+    if (!found) {
+      k = old.findLastIndex((c, i) => i < k && !c.inside);
+      continue;
+    }
+    const same = new Map(later.map((c, i) => [JSON.stringify([c.offset, c.line, c.divs, c.inside]), i]));
+    for (let j = 0; j < found.length; j++) {
+      const c = found[j];
+      const i = same.get(JSON.stringify([c.offset, c.line, c.divs, c.inside]));
+      if (i !== undefined) return [...old.slice(0, k + 1), ...found.slice(0, j), ...later.slice(i)];
+    }
+    if (end === src.length) return [...old.slice(0, k + 1), ...found];
+    n = n * 2 + 1;
+  }
+}
+
+function edit(src, r) {
+  let from = r(src.length + 1);
+  if (r(2)) from = src.lastIndexOf('\n', from - 1) + 1; // at the start of a line
+  let to = Math.min(src.length, from + r.pick([0, 0, 0, 1, 1, 2, 5, 20, 60]));
+  while (src[from - 1] === '\r' && src[from] === '\n') from--;
+  while (src[to - 1] === '\r' && src[to] === '\n') to++;
+  const insert = r.pick([
+    '', '', 'x', ' ', '  ', '    ', '\n', '\n\n', '- ', '1. ', '> ', '|', '|---|\n', '--|--\n', '{lang=fr}\n',
+    '  {.v}\n', '\n{lang=de}\n\n', '```\n', ':::\n', '::: {lang=ar}\n', '<!--', '-->', '[r]: /u\n', '  - 乙\n', '\t', '`', '*',
+  ]);
+  const count = (s) => s.split(/\r\n|\n|\r/).length - 1;
+  const after = src.slice(0, from) + insert + src.slice(to);
+  const first = count(src.slice(0, from)) + 1;
+  return {
+    src: after,
+    change: { first, last: count(src.slice(0, to)) + 1, moved: after.length - src.length, lines: count(after) - count(src) },
+  };
+}
+
+test('findCuts: after a random edit, the cuts found again from near the edit are those of the whole', () => {
+  let kept = 0;
+  for (let seed = 1; seed <= SEEDS * 10; seed++) {
+    const { src, r } = seed % 3 ? nested(seed) : scraps(seed);
+    const fwmdOn = r(4) > 0;
+    const context = readContext(src, { fwmd: fwmdOn });
+    const old = fileCuts(src, context);
+    const next = edit(src, r);
+    const now = readContext(next.src, { fwmd: fwmdOn });
+    // a change of front matter is a change of every piece
+    if (JSON.stringify(now) !== JSON.stringify(context) || next.src.startsWith('\uFEFF') !== src.startsWith('\uFEFF')) continue;
+    const where = `seed ${seed} fwmd ${fwmdOn} ${JSON.stringify(src)} to ${JSON.stringify(next.src)}`;
+    const got = cutsAfter(next.src, context, old, next.change, r(3));
+    assert.deepStrictEqual(got, fileCuts(next.src, context), where);
+    kept += got.length;
+  }
+  assert.ok(kept > SEEDS * 20, String(kept));
+});
+
+// The largest stretch of `src` with no cut in it.
+function widest(src) {
+  const cuts = fileCuts(src, readContext(src, { fwmd: true }));
+  return Math.max(...cuts.map((c, i) => (cuts[i + 1]?.offset ?? src.length) - c.offset));
+}
+const long = (make) => {
+  let out = '';
+  for (let i = 0; out.length < 53000; i++) out += make(i);
+  return out;
+};
+const readsSame = (src) => {
+  const context = readContext(src, { fwmd: true });
+  const expected = readWhole(src, context);
+  const got = readAt(src, fileCuts(src, context), context, expected.definitions);
+  assert.ok(JSON.stringify(got.runs) === JSON.stringify(expected.runs), 'runs differ');
+  assert.ok(JSON.stringify(got.diagnostics) === JSON.stringify(expected.diagnostics), 'diagnostics differ');
+};
+
+test('findCuts: a long list has a place to cut at least every 12,000 characters', () => {
+  for (const make of [
+    (i) => `- word ${i} and more words\n`,
+    (i) => `${i + 1}. word ${i}\n\n${" ".repeat(String(i + 1).length + 2)}more\n\n`,
+    (i) => (i ? `  - word ${i}\n` : '- all of it\n'),
+  ]) {
+    for (const src of [long(make), `::: {lang=seh}\n${long(make)}:::\n`, `{lang=fr}\n${long(make)}`]) {
+      assert.ok(widest(src) <= 12000, String(widest(src)));
+      readsSame(src);
+    }
+  }
+});
+
+test('findCuts: long stretches of indented, marked and attribute-line paragraphs have places to cut', () => {
+  for (const make of [
+    (i) => `  word ${i} and more words\n\n`,
+    (i) => `   word ${i} [and]{lang=fr} more\n  words\n\n`,
+    (i) => `{lang=fr}\nword ${i} and more words\n\n`,
+    (i) => `word ${i} and more words\n{.note}\n\n`,
+    (i) => `${i} word\n\n{.note}\n\n  more words\n\n`,
+    (i) => `    code ${i}\n\nword ${i}\n\n`,
+  ]) {
+    for (const src of [long(make), `::: {lang=seh}\n${long(make)}:::\n`]) {
+      assert.ok(widest(src) <= 12000, `${widest(src)} ${make(0)}`);
+      readsSame(src);
+    }
+  }
+});
+
+test('findCuts: a long table has a place to cut at least every 12,000 characters', () => {
+  const rows = long((i) => `| word ${i} | [more]{lang=fr} |\n`);
+  for (const table of [`| a | b |\n|---|:-:|\n${rows}`, `a | b\n--|--\n${long((i) => `${i} | word\n`)}`]) {
+    for (const src of [table, `::: {lang=seh}\n${table}:::\n`, `{lang=ar}\n${table}`]) {
+      assert.ok(widest(src) <= 12000, String(widest(src)));
+      readsSame(src);
+    }
+  }
+});
+
+test('findCuts: what it does not offer, and when it answers null', () => {
+  const context = readContext('', { fwmd: true });
+  const lines = (src, at = {}) => findCuts(src, { context, offset: 0, ...at })?.map((c) => c.line);
+  assert.deepStrictEqual(lines('- a\n- b\n- c\n'), [2]); // not the last line: a line not yet seen can make it a table
+  assert.deepStrictEqual(lines('- a\n- b | c\n--|--\n- d\n- e\n'), [4]); // alone, line 2 would be a table's head
+  assert.deepStrictEqual(lines('- a\n\n+ b\n\nc\n\nd\n'), [5]); // line 3 is a list right after a list
+  assert.deepStrictEqual(lines('- a\n- b\n\n  {.v}\n- c\n- d\n'), []); // a `{...}` line in the list
+  assert.deepStrictEqual(lines('> - a\n> - b\n> - c\n'), []);
+  const inside = { list: [] };
+  assert.strictEqual(lines('- b\n- c\n\n  {.v}\n- d\n', { offset: 4, inside }), undefined);
+  assert.strictEqual(lines('b\n- c\n- d\n', { offset: 4, inside }), undefined);
+  assert.strictEqual(lines('# b\n- c\n- d\n', { offset: 4, inside: { table: 2 } }), undefined);
+});
+
+// The plugin matches a div's `:::` lines with its own reading of lists, which can see an item where markdown-it
+// has none. An indented line below such a marker must be read with it.
+test('findCuts: no cut where the lines above decide which div a later `:::` closes', () => {
+  for (const above of ['3)     \n\n', '-\n\n', '* a | b\n--|--\n\n', '* ::: a | b\n--|--\n\n', 'a\n2. b\n\n', '-\tb\n\n']) {
+    for (const src of [
+      `::: {lang=seh}\n${above}   ::: {lang=""}\n:::\nword\n`,
+      `::: {lang=seh}\n${above}   para\n\n   ::: {lang=""}\n:::\nword\n`,
+      `::: {lang=seh}\n${above}   - c\n   - d\n\n   ::: {lang=""}\n:::\nword\n`,
+      `::: {lang=seh}\n${above}   ::: {lang=""}\n\nmore\n\nmore\n:::\nword\n`,
+      `::: {lang=seh}\n${above}    ::: {lang=""}\n\nmore\n\n:::\nword\n\nword\n`,
+    ]) {
+      sameAtCuts(src, true, () => 1, above);
+    }
+  }
+});

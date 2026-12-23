@@ -117,6 +117,37 @@ Each piece given to `advanceDivs` or `readDefinitions` must likewise end where y
 
 It assumes that the line is outside any fenced code block, HTML block and front matter, and does not look for them: `advanceDivs` returns the fence that is open, and the caller knows the other two from its own reading. [fixtures/cut-points.json](https://github.com/johnml1135/Fieldworks-Markdown/blob/main/fixtures/cut-points.json) has cases for testing your use of it.
 
+**Cuts inside lists and tables.** The rules above say no all through a list, a table and a run of indented paragraphs. `findCuts(text, at)` parses the text and returns the places inside it where a piece may start, also there. `at` is the cut the text starts at (`{ context, offset: 0 }` for a whole file), and `text` runs to the end of the file or to any line end. Each cut is `{ offset, line, divs, inside? }`: pass it with the context to `readBlock` for the piece from that cut to the next one, and to `readDefinitions`. `inside` says which list items or which table the piece starts in. You need not keep every cut; one every few thousand characters is plenty. The first and last lines of `text` are never returned.
+
+It offers a list item, a table body row, and any block after a blank line, outside lists, quotes and footnotes. It offers nothing inside a paragraph, a quote, a footnote, a table that is in a list or quote, or a list that holds a `{...}` line. Inside a `:::` div it also holds back after a list marker that starts no list item or an empty one, where the plugin may match a later indented `:::` differently.
+
+After an edit, search again from just above it, until you meet one of your old cuts:
+
+1. Start from your last cut at least two lines above the change (or the start of the file).
+2. Call `findCuts` on the text from there to a little past the old cuts that follow the change, moved by the characters and lines the edit added.
+3. `null` means the starting cut no longer holds: start again from the last cut before it that has no `inside`.
+4. At the first cut returned that equals an old cut below the change (`offset`, `line`, `divs` and `inside`, compared with `JSON.stringify`), stop: your old cuts from there on still hold. If none does, take more text. Cuts returned past the last match count only when the text reached the end of the file.
+
+```js
+import { findCuts, readBlock } from 'markdown-it-fwmd/runs';
+
+const start = { offset: 0, line: 1, divs: [] };
+let cuts = [start, ...findCuts(src, { context, offset: 0 })];
+
+// Line `changed` of src was edited, and `added` characters were typed in it, giving `next`.
+const from = cuts.findLast((c) => c === cuts[0] || c.line <= changed - 2);
+const old = cuts.filter((c) => c.line >= changed + 2).map((c) => ({ ...c, offset: c.offset + added }));
+const text = next.slice(from.offset, old[2]?.offset);
+const found = findCuts(text, { ...from, context }); // null: go further back (step 3)
+const key = (c) => JSON.stringify([c.offset, c.line, c.divs, c.inside]);
+const i = old.length ? found.findIndex((c) => key(c) === key(old[0])) : -1; // -1 before the end: take more text
+const kept = i < 0 ? [] : old;
+cuts = [...cuts.slice(0, cuts.indexOf(from) + 1), ...found.slice(0, i < 0 ? found.length : i), ...kept];
+
+// Read again from `from` to the old cut that still holds.
+const { runs } = readBlock(next.slice(from.offset, kept[0]?.offset), { ...from, context, definitions });
+```
+
 **Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure, between paragraphs, list items and table cells, and between the passes over the whole piece, and returns what `readBlock` returns.
 
 **Expected results.** Each case in [fixtures/](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/fixtures) has an `expected-runs.json`: the `runs` of `readBlock` for the whole of `input.md` at offset 0, with `fwmd: true`. It is plain JSON with UTF-16 offsets, for testing another reader. `node scripts/bless-runs.mjs` rewrites them.
