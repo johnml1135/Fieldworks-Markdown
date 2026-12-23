@@ -321,6 +321,9 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
   let others = 0; // block quotes, footnotes and list items open
   let seen = 0;
   let itemLineSeen = -1;
+  let pending = false; // a `{...}` line waits for its block
+  let previous = ''; // the type of the token before, inline ones aside
+  let started = -1; // the line of the last block: a table's head and row start where it does
   // The outermost list open. Its cuts count only when it ends with no `{...}` line in it: only there does the
   // list being tight or loose, which later lines decide, change the reading.
   let list: {
@@ -336,6 +339,8 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
 
   for (const t of tokens) {
     if (t.type === 'inline') continue;
+    const before = previous;
+    previous = t.type;
     if (t.nesting === -1) {
       if (t.type === 'div_close') divs.pop();
       else if (t.type === 'list_item_close') {
@@ -350,9 +355,18 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
       continue;
     }
     const n = t.map ? t.map[0] : -1;
+    // A block after a blank line, under divs only: a paragraph, whatever starts it. Not a list right after a
+    // list, which an edit can join to it.
+    if (!others && !list && !pending && n > first && n > started && /^[ \t]*$/.test(text[n - 1]) &&
+      !(/_list_open$/.test(t.type) && /_list_close$/.test(before))) cut(found, n);
+    started = Math.max(started, n);
     if (t.type === 'fwmd_attr_line') {
+      pending = true;
       if (list) list.marked = true;
-    } else if (t.type === 'div_open') {
+      continue;
+    }
+    if (t.type !== 'fwmd_refdef' && t.type !== 'fwmd_note_open') pending = false; // as applyAttrLines() has it
+    if (t.type === 'div_open') {
       const meta = t.meta as DivMeta;
       let lang: string | undefined;
       if (seen < open.length) lang = open[seen].lang;

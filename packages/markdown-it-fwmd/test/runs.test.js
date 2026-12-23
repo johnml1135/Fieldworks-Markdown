@@ -921,3 +921,19 @@ test('findCuts: a long list has a place to cut at least every 12,000 characters'
     }
   }
 });
+
+test('findCuts: long stretches of indented, marked and attribute-line paragraphs have places to cut', () => {
+  for (const make of [
+    (i) => `  word ${i} and more words\n\n`,
+    (i) => `   word ${i} [and]{lang=fr} more\n  words\n\n`,
+    (i) => `{lang=fr}\nword ${i} and more words\n\n`,
+    (i) => `word ${i} and more words\n{.note}\n\n`,
+    (i) => `${i} word\n\n{.note}\n\n  more words\n\n`,
+    (i) => `    code ${i}\n\nword ${i}\n\n`,
+  ]) {
+    for (const src of [long(make), `::: {lang=seh}\n${long(make)}:::\n`]) {
+      assert.ok(widest(src) <= 12000, `${widest(src)} ${make(0)}`);
+      readsSame(src);
+    }
+  }
+});
