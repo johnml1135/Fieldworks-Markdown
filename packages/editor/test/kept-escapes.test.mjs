@@ -93,7 +93,8 @@ test('text with an escaped ^ or ~ made code is one code span, without the backsl
 });
 
 test('an escaped brace before blocks opens, and reads the same once its line is edited', () => {
-  for (const source of ['a \\{.v}{.v} end\n', 'a \\{lang=ta}{lang=ta} end\n']) {
+  // The reader looped where the blocks end the text; ` end` is the plain case beside it.
+  for (const source of ['a \\{.v}{.v}', 'a \\{lang=ta}{lang=ta}'].flatMap((t) => [`${t}\n`, `${t} end\n`])) {
     const prev = parse(source);
     assert.equal(serializeFwmd(prev.doc, prev).text, source);
     const { markdown } = typed(source);
