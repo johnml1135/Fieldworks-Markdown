@@ -55,7 +55,9 @@ import {
 import { pickElementAttrs } from './attrs.js';
 import { fwmdParser, parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal } from './reveal.js';
+import { edgeBreaksPlugin } from './plugins/edge-breaks.js';
 import { headingsOnOneLine, keepLines } from './plugins/keep-lines.js';
+import { separateLists } from './plugins/separate-lists.js';
 import { attrSpacePlugin } from './plugins/attr-space.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
 import {
@@ -380,6 +382,8 @@ export function createFwmdEditorState(
     tableEditing(),
     noteJoinsPlugin(),
     headingsOnOneLine(),
+    separateLists(),
+    edgeBreaksPlugin(),
     keepAttrsPlugin(),
     cellsHoldText(),
     wsDecorationsPlugin({
