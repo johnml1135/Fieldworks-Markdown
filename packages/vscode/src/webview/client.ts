@@ -3,6 +3,7 @@ import {
   CUSTOM_BLOCK_HTML_POLICY,
   createFwmdEditor,
   isMacPlatform,
+  isShortcut,
   renderSanitizedHtml,
   type CustomBlockContext,
   type CustomBlockInstance,
@@ -554,14 +555,20 @@ export function mountWebviewClient(
   // Escape, Enter, Tab and the F keys alone go on. `defaultPrevented` says used, except where the editor marks
   // the key `fwmdUnused`. Two more stop: undo and redo, which belong to the editor's history, and Ctrl+Shift+V,
   // which is left to the browser to paste as plain text. macOS has no such paste of its own.
+  // A shortcut of the editor that nothing used in a text field, or in a code block, does nothing at all.
   const onKey = (e: KeyboardEvent & { fwmdUnused?: boolean }) => {
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
     const history = mod && (/^[yz]$/i.test(e.key) || e.keyCode === 89 || e.keyCode === 90);
     const plainPaste = mod && e.shiftKey && !isMacPlatform() && (e.key.toLowerCase() === 'v' || e.keyCode === 86);
     const used = e.defaultPrevented && !e.fwmdUnused && (e.ctrlKey || e.metaKey || e.altKey);
-    if (used || history || plainPaste) e.stopPropagation();
     const target = e.target as HTMLElement;
-    if (!history || e.defaultPrevented || target.isContentEditable || target.matches('input, textarea')) return;
+    const field = target.isContentEditable || target.matches('input, textarea');
+    // In the main text only a key marked unused: Ctrl+] outside a list is still VS Code's.
+    const unused = e.fwmdUnused || (!e.defaultPrevented && !target.matches('.fwmd-pm'));
+    const idle = field && unused && !history && isShortcut(e);
+    if (idle) e.preventDefault();
+    if (used || history || plainPaste || idle) e.stopPropagation();
+    if (!history || e.defaultPrevented || field) return;
     // Pressed on a button or on the page: give the key to the editor.
     editor?.focus();
     const focused = doc.activeElement as HTMLElement | null;

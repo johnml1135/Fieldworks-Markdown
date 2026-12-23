@@ -1434,7 +1434,7 @@ const KEYS_DOC = [
   '',
 ].join('\n');
 
-test('a key the editor used stops before the window, in the text, a caption, a gloss cell and the metadata', { skip: skipReason }, async () => {
+test('a shortcut of the editor stops before the window, in the text, a caption, a gloss cell, the metadata and the link box', { skip: skipReason }, async () => {
   const file = join(tmpDir, 'keys.html');
   writeFileSync(file, buildHarnessHtml({ text: KEYS_DOC }));
   const { page, close } = await openPage(browserWsUrl, pathToFileURL(file).href, 1120, 820);
@@ -1467,9 +1467,17 @@ test('a key the editor used stops before the window, in the text, a caption, a g
   const stopped = async (keys, where) => assert.deepEqual(await chord(...keys), [], `${where}: ${keys[0]} must stop`);
   const passed = async (keys, where) =>
     assert.equal((await chord(...keys)).length, 1, `${where}: ${keys[0]} must reach the window`);
+  /** A shortcut the field has no use for: it goes no further than the document, and types nothing. */
+  const swallowed = async (keys, where) => {
+    await page.eval('window.__prevented = null;');
+    await stopped(keys, where);
+    assert.equal(await page.eval('return window.__prevented;'), true, `${where}: ${keys[0]} must be prevented`);
+  };
   try {
     await page.send('Page.bringToFront');
     await page.eval(`window.addEventListener('keydown', (e) => window.__keys.push({ key: e.key }));`);
+    // Added after the webview's own listener on the document, so it sees what that one did.
+    await page.eval(`document.addEventListener('keydown', (e) => { window.__prevented = e.defaultPrevented; });`);
 
     await focus(`document.querySelector('.fwmd-pm > p')`);
     await page.eval(`getSelection().selectAllChildren(document.querySelector('.fwmd-pm > p')); await new Promise((r) => setTimeout(r, 50));`);
@@ -1486,27 +1494,46 @@ test('a key the editor used stops before the window, in the text, a caption, a g
       getSelection().collapse(code.firstChild, 2);
       await new Promise((r) => setTimeout(r, 50));
     `);
-    // No bold in a code block; Ctrl+Enter leaves it, so there the editor has used the key.
-    await passed(B, 'code block');
+    // No bold in a code block, so Ctrl+B does nothing there. Ctrl+Enter leaves the block.
+    await swallowed(B, 'code block');
     await stopped(ENTER(CTRL), 'code block');
 
     await focus(`document.querySelector('.fwmd-caption')`);
     for (const keys of [B, CTRL_ALT_V, CTRL_SHIFT_V, Z]) await stopped(keys, 'caption');
     await passed(J, 'caption');
 
-    for (const [where, selector] of [['gloss cell', '[data-fwmd-cell="ge"]'], ['metadata', null]]) {
-      if (selector) await focus(`document.querySelector('${selector}')`);
-      else {
+    const openers = {
+      'gloss cell': () => focus(`document.querySelector('[data-fwmd-cell="ge"]')`),
+      metadata: async () => {
         await page.eval(`document.querySelector('.fwmd-tb-meta').click(); await new Promise((r) => setTimeout(r, 50));`);
         await page.eval(`
           document.querySelector('.fwmd-toolbar-meta-drawer').querySelector('input, textarea').focus();
           await new Promise((r) => setTimeout(r, 50));
         `);
-      }
-      // Undo and plain paste are used there; a key the field does not use is the host's.
+      },
+      'link box': async () => {
+        await page.eval(`document.querySelector('.fwmd-pm').focus(); await new Promise((r) => setTimeout(r, 50));`);
+        await focus(`document.querySelector('.fwmd-pm > p')`);
+        await chord('k', 'KeyK', 75, 2);
+        assert.equal(await page.eval(`return document.activeElement.className;`), 'fwmd-link-input');
+      },
+    };
+    const inField = `const el = document.activeElement; return el.value ?? el.textContent;`;
+    for (const [where, open] of Object.entries(openers)) {
+      await open();
+      const before = await page.eval(inField);
+      // The editor's own shortcuts, also on a Cyrillic layout.
+      const CYRILLIC_B = ['и', 'KeyB', 66, 2];
+      for (const keys of [B, CYRILLIC_B, CTRL_ALT_V, ['i', 'KeyI', 73, 2], ['k', 'KeyK', 75, 2]]) await swallowed(keys, where);
+      assert.equal(await page.eval(inField), before, `${where}: nothing is typed`);
+      // Undo and plain paste are used there.
       for (const keys of [Z, CTRL_SHIFT_V]) await stopped(keys, where);
-      for (const keys of [B, CTRL_ALT_V, J]) await passed(keys, where);
+      // Every other key is the host's. Cut, paste and select all come last, since they act on the field.
+      const others = ['s', 'p', 'f', 'j', 'c', 'x', 'v', 'a'].map((k) => [k, `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0), 2]);
+      for (const keys of [['P', 'KeyP', 80, 10], ['F1', 'F1', 112, 0], ...others]) await passed(keys, where);
     }
+    await chord(...ESCAPE(0));
+    assert.equal(await page.eval(`return document.querySelector('.fwmd-link-input');`), null, 'Escape closes the link box');
   } finally {
     await close();
   }

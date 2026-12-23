@@ -101,6 +101,7 @@ export {
   createMenuSearchController,
   type MenuSearchController,
 } from './plugins/menu-search.js';
+export { isShortcut } from './actions.js';
 export {
   formatShortcut,
   isMacPlatform,

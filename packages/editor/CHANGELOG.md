@@ -10,6 +10,7 @@ All notable changes to this package. It is versioned with the repository release
 - A pasted language mark is kept only when it is one of your document's writing systems.
 - **Vernacular is now Ctrl+Alt+V** (⌘+Alt+V on macOS). Ctrl+Shift+V was its key and is now left to the browser, which pastes without formatting on Windows and Linux.
 - Google Docs keys: Ctrl+Alt+A analysis (Ctrl+Shift+A still works), Ctrl+K link, Ctrl+Shift+7 numbered list, Ctrl+] and Ctrl+[ indent and outdent a list item, Ctrl+Alt+5 and 6 headings, Ctrl+\ clear formatting, Alt+Shift+5 strikethrough (not on macOS).
+- `isShortcut(event)` says whether a key is one of the editor's shortcuts, for a host that keeps them from its own bindings. (#170)
 - Ctrl+Alt shortcuts work on keyboard layouts that are not Latin, such as Cyrillic and Greek. A character typed with AltGr is not taken as a shortcut.
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
 - The text sits in a centred page column about 750 px wide, with more room around headings. A wide table scrolls by itself instead of widening the whole page. A host can set `--fwmd-page-width` to change the width.

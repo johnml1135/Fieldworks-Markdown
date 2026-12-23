@@ -11,6 +11,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - **Vernacular is now Ctrl+Alt+V** (⌘+Alt+V on macOS). **Ctrl+Shift+V** now pastes without formatting on Windows and Linux; on macOS it is not available yet.
 - More Google Docs keys in the Rich Text Editor: Ctrl+Alt+A analysis (Ctrl+Shift+A still works), Ctrl+K link, Ctrl+Shift+7 numbered list, Ctrl+] and Ctrl+[ indent and outdent, Ctrl+Alt+0 to 6 paragraph and headings, Ctrl+\ clear formatting, Alt+Shift+5 strikethrough (not on macOS).
 - A key the editor uses is no longer also used by VS Code: **Ctrl+B** bolds without opening or closing the side bar.
+- In a gloss cell, the metadata box, the link box and a code block, a formatting key that does nothing there no longer reaches VS Code: **Ctrl+B** no longer opens or closes the side bar. (#170)
 - Ctrl+Alt shortcuts work on keyboard layouts that are not Latin.
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
 - **Ctrl+F** finds text in the Rich Text Editor.
