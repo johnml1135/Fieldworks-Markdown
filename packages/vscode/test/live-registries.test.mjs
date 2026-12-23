@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import * as fwmdEditor from '@fwmd/editor';
+import { computeMinimalChanges } from '@fwmd/editor/text-change';
 import { buildSync } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import { loadTs, pkgDir } from './_load.mjs';
@@ -16,7 +17,7 @@ const {
   pickLiveViewType,
   isDiagnosticRevealSelection,
 } = loadTs('src/live-registries.ts');
-const { LiveSessionSync, computeMinimalTextChange } = loadTs('src/live-session-sync.ts');
+const { LiveSessionSync } = loadTs('src/live-session-sync.ts');
 const { hasMatchingCodeBlockFence } = loadTs('src/webview/custom-block-match.ts');
 
 function loadWebviewClient() {
@@ -166,16 +167,16 @@ test('isDiagnosticRevealSelection checks exact non-empty range matches', () => {
   );
 });
 
-test('computeMinimalTextChange handles identical strings, middle edits, and surrogate pairs', () => {
-  assert.equal(computeMinimalTextChange('hello', 'hello'), null);
+test('computeMinimalChanges handles identical strings, middle edits, and surrogate pairs', () => {
+  assert.deepEqual(computeMinimalChanges('hello', 'hello'), []);
 
-  const edit = computeMinimalTextChange('abc def ghi', 'abc XYZ ghi');
+  const [edit] = computeMinimalChanges('abc def ghi', 'abc XYZ ghi');
   assert.deepEqual(edit, { from: 4, to: 7, insert: 'XYZ' });
 
   // Surrogate pair boundary: changing from 'a😀b' to 'a😁b' must replace whole surrogate pair
   const before = 'a😀b';
   const after = 'a😁b';
-  const emojiEdit = computeMinimalTextChange(before, after);
+  const [emojiEdit] = computeMinimalChanges(before, after);
   assert.ok(emojiEdit);
   const reconstructed = before.slice(0, emojiEdit.from) + emojiEdit.insert + before.slice(emojiEdit.to);
   assert.equal(reconstructed, after);
@@ -199,7 +200,7 @@ test('LiveSessionSync fast-path single step vs multi-step coalescing', () => {
   assert.equal(fastSettlement.continueLoop, true);
   assert.equal(sync.hasPendingChanges, false);
 
-  // Multiple queued steps coalesce via computeMinimalTextChange
+  // Multiple queued steps coalesce via computeMinimalChanges
   sync.onWebviewChange('Hello World!', [{ from: 11, to: 11, insert: '!' }], 2);
   sync.onWebviewChange('Hello World!!', [{ from: 12, to: 12, insert: '!' }], 3);
   const coalescedPlan = sync.beginApply('Hello World');
@@ -452,7 +453,7 @@ test('LiveSessionSync dispose(), beginApply/finishApply edge branches, and parse
     cancelDebounce: false,
   });
 
-  // Single step with empty changes and mismatched prevText falls back to computeMinimalTextChange
+  // Single step with empty changes and mismatched prevText falls back to computeMinimalChanges
   sync.onWebviewChange('host-changed!', [], 2);
   const diffPlan = sync.beginApply('host-changed');
   assert.equal(diffPlan.kind, 'apply');

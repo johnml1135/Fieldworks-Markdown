@@ -1,9 +1,9 @@
 import {
+  matchWritingSystem,
   resolveWs,
   wsEntries,
   type KeyboardRef,
   type Meta,
-  type WsProps,
 } from 'markdown-it-fwmd/ws';
 import type { ActiveSpanInfo, WritingSystemOverride } from './host.js';
 
@@ -61,7 +61,8 @@ export interface WsResolver {
 
 /**
  * Builds a reusable resolver implementing:
- * front matter `writing-systems` > host `writingSystems` > `markdown-it-fwmd/ws` defaults (per property).
+ * front matter `writing-systems` > host `writingSystems` > `markdown-it-fwmd/ws` defaults (per property), each
+ * source matched by `matchWritingSystem`.
  */
 export function createWsResolver(
   meta?: Meta | null,
@@ -76,18 +77,10 @@ export function createWsResolver(
     const cached = cache.get(tag);
     if (cached) return cached;
 
-    const lower = tag.toLowerCase();
-    const fm: WsProps = fmMap[lower] || {};
-    const host: WritingSystemOverride = hostMap[lower] || {};
-    const merged: Record<string, WsProps> = {
-      [lower]: {
-        name: fm.name ?? host.name,
-        font: fm.font ?? host.font,
-        direction: fm.direction ?? host.direction,
-        keyboard: fm.keyboard ?? host.keyboard,
-      },
-    };
-    const base = resolveWs(merged, tag);
+    const base = resolveWs(fmMap, tag, hostMap);
+    // The scale goes with the font, so it applies across a region too.
+    const id = matchWritingSystem(tag, Object.keys(hostMap)).id;
+    const host: WritingSystemOverride = id === undefined ? {} : hostMap[id];
     const scale =
       typeof host.fontSizeScale === 'number' &&
       Number.isFinite(host.fontSizeScale) &&

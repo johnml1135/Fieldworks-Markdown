@@ -4,49 +4,48 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
-- Diagnostics, hovers and jumps point at the right text after a span inside a link (#135).
-- In the Rich view, a spelling mark or hover no longer covers a whole HTML block or the front matter; FWMD's own errors still mark them (#61).
-- `@fwmd/editor/vscode-api` holds the types of the VS Code extension's API (`FwmdApi` and what it takes and returns), for other extensions; `@types/vscode` is an optional peer dependency (#48).
-- Removing or emptying a heading or paragraph between two lists keeps them two lists, with an empty comment `<!-- -->` between; typing in the emptied paragraph takes the comment away again, and removing the comment joins the lists (#67).
-- A line break at the start or end of a paragraph, which the file cannot hold, is no longer shown once the caret leaves the paragraph (#67).
-- Switching to **Source** and back keeps CRLF line endings, and sends no change when nothing was typed (#136).
+- Text tagged `ta-Taml` or `ta-IN` uses the settings given for `ta`, from front matter or from another extension; across a region the name is not used (#59).
+- Without `DOMParser`, `sanitizeHtmlToFragment` and `renderSanitizedHtml` show the HTML as text; the second HTML parser is gone.
+- `@fwmd/editor/text-change` exports `computeMinimalChanges`, the smallest surrogate-safe change from one text to another.
+
+## 0.4.0 - 2026-12-23
+
+**Changes to how files are read**
+
+- A `{lang=fr}` line now marks the block below it, as Pandoc reads it. A line under a list or table no longer marks it, and attributes at the end of a paragraph, list item or cell no longer mark it: write `[text]{lang=fr}`. Those show as a small dimmed piece, saved as written (#73).
+
+**New**
+
+- Footnotes: **Insert footnote** in the `/` menu or Menus; footnotes are kept and edited as written (#119).
+- `@fwmd/editor/vscode-api` holds the types of the VS Code extension's API; `@types/vscode` is an optional peer dependency (#48).
+- Quoted attribute values are read and written (#52).
+
+**Languages and attributes**
+
+- Dragging, copying and `**`, `*` or `~~` around a word now usually keep its language (#79).
 - A language you set, change or remove on a word shows at once (#78).
-- You can drop dragged text on the line above the selection; the selection menu no longer takes the drop.
-- A block with a language, all of its text dragged or pasted into other text, keeps the language on that text only (#79).
-- You can write a new footnote in the Rich Text Editor: choose **Insert footnote** in the `/` menu or Menus, and type the note. It gets the next free number. Typing `[^a]` gives a reference when `[^a]:` is defined, and a line that starts with `[^a]:` and a space becomes a definition (#119).
-- A range revealed across two gloss cells is reported as asked; before, the whole block was (#64).
-- `revealRange` scrolls only when the word itself is not on screen below the toolbar, and reaches it in a tall block inside a scrolling box of the host page. With `focus: false`, Source text that cannot be read no longer takes the focus (#80).
-- **Quick Fix** in a hover keeps the hover until the menu opens. When the fixes cannot be loaded, the menu says so (`getCodeActions` rejecting); before, nothing showed (#83).
-- Diagnostics, hovers and jumps point at the right text after a span inside struck or emphasised link text (#98).
-- A span whose text is also the label of a link definition is written as it is (`[d]{lang=fr}`), which the reader takes for a span; a `^` that opens a span's text is written `\^` (#89).
-- Text dragged out of a div, list or heading with a language, or copied out of one, keeps its language; a drag within it no longer nests a second div. Text dropped from another window is read where it lands, not where the caret is (#79).
-- Typing `**`, `*` or `~~` around a word that has a language keeps the language, and bold across the edge of a span with an id no longer writes the id twice (#79).
-- A space or tab typed at the start of a list item or paragraph is not written to the file, where it could end a list's nesting or turn the line into code (#67).
-- Copying as plain text keeps glosses, raw HTML, front matter, horizontal rules and line breaks (#130).
-- **Current** mode: when the Markdown box leaves a code block, gloss, comment or HTML tag open, or closes one, the page now shows the file as it will open again. One Undo restores it. Before, the blocks below looked unchanged although the file had taken them into the open block (#126).
-- An attribute value is written in double quotes unless it holds only ASCII letters, digits and `- _ . : # /` (R-L0-1, #52).
-- Typing ```` ```gloss ```` in the Rich editor makes a gloss at once, not only when the file is opened again.
-- In **Current** mode a click on any block opens that block's Markdown box with the caret at the clicked place; in a gloss cell or a picture caption too. Before, what you typed next could change another block. Down on the last line of the box goes to the next block's box, and Up on the first line to the previous one. A drag over several blocks still selects them (#123).
-- A ```` ```gloss ```` block is shown and edited as a gloss, and saved as written (#104).
-- Editing no longer makes the file say something else than the view shows. A `- `, `# `, `1. ` or `> ` that Shift+Enter leaves at the start of a line stays text; a blank line kept at the start of indented code, and code that would become part of a list or footnote above it, are written as a fenced block; and emptying a sub-item no longer makes the paragraph above it a heading (#98).
-- A table cell is one line: Shift+Enter does nothing there, a pasted line break is a space, and a horizontal rule goes below the table.
-- A selection from a paragraph into a footnote definition, or out of one, no longer joins the two when it is deleted or typed over.
-- **Current** mode opens with the caret in the source box, at the matching place. Before, typing there could replace a whole gloss, picture, raw HTML or `{...}` line (#117). Text typed before a leading `-` or `=` in a gloss cell goes after it, and after Undo in an emptied cell the caret is at the end.
-- Shift+Enter in a heading now does what Enter does. A heading is one line in the file, so the line break it used to show was saved as a space.
-- A `:::` line typed in a code block inside a div no longer closes the div early. The div is written with a longer fence.
-- Footnotes are kept as written. A reference such as `[^a]` and a definition `[^a]: ...` are no longer read as links or plain text, so editing around them cannot escape or rewrite them. The rich view shows a definition as its source, in one block, and it is edited as such: Enter starts an indented line, and Enter on an empty last line leaves the note. A `[^...]` with no definition stays ordinary text. A copy holds a reference, inline raw HTML, a lone `{...}` and a picture in its plain text too.
-- In a gloss cell, the caret stays put when the window loses and regains the focus, and after the same letter when the grid is redrawn around a divided morpheme. Text typed after a `-` or `=` the cell already shows goes before it. A cell left empty gets back what it held (#112).
-- A gloss or morpheme picker is told the sense already recorded (`currentGuid`) and the language of the example (`exampleLang`). `host.pickerKinds` and `setPickerKinds` hide the ▾ button for kinds with no picker. A pick for a morpheme that changed while the list was open is not written (`host.onPickNotApplied`) (#113).
-- A gloss, morpheme or category that is picked, typed or pasted into an example no longer loses its spaces or breaks the example. Its words are joined with a period, as in the Leipzig rules: `some people` is written `some.people`, `mother-in-law` is `mother.in.law` and `a=b` is `a.b`. In the word line only spaces are joined. A `-` or `=` typed inside a morpheme cell divides the morpheme, and the example stays valid while you type: the new morphemes get `?` as gloss and category, and their columns appear when you leave the cell. An edit that could not be read back is refused with a message (#112).
-- Links and pictures with a FieldWorks (`silfw:`) address survive a copy into another editor window (#111).
-- A gloss block, raw HTML or a rule pasted into a table cell no longer disappears. A cell holds text, so whatever block is pasted, dropped or inserted there becomes its text, in the language it had (#110).
-- Copy and paste no longer lose the text of a gloss block, raw HTML or front matter, the fence and first line of a code block, or a link or picture with a FieldWorks (`silfw:`) address. A web page that imitates the editor's HTML brings in only the text it shows. Copying raw HTML or front matter into another window gives a code block, so nothing is lost and nothing becomes markup.
-- A `{...}` line now follows the block it marks. Deleting the block deletes the line; moving it takes the line along; a copy gets the line without the id. Where splitting, lifting or joining takes text out of the block, the text keeps the line's language and classes, on a line of its own or as `[text]{lang=fr}`. A block edited in place, such as a gloss or in Current mode, keeps its line. A paragraph emptied where it stands, at once or a letter at a time, drops the line, and what is typed there next is written `[text]{lang=fr}`. Paragraphs made into a list, or pasted into a table cell, keep their attributes on their text. Before, the line stayed and could give the next block its language and id (#97).
-- A `{lang=fr}` line now marks the block below it, as Pandoc reads it: the block shows the language, font and direction, and loses them when the line is deleted. The line stays dimmed and is saved as written. What changes for existing files: a line under a list or table no longer marks it, and attributes at the end of a paragraph, list item or cell no longer mark it. Write `[text]{lang=fr}` (#73).
-- A `{...}` at the end of a paragraph, item or cell shows as a small dimmed piece, saved as written. Typing at the end goes before it, Backspace selects it before deleting it, and it goes when the whole text goes (#73).
-- A pasted copy of a `{...}` that only held an id is left out, not pasted as `{}`. Removing a `{lang=fr}` line above an indented fence keeps the code as it was. Enter over selected text keeps the `{...}` with the text before it, a paragraph made a code block keeps its `{...}` on a line above, and typing with an input method at the end of a text with a `{...}` goes before it.
-- The editor no longer shows a language on a block when a link or footnote definition takes the attributes of the line above it (#73).
-- When the editor writes attributes for a list, table or horizontal rule, such as on a pasted one, it writes a line above it (#73).
+- A `{...}` line follows its block when you move, copy, split or delete it (#97).
+
+**Editing and pasting**
+
+- Editing no longer makes the file say something else than the view shows: lists, headings, code blocks, table cells, footnotes and divs (#67, #98).
+- Copying and pasting keep glosses, raw HTML, front matter, code blocks and FieldWorks (`silfw:`) links, also into table cells (#110, #111, #130).
+- A picked or typed gloss keeps its words apart with a period, and `-` or `=` typed in a morpheme cell divides it (#112).
+- Gloss cells keep the caret and typed text when the window loses and regains the focus (#112, #117).
+- A ```` ```gloss ```` block is shown, edited and saved as a gloss (#104).
+- Diagnostics, hovers, quick fixes, underlines and reveals stay on the right words, and a file just opened takes typing (#64, #80, #83, #87, #90, #93, #135).
+- Spelling marks no longer cover a whole HTML block or the front matter (#61).
+- Switching to **Source** and back keeps CRLF line endings (#136).
+- **Current** mode opens at the matching place, a click opens the clicked block, and it shows the file as it will open again (#117, #123, #126).
+
+**For hosts**
+
+- A gloss or morpheme picker is told the recorded sense (`currentGuid`) and `exampleLang`. `host.pickerKinds` and `setPickerKinds` hide the button for kinds with no picker; `host.onPickNotApplied` reports a late pick that was not written (#113).
+
+**Known to be open, and coming**
+
+- Some edits still lose a language, for example text joined to a code block (#79).
+- **Current** mode and the built-in **Source** box will be removed in the next version. A host then supplies its own text editor for Source (`host.onRequestNativeSource`).
 
 ## 0.3.0 - 2026-12-22
 

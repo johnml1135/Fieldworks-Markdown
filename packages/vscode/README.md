@@ -62,7 +62,7 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 
 Activate `johnml1135.fwmd` via `vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')?.activate()` to plug into `FwmdApi` (`apiVersion: 1`):
 
-The types are in [`@fwmd/editor`](https://www.npmjs.com/package/@fwmd/editor), from the release after 0.3.0, as a types-only entry that needs `@types/vscode`:
+The types are in [`@fwmd/editor`](https://www.npmjs.com/package/@fwmd/editor), from 0.4.0, as a types-only entry that needs `@types/vscode`:
 
 ```ts
 import type { FwmdApi } from '@fwmd/editor/vscode-api';
@@ -131,7 +131,7 @@ A change to any of these needs a changelog entry and a message to vern. A new me
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.3.0.vsix
+code --install-extension fwmd-0.4.0.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -140,5 +140,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.3.0.vsix
+code --install-extension packages/vscode/fwmd-0.4.0.vsix
 ```

@@ -1,5 +1,6 @@
 import MarkdownIt from 'markdown-it';
 import fwmd, { type Ctx } from 'markdown-it-fwmd';
+import { wsEntries } from 'markdown-it-fwmd/ws';
 import { hasFwmdMarker, stripBom } from './marker.js';
 import type { WritingSystemMap } from './ws-registry.js';
 
@@ -30,16 +31,7 @@ function createFwmdParser(getWsOverrides: WsOverrideLookup, options: MarkdownIt.
     if (!env.fwmd) return;
     const overrides = getWsOverrides(extractDocUri(state.env));
     if (!overrides) return;
-    for (const [tag, props] of Object.entries(overrides)) {
-      const key = tag.toLowerCase();
-      const fm = env.fwmd.ws[key] ?? {};
-      env.fwmd.ws[key] = {
-        name: fm.name ?? props.name,
-        font: fm.font ?? props.font,
-        direction: fm.direction ?? props.direction,
-        keyboard: fm.keyboard ?? props.keyboard,
-      };
-    }
+    env.fwmd.hostWs = wsEntries({ 'writing-systems': overrides });
   });
 
   // Shift token source line maps back by the stripped front matter line count so

@@ -170,6 +170,22 @@ l1-v-a-defaults:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l1-ws-implied-script:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l1-check-ws-region:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+l1-check-ws-no-match:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
 l2-check-duplicate-id:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass

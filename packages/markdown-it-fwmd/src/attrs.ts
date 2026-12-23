@@ -37,7 +37,7 @@ function addAttrs(t: Token, pairs: AttrPair[]): void {
 
 // ---- a line of attributes -----------------------------------------------------------------
 
-const lineText = (state: StateBlock, line: number): string =>
+export const lineText = (state: StateBlock, line: number): string =>
   state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
 
 /**

@@ -10,7 +10,7 @@ type Token = ReturnType<MarkdownIt['parse']>[number];
 import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
 import { WsProps, resolveWs, wsEntries } from './ws.js';
 import { attrBlocks, blockAt } from './locate.js';
-import { applyAttrLines, attrSyntax } from './attrs.js';
+import { applyAttrLines, attrSyntax, lineText } from './attrs.js';
 import { NoteRef, noteSection, noteSyntax, takeNotes } from './notes.js';
 
 export interface Ctx {
@@ -19,10 +19,11 @@ export interface Ctx {
   version?: string;
   offset: number; // front matter lines before the body
   ws: { [lowerTag: string]: WsProps };
+  hostWs?: { [lowerTag: string]: WsProps }; // entries a host adds, below front matter
 }
 
 function resolveDirFont(ctx: Ctx, tag: string): { dir?: string; font?: string } {
-  const r = resolveWs(ctx.ws, tag);
+  const r = resolveWs(ctx.ws, tag, ctx.hostWs);
   return { dir: r.direction, font: r.font };
 }
 
@@ -98,10 +99,6 @@ function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ex
 
 const OPEN = /^(:{3,})\s*(?:\{(.*)\}|([^\s{}:][^\s{}]*))\s*$/;
 const CLOSE = /^:{3,}\s*$/;
-
-function lineText(state: StateBlock, line: number): string {
-  return state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]);
-}
 
 /** `token.meta` of a `div_open`: the length of its fence, and whether its own closing line was found. */
 export interface DivMeta { fence: number; closed: boolean }
@@ -392,10 +389,10 @@ const RESOLVED = new Set(['paragraph_open', 'bullet_list_open', 'ordered_list_op
 export const resolvable = (t: Token): boolean =>
   t.type === 'div_open' || (RESOLVED.has(t.type) && !!(t.meta as { fwmdLines?: unknown } | null)?.fwmdLines);
 
-const hasClass = (t: Token, c: string) => (t.attrGet('class') || '').split(/\s+/).includes(c);
-const isGloss = (t: Token) => t.type === 'fence' && hasClass(t, 'gloss');
+export const hasClass = (t: Token, c: string) => (t.attrGet('class') || '').split(/\s+/).includes(c);
+export const isGloss = (t: Token) => t.type === 'fence' && hasClass(t, 'gloss');
 
-function letter(i: number): string { // 1 -> a, 26 -> z, 27 -> aa
+export function letter(i: number): string { // 1 -> a, 26 -> z, 27 -> aa
   let s = '';
   while (i > 0) {
     const r = (i - 1) % 26;

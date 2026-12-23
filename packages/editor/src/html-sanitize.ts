@@ -388,146 +388,8 @@ function sanitizeDomNode(
   return out;
 }
 
-function isValidUnicodeScalar(cp: number): boolean {
-  return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff);
-}
-
-function decodeHtmlEntities(text: string): string {
-  return text.replace(
-    /&(amp|lt|gt|quot|#39|apos|colon|nbsp|#x([0-9a-fA-F]+)|#(\d+));/g,
-    (full, name: string, hex?: string, dec?: string) => {
-      if (name === 'amp') return '&';
-      if (name === 'lt') return '<';
-      if (name === 'gt') return '>';
-      if (name === 'quot') return '"';
-      if (name === '#39' || name === 'apos') return "'";
-      if (name === 'colon') return ':';
-      if (name === 'nbsp') return '\u00a0';
-      if (hex) {
-        const cp = Number.parseInt(hex, 16);
-        return isValidUnicodeScalar(cp) ? String.fromCodePoint(cp) : full;
-      }
-      if (dec) {
-        const cp = Number.parseInt(dec, 10);
-        return isValidUnicodeScalar(cp) ? String.fromCodePoint(cp) : full;
-      }
-      return full;
-    },
-  );
-}
-
-function parseRawAttrs(raw: string): [string, string][] {
-  const attrs: [string, string][] = [];
-  const re = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(raw)) !== null) {
-    const val = m[2] ?? m[3] ?? m[4] ?? '';
-    attrs.push([m[1], decodeHtmlEntities(val)]);
-  }
-  return attrs;
-}
-
 /**
- * Fallback pure-TS HTML fragment sanitizer for headless environments without DOMParser
- * (e.g. Node unit tests with a minimal fake Document).
- */
-function renderHtmlFallback(
-  html: string,
-  doc: Document,
-  policy: HtmlSanitizePolicy,
-): DocumentFragment {
-  const root = doc.createDocumentFragment();
-  const stack: { tag: string; node: Node; dropped: boolean }[] = [
-    { tag: '#root', node: root, dropped: false },
-  ];
-
-  const appendText = (txt: string) => {
-    const top = stack[stack.length - 1];
-    if (top.dropped || !txt) return;
-    top.node.appendChild(doc.createTextNode(decodeHtmlEntities(txt)));
-  };
-
-  let idx = 0;
-  while (idx < html.length) {
-    const lt = html.indexOf('<', idx);
-    if (lt < 0) {
-      appendText(html.slice(idx));
-      break;
-    }
-    if (lt > idx) {
-      appendText(html.slice(idx, lt));
-    }
-
-    if (html.startsWith('<!--', lt)) {
-      const closeComment = html.indexOf('-->', lt + 4);
-      idx = closeComment >= 0 ? closeComment + 3 : html.length;
-      continue;
-    }
-
-    const gt = html.indexOf('>', lt + 1);
-    if (gt < 0) {
-      appendText(html.slice(lt));
-      break;
-    }
-
-    const inside = html.slice(lt + 1, gt).trim();
-    idx = gt + 1;
-    if (!inside) continue;
-
-    if (inside.startsWith('/')) {
-      const closeTag = inside.slice(1).trim().toLowerCase();
-      for (let s = stack.length - 1; s >= 1; s--) {
-        if (stack[s].tag === closeTag) {
-          stack.length = s;
-          break;
-        }
-      }
-      continue;
-    }
-
-    const selfClosing = inside.endsWith('/');
-    const body = selfClosing ? inside.slice(0, -1).trim() : inside;
-    const spaceMatch = /^([a-zA-Z][a-zA-Z0-9-]*)(?:\s+([\s\S]*))?$/.exec(body);
-    if (!spaceMatch) continue;
-
-    const tag = spaceMatch[1].toLowerCase();
-    const rawAttrs = spaceMatch[2] ?? '';
-    const parent = stack[stack.length - 1];
-
-    if (parent.dropped || policy.dropTags.has(tag)) {
-      if ((tag === 'script' || tag === 'style') && !selfClosing) {
-        const closeRe = new RegExp(`</${tag}\\s*>`, 'i');
-        const closeMatch = closeRe.exec(html.slice(idx));
-        idx = closeMatch ? idx + closeMatch.index + closeMatch[0].length : html.length;
-        continue;
-      }
-      if (!selfClosing && !VOID_TAGS.has(tag)) {
-        stack.push({ tag, node: parent.node, dropped: true });
-      }
-      continue;
-    }
-
-    if (!policy.allowedTags.has(tag)) {
-      if (!selfClosing && !VOID_TAGS.has(tag)) {
-        stack.push({ tag, node: parent.node, dropped: false });
-      }
-      continue;
-    }
-
-    const el = doc.createElement(tag);
-    applySafeAttributes(el, tag, parseRawAttrs(rawAttrs), policy);
-    parent.node.appendChild(el);
-    if (!selfClosing && !VOID_TAGS.has(tag)) {
-      stack.push({ tag, node: el, dropped: false });
-    }
-  }
-
-  return root;
-}
-
-/**
- * Sanitizes an HTML string into a `DocumentFragment` using `DOMParser` when available,
- * or the built-in pure-TS parser in headless environments without `DOMParser`.
+ * Sanitizes an HTML string into a `DocumentFragment`. Without `DOMParser` the HTML is shown as the text it is.
  */
 export function sanitizeHtmlToFragment(
   doc: Document,
@@ -535,16 +397,17 @@ export function sanitizeHtmlToFragment(
   policy: HtmlSanitizePolicy = HOVER_HTML_POLICY,
 ): DocumentFragment {
   const ParserCtor = doc.defaultView?.DOMParser ?? globalThis.DOMParser;
-  if (typeof ParserCtor === 'function') {
-    const parsedDoc = new ParserCtor().parseFromString(html, 'text/html');
-    const frag = doc.createDocumentFragment();
-    for (let child = parsedDoc.body.firstChild; child; child = child.nextSibling) {
-      const clean = sanitizeDomNode(child, doc, policy);
-      if (clean) frag.appendChild(clean);
-    }
+  const frag = doc.createDocumentFragment();
+  if (typeof ParserCtor !== 'function') {
+    frag.appendChild(doc.createTextNode(html));
     return frag;
   }
-  return renderHtmlFallback(html, doc, policy);
+  const parsedDoc = new ParserCtor().parseFromString(html, 'text/html');
+  for (let child = parsedDoc.body.firstChild; child; child = child.nextSibling) {
+    const clean = sanitizeDomNode(child, doc, policy);
+    if (clean) frag.appendChild(clean);
+  }
+  return frag;
 }
 
 /**

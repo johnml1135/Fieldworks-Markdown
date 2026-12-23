@@ -558,7 +558,7 @@ test('6a. highlightFwmd, highlightYaml & highlightGlossBody preserve exact 1:1 c
   }
 });
 
-test('6b. renderHoverContent neutralizes hostile HTML/XSS in DOMParser mode, fallback mode, and Markdown mode', () => {
+test('6b. renderHoverContent neutralizes hostile HTML/XSS in DOMParser mode, without DOMParser, and Markdown mode', () => {
   const dom = new JSDOM('<!doctype html><html><body></body></html>');
   const { window } = dom;
   const { document } = window;
@@ -603,19 +603,15 @@ test('6b. renderHoverContent neutralizes hostile HTML/XSS in DOMParser mode, fal
     });
     assertFragSafe(fragDom, 'DOMParser');
 
-    // 2. Fallback pure-TS sanitizer mode (no DOMParser)
+    // 2. Without DOMParser the HTML is shown as text, and nothing in it becomes an element
     const fakeDoc = {
-      createElement: (tag) => document.createElement(tag),
       createTextNode: (txt) => document.createTextNode(txt),
       createDocumentFragment: () => document.createDocumentFragment(),
     };
     globalThis.DOMParser = undefined;
-    const fragFallback = renderHoverContent(fakeDoc, {
-      contents: hostileHtml,
-      isHtml: true,
-      trusted: false,
-    });
-    assertFragSafe(fragFallback, 'fallback');
+    const fragNoParser = renderHoverContent(fakeDoc, { contents: hostileHtml, isHtml: true, trusted: false });
+    assert.equal(fragNoParser.querySelectorAll('*').length, 0);
+    assert.equal(fragNoParser.textContent, hostileHtml);
 
     // 3. Markdown hover mode (isHtml: false)
     const mdPayload = {

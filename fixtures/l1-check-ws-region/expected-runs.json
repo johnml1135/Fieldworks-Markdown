@@ -1,0 +1,17 @@
+[
+{"text":"a","from":269,"to":270,"map":[[0,269,1,1]],"kind":"prose","group":269,"lang":"ta-IN"},
+{"text":" and ","from":283,"to":288,"map":[[0,283,5,5]],"kind":"prose","group":269},
+{"text":"b","from":289,"to":290,"map":[[0,289,1,1]],"kind":"prose","group":269,"lang":"ar-EG"},
+{"text":".","from":303,"to":304,"map":[[0,303,1,1]],"kind":"prose","group":269},
+{"text":"c","from":307,"to":308,"map":[[0,307,1,1]],"kind":"prose","group":307,"lang":"kn"},
+{"text":" ","from":318,"to":319,"map":[[0,318,1,1]],"kind":"prose","group":307},
+{"text":"d","from":320,"to":321,"map":[[0,320,1,1]],"kind":"prose","group":307,"lang":"te-LK"},
+{"text":" ","from":334,"to":335,"map":[[0,334,1,1]],"kind":"prose","group":307},
+{"text":"e","from":336,"to":337,"map":[[0,336,1,1]],"kind":"prose","group":307,"lang":"te-IN"},
+{"text":"several, none without a region","from":353,"to":383,"map":[[0,353,30,30]],"kind":"prose","group":353,"lang":"ml-SG"},
+{"text":"f","from":416,"to":417,"map":[[0,416,1,1]],"kind":"prose","group":416,"lang":"ta"},
+{"text":"nda","from":452,"to":455,"map":[[0,452,3,3]],"kind":"tx","group":452,"lang":"ta-Taml-MY"},
+{"text":"nda","from":460,"to":463,"map":[[0,460,3,3]],"kind":"mb","group":460,"lang":"ta"},
+{"text":"I","from":468,"to":469,"map":[[0,468,1,1]],"kind":"ge","group":468,"lang":"en"},
+{"text":"I","from":474,"to":475,"map":[[0,474,1,1]],"kind":"ft","group":474,"lang":"en"}
+]
