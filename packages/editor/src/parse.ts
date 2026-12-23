@@ -16,6 +16,18 @@ import { SourceMap } from './source-map.js';
 
 type Token = ReturnType<MarkdownIt['parse']>[number];
 
+/**
+ * A `^` or `~` the author escaped keeps its own token, which `text_join` would merge into the text: the editor shows it
+ * like a bare one, which Pandoc reads as super- or subscript.
+ */
+function keepLiterals(md: MarkdownIt): void {
+  md.core.ruler.before('text_join', 'fwmd_literal', (state) => {
+    for (const block of state.tokens) {
+      for (const t of block.children ?? []) if (t.type === 'text_special' && /^[\^~]$/.test(t.content)) t.type = 'fwmd_literal';
+    }
+  });
+}
+
 export interface BlockOrigin {
   /** Exact LF-normalized raw markdown of this block (without surrounding separators). */
   raw: string;
@@ -73,7 +85,7 @@ const FENCE_CLOSE_RE = /^ {0,3}(`+|~+)[ \t]*$/;
 let sharedParser: MarkdownIt | undefined;
 export function getParser(): MarkdownIt {
   if (!sharedParser) {
-    sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax).use(keepNotes);
+    sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax).use(keepNotes).use(keepLiterals);
   }
   return sharedParser;
 }
@@ -202,6 +214,10 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
         if (c.content.length > 0) {
           out.push(fwmdSchema.text(c.content, buildMarkSet(stack)));
         }
+        break;
+      }
+      case 'fwmd_literal': {
+        out.push(fwmdSchema.text(c.content, buildMarkSet([...stack, fwmdSchema.marks.literal.create()])));
         break;
       }
       case 'softbreak': {

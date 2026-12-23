@@ -181,10 +181,13 @@ function saidInline(inline: Inline[]): Inline[] {
   const blank = (c: Inline | undefined) => c?.text !== undefined && !c.text.trim();
   const pieces = inline.flatMap((c, i) => {
     if (c.text === undefined) return [c];
+    // How a `^` or `~` was spelled says nothing else: the writer also escapes some that were typed.
+    const marks = c.marks?.filter((m) => m.type !== 'literal');
+    const plain: Inline = { type: c.type, ...(marks?.length && { marks }) };
     let text = c.text;
     if (inline[i - 1]?.type === 'hard_break') text = text.replace(/^[ \t]+/, '');
     if (inline[i + 1]?.type === 'hard_break') text = text.replace(/[ \t]+$/, '');
-    return text.split(/([ \t]+)/).filter(Boolean).map((part): Inline => ({ ...c, text: part }));
+    return text.split(/([ \t]+)/).filter(Boolean).map((part): Inline => ({ ...plain, text: part }));
   });
   const out: Inline[] = [];
   pieces.forEach((piece, i) => {

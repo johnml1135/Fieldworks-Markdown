@@ -640,6 +640,13 @@ const marks: Record<string, MarkSpec> = {
       return contentDom('code', mark.attrs);
     },
   },
+
+  /** A `^` or `~` that was written escaped, and is again when its block is written. */
+  literal: {
+    inclusive: false,
+    parseDOM: [{ tag: 'span[data-fwmd-literal]' }],
+    toDOM: () => ['span', { 'data-fwmd-literal': '' }, 0],
+  },
 };
 
 export const fwmdSchema = new Schema({ nodes, marks });
