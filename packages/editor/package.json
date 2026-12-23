@@ -36,6 +36,10 @@
       "types": "./dist/core.d.ts",
       "import": "./dist/core.js"
     },
+    "./text-change": {
+      "types": "./dist/text-change.d.ts",
+      "default": "./dist/text-change.js"
+    },
     "./vscode-api": {
       "types": "./dist/vscode-api.d.cts"
     },

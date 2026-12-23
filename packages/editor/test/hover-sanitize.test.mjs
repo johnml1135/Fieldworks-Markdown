@@ -9,79 +9,13 @@ import {
   sanitizeHtmlToFragment,
 } from '../dist/index.js';
 
-function createMockDoc() {
-  class MockNode {
-    constructor(nodeType, tagName = '', ownerDocument = null) {
-      this.nodeType = nodeType;
-      this.tagName = tagName;
-      this.ownerDocument = ownerDocument;
-      this.children = [];
-      this.attrs = new Map();
-      this.listeners = new Map();
-      this.nodeValue = '';
-    }
-    appendChild(child) {
-      if (child.nodeType === 11) {
-        for (const c of child.children) this.children.push(c);
-      } else {
-        this.children.push(child);
-      }
-      return child;
-    }
-    setAttribute(k, v) {
-      this.attrs.set(k, String(v));
-    }
-    getAttribute(k) {
-      return this.attrs.get(k) ?? null;
-    }
-    addEventListener(type, fn) {
-      if (!this.listeners.has(type)) this.listeners.set(type, []);
-      this.listeners.get(type).push(fn);
-    }
-    dispatchEvent(ev) {
-      for (const fn of this.listeners.get(ev.type) ?? []) {
-        fn(ev);
-      }
-    }
-    get textContent() {
-      if (this.nodeType === 3) return this.nodeValue;
-      return this.children.map((c) => c.textContent).join('');
-    }
-    set textContent(val) {
-      this.children = [];
-      const text = String(val ?? '');
-      if (text) {
-        const t = new MockNode(3, '', this.ownerDocument);
-        t.nodeValue = text;
-        this.children.push(t);
-      }
-    }
-  }
-
-  function findAll(root, pred, out = []) {
-    for (const c of root.children) {
-      if (pred(c)) out.push(c);
-      findAll(c, pred, out);
-    }
-    return out;
-  }
-
-  const doc = {
-    createElement(tag) {
-      return new MockNode(1, tag.toUpperCase(), doc);
-    },
-    createTextNode(txt) {
-      const n = new MockNode(3, '', doc);
-      n.nodeValue = String(txt ?? '');
-      return n;
-    },
-    createDocumentFragment() {
-      return new MockNode(11, '#fragment', doc);
-    },
-    findAll,
-  };
-  return doc;
-}
+const newDoc = () => new JSDOM('<!doctype html><body></body>').window.document;
+const findAll = (root, tag) => Array.from(root.querySelectorAll(tag));
+const click = (el) => {
+  const event = new el.ownerDocument.defaultView.MouseEvent('click', { bubbles: true, cancelable: true });
+  el.dispatchEvent(event);
+  return event;
+};
 
 const VERN_TAMIL_HOVER =
   '<div><div style="color:var(--vscode-descriptionForeground)"><small>parsed (1)</small></div>' +
@@ -91,7 +25,7 @@ const VERN_TAMIL_HOVER =
   '<div><a href="command:vern.showAnalysis?%5B%22123%22%5D" style="color:var(--vscode-textLink-foreground)">Open in panel</a></div></div>';
 
 test('renderHoverContent renders Vern Tamil HTML safely when trusted: true', () => {
-  const doc = createMockDoc();
+  const doc = newDoc();
   const clicked = [];
   const frag = renderHoverContent(
     doc,
@@ -99,43 +33,38 @@ test('renderHoverContent renders Vern Tamil HTML safely when trusted: true', () 
     (uri) => clicked.push(uri),
   );
 
-  const tables = doc.findAll(frag, (n) => n.tagName === 'TABLE');
+  const tables = findAll(frag, 'table');
   assert.equal(tables.length, 2, 'expected 2 rendered tables');
 
-  const styledDiv = doc.findAll(frag, (n) => n.tagName === 'DIV' && n.getAttribute('style'))[0];
+  const styledDiv = findAll(frag, 'div[style]')[0];
   assert.ok(styledDiv);
   assert.equal(styledDiv.getAttribute('style'), 'color:var(--vscode-descriptionForeground)');
 
-  const thColspan = doc.findAll(frag, (n) => n.tagName === 'TH' && n.getAttribute('colspan'))[0];
+  const thColspan = findAll(frag, 'th[colspan]')[0];
   assert.equal(thColspan.getAttribute('colspan'), '2');
   assert.equal(thColspan.getAttribute('align'), 'left');
 
-  const tdTitled = doc.findAll(frag, (n) => n.tagName === 'TD' && n.getAttribute('title'))[0];
+  const tdTitled = findAll(frag, 'td[title]')[0];
   assert.equal(tdTitled.getAttribute('title'), 'root');
 
-  const link = doc.findAll(frag, (n) => n.tagName === 'A')[0];
+  const link = findAll(frag, 'a')[0];
   assert.ok(link);
   assert.equal(link.getAttribute('href'), 'command:vern.showAnalysis?%5B%22123%22%5D');
   assert.equal(link.getAttribute('style'), 'color:var(--vscode-textLink-foreground)');
 
-  let prevented = false;
-  let stopped = false;
-  link.dispatchEvent({
-    type: 'click',
-    preventDefault: () => {
-      prevented = true;
-    },
-    stopPropagation: () => {
-      stopped = true;
-    },
+  let bubbled = false;
+  const holder = doc.createElement('div');
+  holder.appendChild(frag);
+  holder.addEventListener('click', () => {
+    bubbled = true;
   });
-  assert.equal(prevented, true);
-  assert.equal(stopped, true);
+  assert.equal(click(link).defaultPrevented, true);
+  assert.equal(bubbled, false, 'the click stops at the link');
   assert.deepEqual(clicked, ['command:vern.showAnalysis?%5B%22123%22%5D']);
 });
 
 test('renderHoverContent drops command: links when trusted is false and strips XSS vectors', () => {
-  const doc = createMockDoc();
+  const doc = newDoc();
   const clicked = [];
   const malicious =
     '<div onclick="alert(1)"><script>alert(1)</script>' +
@@ -153,15 +82,15 @@ test('renderHoverContent drops command: links when trusted is false and strips X
     (uri) => clicked.push(uri),
   );
 
-  assert.equal(doc.findAll(frag, (n) => n.tagName === 'SCRIPT').length, 0);
-  assert.equal(doc.findAll(frag, (n) => n.tagName === 'IFRAME').length, 0);
-  assert.equal(doc.findAll(frag, (n) => n.tagName === 'IMG').length, 0);
-  assert.equal(doc.findAll(frag, (n) => n.tagName === 'SVG').length, 0);
+  assert.equal(findAll(frag, 'script').length, 0);
+  assert.equal(findAll(frag, 'iframe').length, 0);
+  assert.equal(findAll(frag, 'img').length, 0);
+  assert.equal(findAll(frag, 'svg').length, 0);
 
-  const divs = doc.findAll(frag, (n) => n.tagName === 'DIV');
+  const divs = findAll(frag, 'div');
   assert.equal(divs[0].getAttribute('onclick'), null);
 
-  const links = doc.findAll(frag, (n) => n.tagName === 'A');
+  const links = findAll(frag, 'a');
   assert.equal(links[0].getAttribute('href'), null, 'javascript: href must be dropped');
   assert.equal(links[1].getAttribute('href'), null, 'untrusted command: href must be dropped');
   assert.equal(links[2].getAttribute('href'), 'https://example.com');
@@ -169,43 +98,34 @@ test('renderHoverContent drops command: links when trusted is false and strips X
   assert.equal(links[2].getAttribute('rel'), 'noopener noreferrer');
   assert.equal(links[2].getAttribute('style'), 'color:red', 'unsafe style props/url() must be dropped');
 
-  links[1].dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} });
+  click(links[1]);
   assert.deepEqual(clicked, []);
 });
 
 test('renderHoverContent renders plain Markdown safely when isHtml is false', () => {
-  const doc = createMockDoc();
+  const doc = newDoc();
   const frag = renderHoverContent(doc, {
     contents: '**bold** *italic* `code` [docs](https://example.com) <div>literal</div>',
     isHtml: false,
   });
 
-  assert.equal(doc.findAll(frag, (n) => n.tagName === 'STRONG')[0].textContent, 'bold');
-  assert.equal(doc.findAll(frag, (n) => n.tagName === 'EM')[0].textContent, 'italic');
-  assert.equal(doc.findAll(frag, (n) => n.tagName === 'CODE')[0].textContent, 'code');
-  const a = doc.findAll(frag, (n) => n.tagName === 'A')[0];
+  assert.equal(findAll(frag, 'strong')[0].textContent, 'bold');
+  assert.equal(findAll(frag, 'em')[0].textContent, 'italic');
+  assert.equal(findAll(frag, 'code')[0].textContent, 'code');
+  const a = findAll(frag, 'a')[0];
   assert.equal(a.getAttribute('href'), 'https://example.com');
-  assert.equal(doc.findAll(frag, (n) => n.tagName === 'DIV').length, 0, 'raw HTML tags must stay literal text');
+  assert.equal(findAll(frag, 'div').length, 0, 'raw HTML tags must stay literal text');
   assert.ok(frag.textContent.includes('<div>literal</div>'));
 });
 
 function createSanitizeEngines() {
-  const mockDoc = createMockDoc();
-  const jsdom = new JSDOM('<!doctype html><html><body></body></html>');
-  const domDoc = jsdom.window.document;
+  const domDoc = newDoc();
   return [
-    {
-      name: 'headless-fallback',
-      doc: mockDoc,
-      createTarget: () => mockDoc.createElement('div'),
-      queryAll: (root, tag) => mockDoc.findAll(root, (n) => n.tagName === tag.toUpperCase()),
-      childCount: (el) => el.children.length,
-    },
     {
       name: 'DOMParser',
       doc: domDoc,
       createTarget: () => domDoc.createElement('div'),
-      queryAll: (root, tag) => Array.from(root.querySelectorAll(tag)),
+      queryAll: findAll,
       childCount: (el) => el.childNodes.length,
     },
   ];
@@ -451,11 +371,7 @@ test('renderHoverContent markdown mode covers headings, lists, hr, fences, multi
     );
     const cmdLink = engine.queryAll(trusted, 'a')[0];
     assert.equal(cmdLink.getAttribute('href'), 'command:vern.go?1');
-    cmdLink.dispatchEvent(
-      engine.name === 'DOMParser'
-        ? new (new JSDOM().window.MouseEvent)('click', { bubbles: true, cancelable: true })
-        : { type: 'click', preventDefault() {}, stopPropagation() {} },
-    );
+    click(cmdLink);
     assert.deepEqual(clicked, ['command:vern.go?1']);
   }
 });

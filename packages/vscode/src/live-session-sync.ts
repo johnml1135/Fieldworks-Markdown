@@ -1,4 +1,5 @@
 import type { TextChange } from '@fwmd/editor';
+import { computeMinimalChanges } from '@fwmd/editor/text-change';
 
 export interface QueuedStep {
   readonly prevText: string;
@@ -30,50 +31,6 @@ export interface HostChangeResult {
 export interface ResolvedHoverCommand {
   readonly commandId: string;
   readonly args: unknown[];
-}
-
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
-function isLowSurrogate(code: number): boolean {
-  return code >= 0xdc00 && code <= 0xdfff;
-}
-
-/**
- * Computes a single surrogate-safe UTF-16 minimal replacement between `prevText` and `nextText`.
- */
-export function computeMinimalTextChange(prevText: string, nextText: string): TextChange | null {
-  if (prevText === nextText) return null;
-  let start = 0;
-  const minLen = Math.min(prevText.length, nextText.length);
-  while (start < minLen && prevText.charCodeAt(start) === nextText.charCodeAt(start)) {
-    start++;
-  }
-  if (start > 0 && isLowSurrogate(prevText.charCodeAt(start))) {
-    start--;
-  }
-
-  let prevEnd = prevText.length;
-  let nextEnd = nextText.length;
-  while (
-    prevEnd > start &&
-    nextEnd > start &&
-    prevText.charCodeAt(prevEnd - 1) === nextText.charCodeAt(nextEnd - 1)
-  ) {
-    prevEnd--;
-    nextEnd--;
-  }
-  if (prevEnd < prevText.length && isHighSurrogate(prevText.charCodeAt(prevEnd - 1))) {
-    prevEnd++;
-    nextEnd++;
-  }
-
-  return {
-    from: start,
-    to: prevEnd,
-    insert: nextText.slice(start, nextEnd),
-  };
 }
 
 function parseCommandUri(uri: string): ResolvedHoverCommand | null {
@@ -301,13 +258,12 @@ export class LiveSessionSync {
     if (steps.length === 1 && steps[0].prevText === currentDocText && steps[0].changes.length > 0) {
       changes = steps[0].changes;
     } else {
-      const diff = computeMinimalTextChange(currentDocText, targetText);
-      if (!diff) {
+      changes = computeMinimalChanges(currentDocText, targetText);
+      if (changes.length === 0) {
         this.#lastAppliedText = currentDocText;
         this.#appliedWebviewVersion = targetVersion;
         return { kind: 'noop' };
       }
-      changes = [diff];
     }
 
     this.#applyingEdit = true;

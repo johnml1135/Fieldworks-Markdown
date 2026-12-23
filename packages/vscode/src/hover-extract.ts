@@ -1,3 +1,4 @@
+import { decodeHTMLStrict } from 'entities';
 import type { EditorHover } from '@fwmd/editor';
 
 export interface HoverMarkdownLike {
@@ -16,33 +17,6 @@ export interface ExtractedHover {
   allowedCommands: Set<string>;
 }
 
-function decodeHtmlEntities(s: string): string {
-  return s.replace(/&(amp|lt|gt|quot|apos|colon|#\d+|#x[0-9a-f]+);/gi, (match, entity: string) => {
-    const lower = entity.toLowerCase();
-    if (lower === 'amp') return '&';
-    if (lower === 'lt') return '<';
-    if (lower === 'gt') return '>';
-    if (lower === 'quot') return '"';
-    if (lower === 'apos') return "'";
-    if (lower === 'colon') return ':';
-    if (lower.startsWith('#x') || lower.startsWith('#')) {
-      const code = lower.startsWith('#x')
-        ? Number.parseInt(lower.slice(2), 16)
-        : Number.parseInt(lower.slice(1), 10);
-      if (
-        Number.isFinite(code) &&
-        code > 0 &&
-        code <= 0x10ffff &&
-        !(code >= 0xd800 && code <= 0xdfff)
-      ) {
-        return String.fromCodePoint(code);
-      }
-      return match;
-    }
-    return match;
-  });
-}
-
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -56,7 +30,7 @@ const MD_LINK_RE = /\[([^\]]*)\]\(\s*(?:<([^>\s]+)>|([^\s)]+))(?:\s+[^)]*)?\s*\)
 const AUTOLINK_RE = /<([^>\s]+)>/g;
 
 function normalizeCommandUri(rawValue: string): string | null {
-  const uri = decodeHtmlEntities(rawValue).trim();
+  const uri = decodeHTMLStrict(rawValue).trim();
   return uri.toLowerCase().startsWith('command:') ? uri : null;
 }
 

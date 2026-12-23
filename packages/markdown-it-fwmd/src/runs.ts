@@ -2,7 +2,7 @@
 // and exact source positions. The parsing is the plugin's own: markdown-it, fwmdSyntax and parseGloss. This file
 // has no DOM, Node or editor dependency.
 import MarkdownIt from 'markdown-it';
-import { Ctx, DivMeta, fwmdSyntax, readMeta, resolvable, resolveToken, tierTag } from './plugin.js';
+import { Ctx, DivMeta, fwmdSyntax, isGloss, readMeta, resolvable, resolveToken, tierTag } from './plugin.js';
 import { applyAttrLines, markLostLines } from './attrs.js';
 import { NoteEnv, noteKey, noteSyntax } from './notes.js';
 export { canCutBefore, type CutAnswer, type LineAt } from './cut.js';
@@ -167,9 +167,6 @@ export function normalizeLabel(label: string): string {
   const key = md.utils.normalizeReference(label);
   return key.length > 1 && key.startsWith('^') ? noteKey(md, label) : key;
 }
-
-const hasClass = (t: Token, c: string) => (t.attrGet('class') || '').split(/\s+/).includes(c);
-const isGloss = (t: Token) => t.type === 'fence' && hasClass(t, 'gloss');
 
 /** Whether a line opens a gloss fence. A fence of any other kind gives no runs. */
 export function isGlossFenceLine(line: string): boolean {

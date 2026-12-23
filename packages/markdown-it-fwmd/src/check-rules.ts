@@ -1,7 +1,7 @@
 // The rules of check(), shared with runs.ts, which applies them to a piece of a document. Not in the package's exports.
 import MarkdownIt from 'markdown-it';
 import type { Diagnostic } from './check.js';
-import { Ctx, resolvable } from './plugin.js';
+import { Ctx, hasClass, isGloss, letter, resolvable } from './plugin.js';
 import type { LineMarks } from './attrs.js';
 import { Where, parseGloss, validTag } from './gloss.js';
 import { matchWritingSystem, parseKeyboard, scanKeyboards } from './ws.js';
@@ -11,19 +11,7 @@ import { badValues } from './attr-values.js';
 // not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
 type Token = ReturnType<MarkdownIt['parse']>[number];
 
-const hasClass = (t: Token, c: string) => (t.attrGet('class') || '').split(/\s+/).includes(c);
-const isGloss = (t: Token) => t.type === 'fence' && hasClass(t, 'gloss');
 const GUID = /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/;
-
-function letter(i: number): string {
-  let s = '';
-  while (i > 0) {
-    const r = (i - 1) % 26;
-    s = String.fromCharCode(97 + r) + s;
-    i = (i - r - 1) / 26;
-  }
-  return s;
-}
 
 /** By line, and in the order found within a line. */
 export function sortByLine(diagnostics: Diagnostic[]): Diagnostic[] {
