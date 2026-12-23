@@ -64,9 +64,11 @@ function scriptOf(tag: string): { script?: string; ipa: boolean } {
   for (let i = 1; i < parts.length; i++) {
     const p = parts[i];
     if (p.toLowerCase() === 'x') break;
-    if (!script && /^[A-Za-z]{4}$/.test(p) && !/^Qa[a-b][a-x]$/i.test(p)) script = p[0].toUpperCase() + p.slice(1).toLowerCase();
+    if (!script && /^[A-Za-z]{4}$/.test(p)) script = p[0].toUpperCase() + p.slice(1).toLowerCase();
     else if (p.toLowerCase() === 'fonipa') ipa = true;
   }
+  // a private-use script (Qaaa to Qabx) is no known script, and the language's usual one is not the tag's
+  if (script && /^Qa[ab][a-x]$/i.test(script)) return { ipa };
   if (!script) script = likelyScript(parts[0], parts[1]);
   return { script, ipa };
 }

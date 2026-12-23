@@ -1,0 +1,14 @@
+[
+  {"text":"A private-use script has no direction and no font: ","from":16,"to":67,"map":[[0,16,51,51]],"kind":"prose","group":16},
+  {"text":"a","from":68,"to":69,"map":[[0,68,1,1]],"kind":"prose","group":16,"lang":"ar-Qaaa"},
+  {"text":" ","from":84,"to":85,"map":[[0,84,1,1]],"kind":"prose","group":16},
+  {"text":"b","from":86,"to":87,"map":[[0,86,1,1]],"kind":"prose","group":16,"lang":"he-qabx"},
+  {"text":" ","from":102,"to":103,"map":[[0,102,1,1]],"kind":"prose","group":16},
+  {"text":"c","from":104,"to":105,"map":[[0,104,1,1]],"kind":"prose","group":16,"lang":"seh-Qaab-x-old"},
+  {"text":".","from":127,"to":128,"map":[[0,127,1,1]],"kind":"prose","group":16},
+  {"text":"The variant still counts: ","from":130,"to":156,"map":[[0,130,26,26]],"kind":"prose","group":130},
+  {"text":"d","from":157,"to":158,"map":[[0,157,1,1]],"kind":"prose","group":130,"lang":"ar-Qaaa-fonipa"},
+  {"text":". Just past the range: ","from":180,"to":203,"map":[[0,180,23,23]],"kind":"prose","group":130},
+  {"text":"e","from":204,"to":205,"map":[[0,204,1,1]],"kind":"prose","group":130,"lang":"ar-Qaby"},
+  {"text":".","from":220,"to":221,"map":[[0,220,1,1]],"kind":"prose","group":130}
+]

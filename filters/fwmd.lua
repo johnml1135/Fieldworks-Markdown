@@ -457,12 +457,14 @@ local function script_of(tag)
   for i = 2, #parts do
     local p = parts[i]
     if p:lower() == 'x' then break end
-    if #p == 4 and p:match('^%a+$') and not script and not p:match('^[Qq][Aa][AaBb][A-Xa-x]$') then
+    if #p == 4 and p:match('^%a+$') and not script then
       script = p:sub(1, 1):upper() .. p:sub(2):lower()
     elseif p:lower() == 'fonipa' then
       ipa = true
     end
   end
+  -- a private-use script (Qaaa to Qabx) is no known script, and the language's usual one is not the tag's
+  if script and script:match('^Qa[ab][a-x]$') then return nil, ipa end
   if not script then script = likely_script(parts[1], parts[2]) end
   return script, ipa
 end

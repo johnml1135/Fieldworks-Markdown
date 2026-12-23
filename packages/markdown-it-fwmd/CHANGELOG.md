@@ -4,6 +4,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- A tag with a private-use script (Qaaa to Qabx) gets no direction and no default font, in both readers, not those of the language's usual script (#72).
 - A code span in a link or span label is read as code also when a later backtick is never closed, as in Pandoc; in a span label it could also be read twice (#107).
 - `[d]{lang=fr}` is a tagged span, not a link, also when `d` is a link label, as in Pandoc; `![d]{lang=fr}` is a `!` and a span (#134).
 - A quoted attribute value is read whole, as Pandoc reads it, also when it holds `}`, `*`, `_`, `<` or a backtick; an extension attribute on a code span is written as `data-<name>` (#52).

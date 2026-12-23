@@ -142,6 +142,10 @@ l1-footnote-lang:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l1-private-script:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l1-resolution-front-matter-wins:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
