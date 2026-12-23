@@ -1,5 +1,7 @@
+import { type Command, Plugin } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { getActiveLinkAttrs, removeLink, setLink } from '../commands.js';
+import { loadedSince } from '../meta.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 
 export interface LinkPopoverHandle {
@@ -9,6 +11,27 @@ export interface LinkPopoverHandle {
 }
 
 const activePopovers = new WeakMap<Document, LinkPopoverHandle>();
+
+/** Opens the link box under the start of the selection, for its key. */
+export const openLinkFromKey: Command = (state, dispatch, view) => {
+  if (!view?.editable || !state.selection.$from.parent.type.allowsMarkType(state.schema.marks.link)) return false;
+  if (dispatch) openLinkPopover({ view, coords: view.coordsAtPos(state.selection.from) });
+  return true;
+};
+
+/** Closes a link box when the text it was opened on is loaded anew, or the editor goes. */
+export function linkPopoverPlugin(): Plugin {
+  return new Plugin({
+    view: (view) => ({
+      update(next, prev) {
+        if (loadedSince(next.state, prev)) activePopovers.get(view.dom.ownerDocument)?.close();
+      },
+      destroy() {
+        activePopovers.get(view.dom.ownerDocument)?.destroy();
+      },
+    }),
+  });
+}
 
 export function openLinkPopover(options: {
   view: EditorView;

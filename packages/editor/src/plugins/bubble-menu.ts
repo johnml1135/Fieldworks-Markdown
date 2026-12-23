@@ -118,7 +118,7 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
       const [boldBtn, italicBtn, strikeBtn, codeBtn] = [bold, italic, strike, code].map((action) =>
         actionBtn(action, formatShortcut(tooltipOf(action)), () => runCmd(action.run)),
       );
-      const linkBtn = actionBtn(link, link.title, (btn) => {
+      const linkBtn = actionBtn(link, formatShortcut(tooltipOf(link, link.title)), (btn) => {
         closeWsDropdown();
         linkPopover = openLinkPopover({ view: editorView, anchorEl: btn });
       });
@@ -126,8 +126,8 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
       const sep = doc.createElement('span');
       sep.className = 'fwmd-tb-sep';
 
-      const vBtn = actionBtn(vernacular, 'Vernacular (.v)', () => runCmd(vernacular.run));
-      const aBtn = actionBtn(analysis, 'Analysis (.a)', () => runCmd(analysis.run));
+      const vBtn = actionBtn(vernacular, formatShortcut(tooltipOf(vernacular, 'Vernacular (.v)')), () => runCmd(vernacular.run));
+      const aBtn = actionBtn(analysis, formatShortcut(tooltipOf(analysis, 'Analysis (.a)')), () => runCmd(analysis.run));
       const langBtn = makeBtn({ label: 'Lang ▾', className: 'fwmd-tb-dropdown-btn' }, 'Choose writing system', (btn) => {
         if (wsOverlay.isOpen()) {
           closeWsDropdown();

@@ -413,6 +413,25 @@ export function toggleCode(): Command {
     );
 }
 
+/**
+ * Removes bold, italic, strikethrough and code from the selection, and keeps links and writing systems.
+ * Always true, so that the host does not get the key when there is nothing to clear.
+ */
+export function clearFormatting(): Command {
+  const { code, em, strong, strike } = fwmdSchema.marks;
+  return (state, dispatch) => {
+    if (dispatch) {
+      const tr = state.tr;
+      for (const type of [code, em, strong, strike]) {
+        if (state.selection.empty) tr.removeStoredMark(type);
+        else for (const { $from, $to } of state.selection.ranges) tr.removeMark($from.pos, $to.pos, type);
+      }
+      dispatch(tr);
+    }
+    return true;
+  };
+}
+
 export function getActiveLinkAttrs(
   state: EditorState,
 ): { href: string; title?: string } | null {

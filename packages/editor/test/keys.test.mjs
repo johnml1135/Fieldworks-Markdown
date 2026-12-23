@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ACTIONS } from '../dist/actions.js';
+import { mountTestEditor } from './_dom-harness.mjs';
+
+const SOURCE = '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\nhello world\n';
+
+/** An editor with `hello` selected. */
+function open(source = SOURCE, from = 'hello') {
+  const h = mountTestEditor(source);
+  const at = source.indexOf(from);
+  h.editor.revealRange(at, at + from.length);
+  return h;
+}
+
+/** A keydown with what Chromium on Windows puts in it; `altGraph` is what it sets for AltGr. */
+function press(h, { key, code, keyCode, ctrl = false, alt = false, shift = false, altGraph = false }, target = h.pmEl()) {
+  const event = new h.window.KeyboardEvent('keydown', {
+    key, code, keyCode, ctrlKey: ctrl, altKey: alt, shiftKey: shift, modifierAltGraph: altGraph, bubbles: true, cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+const ctrl = { ctrl: true };
+const ctrlAlt = { ctrl: true, alt: true };
+const ctrlShift = { ctrl: true, shift: true };
+
+test('no two actions share a key, and none takes Enter, Tab or Escape', () => {
+  const all = Object.values(ACTIONS).flatMap((a) => [a.key, a.alias, a.pcKey].filter(Boolean));
+  const same = (k) => k.split('-').sort().join('-').toLowerCase();
+  assert.deepEqual(all.map(same), [...new Set(all.map(same))]);
+  assert.deepEqual(all.filter((k) => /(^|-)(Enter|Tab|Escape)$/.test(k)), []);
+});
+
+test('the Google Docs keys format the selection', () => {
+  for (const [name, event, html] of [
+    ['Ctrl+Alt+V', { key: 'v', keyCode: 86, ...ctrlAlt }, '[hello]{.v} world'],
+    ['Ctrl+Alt+A', { key: 'a', keyCode: 65, ...ctrlAlt }, '[hello]{.a} world'],
+    ['Ctrl+Shift+A', { key: 'A', keyCode: 65, ...ctrlShift }, '[hello]{.a} world'],
+    ['Ctrl+Shift+7', { key: '&', keyCode: 55, ...ctrlShift }, '1. hello world'],
+    ['Ctrl+Shift+9', { key: '(', keyCode: 57, ...ctrlShift }, '1. hello world'],
+    ['Ctrl+Shift+8', { key: '*', keyCode: 56, ...ctrlShift }, 'hello world'],
+    ['Ctrl+Alt+5', { key: '5', keyCode: 53, ...ctrlAlt }, '##### hello world'],
+    ['Ctrl+Alt+6', { key: '6', keyCode: 54, ...ctrlAlt }, '###### hello world'],
+    ['Alt+Shift+5', { key: '%', keyCode: 53, alt: true, shift: true }, '~~hello~~ world'],
+  ]) {
+    const h = open();
+    assert.equal(press(h, event).defaultPrevented, true, name);
+    assert.ok(h.text().endsWith(`${html}\n`), `${name}: ${h.text()}`);
+    if (name === 'Ctrl+Shift+8') assert.equal(h.view.state.doc.child(1).type.name, 'bullet_list');
+    h.destroy();
+  }
+});
+
+test('Ctrl+Shift+V is left to the browser, which pastes plain text', () => {
+  const h = open();
+  assert.equal(press(h, { key: 'V', keyCode: 86, ...ctrlShift }).defaultPrevented, false);
+  assert.equal(h.text(), SOURCE);
+  h.destroy();
+});
+
+test('Ctrl+\\ clears the formatting and keeps the link and the writing system', () => {
+  const source = '---\nfwmd: 1\nvernacular: seh\n---\n\n[***~~hello~~*** [there](/u)]{.v} world\n';
+  const h = open(source, 'hello');
+  const end = source.indexOf('there') + 5;
+  h.editor.revealRange(source.indexOf('hello'), end);
+  assert.equal(press(h, { key: '\\', keyCode: 220, ...ctrl }).defaultPrevented, true);
+  assert.ok(h.text().endsWith('[hello [there](/u)]{.v} world\n'), h.text());
+  assert.equal(press(h, { key: '\\', keyCode: 220, ...ctrl }).defaultPrevented, true, 'with nothing left to clear');
+  h.destroy();
+});
+
+test('Ctrl+] and Ctrl+[ indent and outdent a list item, and outside a list the host has them', () => {
+  const list = open('- one\n- two\n', 'two');
+  assert.equal(press(list, { key: ']', keyCode: 221, ...ctrl }).defaultPrevented, true);
+  assert.equal(list.text(), '- one\n  - two\n');
+  assert.equal(press(list, { key: '[', keyCode: 219, ...ctrl }).defaultPrevented, true);
+  assert.equal(list.text(), '- one\n- two\n');
+  list.destroy();
+  const plain = open();
+  for (const event of [{ key: ']', keyCode: 221 }, { key: '[', keyCode: 219 }]) {
+    assert.equal(press(plain, { ...event, ...ctrl }).defaultPrevented, false);
+  }
+  assert.equal(plain.text(), SOURCE);
+  plain.destroy();
+});
+
+test('Ctrl+K opens the link box, and not in a code block', () => {
+  const h = open();
+  assert.equal(press(h, { key: 'k', keyCode: 75, ...ctrl }).defaultPrevented, true);
+  assert.ok(h.document.querySelector('.fwmd-link-popover'));
+  h.destroy();
+  assert.equal(h.document.querySelector('.fwmd-link-popover'), null, 'it goes with the editor');
+  const code = open('```\nhello\n```\n');
+  assert.equal(press(code, { key: 'k', keyCode: 75, ...ctrl }).defaultPrevented, false);
+  code.destroy();
+});
+
+test('Ctrl+Alt shortcuts work on a Cyrillic and a Greek layout, by the position of the key', () => {
+  for (const [key, keyCode, html] of [
+    ['м', 86, '[hello]{.v} world'],
+    ['ω', 86, '[hello]{.v} world'],
+    ['ф', 65, '[hello]{.a} world'],
+  ]) {
+    const h = open();
+    // The harness loads prosemirror-keymap as on Linux, which would also fall back; on Windows only we do.
+    assert.equal(press(h, { key, keyCode, ...ctrlAlt }).defaultPrevented, true, key);
+    assert.ok(h.text().endsWith(`${html}\n`), `${key}: ${h.text()}`);
+    h.destroy();
+  }
+});
+
+test('a character typed with AltGr is never taken', () => {
+  const typed = [
+    ['ą', 65], ['á', 65], ['@', 86], ['€', 69], ['ś', 83], ['ć', 67], ['ż', 90], ['ź', 88], ['@', 50], ['{', 55], ['}', 48], ['[', 56],
+    ['\\', 220], [']', 57], ['ę', 69], ['å', 65],
+  ];
+  for (const [key, keyCode] of typed) {
+    // As Chromium sends it, with AltGraph and without Ctrl or Alt, and the worse case with them.
+    for (const mods of [{ altGraph: true }, { altGraph: true, ...ctrlAlt }, { altGraph: true, ...ctrlAlt, shift: true }]) {
+      const h = open();
+      assert.equal(press(h, { key, keyCode, ...mods }).defaultPrevented, false, `${key} ${JSON.stringify(mods)}`);
+      assert.equal(h.text(), SOURCE);
+      h.destroy();
+    }
+  }
+});

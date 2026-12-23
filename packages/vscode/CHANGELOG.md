@@ -7,6 +7,10 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - Pasting from Word, Excel, Google Docs or Confluence keeps more of what you copied: Word lists arrive as lists, merged table cells leave empty cells so that columns stay in place, and superscripts and subscripts are written as `^2^` and `~2~`.
 - A picture that cannot be pasted leaves "(picture not pasted)" in its place, and hidden text is left out.
 - A pasted language mark is kept only when it is one of your document's writing systems.
+- **Vernacular is now Ctrl+Alt+V** (Cmd+Option+V on macOS). **Ctrl+Shift+V** now pastes without formatting on Windows and Linux; on macOS it is not available yet.
+- More Google Docs keys in the Rich Text Editor: Ctrl+Alt+A analysis (Ctrl+Shift+A still works), Ctrl+K link, Ctrl+Shift+7 numbered list, Ctrl+] and Ctrl+[ indent and outdent, Ctrl+Alt+0 to 6 paragraph and headings, Ctrl+\ clear formatting, Alt+Shift+5 strikethrough (not on macOS).
+- A key the editor uses is no longer also used by VS Code: **Ctrl+B** bolds without opening or closing the side bar.
+- Ctrl+Alt shortcuts work on keyboard layouts that are not Latin.
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
 - **Ctrl+F** finds text in the Rich Text Editor.
 - The text sits in a centred page column, with more room around headings. A wide table scrolls by itself instead of widening the whole page.

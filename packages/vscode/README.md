@@ -40,10 +40,32 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 |---|---|---|
 | `fwmd.openLive` | **Edit file with Rich Text Editor** | Command Palette, editor title bar |
 | `fwmd.openText` | **FieldWorks Markdown: Open as Plain Text** | Command Palette, editor title bar, status bar |
-| `fwmd.toggleVernacular` | **FieldWorks Markdown: Toggle Vernacular Span** | Command Palette (`Mod+Shift+V` in editor) |
-| `fwmd.toggleAnalysis` | **FieldWorks Markdown: Toggle Analysis Span** | Command Palette (`Mod+Shift+A` in editor) |
+| `fwmd.toggleVernacular` | **FieldWorks Markdown: Toggle Vernacular Span** | Command Palette (`Mod+Alt+V` in editor) |
+| `fwmd.toggleAnalysis` | **FieldWorks Markdown: Toggle Analysis Span** | Command Palette (`Mod+Alt+A` or `Mod+Shift+A` in editor) |
 | `fwmd.exitSpan` | **FieldWorks Markdown: Exit Writing-System Span** | Command Palette (`Mod+Shift+Space` or `Esc` in editor) |
 | `fwmd.insertGloss` | **FieldWorks Markdown: Insert Interlinear Example** | Command Palette (`Mod+Shift+G` in editor) |
+
+## Keys in the Rich Text Editor
+
+They follow Google Docs. `Mod` is `Ctrl`, or `Cmd` on macOS. A key the editor uses is not also given to VS Code, so `Ctrl+B` no longer opens or closes the side bar while you type there.
+
+| Key | Does |
+|---|---|
+| `Mod+B`, `Mod+I` | Bold, italic |
+| `Alt+Shift+5` (not macOS), `Mod+Shift+X` | Strikethrough |
+| `` Mod+` `` | Inline code |
+| `Mod+\` | Clear bold, italic, strikethrough and code |
+| `Mod+K` | Link |
+| `Mod+Alt+0` to `Mod+Alt+6` | Paragraph, headings 1 to 6 |
+| `Mod+Shift+7` (or `9`), `Mod+Shift+8` | Numbered list, bullet list |
+| `Tab` or `Mod+]`, `Shift+Tab` or `Mod+[` | Indent, outdent a list item |
+| `Mod+Alt+V` | Vernacular span |
+| `Mod+Alt+A`, `Mod+Shift+A` | Analysis span |
+| `Ctrl+Shift+V` (Windows and Linux) | Paste without formatting |
+
+**Vernacular was `Mod+Shift+V`.** That key now pastes without formatting. On macOS, paste without formatting is not available yet.
+
+On some keyboard layouts `Ctrl+Alt` with a letter types a character, and then it types it. Polish and US-International users have `Ctrl+Shift+A` for Analysis. Where `AltGr+V` types a character, use the toolbar or `Alt+/` for Vernacular, or give `FieldWorks Markdown: Toggle Vernacular Span` a key of your own.
 
 ## Settings
 

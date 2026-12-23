@@ -26,7 +26,8 @@ import {
   isMarkActive,
   toggleWritingSystem,
 } from './commands.js';
-import { keyBindings } from './actions.js';
+import { keyBindings, keys } from './actions.js';
+import { linkPopoverPlugin } from './plugins/link-popover.js';
 import { footnoteInputRules } from './footnotes.js';
 import type {
   ActiveSpanInfo,
@@ -230,7 +231,7 @@ function buildFwmdKeymap() {
     return true;
   });
 
-  return keymap({
+  return keys({
     ...keyBindings(),
     Escape: (state, dispatch, view) =>
       state.selection.empty ? exitWritingSystem()(state, dispatch, view) : false,
@@ -325,6 +326,7 @@ export function createFwmdEditorState(
     }),
     ...(options.withUiPlugins
       ? [
+          linkPopoverPlugin(),
           toolbarPlugin({
             mode: options.toolbar ?? 'full',
             onRequestNativeSource: options.onRequestNativeSource,

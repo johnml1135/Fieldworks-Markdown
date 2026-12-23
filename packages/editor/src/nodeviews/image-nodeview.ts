@@ -1,12 +1,11 @@
 import { Fragment, Slice, type Node as PmNode } from 'prosemirror-model';
-import { keymap } from 'prosemirror-keymap';
 import { redo, undo } from 'prosemirror-history';
 import { EditorState, Plugin, TextSelection, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView, type NodeView } from 'prosemirror-view';
 import { toDomFwmdAttrs } from '../attrs.js';
 import type { FwmdEditorHost } from '../host.js';
 import { parseFwmd } from '../parse.js';
-import { markKeyBindings } from '../actions.js';
+import { keys, markKeyBindings } from '../actions.js';
 import { keepAttrsPlugin } from '../plugins/keep-attrs.js';
 import { fwmdSchema } from '../schema.js';
 import { serializeBlock } from '../write.js';
@@ -136,7 +135,7 @@ export class ImageNodeView implements NodeView {
     return EditorState.create({
       doc: captionDoc(alt),
       plugins: [
-        keymap(markKeyBindings()),
+        keys(markKeyBindings()),
         keepAttrsPlugin(),
         new Plugin({
           props: {

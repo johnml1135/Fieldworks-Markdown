@@ -111,12 +111,14 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
     shared(ACTIONS.italic, 'Formatting', { keywords: ['em', 'emphasis'] }),
     shared(ACTIONS.strike, 'Formatting', { keywords: ['strike', 'del'] }),
     shared(ACTIONS.code, 'Formatting', { keywords: ['code', 'monospace'] }),
+    shared(ACTIONS.clear, 'Formatting', { keywords: ['plain', 'remove', 'format'] }),
     ...(ctx.openLink
       ? [
           {
             id: ACTIONS.link.id,
             title: ACTIONS.link.title,
             category: 'Formatting' as const,
+            shortcut: shortcutOf(ACTIONS.link),
             keywords: ['url', 'href', 'lexicon'],
             run: () => ctx.openLink?.(),
           },

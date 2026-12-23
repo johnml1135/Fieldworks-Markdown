@@ -7,6 +7,9 @@ All notable changes to this package. It is versioned with the repository release
 - Pasting from Word, Excel, Google Docs or Confluence keeps more of what you copied: Word lists arrive as lists, merged table cells leave empty cells so that columns stay in place, and superscripts and subscripts are written as `^2^` and `~2~`.
 - A picture that cannot be pasted leaves "(picture not pasted)" in its place, and hidden text is left out.
 - A pasted language mark is kept only when it is one of your document's writing systems.
+- **Vernacular is now Ctrl+Alt+V** (Cmd+Option+V on macOS). Ctrl+Shift+V was its key and is now left to the browser, which pastes without formatting on Windows and Linux.
+- Google Docs keys: Ctrl+Alt+A analysis (Ctrl+Shift+A still works), Ctrl+K link, Ctrl+Shift+7 numbered list, Ctrl+] and Ctrl+[ indent and outdent a list item, Ctrl+Alt+5 and 6 headings, Ctrl+\ clear formatting, Alt+Shift+5 strikethrough (not on macOS).
+- Ctrl+Alt shortcuts work on keyboard layouts that are not Latin, such as Cyrillic and Greek. A character typed with AltGr is not taken as a shortcut.
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
 - The text sits in a centred page column about 750 px wide, with more room around headings. A wide table scrolls by itself instead of widening the whole page. A host can set `--fwmd-page-width` to change the width.
 - Bolding or italicizing part of a word next to a hyphen no longer splits a letter in the saved file, and only that spot is written as a character code.
