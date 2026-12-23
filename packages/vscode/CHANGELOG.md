@@ -4,6 +4,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- In the Rich view, a spelling mark or hover no longer covers a whole HTML block or the front matter; FWMD's own errors still mark them (#61).
 - Other extensions can import the API's types from `@fwmd/editor/vscode-api` (#48).
 - The README lists what other extensions may rely on, and a test fails when one of those names is renamed or removed (#68).
 - Removing or emptying a heading or paragraph between two lists keeps them two lists, with an empty comment `<!-- -->` between; typing in the emptied paragraph takes the comment away again, and removing the comment joins the lists (#67).
