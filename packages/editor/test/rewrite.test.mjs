@@ -306,3 +306,44 @@ test('removing every block below the front matter leaves it closed, with the def
   for (const definition of ['[d]: /u', '[e]: /e']) assert.equal(h.text().split(definition).length, 2, h.text());
   h.destroy();
 });
+
+test('lifting a paragraph out of a quote keeps the definition written inside the quote', () => {
+  const sources = [
+    '> [a]: /a\n>\n> text\n\nsee [link][a] here\n',
+    '> text\n>\n> [a]: /a\n\nsee [link][a] here\n',
+    '> [a]: /a\n>\n> text\n>\n> more\n\nsee [link][a] here\n',
+  ];
+  for (const source of sources) {
+    const h = open(source);
+    try {
+      let at;
+      h.view.state.doc.descendants((node, pos) => {
+        if (at === undefined && node.isText && node.text.startsWith('text')) at = pos;
+      });
+      h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, at)));
+      h.pressKey(h.pmEl(), 'Backspace');
+      const saved = h.text();
+      assert.ok(saved.startsWith('text\n'), JSON.stringify(saved));
+      assert.equal(saved.split('[a]: /a\n').length, 2, JSON.stringify(saved));
+      assert.ok(saved.includes('see [link][a] here'), JSON.stringify(saved));
+    } finally {
+      h.destroy();
+    }
+  }
+});
+
+test('an alert keeps its mark when its text is deleted and typed again', () => {
+  const h = open('> [!NOTE]\n> text\n');
+  try {
+    let at;
+    h.view.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text.includes('text')) at = pos + node.text.indexOf('text');
+    });
+    h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, at, at + 4)));
+    h.view.dispatch(h.view.state.tr.deleteSelection());
+    h.view.dispatch(h.view.state.tr.insertText('new', h.view.state.selection.from));
+    assert.equal(h.text(), '> [!NOTE]\n> new\n');
+  } finally {
+    h.destroy();
+  }
+});
