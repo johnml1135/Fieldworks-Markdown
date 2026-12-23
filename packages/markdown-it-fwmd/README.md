@@ -119,7 +119,7 @@ It assumes that the line is outside any fenced code block, HTML block and front 
 
 **Cuts inside lists and tables.** The rules above say no all through a list, a table and a run of indented paragraphs. `findCuts(text, at)` parses the text and returns the places inside it where a piece may start, also there. `at` is the cut the text starts at (`{ context, offset: 0 }` for a whole file), and `text` runs to the end of the file or to any line end. Each cut is `{ offset, line, divs, inside? }`: pass it with the context to `readBlock` for the piece from that cut to the next one, and to `readDefinitions`. `inside` says which list items or which table the piece starts in. You need not keep every cut; one every few thousand characters is plenty. The first and last lines of `text` are never returned.
 
-It offers a list item, a table body row, and any block after a blank line, outside lists, quotes and footnotes. It offers nothing inside a paragraph, a quote, a footnote, a table that is in a list or quote, or a list that holds a `{...}` line.
+It offers a list item, a table body row, and any block after a blank line, outside lists, quotes and footnotes. It offers nothing inside a paragraph, a quote, a footnote, a table that is in a list or quote, or a list that holds a `{...}` line. Inside a `:::` div it also holds back after a list marker that starts no list item or an empty one, where the plugin may match a later indented `:::` differently.
 
 After an edit, search again from just above it, until you meet one of your old cuts:
 

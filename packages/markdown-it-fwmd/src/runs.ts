@@ -301,28 +301,33 @@ const MARKER = /^[ \t>]*(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)/;
 
 // The plugin finds where a div ends with its own reading of list items (scanDivs in plugin.ts), from its opening
 // line down. After a marker that markdown-it reads otherwise (an empty item, a tab, a line that starts no item),
-// the indented lines below may count as that item's, so a piece must not start at one: it would not see the marker.
-// A line at the margin ends every item. Lines are asked about in order.
+// the indented lines below may count as that item's. A piece must then not start at one of them, as it would not
+// see the marker; and once a `:::` opener is among them, no piece may start before the outermost div ends. A line
+// at the margin ends every item. Lines are asked about in order.
 function markerDoubt(text: string[], tokens: Token[]) {
   const items = new Set(tokens.filter((t) => t.type === 'list_item_open').map((t) => t.map![0]));
   let next = 0;
   let doubt = false;
+  let lost = false;
   return {
     /** An outermost div opens at line `n`: nothing above reaches its scan. */
     from(n: number): void {
       next = n + 1;
-      doubt = false;
+      doubt = lost = false;
     },
+    /** Whether no piece may start at line `n`, which is inside a div. */
     at(n: number): boolean {
       for (; next < n; next++) {
         const line = text[next];
         if (/^[^ \t]/.test(line)) doubt = false;
+        else if (doubt && /^[ \t]+:{3,}[ \t]*[^: \t]/.test(line)) lost = true;
         const m = MARKER.exec(line);
         if (!m) continue;
         const rest = line.slice(m[0].length);
+        if (!items.has(next) && rest.includes(':::')) lost = true;
         if (!rest.trim() || rest[0] === '\t' || !items.has(next)) doubt = true;
       }
-      return doubt && /^[ \t]/.test(text[n]);
+      return lost || (doubt && /^[ \t]/.test(text[n]));
     },
   };
 }
