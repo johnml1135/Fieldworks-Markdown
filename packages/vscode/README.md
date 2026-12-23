@@ -62,6 +62,12 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 
 Activate `johnml1135.fwmd` via `vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')?.activate()` to plug into `FwmdApi` (`apiVersion: 1`):
 
+The types are in [`@fwmd/editor`](https://www.npmjs.com/package/@fwmd/editor), from the release after 0.3.0, as a types-only entry that needs `@types/vscode`:
+
+```ts
+import type { FwmdApi } from '@fwmd/editor/vscode-api';
+```
+
 - **Preview & detection:** `extendMarkdownIt(md)`, `hasFwmdMarker(text)`
 - **Writing systems:** `registerWritingSystems(provider)`, `onDidChangeWritingSystems`
 - **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`. For `'gloss'` and `'morpheme'` providers, return the picked sense's GUID as `guid` (`8-4-4-4-12` hex) and the editor records it in the gloss's `\sn` tier; without a valid `guid` it writes `*`. Return `text`, `gloss` and `pos` as the dictionary has them (`some people`, `mother-in-law`); the editor writes them as `some.people` and `mother.in.law`. A Writer divides a morpheme by typing `-` or `=` in its cell. A request carries `currentGuid` (the sense already recorded) and `exampleLang` (the language of the example's text). The button shows only while a provider is registered, and there is no time limit: a pick for a morpheme that changed meanwhile is not written, and the Writer is told.
@@ -106,6 +112,19 @@ await api.revealRange(uri, range, { preserveFocus: true }); // selects and scrol
 ```
 
 The command reads the word from `api.getActiveLiveEditor()`. A picker provider that throws has its message shown to the Writer; return `null` for a cancelled pick.
+
+### What other extensions may rely on
+
+Vern builds on these names. `test/public-names.test.mjs` fails when one is renamed or removed.
+
+- The extension id `johnml1135.fwmd`, and the editor ids `fwmd.liveEditor` and `fwmd.liveEditorMarkdown`.
+- The `webview/context` keys `webviewId` (the editor id) and `webviewSection == 'fwmdEditor'`.
+- The front matter marker `fwmd: 1`.
+- Every type and member in `@fwmd/editor/vscode-api`: `FwmdApi` (`apiVersion: 1`), the live editor snapshot, and what pickers, custom block renderers and writing-system providers take and return.
+- The exports of `markdown-it-fwmd`, `markdown-it-fwmd/ws` and `markdown-it-fwmd/runs`.
+- `packages/vscode` is a loadable extension folder after `npm run build`.
+
+A change to any of these needs a changelog entry and a message to vern. A new member or export is added to the test too.
 
 ## Install from VSIX
 

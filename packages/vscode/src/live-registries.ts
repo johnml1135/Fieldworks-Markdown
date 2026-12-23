@@ -1,27 +1,16 @@
-import type { PickerKind, PickerRequest, PickerResult } from '@fwmd/editor';
-import type { CustomBlockRenderResult } from './webview-protocol.js';
+import type {
+  CustomBlockRenderRequest,
+  CustomBlockRenderResult,
+  CustomBlockRenderer,
+  PickerContext,
+  PickerKind,
+  PickerProvider,
+  PickerRequest,
+  PickerResult,
+} from '@fwmd/editor/vscode-api';
 import type { DisposableLike } from './ws-registry.js';
 
-export interface PickerContext {
-  documentUri: string;
-}
-
-export type PickerProvider = (
-  request: PickerRequest,
-  context: PickerContext,
-) => Promise<PickerResult | null | undefined> | PickerResult | null | undefined;
-
-export interface CustomBlockRenderRequest {
-  language: string;
-  info: string;
-  body: string;
-  editable: boolean;
-  documentUri: string;
-}
-
-export type CustomBlockRenderer = (
-  request: CustomBlockRenderRequest,
-) => Promise<CustomBlockRenderResult | null | undefined> | CustomBlockRenderResult | null | undefined;
+export type { CustomBlockRenderRequest, CustomBlockRenderer, PickerContext, PickerProvider };
 
 export class PickerRegistry {
   readonly #entries = new Map<PickerKind, PickerProvider[]>();

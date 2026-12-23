@@ -18,6 +18,7 @@ npm install @fwmd/editor
 |---|---|
 | `@fwmd/editor` | `createFwmdEditor`, `createFwmdEditorState`, `renderSanitizedHtml`, `sanitizeHtmlToFragment`, `renderHoverContent`, `CUSTOM_BLOCK_HTML_POLICY`, `HOVER_HTML_POLICY`, `highlightFwmd`, gloss helpers, ProseMirror commands, and slash/menu-search controllers |
 | `@fwmd/editor/core` | Headless schema, parser, serializer, and mapping helpers (`fwmdSchema`, `parseFwmd`, `serializeFwmd`, `SourceMap`, `LineIndex`, `extractFwmdAttrs`) — no ProseMirror view or DOM toolbar |
+| `@fwmd/editor/vscode-api` | Types only: `FwmdApi` and the other types of the VS Code extension `johnml1135.fwmd`'s API, for extensions that use it (`import type`). Needs `@types/vscode`, an optional peer dependency |
 | `@fwmd/editor/style.css` | Complete editor, toolbar, FLEx gloss grid, syntax overlay, and `@container` responsive styles |
 
 ## Quick start

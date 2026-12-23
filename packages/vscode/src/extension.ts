@@ -187,7 +187,11 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
 
   return {
     apiVersion: 1,
-    extendMarkdownIt,
+    extendMarkdownIt(md) {
+      // Changes `md` in place. The casts bridge the two declarations of MarkdownIt.
+      extendMarkdownIt(md as unknown as Parameters<typeof extendMarkdownIt>[0]);
+      return md;
+    },
     registerWritingSystems(provider) {
       return new vscode.Disposable(registry.registerWritingSystems(provider).dispose);
     },
