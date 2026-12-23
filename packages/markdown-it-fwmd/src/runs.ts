@@ -69,9 +69,12 @@ export interface FenceState { char: '`' | '~'; length: number }
 export interface OpenItem { marker: string; indent: number; content: number }
 /**
  * What a piece that starts at a cut of findCuts() is inside of, besides divs: a list, with the items around its
- * first line, and the language of that list. Plain data: compare two with JSON.stringify.
+ * first line, or a table, with its number of columns; and the language of that list or table. Plain data: compare
+ * two with JSON.stringify.
  */
-export type Inside = { list: readonly OpenItem[]; lang?: string };
+export type Inside =
+  | { list: readonly OpenItem[]; table?: undefined; lang?: string }
+  | { table: number; list?: undefined; lang?: string };
 /** A place where a piece may start: what readBlock() takes as `offset`, `line`, `divs` and `inside`. */
 export interface Cut { offset: number; line: number; divs: DivStack; inside?: Inside }
 
@@ -204,11 +207,13 @@ function itemLine({ marker, indent, content }: OpenItem): string {
   return ' '.repeat(indent) + written + ' '.repeat(content - indent - written.length) + 'x';
 }
 
-// The opening lines that put a piece back inside the divs, the list items and the code fence it was cut out of.
+// The opening lines that put a piece back inside the divs, the list items or table, and the code fence it was cut
+// out of.
 // The plugin's own rules then decide what closes them.
 function reopen(divs: DivStack, inside?: Inside, fence?: FenceState): string {
   let out = divs.map((d) => ':'.repeat(d.fence) + ' x\n').join('');
-  if (inside) out += inside.list.map((item) => itemLine(item) + '\n\n').join('');
+  if (inside?.list) out += inside.list.map((item) => itemLine(item) + '\n\n').join('');
+  else if (inside) out += `|${'x|'.repeat(inside.table)}\n|${'-|'.repeat(inside.table)}\n`;
   return fence ? out + fence.char.repeat(fence.length) + '\n' : out;
 }
 
@@ -296,8 +301,8 @@ export function advanceDivs(
 const DELIMITER_ROW = /^[ \t]*(?!- )[|:-][|:\- \t]+$/;
 
 /**
- * The places inside `block` where a piece may start, in order, also inside long lists, where canCutBefore() says
- * no. `block` runs from a cut (`at`, or the start of the file) to the end of the file, or to any line end. The
+ * The places inside `block` where a piece may start, in order, also inside long lists and tables, where
+ * canCutBefore() says no. `block` runs from a cut (`at`, or the start of the file) to the end of the file, or to any line end. The
  * first line and the last are never offered. `null`: what `at` says the block is inside of no longer holds, so
  * start further back.
  */
@@ -330,6 +335,7 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
     level: number; line: number; divs: number; lang?: string; carried: boolean; marked: boolean; cuts: Cut[];
   } | undefined;
   let held = !inside; // the first line of the block is still what `inside` says
+  let table: { columns: number; lang?: string } | undefined; // under divs only
 
   const cut = (into: Cut[], n: number, within?: Inside): void => {
     if (n <= first || n - first >= lines.length - 1) return;
@@ -343,6 +349,7 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
     previous = t.type;
     if (t.nesting === -1) {
       if (t.type === 'div_close') divs.pop();
+      else if (t.type === 'table_close') table = undefined;
       else if (t.type === 'list_item_close') {
         others--;
         if (others < items.length) items.pop();
@@ -378,13 +385,13 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
       divs.push(lang === undefined ? { fence: meta.fence } : { fence: meta.fence, lang });
     } else if (t.type === 'blockquote_open' || t.type === 'fwmd_note_open') others++;
     else if (/_list_open$/.test(t.type) && !list && !others) {
-      const carried = !!inside && n >= open.length && !held;
+      const carried = !!inside?.list && n >= open.length && !held;
       if (context.fwmd && resolvable(t)) resolveToken(ctx, t);
       const lang = carried ? inside!.lang : ownLang(t, divs[divs.length - 1]?.lang);
       list = { level: t.level, line: n, divs: divs.length, lang, carried, marked: false, cuts: [] };
     } else if (t.type === 'list_item_open') {
       if (list && others === items.length) {
-        if (inside && n === first && items.length === inside.list.length) held = true;
+        if (n === first && items.length === inside?.list?.length) held = true;
         // Not the first item of the outermost list, where the list starts. Not the second item of a line, and not
         // one in a div that is inside the list.
         if (n !== itemLineSeen && (items.length || n !== list.line) && divs.length === list.divs &&
@@ -397,6 +404,19 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
       }
       itemLineSeen = n;
       others++;
+    } else if (t.type === 'table_open') {
+      if (!others && !list) {
+        const carried = inside?.table !== undefined && n >= open.length && n < first; // the reopened one
+        table = { columns: 0, lang: carried ? inside!.lang : ownLang(t, divs[divs.length - 1]?.lang) };
+      }
+    } else if (t.type === 'th_open') {
+      if (table) table.columns++;
+    } else if (t.type === 'tr_open' && table && (before === 'tbody_open' || before === 'tr_close')) {
+      // a body row
+      if (n === first && inside?.table === table.columns) held = true;
+      const within: Inside = { table: table.columns };
+      if (table.lang !== undefined) within.lang = table.lang;
+      cut(found, n, within);
     }
   }
   return held ? found : null;
@@ -726,7 +746,7 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
   let row = -1;
   let cells: { text: string; at: number[] }[] = [];
   let seen = 0;
-  let carried = at.inside; // its language is that of the first list, which may be one reopened here
+  let carried = at.inside; // its language is that of the first list or table, which may be one reopened here
   for (const t of tokens) {
     if (t.type === 'div_open') {
       if (seen < divs.length) {
@@ -740,7 +760,7 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
     if (t.type === 'heading_open') atx = t.markup[0] === '#';
     else if (t.type === 'heading_close') atx = false;
     // a footnote takes no language from what surrounds its definition: it is shown at the end of the document
-    if (carried && t.map && t.map[0] >= divs.length && /_list_open$/.test(t.type)) {
+    if (carried && t.map && t.map[0] >= divs.length && (carried.list ? /_list_open$/.test(t.type) : t.type === 'table_open')) {
       langs.push(carried.lang);
       carried = undefined;
     } else if (t.nesting === 1) langs.push(t.type === 'fwmd_note_open' ? undefined : ownLang(t, langs[langs.length - 1]));

@@ -784,7 +784,8 @@ function nested(seed) {
       while (depth < 3 && r(3) === 0) parts.push(block(depth + 1));
       const width = marker.length + (space === '\t' ? 4 - (marker.length % 4) : space.length > 4 ? 1 : space.length);
       const pad = r.pick([width, width, width, width + 1, 4]);
-      return prefixed(marker + space, ' '.repeat(pad), parts.join(r.pick(['\n', '\n\n'])));
+      const indent = pad === 4 && r(2) ? '\t' : ' '.repeat(pad);
+      return prefixed(marker + space, indent, parts.join(r.pick(['\n', '\n\n'])));
     });
     return items.join(loose ? '\n\n' : '\n');
   };
@@ -936,4 +937,28 @@ test('findCuts: long stretches of indented, marked and attribute-line paragraphs
       readsSame(src);
     }
   }
+});
+
+test('findCuts: a long table has a place to cut at least every 12,000 characters', () => {
+  const rows = long((i) => `| word ${i} | [more]{lang=fr} |\n`);
+  for (const table of [`| a | b |\n|---|:-:|\n${rows}`, `a | b\n--|--\n${long((i) => `${i} | word\n`)}`]) {
+    for (const src of [table, `::: {lang=seh}\n${table}:::\n`, `{lang=ar}\n${table}`]) {
+      assert.ok(widest(src) <= 12000, String(widest(src)));
+      readsSame(src);
+    }
+  }
+});
+
+test('findCuts: what it does not offer, and when it answers null', () => {
+  const context = readContext('', { fwmd: true });
+  const lines = (src, at = {}) => findCuts(src, { context, offset: 0, ...at })?.map((c) => c.line);
+  assert.deepStrictEqual(lines('- a\n- b\n- c\n'), [2]); // not the last line: a line not yet seen can make it a table
+  assert.deepStrictEqual(lines('- a\n- b | c\n--|--\n- d\n- e\n'), [4]); // alone, line 2 would be a table's head
+  assert.deepStrictEqual(lines('- a\n\n+ b\n\nc\n\nd\n'), [5]); // line 3 is a list right after a list
+  assert.deepStrictEqual(lines('- a\n- b\n\n  {.v}\n- c\n- d\n'), []); // a `{...}` line in the list
+  assert.deepStrictEqual(lines('> - a\n> - b\n> - c\n'), []);
+  const inside = { list: [] };
+  assert.strictEqual(lines('- b\n- c\n\n  {.v}\n- d\n', { offset: 4, inside }), undefined);
+  assert.strictEqual(lines('b\n- c\n- d\n', { offset: 4, inside }), undefined);
+  assert.strictEqual(lines('# b\n- c\n- d\n', { offset: 4, inside: { table: 2 } }), undefined);
 });
