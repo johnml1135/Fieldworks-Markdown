@@ -351,6 +351,7 @@ let readonlyUrl;
 let longUrl;
 let tallUrl;
 let boxedUrl;
+let wideUrl;
 
 /** Short paragraphs, then one far longer than the window. */
 const TALL_DOC = [
@@ -380,6 +381,10 @@ before(async () => {
   const boxedFile = join(tmpDir, 'boxed.html');
   writeFileSync(boxedFile, buildHarnessHtml({ text: TALL_DOC, style: '#app { height: 300px !important; min-height: 0 !important; overflow: auto !important; }' }));
   boxedUrl = pathToFileURL(boxedFile).href;
+  const wideFile = join(tmpDir, 'wide.html');
+  const row = (cell) => `|${` ${cell} |`.repeat(14)}`;
+  writeFileSync(wideFile, buildHarnessHtml({ text: ['Text.', '', row('ndapalita'), row('---'), row('ndapalita'), ''].join('\n') }));
+  wideUrl = pathToFileURL(wideFile).href;
   const launched = await launchChrome(chromePath, homeDir);
   chromeProc = launched.proc;
   browserWsUrl = launched.browserWsUrl;
@@ -1382,4 +1387,26 @@ test('a new footnote is written with the slash menu, and is not offered from a g
     await type('note');
     assert.equal(await text(), source.replace('Word', 'Word [^1]') + '\n[^1]: note\n');
   });
+});
+
+test('wide (1120px): text in a centred 750px column, and a wider table scrolls by itself', { skip: skipReason }, async () => {
+  const { page, close } = await openPage(browserWsUrl, wideUrl, 1120, 820);
+  try {
+    const got = await page.eval(`
+      const p = document.querySelector('.ProseMirror p').getBoundingClientRect();
+      const table = document.querySelector('.ProseMirror table');
+      return {
+        width: p.width,
+        offCentre: Math.abs(p.left - (document.documentElement.clientWidth - p.right)),
+        tableScrolls: table.scrollWidth > table.clientWidth && table.clientWidth <= 750,
+        pageScrolls: document.documentElement.scrollWidth > 1121,
+      };
+    `);
+    assert.ok(Math.abs(got.width - 750) <= 1, `column is ${got.width}px`);
+    assert.ok(got.offCentre <= 1, `off centre by ${got.offCentre}px`);
+    assert.equal(got.tableScrolls, true);
+    assert.equal(got.pageScrolls, false);
+  } finally {
+    await close();
+  }
 });

@@ -231,4 +231,21 @@ describe('text pasted from a word processor keeps its bold, italic and strikethr
       'plain **bold** *italic* ~~struck~~ ***both*** ~~gone~~\n\n**bold** not upright [neno]{lang=SW}',
     );
   });
+
+  // A browser writes what it computed into the HTML it copies.
+  test('from a web page, whose headings and header cells are bold by their style', () => {
+    const bold = 'style="font-weight:600"';
+    const html =
+      `<h2 ${bold}>Web head</h2><h3><span ${bold}>inner</span> <b>own</b> <strong>strong</strong></h3>` +
+      `<table><tbody><tr><th style="font-weight:bold"><span style="font-weight:700">H</span></th></tr>` +
+      `<tr><td><span ${bold}>cell</span></td></tr></tbody></table>`;
+    assert.equal(pasteHtml(html), '## Web head\n\n### inner **own** **strong**\n\n| H |\n| --- |\n| **cell** |');
+  });
+
+  test('a light `<b>` is not bold, and the long name of line-through is read', () => {
+    const html =
+      '<p><b style="font-weight:400">a</b> <b style="font-weight:300">b</b> <b style="font-weight:lighter">c</b> ' +
+      '<span style="text-decoration-line:line-through">d</span></p>';
+    assert.equal(pasteHtml(html), 'a b c ~~d~~');
+  });
 });

@@ -130,6 +130,22 @@ function fenceDom(out: Record<string, string>, attrs: Record<string, unknown>) {
 const styleRule = (style: string, value: RegExp) => ({ style, getAttrs: (v: string) => value.test(v) && null });
 const unmark = (style: string, name: string) => ({ style, clearMark: (mark: Mark) => mark.type.name === name });
 
+const BOLD = /^(bold(er)?|[5-9]\d{2,})$/;
+
+/**
+ * Headings and header cells are bold as they are, and a browser copies that as `font-weight`. Removed before the
+ * parser reads the styles, so that it is not also read as strong.
+ */
+function withoutBoldStyle<R extends { getAttrs?: (dom: HTMLElement) => any }>(rule: R): R {
+  const getAttrs = (dom: HTMLElement) => {
+    for (const el of [dom, ...dom.querySelectorAll<HTMLElement>('[style]')]) {
+      if (BOLD.test(el.style.fontWeight)) el.style.fontWeight = '';
+    }
+    return rule.getAttrs?.(dom) ?? null;
+  };
+  return { ...rule, getAttrs };
+}
+
 const textOf = (dom: unknown) => (dom as { textContent: string | null }).textContent ?? '';
 
 /** Lines of only `{...}`, and a `{...}` after a space. Anything else is not one, whatever its class says. */
@@ -209,7 +225,7 @@ const nodes: Record<string, NodeSpec> = {
       level: { default: 1 },
       ...elementAttrSpec(),
     },
-    parseDOM: [1, 2, 3, 4, 5, 6].map((level) => withStored(`h${level}`, { level })),
+    parseDOM: [1, 2, 3, 4, 5, 6].map((level) => withoutBoldStyle(withStored(`h${level}`, { level }))),
     toDOM(node) {
       const level = Math.max(1, Math.min(6, Number(node.attrs.level) || 1));
       return contentDom(`h${level}`, node.attrs);
@@ -288,6 +304,7 @@ const nodes: Record<string, NodeSpec> = {
   table: tableSpec,
   // `extra` is the source of the cells a row has beyond the header's: no reader shows them, and they stay in the file.
   table_row: { ...tables.table_row, attrs: { extra: { default: '' } } },
+  table_header: { ...tables.table_header, parseDOM: tables.table_header.parseDOM!.map(withoutBoldStyle) },
 
   fenced_div: {
     content: 'block+',
@@ -633,11 +650,11 @@ const marks: Record<string, MarkSpec> = {
       withStored('strong'),
       {
         tag: 'b',
-        getAttrs: (dom) => (dom as HTMLElement).style.fontWeight !== 'normal' && { ...readElementDomAttrs(dom) },
+        getAttrs: (dom) => !/^(normal|lighter|[1-4]00)$/.test((dom as HTMLElement).style.fontWeight) && { ...readElementDomAttrs(dom) },
       },
       unmark('font-weight=400', 'strong'),
       unmark('font-weight=normal', 'strong'),
-      styleRule('font-weight', /^(bold(er)?|[5-9]\d{2,})$/),
+      styleRule('font-weight', BOLD),
     ],
     toDOM(mark) {
       return contentDom('strong', mark.attrs);
@@ -651,6 +668,7 @@ const marks: Record<string, MarkSpec> = {
       withStored('del'),
       withStored('strike'),
       styleRule('text-decoration', /\bline-through\b/),
+      styleRule('text-decoration-line', /\bline-through\b/),
     ],
     toDOM(mark) {
       return contentDom('s', mark.attrs);
