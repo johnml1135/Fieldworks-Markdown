@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 DIALECT = ("commonmark_x-smart-emoji-alerts-tex_math_dollars-definition_lists"
            "-task_lists-implicit_header_references")
 PANDOC = os.environ.get("PANDOC", "pandoc")
+# Caps every Pandoc these tests start: Pandoc before 3.14 reads a footnote that names itself (`[^a]: [^a]`) until
+# memory runs out, so such a test fails instead of taking the machine.
+os.environ.setdefault("GHCRTS", "-M2G")
 FILTER = ROOT / "filters" / "fwmd.lua"
 MDIT_CLI = ROOT / "packages" / "markdown-it-fwmd" / "dist" / "cjs" / "cli.js"
 
