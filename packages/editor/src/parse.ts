@@ -233,6 +233,13 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
       }
       case 'span_open': {
         const close = c.meta?.fwmdBlock ? tokens.findIndex((t, j) => j > at && t.type === 'span_close' && t.level === c.level) : -1;
+        // a `{...}` that starts a line after a hard break is around the break alone
+        if (close === at + 2 && tokens[at + 1].type === 'hardbreak') {
+          out.push(fwmdSchema.nodes.hard_break.create(null, null, buildMarkSet(stack)));
+          out.push(fwmdSchema.nodes.attr_space.create({ raw: c.meta.fwmdBlock }, null, buildMarkSet(stack)));
+          at = close;
+          break;
+        }
         const space = close < 0 ? null : spaceOnly(tokens.slice(at + 1, close));
         if (space !== null) {
           if (space.length > 1) out.push(fwmdSchema.text(space.slice(0, -1), buildMarkSet(stack)));
@@ -320,6 +327,10 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
         out.push(fwmdSchema.nodes.note_ref.create({ raw: c.content }, null, buildMarkSet(stack)));
         break;
       }
+      case 'fwmd_dropped': {
+        out.push(fwmdSchema.nodes.attr_space.create({ raw: c.meta.raw }, null, buildMarkSet(stack)));
+        break;
+      }
       case 'html_inline': {
         out.push(fwmdSchema.nodes.raw_html_inline.create({ raw: c.content }, null, buildMarkSet(stack)));
         break;
@@ -372,6 +383,18 @@ function parseContainerChildren(cur: TokenCursor, closeType: string): PmNode[] {
   return children;
 }
 
+/** The source of the cells of the row on `line` after the first `count`, when they say anything. */
+function extraCells(cur: TokenCursor, line: number, count: number): string {
+  const start = cur.bodyLineStarts[line];
+  const end = cur.body.indexOf('\n', start);
+  const row = cur.body
+    .slice(start, end < 0 ? undefined : end)
+    .replace(/^(?:[ \t>]|(?:[-+*]|\d{1,9}[.)])[ \t])*\|?/, '')
+    .replace(/(?<!\\)\|[ \t]*$/, '');
+  const extra = row.split(/(?<!\\)\|/).slice(count);
+  return extra.some((cell) => cell.trim()) ? `${extra.join('|').trimEnd()} |` : '';
+}
+
 function parseTable(cur: TokenCursor): PmNode {
   cur.idx++; // table_open
   const rows: PmNode[] = [];
@@ -387,6 +410,7 @@ function parseTable(cur: TokenCursor): PmNode {
       continue;
     }
     if (t.type === 'tr_open') {
+      const line = t.map?.[0];
       cur.idx++;
       const cells: PmNode[] = [];
       while (cur.idx < cur.tokens.length) {
@@ -418,7 +442,8 @@ function parseTable(cur: TokenCursor): PmNode {
         }
       }
       if (cells.length > 0) {
-        rows.push(fwmdSchema.nodes.table_row.create(null, cells));
+        const extra = line === undefined ? '' : extraCells(cur, line, cells.length);
+        rows.push(fwmdSchema.nodes.table_row.create({ extra }, cells));
       }
       continue;
     }

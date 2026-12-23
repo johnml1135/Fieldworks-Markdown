@@ -482,16 +482,15 @@ test('provider error text cannot become a link in a notification', async () => {
 
 test('each different rewrite of a line warns, and typing on in a rewritten line does not', async () => {
   const { panel, log } = await loaded();
-  const rewrite = (before, after, removed = []) =>
-    panel.send({ type: 'rewritten', block: 'paragraph', line: 1, removed, before, after, message: before });
+  const rewrite = (before, after) => panel.send({ type: 'rewritten', block: 'paragraph', line: 1, before, after, message: before });
   rewrite('_a_ <http://b>', '*a* [b](http://b)');
   rewrite('*a* [b](http://b)', '*a* [bc](http://b)');
   rewrite('*a* [bc](http://b)', '*a* [bcd](http://b)');
   rewrite('_c_ <http://d>', '*c* [d](http://d)');
   rewrite('_a_ <http://b>', '*a* [b](http://b)');
-  // Going on with the typing, but this time text goes.
-  rewrite('*c* [d](http://d)', '*c* [de](http://d)', ['word']);
-  rewrite('*c* [d](http://d)', '*c* [de](http://d)', ['word']);
+  // A rewrite of text that was not left by the one before.
+  rewrite('*c* [d](http://d)', '*c* [de](http://d)');
+  rewrite('*c* [d](http://d)', '*c* [de](http://d)');
   await settle();
   assert.deepEqual(log.warnings, ['FWMD: _a_ <http://b>', 'FWMD: _c_ <http://d>', 'FWMD: *c* [d]\u2060(http://d)']);
 });

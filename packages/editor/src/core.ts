@@ -9,13 +9,13 @@ export {
   type ParseResult,
 } from './parse.js';
 export {
-  serializeBlock,
   serializeFwmd,
   describeRewrite,
   type SerializedDoc,
   type SerializePrev,
   type TextChange,
 } from './serialize.js';
+export { serializeBlock } from './write.js';
 export {
   getBlockRuns,
   SourceMap,

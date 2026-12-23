@@ -128,7 +128,7 @@ test('rich caption: editing changes only the caption, for pictures with and with
   editCaption(h, 'A deep well', 1);
   assert.equal(
     h.editor.getText(),
-    `![A tall hut](pictures/hut.jpg "Hut"){.wide guid=${GUID} width=50%}\n\n` +
+    `![A tall hut](pictures/hut.jpg "Hut"){.wide guid=${GUID} width="50%"}\n\n` +
       '![A deep well](pictures/well.png){.x}\n',
   );
   h.destroy();
@@ -296,7 +296,7 @@ test('rich caption: for any typed caption the stored text re-parses to the same 
     assert.equal(img.attrs.title, 'Hut');
     assert.equal(img.attrs.guid, GUID);
     assert.deepEqual(img.attrs.classes, ['wide']);
-    assert.ok(text.endsWith(`{.wide guid=${GUID} width=50%}\n`), text);
+    assert.ok(text.endsWith(`{.wide guid=${GUID} width="50%"}\n`), text);
     // the field keeps exactly what was typed, and a fresh view of the stored text shows it again, unfocused too
     const expected = typed.replace(/\s*[\r\n]+\s*/g, ' ');
     assert.equal(cap.textContent, expected, 'field untouched while typing');

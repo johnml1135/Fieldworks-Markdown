@@ -279,6 +279,8 @@ const nodes: Record<string, NodeSpec> = {
 
   ...tables,
   table: tableSpec,
+  // `extra` is the source of the cells a row has beyond the header's: no reader shows them, and they stay in the file.
+  table_row: { ...tables.table_row, attrs: { extra: { default: '' } } },
 
   fenced_div: {
     content: 'block+',
@@ -415,8 +417,8 @@ const nodes: Record<string, NodeSpec> = {
   },
 
   /**
-   * A `{...}` that marks nothing but the space before it, as at the end of `Bonjour {lang=fr}`. It is kept as
-   * written, space included, and is not edited.
+   * A `{...}` that marks nothing but the space before it, as at the end of `Bonjour {lang=fr}`, or nothing at all, at
+   * the start of a block's text. It is kept as written, space included, and is not edited.
    */
   attr_space: {
     group: 'inline',

@@ -9,7 +9,7 @@ import { parseFwmd } from '../parse.js';
 import { markKeyBindings } from '../commands.js';
 import { keepAttrsPlugin } from '../plugins/keep-attrs.js';
 import { fwmdSchema } from '../schema.js';
-import { serializeBlock } from '../serialize.js';
+import { serializeBlock } from '../write.js';
 
 const BRACE = '\uE000';
 const EMPTY_CAPTION = 'fwmd-caption-empty';

@@ -4,7 +4,10 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- Taking a paragraph out of a quote no longer deletes a link definition written in the quote, and deleting an alert's text and typing anew keeps `[!NOTE]` (#55).
 - A caret in a gloss cell or picture caption is no longer lost when VS Code takes the keyboard from the editor and gives it back: switching to **Source** lands on that word, not on the whole gloss.
+- A block you edit in the Rich Text Editor is written afresh, so its Markdown style may change: a wrapped paragraph becomes one line, list numbers run 1, 2, 3, indented code gets fences, and reference-style links become direct links. Blocks you did not edit keep their bytes. You are warned only when the text cannot say what the view shows.
+
 - **Source** and "Edit file with Rich Text Editor" keep your place: the other editor opens with the same caret and selection, or at the same text if you had scrolled away from the caret (#151).
 
 - The **Current** view is gone, and so are the syntax colours in the raw boxes of a gloss and of the front matter. **Source** opens VS Code's own text editor, as before.

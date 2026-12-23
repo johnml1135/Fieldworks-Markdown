@@ -81,8 +81,8 @@ const ROWS = [
     (e) => (e.select(e.at('Bonjour', 7)), e.key('Delete')),
     'Bonjour {lang=fr}',
   ],
-  ['text typed after word.{...} stays outside it', 'word.{lang=fr}', (e) => (e.end('.'), e.type(' next')), 'word.{lang=fr} next'],
-  ['text typed after word{...} stays outside it', 'word{lang=fr}', (e) => (e.end('word'), e.type(' next')), 'word{lang=fr} next'],
+  ['text typed after word.{...} stays outside it', 'word.{lang=fr}', (e) => (e.end('.'), e.type(' next')), 'word[.]{lang=fr} next'],
+  ['text typed after word{...} stays outside it', 'word{lang=fr}', (e) => (e.end('word'), e.type(' next')), '[word]{lang=fr} next'],
   ['deleting the whole text takes the {...} with it', 'Bonjour {lang=fr}', (e) => e.remove('Bonjour'), ''],
   ['Enter before the {...} leaves it with its text', 'Bonjour {lang=fr}', (e) => (e.select(e.at('Bonjour', 7)), e.key('Enter')), null],
   ['Enter at the end leaves it with its text', 'Bonjour {lang=fr}', (e) => (e.end('Bonjour'), e.key('Enter')), null],
@@ -221,5 +221,36 @@ test('a paragraph made a code block and back keeps the id and language of its {.
     const back = after(source, (e) => (e.select(e.at('Bonjour')), toggle(e), toggle(e))).out;
     assert.match(back, /\{#k lang=fr\}/, place);
     assert.ok(back.includes('Bonjour') && !back.includes('```'), back);
+  }
+});
+
+test('a block of blocks that starts a line stays when the text after it is edited', () => {
+  const cases = [
+    ['{lang=fr} texte\n', '{lang=fr} texte!\n'],
+    ['{lang=fr}{.g} texte\n', '{lang=fr}{.g} texte!\n'],
+    ['{lang=fr}texte\n', '{lang=fr}texte!\n'],
+    ['une\n{lang=fr} texte\n', 'une\n{lang=fr} texte!\n'],
+    ['- {lang=fr} texte\n', '- {lang=fr} texte!\n'],
+    ['> {lang=fr} texte\n', '> {lang=fr} texte!\n'],
+    ['## {#h} texte\n', '## {#h} texte!\n'],
+    ['| h |\n| --- |\n| {lang=fr} texte |\n', '| h |\n| --- |\n| {lang=fr} texte! |\n'],
+    ['une\\\n{lang=fr} texte\n', 'une\\\n{lang=fr} texte!\n'],
+    ['*{lang=fr} texte*\n', '*{lang=fr} texte!*\n'],
+    ['**{lang=fr} texte**\n', '**{lang=fr} texte!**\n'],
+    ['[{lang=fr} texte]{.g}\n', '[{lang=fr} texte!]{.g}\n'],
+    ['[{lang=fr} un texte la](u)\n', '[{lang=fr} un texte! la](u)\n'],
+  ];
+  for (const [source, saved] of cases) {
+    const h = open(source);
+    try {
+      let at;
+      h.view.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text.includes('texte')) at = pos + node.text.indexOf('texte') + 'texte'.length;
+      });
+      h.view.dispatch(h.view.state.tr.insertText('!', at));
+      assert.equal(h.text(), saved, JSON.stringify(source));
+    } finally {
+      h.destroy();
+    }
   }
 });

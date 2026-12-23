@@ -354,3 +354,10 @@ test('footnotes: a list nested in the item of a definition is not part of the no
     assert.match(html, /<p>text<a href="#fnref1"/, JSON.stringify([src, html]));
   }
 });
+
+test('of two ids in one {...} the first wins and of two values of a key the later, in a div as in a span', () => {
+  const md = new (require('markdown-it'))().use(require('../dist/cjs/index.js').default || require('../dist/cjs/index.js'));
+  assert.match(md.render('::: {#a #b lang=fr lang=en}\ntexte\n:::\n'), /<div id="a" lang="en"/);
+  assert.match(md.render('::: {#a}{id=b}\ntexte\n:::\n'), /<div id="a"/);
+  assert.match(md.render('[texte]{#a #b lang=fr lang=en}\n'), /<span id="a" lang="en"/);
+});

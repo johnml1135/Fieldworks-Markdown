@@ -15,6 +15,28 @@ const isBlank = (node) =>
 
 /** What a document says, apart from nesting depth, edge spaces and empty paragraphs. */
 function meaning(doc) {
+  // Markdown cannot say emphasis on a space at its edge, and an edited indented code block may come to be fenced.
+  const EMPHASIS = ['em', 'strong', 'strike'];
+  /** Emphasis stays on a space only where the text on both sides has it. */
+  const spaced = (children) => {
+    const pieces = children.flatMap((c) => (c.text === undefined ? [c] : c.text.split(/([ \t]+)/).filter(Boolean).map((text) => ({ ...c, text }))));
+    const blank = (c) => c?.text !== undefined && !c.text.trim();
+    const out = [];
+    pieces.forEach((piece, i) => {
+      let c = piece;
+      if (blank(c)) {
+        let a = i - 1, b = i + 1;
+        while (blank(pieces[a])) a--;
+        while (blank(pieces[b])) b++;
+        const has = (other, mark) => !!other?.marks.some((m) => JSON.stringify(m) === JSON.stringify(mark));
+        c = { ...c, marks: c.marks.filter((m) => !EMPHASIS.includes(m[0]) || (has(pieces[a], m) && has(pieces[b], m))) };
+      }
+      const last = out[out.length - 1];
+      if (c.text !== undefined && last?.text !== undefined && JSON.stringify(last.marks) === JSON.stringify(c.marks)) last.text += c.text;
+      else out.push({ ...c });
+    });
+    return out;
+  };
   const walk = (node) => {
     const marks = node.marks.map((m) => [m.type.name, { ...m.attrs, nest: 0, stuck: false }]);
     if (node.isText) return { text: node.text, marks };
@@ -42,8 +64,9 @@ function meaning(doc) {
       while (children[children.length - 1]?.type === 'hard_break') children.pop();
     }
     // An edit can bring a definition below a line, which then marks nothing where the editor still shows it (#97).
-    const attrs = node.type.name === 'attr_line' ? { raw: node.attrs.raw } : node.attrs;
-    return { type: node.type.name, attrs, marks, children: children.filter((c) => c.text !== '') };
+    const { fence, ...others } = node.attrs;
+    const attrs = node.type.name === 'attr_line' ? { raw: node.attrs.raw } : others;
+    return { type: node.type.name, attrs, marks, children: spaced(children.filter((c) => c.text !== '')) };
   };
   return JSON.stringify(walk(doc));
 }
@@ -116,9 +139,34 @@ const KEEPS_LANGUAGES = new Set(['type', 'delete', 'split', 'break', 'join', 'bo
 
 const TYPING = new Set(['type', 'delete', 'split', 'break', 'join', 'bold', 'heading']);
 
-function sequence(seed, sources) {
+/** `text` with front matter, and with a link definition and a comment in some of the gaps between its blocks. */
+function withAsides(r, text) {
+  let n = 0;
+  const asides = text.replace(/(\r?\n)\1/g, (gap, nl) => (r.next() < 0.6 ? gap : `${gap}${n++ % 2 ? `<!-- z${n} -->` : `[z${n}]: /z${n}`}${gap}`));
+  return `---\ntitle: zfm\n---\n\n[z0]: /z0\n\n${asides}\n\n<!-- z0 -->\n`;
+}
+
+const count = (text, part) => text.split(part).length - 1;
+
+/**
+ * Each definition `text` had is still in `written`; the front matter and each comment are there as often as the
+ * document holds them.
+ */
+function asidesKept(source, text, written, doc) {
+  for (const [definition] of source.matchAll(/\[z\d+\]: \/z\d+/g)) assert.equal(count(written, definition), count(text, definition), `${definition} is kept`);
+  const held = [];
+  doc.descendants((node) => {
+    if (node.type.name === 'front_matter' || /^raw_html/.test(node.type.name)) held.push(node.attrs.raw);
+  });
+  for (const [aside] of source.matchAll(/title: zfm|<!-- z\d+ -->/g)) {
+    assert.equal(count(written, aside), held.filter((raw) => raw.includes(aside)).length, `${aside} is there as often as shown`);
+  }
+}
+
+function sequence(seed, sources, asides = false) {
   const r = rng(seed);
-  const source = seed % 4 === 0 ? sources[seed % sources.length].text : withLines(r, generate(r));
+  let source = seed % 4 === 0 ? sources[seed % sources.length].text : withLines(r, generate(r));
+  if (asides) source = withAsides(r, source.replace(/^---\n[\s\S]*?\n---\n/, ''));
   const h = open(source);
   const log = [];
   if (!h.view) return h.destroy();
@@ -146,6 +194,8 @@ function sequence(seed, sources) {
         console.log('SEED', seed, step, name, '\nbefore', JSON.stringify(text.slice(Math.max(0, t - 120), t + 150)), '\nafter ', JSON.stringify(written.slice(Math.max(0, t - 120), t + 150)), '\ngot ', a.slice(Math.max(0,i - 150), i + 80), '\nwant', c.slice(Math.max(0,i - 150), i + 80), '\ncanonEqShown', c === b, '\ncanon', JSON.stringify(serializeFwmd(next, parseFwmd('')).markdown.slice(0, 600)));
       };
       assert.ok(read.ok, 'the text parses');
+      // An edit from outside is to the text itself.
+      if (asides && name !== 'outside') asidesKept(source, text, written, next);
       const got = meaning(read.doc);
       if (got !== meaning(next)) assert.equal(got, canonical(next), 'the text says what is shown');
 
@@ -238,6 +288,18 @@ test('long runs of edits keep the text true to the document, and untouched block
   const unknown = failures.filter((f) => !f.message.startsWith(KNOWN[f.seed] ?? '\0'));
   assert.deepEqual(unknown.slice(0, 3), [], `${unknown.length} of ${count} runs: ${unknown.map((f) => f.seed)}`);
   assert.deepEqual(failures.map((f) => [f.seed, KNOWN[f.seed]]), known, 'a known fault is gone: take it off the list');
+});
+
+test('long runs of edits keep definitions, comments and front matter, once each', () => {
+  const sources = repoMarkdown().filter((f) => f.text.length < 4000);
+  const first = Number(process.env.SEQUENCE_FROM ?? 1);
+  const runs = Number(process.env.SEQUENCE_COUNT ?? Math.ceil(0.03 * SEEDS));
+  const failures = [];
+  for (let seed = first; seed < first + runs; seed++) {
+    const failure = sequence(seed, sources, true);
+    if (failure) failures.push(failure);
+  }
+  assert.deepEqual(failures.slice(0, 3), [], `${failures.length} of ${runs} runs: ${failures.map((f) => f.seed)}`);
 });
 
 test('typing beside an empty paragraph does not add blank lines', () => {

@@ -259,7 +259,7 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
   const attrsList = m[2] !== undefined ? attrBlocks(text, text.indexOf('{'))?.pairs || [] : [['class', m[3]] as [string, string]];
   for (const [k, v] of attrsList) {
     if (k === 'class') open.attrJoin(k, v);
-    else open.attrSet(k, v);
+    else if (k !== 'id' || open.attrGet('id') === null) open.attrSet(k, v);
   }
   open.meta = { fence: m[1].length, closed } satisfies DivMeta; // runs.ts: which divs are still open
   const oldParent = state.parentType;

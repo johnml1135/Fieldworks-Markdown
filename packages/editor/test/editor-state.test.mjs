@@ -1291,8 +1291,9 @@ test('attrs & lines edge cases: quoting/escaping, duplicates, mixed EOLs, empty 
   assert.equal(formatAttrValue('plain_tag-1'), 'plain_tag-1');
   assert.equal(formatAttrValue(''), '""');
   assert.equal(formatAttrValue('hello world'), '"hello world"');
-  assert.equal(formatAttrValue('say "hi"'), '"say \\"hi\\""');
-  assert.equal(formatAttrValue('a\\b "c"'), '"a\\\\b \\"c\\""');
+  // readers take a quoted value's backslash as itself and read no `\"`
+  assert.equal(formatAttrValue('say "hi"'), '"say &quot;hi&quot;"');
+  assert.equal(formatAttrValue('a\\b "c" &amp;'), '"a\\b &quot;c&quot; &amp;amp;"');
   assert.equal(formatAttrValue("it's"), '"it\'s"');
   assert.equal(formatAttrValue('k=v'), '"k=v"');
   assert.equal(formatAttrValue('a}b'), '"a}b"');
@@ -1315,7 +1316,7 @@ test('attrs & lines edge cases: quoting/escaping, duplicates, mixed EOLs, empty 
         ['data-note', 'two words'],
       ],
     }),
-    '{#ex1 .note .note .aside .v lang="en US" dir=ltr guid=g-1 data-note="say \\"hi\\"" data-note="two words"}',
+    '{#ex1 .note .note .aside .v lang="en US" dir=ltr guid=g-1 data-note="say &quot;hi&quot;" data-note="two words"}',
   );
 
   // attrs.ts: extractFwmdAttrs & toDomFwmdAttrs

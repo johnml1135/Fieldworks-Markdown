@@ -44,7 +44,7 @@ const editor = createFwmdEditor(containerElement, markdownText, {
 
 `createFwmdEditor(container, initialText, host)` mounts into any `HTMLElement` and communicates solely through the `FwmdEditorHost` callbacks:
 
-- **Document lifecycle:** `onChange(event)`, `onReady(editor)`, and `onError(err)`.
+- **Document lifecycle:** `onChange(event)`, `onReady(editor)`, `onError(err)`, and `onRewrite(block)` (see below).
 - **Source:** `onRequestNativeSource()` opens the file in your own text editor. When you supply it, the toolbar and `Alt+/` offer `Source`, and so does the built-in message for a file that cannot be read. The editor has no source view of its own.
 - **Writing systems:** `writingSystems` (`Record<string, WritingSystemOverride>`) and `onActiveWritingSystemChange(info)`.
 - **Diagnostics, hover & quick fixes:** `getHover(mdOffset)`, `onHoverCommand(commandUri)`, `getCodeActions(mdFrom, mdTo)`, and `ignoreDiagnosticSourcesInVernacular`.
@@ -59,6 +59,18 @@ The returned `FwmdEditor` handle exposes:
 - `setWritingSystems(ws)`, `setIgnoreDiagnosticSourcesInVernacular(sources)`, `setDiagnostics(diagnostics, version?)`
 - `getActiveWritingSystem()`, `toggleWritingSystem(opts)`, `exitWritingSystem()`, `insertGlossExample()`
 - `openMenuSearch()`, `setFormatRowOpen(open)`, `focus()`, `destroy()`
+
+## How an edit is saved
+
+A block you have not edited keeps its bytes. A block you edit is written again from what the view shows, by [`prosemirror-markdown`](https://github.com/ProseMirror/prosemirror-markdown) with the FieldWorks additions, so its Markdown style may change while its meaning stays:
+
+- a paragraph wrapped over several lines becomes one line;
+- list markers and numbers are written one way (a list numbered `1. 1. 1.` is numbered `1. 2. 3.`);
+- an indented code block is written with fences;
+- table padding, reference-style links (`[a][d]` becomes `[a](/url)`; the definition stays) and `_emphasis_` markers are written plainly;
+- where emphasis would not open or close, the letter beside its marker is written as a character reference (`&#97;**$x** b`).
+
+What the writer wrote is read back once. If it does not say what the view shows, the text is still saved and the host's `onRewrite` names the block; one undo brings the earlier bytes back.
 
 ## Sanitization & hover rendering
 

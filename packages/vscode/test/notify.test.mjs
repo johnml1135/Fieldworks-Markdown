@@ -36,7 +36,7 @@ function load() {
   return { ...mod.exports, shown };
 }
 
-const rewrite = { type: 'paragraph', line: 1, removed: [], inexact: false };
+const rewrite = { type: 'paragraph', line: 1 };
 
 const messages = {
   command: 'see [run](command:workbench.action.terminal.new)',
@@ -46,7 +46,6 @@ const messages = {
   'with a title': `[d](command:x "a title") and [e](http://e 'another')`,
   'in upper case': '[F](COMMAND:x) [G](HTTP://g) [H](FILE:h)',
   'two quotes of a rewrite that make one link': describeRewrite({ ...rewrite, before: 'a [label', after: 'b](command:x)' }),
-  'removed words that make one link': describeRewrite({ ...rewrite, before: '', after: '', removed: ['[a', 'b](command:x)'] }),
   'a long quote cut short': describeRewrite({ ...rewrite, before: `[${'a'.repeat(95)}](command:x) tail`, after: 'x' }),
 };
 

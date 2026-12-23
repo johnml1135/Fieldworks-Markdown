@@ -794,7 +794,7 @@ test('buildFwmdKeymap: headings, Shift-Enter, lists (Enter/Tab/Shift-Tab), table
     const hbRes = pressFwmdKey(state, { key: 'Enter', keyCode: 13, shift: true });
     assert.equal(hbRes.handled, true);
     state = hbRes.state;
-    assert.equal(serializeFwmd(state.doc, parsed).markdown, 'Al  \npha');
+    assert.equal(serializeFwmd(state.doc, parsed).markdown, 'Al\\\npha');
   }
 
   // Shift-Enter inside code_block triggers exitCode -> new paragraph below

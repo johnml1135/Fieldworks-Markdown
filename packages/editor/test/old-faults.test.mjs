@@ -40,19 +40,19 @@ test('#98, seed 18: Enter before indented code after front matter keeps the blan
 
 test('#98, seed 29: deleting the only word of a sub-item leaves the paragraph above it a paragraph', () => {
   const out = after('- \n\n  a\n  - b\n- c\n', (e) => e.view.dispatch(e.view.state.tr.delete(e.at('b'), e.at('b') + 1)));
-  assert.equal(out, '- \n\n  a\n\n  -\n- c\n');
+  assert.equal(out, '- \n\n  a\n\n- \n- c\n');
 });
 
 test('#98, seed 44: Enter on a ::: line in a code block inside a div lengthens the div fence', () => {
   const source = '::: {lang=ar}\n\n````\n```\n::: note\n`````\n\n:::';
   const out = after(source, (e) => (e.caret(e.at('::: note') + 3), e.key('Enter')));
-  assert.equal(out, ':::: {lang=ar}\n\n````\n```\n:::\n note\n`````\n\n::::');
+  assert.equal(out, ':::: {lang=ar}\n\n````\n```\n:::\n note\n````\n\n::::');
 });
 
 test('#98, seed 143: Shift+Enter before a list, heading or quote marker starts none', () => {
   for (const [rest, written] of [['- two', '\\- two'], ['# two', '\\# two'], ['1. two', '1\\. two'], ['> two', '\\> two']]) {
     const out = after(`one ${rest}`, (e) => (e.caret(e.at(rest)), e.key('Enter', { shiftKey: true })));
-    assert.equal(out, `one   \n${written}`);
+    assert.equal(out, `one \\\n${written}`);
   }
 });
 

@@ -26,39 +26,22 @@ const undone = (h) => {
   return h.text();
 };
 
-test('a block that loses its own way of writing is reported once, and one undo gives its bytes back', () => {
-  for (const source of ['_a_ <http://b>\n', '\uFEFF_a_ <http://b>\r\n', 'top\n\n\n_a_ <http://b>\n\n\n[d]: /u\n']) {
-    const h = type(source, 'http', 1, 'x');
+/** A nested item with an empty value in braces makes its list read as loose, which the writer cannot say (yet). */
+const UNSAYABLE = '- - {k=""}\n    a\n\n- b\n';
+
+test('a block whose text cannot say what is shown is reported, and one undo gives its bytes back', () => {
+  for (const source of [UNSAYABLE, `\uFEFF${UNSAYABLE.replace(/\n/g, '\r\n')}`, `top\n\n\n${UNSAYABLE}\n\n[d]: /u\n`]) {
+    const h = type(source, 'a', 1, 'x');
     assert.equal(h.rewrites.length, 1);
     const [block] = h.rewrites;
-    assert.equal(block.type, 'paragraph');
-    assert.equal(block.before, '_a_ <http://b>');
-    assert.equal(block.after, '*a* [hxttp://b](http://b)');
-    assert.equal(h.text().slice(block.from, block.to), block.after);
-    assert.equal(
-      describeRewrite(block),
-      `The paragraph at line ${block.line} was rewritten in its standard form: "_a_ <http://b>" became "*a* [hxttp://b](http://b)". Undo brings the earlier text back.`,
-    );
+    assert.equal(block.type, 'bullet_list');
+    assert.ok(h.text().slice(block.from, block.to).includes('ax'), h.text());
+    assert.match(describeRewrite(block), /^The bullet list at line \d+ could not be written exactly as shown: .* Undo brings the earlier text back\.$/);
     assert.equal(undone(h), source);
     redo(h.view.state, h.view.dispatch);
-    const written = h.text();
-    h.view.dispatch(h.view.state.tr.insertText('y', at(h.view, 'hxttp', 1)));
-    assert.equal(h.rewrites.length, 1, 'typing on does not report again');
-    assert.notEqual(h.text(), written);
+    assert.ok(h.text().includes('ax'));
     h.destroy();
   }
-});
-
-test('text the editor does not hold and cannot keep is named in the report', () => {
-  const source = '[w]{lang=sw lang=fr} <http://b>\n';
-  const h = type(source, 'http', 1, 'x');
-  assert.equal(h.rewrites.length, 1);
-  const [block] = h.rewrites;
-  assert.equal(block.removed.length, 1);
-  assert.match(describeRewrite(block), /^Text removed from the paragraph at line 1: "(sw|fr)( lang)?"\. Undo/);
-  assert.ok(!h.text().includes(block.removed[0]), h.text());
-  assert.equal(undone(h), source);
-  h.destroy();
 });
 
 test('making a paragraph a heading is not reported', () => {
@@ -82,12 +65,12 @@ test('a large padded table keeps its extra cells and footnotes, inside a div too
   for (const source of [padded(60), `::: {.example #ex}\n\n\`\`\`{.gloss #ex-a}\n\\tx-seh  mwana\n\\ft-en   'child'\n\`\`\`\n\n${padded(60).split('\n\n')[0]}\n\n:::\n`]) {
     for (const word of ['w3', 'last', 'note']) {
       const h = type(source, word, 1, 'Q');
-      const cell = word === 'note' ? 'nQote[^1]' : `${word[0]}Q${word.slice(1)}`;
-      const lines = h.text().split('\n');
-      const changed = lines.filter((line, i) => line !== source.split('\n')[i]);
-      assert.equal(changed.length, 1, word);
+      // the div's copy of the table has no definition, so its `[^1]` is typed text
+      const cell = word === 'note' ? 'nQote' : `${word[0]}Q${word.slice(1)}`;
+      // The table is written again, without its padding; its cells stay.
+      assert.ok(h.text().includes(`| ${cell}`) || h.text().includes(`${cell} |`), word);
       assert.ok(h.text().includes('SECRETCELL'), word);
-      if (word !== 'note') assert.ok(changed[0].includes(cell) && changed[0].includes(' | '));
+      if (source.includes('[^1]: the long note')) assert.ok(h.text().includes('[^1]: the long note'), word);
       assert.equal(undone(h), source);
       h.destroy();
     }
@@ -166,15 +149,20 @@ test('undo takes away the closer added to an unclosed div', () => {
   h.destroy();
 });
 
-test('a text that cannot say what is shown is reported', () => {
-  const source = '**~~g~~** word\n';
-  const h = open(source);
-  h.view.dispatch(h.view.state.tr.delete(at(h.view, ' word'), at(h.view, ' word', 1)));
-  assert.equal(h.text(), '**~~g~~**word\n');
-  assert.deepEqual(h.rewrites.map((w) => w.inexact), [true]);
-  assert.match(describeRewrite(h.rewrites[0]), /could not be written exactly as shown/);
-  assert.equal(undone(h), source);
-  h.destroy();
+test('emphasis that would not close is written with the letter beside it as a reference', () => {
+  for (const [source, before, offset, expected] of [
+    ['**~~g~~** word\n', ' word', 0, '**~~g~~**&#119;ord\n'],
+    ['a **$x** b\n', 'a ', 1, '&#97;**$x** b\n'],
+  ]) {
+    const h = open(source);
+    const space = at(h.view, before, offset);
+    h.view.dispatch(h.view.state.tr.delete(space, space + 1));
+    assert.equal(h.text(), expected);
+    assert.equal(parseFwmd(h.text()).doc.textContent, h.view.state.doc.textContent);
+    assert.deepEqual(h.rewrites, []);
+    assert.equal(undone(h), source);
+    h.destroy();
+  }
 });
 
 test('removing the first block leaves the definitions at both ends where they are', () => {
@@ -248,4 +236,114 @@ test('a break is written as `---` until a later line would make it front matter'
   h.view.dispatch(h.view.state.tr.delete(0, h.view.state.doc.child(0).nodeSize));
   assert.equal(h.text(), '---\n');
   h.destroy();
+});
+
+const BLOCKS = [
+  '## Head ##',
+  'one  two\nwrapped   line',
+  '*   loose\n*   list',
+  '| a |    b |\n|---|-----:|\n| 1 |    2 |',
+  '> quoted\nlazy',
+  'see [the docs][d] &amp; __more__',
+  '```{.gloss}\n\\tx  mbuzi\n\\ge  goat\n```',
+  'Setext\n------',
+  'last one',
+];
+const DOCUMENT = `---\nfwmd: 1\n---\n\n${BLOCKS.join('\n\n\n')}\n\n[d]: /u "T"\n`;
+
+/** The top-level positions of the blocks of `BLOCKS`, which follow the front matter. */
+const startOf = (doc, i) => {
+  let pos = 0;
+  for (let j = 0; j <= i; j++) pos += doc.child(j).nodeSize;
+  return pos;
+};
+
+const STRUCTURAL = {
+  move: (tr, doc, i) => tr.delete(startOf(doc, i), startOf(doc, i) + doc.child(i + 1).nodeSize).insert(0 + doc.child(0).nodeSize, doc.child(i + 1)),
+  delete: (tr, doc, i) => tr.delete(startOf(doc, i), startOf(doc, i) + doc.child(i + 1).nodeSize),
+  split: (tr, doc, i) => (doc.child(i + 1).isTextblock ? tr.split(startOf(doc, i) + 3) : null),
+  join: (tr, doc, i) => (doc.child(i + 1).isTextblock && doc.maybeChild(i + 2)?.isTextblock ? tr.join(startOf(doc, i + 1)) : null),
+};
+
+test('moving, deleting, splitting and joining blocks leaves every other block byte for byte', () => {
+  for (const source of [DOCUMENT, `\uFEFF${DOCUMENT.replace(/\n/g, '\r\n')}`]) {
+    const eol = source.includes('\r\n') ? '\r\n' : '\n';
+    const done = {};
+    for (const [name, act] of Object.entries(STRUCTURAL)) {
+      for (let i = 0; i < BLOCKS.length; i++) {
+        const h = open(source);
+        const { doc } = h.view.state;
+        const tr = act(h.view.state.tr, doc, i);
+        if (tr) {
+          h.view.dispatch(tr);
+          done[name] = (done[name] ?? 0) + 1;
+          const out = h.text();
+          const at = `${name} ${i}: ${JSON.stringify(out)}`;
+          // The blocks the edit took part in; a move takes only its place from the one it moves.
+          const touched = new Set(name === 'join' ? [i, i + 1] : [i]);
+          BLOCKS.forEach((block, j) => {
+            if (!touched.has(j) || name === 'move') assert.ok(out.includes(block.replace(/\n/g, eol)), `${j} is kept, ${at}`);
+          });
+          assert.ok(out.startsWith(`${source.startsWith('\uFEFF') ? '\uFEFF' : ''}---${eol}fwmd: 1${eol}---${eol}`), at);
+          assert.equal(out.split('[d]: /u "T"').length, 2, at);
+          assert.ok(eol === '\n' ? !out.includes('\r') : !/(^|[^\r])\n/.test(out), at);
+          assert.deepEqual(h.rewrites, [], at);
+          assert.equal(undone(h), source);
+        }
+        h.destroy();
+      }
+    }
+    assert.ok(Object.keys(done).length === 4, JSON.stringify(done));
+  }
+});
+
+test('removing every block below the front matter leaves it closed, with the definitions below it', () => {
+  const h = open('---\ntitle: a\n---\n\n[d]: /u\n\nalpha\n\n[e]: /e\n');
+  const { doc } = h.view.state;
+  h.view.dispatch(h.view.state.tr.delete(doc.firstChild.nodeSize, doc.content.size));
+  assert.match(h.text(), /^---\ntitle: a\n---\n\n/);
+  assert.equal(parseFwmd(h.text()).doc.firstChild.type.name, 'front_matter');
+  for (const definition of ['[d]: /u', '[e]: /e']) assert.equal(h.text().split(definition).length, 2, h.text());
+  h.destroy();
+});
+
+test('lifting a paragraph out of a quote keeps the definition written inside the quote', () => {
+  const sources = [
+    '> [a]: /a\n>\n> text\n\nsee [link][a] here\n',
+    '> text\n>\n> [a]: /a\n\nsee [link][a] here\n',
+    '> [a]: /a\n>\n> text\n>\n> more\n\nsee [link][a] here\n',
+  ];
+  for (const source of sources) {
+    const h = open(source);
+    try {
+      let at;
+      h.view.state.doc.descendants((node, pos) => {
+        if (at === undefined && node.isText && node.text.startsWith('text')) at = pos;
+      });
+      h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, at)));
+      h.pressKey(h.pmEl(), 'Backspace');
+      const saved = h.text();
+      assert.ok(saved.startsWith('text\n'), JSON.stringify(saved));
+      assert.equal(saved.split('[a]: /a\n').length, 2, JSON.stringify(saved));
+      assert.ok(saved.includes('see [link][a] here'), JSON.stringify(saved));
+    } finally {
+      h.destroy();
+    }
+  }
+});
+
+test('an alert keeps its mark when its text is deleted and typed again', () => {
+  const h = open('> [!NOTE]\n> text\n');
+  try {
+    let at;
+    h.view.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text.includes('text')) at = pos + node.text.indexOf('text');
+    });
+    h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, at, at + 4)));
+    h.view.dispatch(h.view.state.tr.deleteSelection());
+    h.view.dispatch(h.view.state.tr.insertText('new', h.view.state.selection.from));
+    assert.equal(h.text(), '> [!NOTE]\n> new\n');
+  } finally {
+    h.destroy();
+  }
 });
