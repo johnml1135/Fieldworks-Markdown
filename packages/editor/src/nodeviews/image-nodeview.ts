@@ -6,7 +6,7 @@ import { Decoration, DecorationSet, EditorView, type NodeView } from 'prosemirro
 import { toDomFwmdAttrs } from '../attrs.js';
 import type { FwmdEditorHost } from '../host.js';
 import { parseFwmd } from '../parse.js';
-import { markKeyBindings } from '../commands.js';
+import { markKeyBindings } from '../actions.js';
 import { keepAttrsPlugin } from '../plugins/keep-attrs.js';
 import { fwmdSchema } from '../schema.js';
 import { serializeBlock } from '../write.js';

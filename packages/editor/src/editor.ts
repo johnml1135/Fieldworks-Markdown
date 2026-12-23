@@ -22,15 +22,11 @@ import { goToNextCell, tableEditing } from 'prosemirror-tables';
 import { EditorView } from 'prosemirror-view';
 import {
   exitWritingSystem,
-  markKeyBindings,
   insertGlossExample,
   isMarkActive,
-  setHeading,
-  setParagraph,
-  toggleBulletList,
-  toggleOrderedList,
   toggleWritingSystem,
 } from './commands.js';
+import { keyBindings } from './actions.js';
 import { footnoteInputRules } from './footnotes.js';
 import type {
   ActiveSpanInfo,
@@ -235,24 +231,13 @@ function buildFwmdKeymap() {
   });
 
   return keymap({
-    'Mod-z': undo,
-    'Mod-y': redo,
-    'Mod-Shift-z': redo,
-    ...markKeyBindings(),
+    ...keyBindings(),
     Escape: (state, dispatch, view) =>
       state.selection.empty ? exitWritingSystem()(state, dispatch, view) : false,
-    'Mod-Alt-0': setParagraph(),
-    'Mod-Alt-1': setHeading(1),
-    'Mod-Alt-2': setHeading(2),
-    'Mod-Alt-3': setHeading(3),
-    'Mod-Alt-4': setHeading(4),
-    'Mod-Shift-8': toggleBulletList(),
-    'Mod-Shift-9': toggleOrderedList(),
     Enter: chainCommands(enterInNote, splitListItem(fwmdSchema.nodes.list_item)),
     'Shift-Enter': hardBreakCmd,
     Tab: chainCommands(goToNextCell(1), sinkListItem(fwmdSchema.nodes.list_item)),
     'Shift-Tab': chainCommands(goToNextCell(-1), liftListItem(fwmdSchema.nodes.list_item)),
-    'Mod-Shift-g': insertGlossExample(),
   });
 }
 

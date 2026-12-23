@@ -1,17 +1,9 @@
 import { loadedSince } from '../meta.js';
-import { type Command, Plugin, PluginKey, TextSelection } from 'prosemirror-state';
+import { type Command, type EditorState, Plugin, PluginKey, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import {
-  getActiveBlockType,
-  isMarkActive,
-  toggleBold,
-  toggleCode,
-  toggleItalic,
-  toggleStrike,
-  toggleWritingSystem,
-} from '../commands.js';
+import { ACTIONS, type EditorAction, tooltipOf } from '../actions.js';
+import { getActiveBlockType } from '../commands.js';
 import type { WritingSystemOverride } from '../host.js';
-import { fwmdSchema } from '../schema.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 import { type LinkPopoverHandle, openLinkPopover } from './link-popover.js';
 import { formatShortcut } from './shortcut.js';
@@ -91,9 +83,8 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
       };
 
       const makeBtn = (
-        label: string,
+        { label, className }: { label: string; className?: string },
         title: string,
-        className: string | undefined,
         onClick: (btn: HTMLButtonElement) => void,
       ): HTMLButtonElement => {
         const btn = doc.createElement('button');
@@ -111,17 +102,23 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
         return btn;
       };
 
-      const boldBtn = makeBtn('B', formatShortcut('Bold (Mod+B)'), 'fwmd-tb-bold', () => runCmd(toggleBold()));
-      const italicBtn = makeBtn('I', formatShortcut('Italic (Mod+I)'), 'fwmd-tb-italic', () =>
-        runCmd(toggleItalic()),
+      /** The buttons that show as pressed while their action is on. */
+      const toggles: [HTMLButtonElement, (state: EditorState) => boolean][] = [];
+      const actionBtn = (
+        action: EditorAction & { button: { label: string; className?: string } },
+        title: string,
+        onClick: (btn: HTMLButtonElement) => void,
+      ) => {
+        const btn = makeBtn(action.button, title, onClick);
+        if (action.isActive) toggles.push([btn, action.isActive]);
+        return btn;
+      };
+      const { bold, italic, strike, code, link, vernacular, analysis } = ACTIONS;
+
+      const [boldBtn, italicBtn, strikeBtn, codeBtn] = [bold, italic, strike, code].map((action) =>
+        actionBtn(action, formatShortcut(tooltipOf(action)), () => runCmd(action.run)),
       );
-      const strikeBtn = makeBtn('S', formatShortcut('Strikethrough (Mod+Shift+X)'), 'fwmd-tb-strike', () =>
-        runCmd(toggleStrike()),
-      );
-      const codeBtn = makeBtn('</>', formatShortcut('Inline code (Mod+`)'), 'fwmd-tb-mono', () =>
-        runCmd(toggleCode()),
-      );
-      const linkBtn = makeBtn('Link', 'Link', undefined, (btn) => {
+      const linkBtn = actionBtn(link, link.title, (btn) => {
         closeWsDropdown();
         linkPopover = openLinkPopover({ view: editorView, anchorEl: btn });
       });
@@ -129,13 +126,9 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
       const sep = doc.createElement('span');
       sep.className = 'fwmd-tb-sep';
 
-      const vBtn = makeBtn('V', 'Vernacular (.v)', undefined, () =>
-        runCmd(toggleWritingSystem({ via: 'v' })),
-      );
-      const aBtn = makeBtn('A', 'Analysis (.a)', undefined, () =>
-        runCmd(toggleWritingSystem({ via: 'a' })),
-      );
-      const langBtn = makeBtn('Lang ▾', 'Choose writing system', 'fwmd-tb-dropdown-btn', (btn) => {
+      const vBtn = actionBtn(vernacular, 'Vernacular (.v)', () => runCmd(vernacular.run));
+      const aBtn = actionBtn(analysis, 'Analysis (.a)', () => runCmd(analysis.run));
+      const langBtn = makeBtn({ label: 'Lang ▾', className: 'fwmd-tb-dropdown-btn' }, 'Choose writing system', (btn) => {
         if (wsOverlay.isOpen()) {
           closeWsDropdown();
           return;
@@ -182,15 +175,9 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
           return;
         }
 
-        setPressed(boldBtn, isMarkActive(state, fwmdSchema.marks.strong));
-        setPressed(italicBtn, isMarkActive(state, fwmdSchema.marks.em));
-        setPressed(strikeBtn, isMarkActive(state, fwmdSchema.marks.strike));
-        setPressed(codeBtn, isMarkActive(state, fwmdSchema.marks.code));
-        setPressed(linkBtn, isMarkActive(state, fwmdSchema.marks.link));
+        for (const [btn, isActive] of toggles) setPressed(btn, isActive(state));
 
         const activeWs = getActiveWritingSystemFromState(state);
-        setPressed(vBtn, activeWs?.via === 'v');
-        setPressed(aBtn, activeWs?.via === 'a');
         setPressed(langBtn, !!(activeWs && !activeWs.via));
         langBtn.textContent = activeWs?.lang && !activeWs.via ? `${activeWs.lang} ▾` : 'Lang ▾';
 

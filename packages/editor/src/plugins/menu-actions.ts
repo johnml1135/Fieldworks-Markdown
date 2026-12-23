@@ -1,6 +1,6 @@
-import { redo, undo } from 'prosemirror-history';
 import type { Command, EditorState, Transaction } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
+import { ACTIONS, type CommandAction, shortcutOf } from '../actions.js';
 import {
   addColumnAfter,
   addColumnBefore,
@@ -9,25 +9,11 @@ import {
   deleteColumn,
   deleteRow,
   deleteTable,
-  exitWritingSystem,
-  getActiveBlockType,
   getAvailableWritingSystems,
   insertExampleGroup,
-  insertGlossExample,
-  insertHorizontalRule,
   insertLanguageSection,
   insertTable,
   isInTable,
-  setHeading,
-  setParagraph,
-  toggleBlockquote,
-  toggleBold,
-  toggleBulletList,
-  toggleCode,
-  toggleCodeBlock,
-  toggleItalic,
-  toggleOrderedList,
-  toggleStrike,
   toggleWritingSystem,
 } from '../commands.js';
 import { canInsertFootnote, insertFootnote } from '../footnotes.js';
@@ -86,7 +72,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
   const overrides = ctx.hostWs ?? wsDecorationsPluginKey.getState(state)?.hostWs;
   const availableWs = getAvailableWritingSystems(meta, overrides);
   const inTable = isInTable(state);
-  const activeBlock = getActiveBlockType(state);
 
   const footnote = !ctx.inField && (view?.editable ?? true) && canInsertFootnote(state);
 
@@ -102,58 +87,43 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
     run: () => runPm(def.command),
   });
 
+  /** An action of the shared table, with what only the menus say about it. */
+  const shared = (
+    action: CommandAction,
+    category: MenuActionCategory,
+    extra: Partial<Omit<MenuAction, 'run' | 'command'>>,
+  ): MenuAction => {
+    const shortcut = shortcutOf(action);
+    return pmAction({
+      id: action.id,
+      title: action.title,
+      category,
+      ...(shortcut ? { shortcut } : {}),
+      ...(extra.menuGroup === 'block' ? { active: action.isActive?.(state) } : {}),
+      ...extra,
+      command: action.run,
+    });
+  };
+
   const actions: MenuAction[] = [
     // Formatting
-    pmAction({
-      id: 'fmt-bold',
-      title: 'Bold',
-      category: 'Formatting',
-      shortcut: 'Mod+B',
-      keywords: ['strong', 'weight'],
-      command: toggleBold(),
-    }),
-    pmAction({
-      id: 'fmt-italic',
-      title: 'Italic',
-      category: 'Formatting',
-      shortcut: 'Mod+I',
-      keywords: ['em', 'emphasis'],
-      command: toggleItalic(),
-    }),
-    pmAction({
-      id: 'fmt-strike',
-      title: 'Strikethrough',
-      category: 'Formatting',
-      shortcut: 'Mod+Shift+X',
-      keywords: ['strike', 'del'],
-      command: toggleStrike(),
-    }),
-    pmAction({
-      id: 'fmt-code',
-      title: 'Inline code',
-      category: 'Formatting',
-      shortcut: 'Mod+`',
-      keywords: ['code', 'monospace'],
-      command: toggleCode(),
-    }),
+    shared(ACTIONS.bold, 'Formatting', { keywords: ['strong', 'weight'] }),
+    shared(ACTIONS.italic, 'Formatting', { keywords: ['em', 'emphasis'] }),
+    shared(ACTIONS.strike, 'Formatting', { keywords: ['strike', 'del'] }),
+    shared(ACTIONS.code, 'Formatting', { keywords: ['code', 'monospace'] }),
     ...(ctx.openLink
       ? [
           {
-            id: 'fmt-link',
-            title: 'Link',
+            id: ACTIONS.link.id,
+            title: ACTIONS.link.title,
             category: 'Formatting' as const,
             keywords: ['url', 'href', 'lexicon'],
             run: () => ctx.openLink?.(),
           },
         ]
       : []),
-    pmAction({
-      id: 'fmt-paragraph',
-      title: 'Paragraph',
-      category: 'Formatting',
-      shortcut: 'Mod+Alt+0',
+    shared(ACTIONS.paragraph, 'Formatting', {
       keywords: ['text', 'body', 'normal'],
-      active: activeBlock === 'paragraph',
       menuGroup: 'block',
       slash: {
         id: 'paragraph',
@@ -162,15 +132,9 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Basic',
         order: 4,
       },
-      command: setParagraph(),
     }),
-    pmAction({
-      id: 'fmt-h1',
-      title: 'Heading 1',
-      category: 'Formatting',
-      shortcut: 'Mod+Alt+1',
+    shared(ACTIONS.h1, 'Formatting', {
       keywords: ['h1', 'title'],
-      active: activeBlock === 'heading1',
       menuGroup: 'block',
       slash: {
         id: 'heading1',
@@ -179,15 +143,9 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Basic',
         order: 1,
       },
-      command: setHeading(1),
     }),
-    pmAction({
-      id: 'fmt-h2',
-      title: 'Heading 2',
-      category: 'Formatting',
-      shortcut: 'Mod+Alt+2',
+    shared(ACTIONS.h2, 'Formatting', {
       keywords: ['h2', 'subtitle'],
-      active: activeBlock === 'heading2',
       menuGroup: 'block',
       slash: {
         id: 'heading2',
@@ -196,15 +154,9 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Basic',
         order: 2,
       },
-      command: setHeading(2),
     }),
-    pmAction({
-      id: 'fmt-h3',
-      title: 'Heading 3',
-      category: 'Formatting',
-      shortcut: 'Mod+Alt+3',
+    shared(ACTIONS.h3, 'Formatting', {
       keywords: ['h3'],
-      active: activeBlock === 'heading3',
       menuGroup: 'block',
       slash: {
         id: 'heading3',
@@ -213,24 +165,13 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Basic',
         order: 3,
       },
-      command: setHeading(3),
     }),
-    pmAction({
-      id: 'fmt-h4',
-      title: 'Heading 4',
-      category: 'Formatting',
-      shortcut: 'Mod+Alt+4',
+    shared(ACTIONS.h4, 'Formatting', {
       keywords: ['h4'],
-      active: activeBlock === 'heading4',
       menuGroup: 'block',
-      command: setHeading(4),
     }),
-    pmAction({
-      id: 'fmt-quote',
-      title: 'Quote',
-      category: 'Formatting',
+    shared(ACTIONS.quote, 'Formatting', {
       keywords: ['blockquote', '>'],
-      active: activeBlock === 'blockquote',
       menuGroup: 'block',
       slash: {
         id: 'blockquote',
@@ -240,14 +181,9 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Blocks',
         order: 12,
       },
-      command: toggleBlockquote(),
     }),
-    pmAction({
-      id: 'fmt-codeblock',
-      title: 'Code block',
-      category: 'Formatting',
+    shared(ACTIONS.codeBlock, 'Formatting', {
       keywords: ['pre', 'fence', 'motif'],
-      active: activeBlock === 'code_block',
       menuGroup: 'block',
       slash: {
         id: 'code_block',
@@ -256,13 +192,8 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Blocks',
         order: 14,
       },
-      command: toggleCodeBlock(),
     }),
-    pmAction({
-      id: 'fmt-bullet',
-      title: 'Bullet list',
-      category: 'Formatting',
-      shortcut: 'Mod+Shift+8',
+    shared(ACTIONS.bullet, 'Formatting', {
       keywords: ['ul', 'list', 'unordered'],
       slash: {
         id: 'bullet_list',
@@ -271,13 +202,8 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Basic',
         order: 5,
       },
-      command: toggleBulletList(),
     }),
-    pmAction({
-      id: 'fmt-ordered',
-      title: 'Numbered list',
-      category: 'Formatting',
-      shortcut: 'Mod+Shift+9',
+    shared(ACTIONS.ordered, 'Formatting', {
       keywords: ['ol', 'ordered', 'list'],
       slash: {
         id: 'ordered_list',
@@ -286,12 +212,8 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Basic',
         order: 6,
       },
-      command: toggleOrderedList(),
     }),
-    pmAction({
-      id: 'fmt-divider',
-      title: 'Divider',
-      category: 'Formatting',
+    shared(ACTIONS.divider, 'Formatting', {
       keywords: ['hr', 'horizontal rule', '---'],
       slash: {
         id: 'divider',
@@ -300,24 +222,9 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Blocks',
         order: 13,
       },
-      command: insertHorizontalRule(),
     }),
-    pmAction({
-      id: 'fmt-undo',
-      title: 'Undo',
-      category: 'Formatting',
-      shortcut: 'Mod+Z',
-      enabled: undo(state),
-      command: undo,
-    }),
-    pmAction({
-      id: 'fmt-redo',
-      title: 'Redo',
-      category: 'Formatting',
-      shortcut: 'Mod+Y',
-      enabled: redo(state),
-      command: redo,
-    }),
+    shared(ACTIONS.undo, 'Formatting', { enabled: ACTIONS.undo.run(state) }),
+    shared(ACTIONS.redo, 'Formatting', { enabled: ACTIONS.redo.run(state) }),
     {
       id: 'fmt-row-toggle',
       title: 'Toggle formatting row',
@@ -327,22 +234,8 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
     },
 
     // Writing systems
-    pmAction({
-      id: 'ws-vernacular',
-      title: 'Vernacular',
-      category: 'Writing Systems',
-      shortcut: 'Mod+Shift+V',
-      keywords: ['.v', 'language', 'span'],
-      command: toggleWritingSystem({ via: 'v' }),
-    }),
-    pmAction({
-      id: 'ws-analysis',
-      title: 'Analysis',
-      category: 'Writing Systems',
-      shortcut: 'Mod+Shift+A',
-      keywords: ['.a', 'language', 'span'],
-      command: toggleWritingSystem({ via: 'a' }),
-    }),
+    shared(ACTIONS.vernacular, 'Writing Systems', { keywords: ['.v', 'language', 'span'] }),
+    shared(ACTIONS.analysis, 'Writing Systems', { keywords: ['.a', 'language', 'span'] }),
   ];
 
   for (const ws of availableWs) {
@@ -359,14 +252,7 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
   }
 
   actions.push(
-    pmAction({
-      id: 'ws-exit',
-      title: 'Exit writing-system span',
-      category: 'Writing Systems',
-      shortcut: 'Mod+Shift+Space',
-      keywords: ['plain', 'exit', 'leave', 'esc'],
-      command: exitWritingSystem(),
-    }),
+    shared(ACTIONS.exitSpan, 'Writing Systems', { keywords: ['plain', 'exit', 'leave', 'esc'] }),
   );
 
   // Insert & Table
@@ -477,11 +363,7 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         : {}),
       command: insertFootnote,
     }),
-    pmAction({
-      id: 'ins-gloss',
-      title: 'Insert interlinear gloss',
-      category: 'Insert',
-      shortcut: 'Mod+Shift+G',
+    shared(ACTIONS.gloss, 'Insert', {
       keywords: ['gloss', 'interlinear', 'flex', 'tx', 'mb', 'ge'],
       slash: {
         id: 'gloss',
@@ -491,7 +373,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         group: 'Linguistics',
         order: 8,
       },
-      command: insertGlossExample(),
     }),
     pmAction({
       id: 'ins-example-group',
