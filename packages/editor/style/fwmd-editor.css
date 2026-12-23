@@ -38,7 +38,8 @@
   font-family: var(--fwmd-font-sans);
   font-size: 14.5px;
   line-height: 1.55;
-  padding: 16px 24px 32px;
+  /* A page: running text in a centred column. A host widens or narrows it with `--fwmd-page-width`. */
+  padding: 32px max(24px, (100% - var(--fwmd-page-width, 750px)) / 2) 48px;
   word-wrap: break-word;
   white-space: pre-wrap;
   white-space: break-spaces;
@@ -64,7 +65,7 @@
 .fwmd-pm h4,
 .fwmd-pm h5,
 .fwmd-pm h6 {
-  margin: 1.1em 0 0.5em;
+  margin: 1.4em 0 0.6em;
   line-height: 1.25;
 }
 
@@ -707,6 +708,17 @@ body.vscode-high-contrast .fwmd-pm span.fwmd-note-ref {
   border-collapse: collapse;
   width: 100%;
   margin: 0.75em 0;
+}
+
+/* A table wider than the column scrolls by itself; its rows stay a table that fills the column. */
+.fwmd-pm table:has(> tbody:only-child) {
+  display: block;
+  overflow-x: auto;
+}
+
+.fwmd-pm table:has(> tbody:only-child) > tbody {
+  display: table;
+  width: calc(100% - 1px); /* the outer half of the right border */
 }
 
 .fwmd-pm th,

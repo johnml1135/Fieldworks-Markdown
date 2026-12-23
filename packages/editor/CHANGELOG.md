@@ -2,6 +2,11 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
+## Unreleased
+
+- Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
+- The text sits in a centred page column about 750 px wide, with more room around headings. A wide table scrolls by itself instead of widening the whole page. A host can set `--fwmd-page-width` to change the width.
+
 ## 0.5.0 - 2026-12-23
 
 **Breaking**

@@ -192,3 +192,60 @@ describe('copying as plain text loses nothing', () => {
     test(name, () => assert.equal(plain(source), expected));
   }
 });
+
+describe('text pasted from a word processor keeps its bold, italic and strikethrough', () => {
+  // The shape of Google Docs' clipboard, from the table pasted in facebook/lexical (MIT),
+  // packages/lexical-playground/__tests__/e2e/CopyAndPaste/html/TablesHTMLCopyAndPaste.spec.mjs. The text is made up.
+  const span = (text, { weight = 400, style = 'normal', line = 'none' } = {}) =>
+    `<span style="font-size:11pt;font-family:Arial;color:#000000;background-color:transparent;font-weight:${weight};font-style:${style};font-variant:normal;text-decoration:${line};vertical-align:baseline;white-space:pre;white-space:pre-wrap;">${text}</span>`;
+  const para = (...spans) => `<p dir="ltr" style="line-height:1.2;margin-top:0pt;margin-bottom:0pt;">${spans.join('')}</p>`;
+
+  test('from Google Docs', () => {
+    const html =
+      `<meta charset='utf-8'><meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-225f7a7a-7fff-443e-8b2c-f0b1bb6cdc1c">` +
+      `<h2 dir="ltr">${span('Past tense')}</h2>` +
+      para(
+        span('plain '),
+        span('bold', { weight: 700 }),
+        span(' '),
+        span('italic', { style: 'italic' }),
+        span(' '),
+        span('struck', { line: 'line-through' }),
+        span(' '),
+        span('all', { weight: 700, style: 'italic', line: 'underline line-through' }),
+      ) +
+      `<ul><li dir="ltr">${para(span('item'))}</li></ul></b>`;
+    assert.equal(pasteHtml(html), '## Past tense\n\nplain **bold** *italic* ~~struck~~ ***~~all~~***\n\n- item');
+  });
+
+  // Written by hand in the shape of Word's clipboard.
+  test('from Word', () => {
+    const html =
+      `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns="http://www.w3.org/TR/REC-html40"><body lang=EN-US><!--StartFragment-->` +
+      `<p class=MsoNormal>plain <b style='mso-bidi-font-weight:normal'>bold</b> <i>italic</i> <s>struck</s> ` +
+      `<span style='font-weight:bold;font-style:italic'>both</span> <span style='text-decoration:line-through'>gone</span><o:p></o:p></p>` +
+      `<p class=MsoNormal><b>bold <span style='font-weight:normal'>not</span></b> <i><span style='font-style:normal'>upright</span></i> ` +
+      `<span lang=SW>neno</span><o:p></o:p></p><!--EndFragment--></body></html>`;
+    assert.equal(
+      pasteHtml(html),
+      'plain **bold** *italic* ~~struck~~ ***both*** ~~gone~~\n\n**bold** not upright [neno]{lang=SW}',
+    );
+  });
+
+  // A browser writes what it computed into the HTML it copies.
+  test('from a web page, whose headings and header cells are bold by their style', () => {
+    const bold = 'style="font-weight:600"';
+    const html =
+      `<h2 ${bold}>Web head</h2><h3><span ${bold}>inner</span> <b>own</b> <strong>strong</strong></h3>` +
+      `<table><tbody><tr><th style="font-weight:bold"><span style="font-weight:700">H</span></th></tr>` +
+      `<tr><td><span ${bold}>cell</span></td></tr></tbody></table>`;
+    assert.equal(pasteHtml(html), '## Web head\n\n### inner **own** **strong**\n\n| H |\n| --- |\n| **cell** |');
+  });
+
+  test('a light `<b>` is not bold, and the long name of line-through is read', () => {
+    const html =
+      '<p><b style="font-weight:400">a</b> <b style="font-weight:300">b</b> <b style="font-weight:lighter">c</b> ' +
+      '<span style="text-decoration-line:line-through">d</span></p>';
+    assert.equal(pasteHtml(html), 'a b c ~~d~~');
+  });
+});
