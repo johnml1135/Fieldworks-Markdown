@@ -91,6 +91,30 @@ function spanBeforeLabel(md: MarkdownIt, name: 'link' | 'image', bracket: number
   });
 }
 
+// markdown-it-bracketed-spans writes tokens also when it is only asked what stands at a `[`, as the label of an outer
+// bracket is looked for: a code span there was then read twice, the second time as Markdown (#107).
+function quietSpans(md: MarkdownIt): void {
+  const read = ruleOf<Parameters<typeof md.inline.ruler.at>[1]>(md.inline.ruler, 'bracketed-spans');
+  md.inline.ruler.at('bracketed-spans', (state, silent) => !silent && read(state, silent));
+}
+
+// markdown-it remembers where runs of backticks of other lengths stand, but not the run that closed a code span. Read
+// again, as a label is, after a later backtick found no closer, that code span was read as Markdown (#107).
+function keepClosers(md: MarkdownIt): void {
+  const read = ruleOf<Parameters<typeof md.inline.ruler.at>[1]>(md.inline.ruler, 'backticks');
+  md.inline.ruler.at('backticks', (state, silent) => {
+    const start = state.pos;
+    if (!read(state, silent)) return false;
+    let length = 1;
+    while (state.src.charCodeAt(start + length) === 0x60) length++;
+    if (state.pos > start + length) { // closed
+      const known = (state as unknown as { backticks: { [length: number]: number } }).backticks;
+      known[length] = Math.max(known[length] || 0, state.pos - length);
+    }
+    return true;
+  });
+}
+
 // A link reference definition leaves no token, but it can lose the attributes of a line: note where each is.
 function noteDefinitions(md: MarkdownIt): void {
   const read = ruleOf<Parameters<typeof md.block.ruler.at>[1]>(md.block.ruler, 'reference');
@@ -379,6 +403,8 @@ function bracesRule(state: MarkdownIt.StateInline, silent: boolean): boolean {
 
 export function attrSyntax(md: MarkdownIt): void {
   md.inline.ruler.after('text', 'fwmd_braces', bracesRule);
+  quietSpans(md);
+  keepClosers(md);
   spanBeforeLabel(md, 'link', 0);
   spanBeforeLabel(md, 'image', 1);
   md.core.ruler.before('inline', 'fwmd_headings', (state) => {

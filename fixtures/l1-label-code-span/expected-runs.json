@@ -1,0 +1,9 @@
+[
+  {"text":"A code span in a label stays code when a later backtick is never closed: ","from":0,"to":73,"map":[[0,0,73,73]],"kind":"prose","group":0},
+  {"text":"x","from":84,"to":85,"map":[[0,84,1,1]],"kind":"prose","group":84},
+  {"text":"z","from":104,"to":105,"map":[[0,104,1,1]],"kind":"prose","group":104,"lang":"de"},
+  {"text":".","from":122,"to":123,"map":[[0,122,1,1]],"kind":"prose","group":122},
+  {"text":"a","from":127,"to":128,"map":[[0,127,1,1]],"kind":"prose","group":127},
+  {"text":"c d`","from":182,"to":186,"map":[[0,182,4,4]],"kind":"prose","group":182,"lang":"de"},
+  {"text":"]","from":201,"to":202,"map":[[0,201,1,1]],"kind":"prose","group":182,"lang":"ar"}
+]
