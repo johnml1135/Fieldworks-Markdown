@@ -77,6 +77,14 @@ test('a line break in inline code and half of an emoji do not map to nothing or 
   }
 });
 
+test('a span in a link, with a picture or the braces of bold after it, leaves later text in place (#135)', () => {
+  check('**[[one]{.a}](u){#i .k}**{p=q} two three');
+  check('[[one]{foo=bar}](u)![pic](p) two');
+  check('~~[[one]{.a}](u){.k}~~ **![pic](p){dir=rtl} two**{.b} three');
+  check('one [[[two]{.a}](u){.k}]{lang=ar} three {.a}');
+  check('[one][r]{.a} <http://x.y>{.b} two\n\n[r]: /u');
+});
+
 // mulberry32: a run is repeated by its seed.
 function random(seed) {
   let a = seed >>> 0;
