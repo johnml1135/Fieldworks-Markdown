@@ -2,6 +2,10 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
+## Unreleased
+
+- Text such as `a \{.v}{.v}`, a block after an escaped brace, no longer runs out of memory. Text right after a block, as in `[w]{.a}x.b}`, is no longer read as a second block and lost.
+
 ## 0.6.0 - 2026-12-23
 
 **Changes to how files are read**
