@@ -556,7 +556,8 @@ export function placePastedLine(slice: Slice, state: EditorState): Slice {
         }
       }
     }
-    if (end && out.length > 1) {
+    // at the end of a paragraph the line has no text left to mark
+    if (end && out.length > 1 && $to.parentOffset < $to.parent.content.size) {
       const attrs = isLine(out[out.length - 2]) ? lineAttrs(String(out[out.length - 2].attrs.raw)) : null;
       if (attrs) out.splice(out.length - 2, 2, inLanguage(out[out.length - 1], attrs));
     }
