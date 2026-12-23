@@ -54,7 +54,7 @@ const editor = createFwmdEditor(containerElement, markdownText, {
 
 The returned `FwmdEditor` handle exposes:
 
-- `getText()`, `setText(text)`, `applyEdits(edits)`, `revealRange(mdFrom, mdTo?, { focus })`, `getViewState()`, `setCaretAtPoint(x, y)`
+- `getText()`, `setText(text)`, `applyEdits(edits)`, `revealRange(mdFrom, mdTo?, { focus })`, `scrollToSource(mdOffset)`, `getViewState()`, `setCaretAtPoint(x, y)`
 - `setEditable(editable)`
 - `setWritingSystems(ws)`, `setIgnoreDiagnosticSourcesInVernacular(sources)`, `setDiagnostics(diagnostics, version?)`
 - `getActiveWritingSystem()`, `toggleWritingSystem(opts)`, `exitWritingSystem()`, `insertGlossExample()`

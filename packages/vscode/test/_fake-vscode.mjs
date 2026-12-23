@@ -18,6 +18,13 @@ class Range {
   isEqual(o) {
     return this.start.isEqual(o.start) && this.end.isEqual(o.end);
   }
+  contains(p) {
+    const before = (a, b) => a.line < b.line || (a.line === b.line && a.character <= b.character);
+    return before(this.start, p) && before(p, this.end);
+  }
+  get isEmpty() {
+    return this.start.isEqual(this.end);
+  }
 }
 
 class Selection extends Range {
@@ -154,6 +161,7 @@ export function fakeVscode() {
     version: '1.120.0',
     TabInputCustom: class {},
     TabInputText: class {},
+    TextEditorRevealType: { Default: 0, InCenterIfOutsideViewport: 2, AtTop: 3 },
     languages: { getDiagnostics: () => [], onDidChangeDiagnostics: () => ({ dispose() {} }) },
     window: {
       visibleTextEditors: [],

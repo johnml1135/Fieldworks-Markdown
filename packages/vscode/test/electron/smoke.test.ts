@@ -204,6 +204,61 @@ suite('FWMD VS Code Electron smoke', () => {
     await waitFor(() => api.getActiveLiveEditor()?.document.uri.fsPath === uri.fsPath);
   });
 
+  test('switching between the text editor and the live editor keeps the place in a long file', async function () {
+    this.timeout(60_000);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'place.tmp.fw.md'));
+    const lines = Array.from({ length: 200 }, (_, i) => `Paragraph ${i}.`);
+    lines.splice(150, 0, ['```{.gloss}', '\\tx  mbuzi', '\\ge  goat', '```'].join('\r\n'));
+    // A byte order mark and CRLF, as Windows tools write them.
+    const source = `\uFEFF${['---', 'fwmd: 1', '---', '', lines.join('\r\n\r\n'), ''].join('\r\n')}`;
+    await vscode.workspace.fs.writeFile(uri, Buffer.from(source));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    const select = (needle: string) => {
+      const at = doc.positionAt(doc.getText().indexOf(needle));
+      return new vscode.Selection(at, at.translate(0, needle.length));
+    };
+    const shows = (editor: { visibleRanges: readonly vscode.Range[] } | undefined, at: vscode.Position) =>
+      editor?.visibleRanges.some((r) => r.contains(at));
+    try {
+      const there = select('Paragraph 90');
+      const text = await vscode.window.showTextDocument(doc);
+      text.selection = there;
+      text.revealRange(there, vscode.TextEditorRevealType.InCenter);
+      await waitFor(() => shows(text, there.active));
+      await vscode.commands.executeCommand('fwmd.openLive', uri);
+      await waitFor(() => {
+        const live = api.getActiveLiveEditor();
+        return live?.selection.isEqual(there) && shows(live, there.active);
+      });
+
+      const further = select('goat');
+      assert.strictEqual(await api.revealRange(uri, further), true);
+      await waitFor(() => api.getActiveLiveEditor()?.selection.isEqual(further));
+      await vscode.commands.executeCommand('fwmd.openText');
+      await waitFor(() => {
+        const editor = vscode.window.activeTextEditor;
+        return editor?.document === doc && editor.selection.isEqual(further) && shows(editor, further.active);
+      });
+
+      // Scrolled away from the caret: the live editor shows the same lines, with the caret where it was.
+      const top = select('Paragraph 20.');
+      const scrolled = vscode.window.activeTextEditor!;
+      scrolled.selection = there;
+      scrolled.revealRange(top, vscode.TextEditorRevealType.AtTop);
+      await waitFor(() => shows(scrolled, top.active) && !shows(scrolled, there.active));
+      await vscode.commands.executeCommand('fwmd.openLive', uri);
+      await waitFor(() => {
+        const live = api.getActiveLiveEditor();
+        return live?.selection.isEqual(there) && shows(live, top.active);
+      });
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(uri);
+    }
+  });
+
   test('a companion follows the caret in the live editor, reveals a range and runs a command quick fix', async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();

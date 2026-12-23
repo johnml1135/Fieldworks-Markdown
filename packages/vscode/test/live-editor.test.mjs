@@ -519,3 +519,88 @@ test('underlines move with an edit until their source publishes new ranges', asy
   published = [diag(9, 12)];
   assert.deepEqual(sent(), [[9, 12]]);
 });
+
+/** A fake text editor over `doc`, showing lines `from` to `to`. */
+function textEditor(h, doc, caret, [from, to] = [0, 1]) {
+  const { Position, Range, Selection } = h.vscode;
+  const at = new Position(...caret);
+  const editor = { document: doc, viewColumn: 1, selection: new Selection(at, at), revealed: [] };
+  editor.visibleRanges = [new Range(new Position(from, 0), new Position(to, 0))];
+  editor.revealRange = (range, how) => editor.revealed.push([pos(range.start), how]);
+  return editor;
+}
+
+const CRLF = 'one\r\ntwo\r\nthree\r\nfour\r\n';
+
+/** A live editor in front, and `vscode.openWith` answering with a text editor. */
+async function switching() {
+  const h = await loaded(CRLF);
+  const opened = textEditor(h, h.doc, [0, 0]);
+  h.vscode.window.showTextDocument = async () => opened;
+  return { ...h, opened };
+}
+
+test('the text editor opens with the live editor\'s caret and selection, centred when it was in view', async () => {
+  const { provider, panel, doc, opened, log } = await switching();
+  panel.send(report(0, 10, 12, [{ from: 5, to: 15 }]));
+  await provider.openTextEditor(doc.uri);
+  assert.deepEqual(log.commands, ['vscode.openWith']);
+  assert.deepEqual([pos(opened.selection.anchor), pos(opened.selection.active)], [[2, 0], [2, 2]]);
+  assert.deepEqual(opened.revealed, [[[2, 0], 2]]);
+});
+
+test('a live editor scrolled away from its caret keeps what it showed at the top of the text editor', async () => {
+  const { provider, panel, doc, opened } = await switching();
+  panel.send(report(0, 1, 1, [{ from: 10, to: 17 }]));
+  await provider.openTextEditor(doc.uri);
+  assert.deepEqual(pos(opened.selection.active), [0, 1]);
+  assert.deepEqual(opened.revealed, [[[2, 0], 3]]);
+});
+
+test('text typed just before the switch is in the document, and the caret fits it', async () => {
+  const { provider, panel, doc, opened } = await switching();
+  panel.send({ type: 'change', text: 'one!\r\ntwo\r\nthree\r\nfour\r\n', changes: [{ from: 3, to: 3, insert: '!' }], version: 1 });
+  panel.send(report(1, 4));
+  await provider.openTextEditor(doc.uri);
+  assert.equal(doc.getText().startsWith('one!'), true);
+  assert.deepEqual(pos(opened.selection.active), [0, 4]);
+});
+
+test('without a live editor the text editor just opens', async () => {
+  const h = setup();
+  const doc = h.open('/a.fw.md', CRLF);
+  await h.provider.openTextEditor(doc.uri);
+  assert.deepEqual(h.log.commands, ['vscode.openWith']);
+});
+
+/** The live editor opens in `vscode.openWith`, as it does in VS Code, from the text editor `from`. */
+async function openLive(caret, shown, { from = true } = {}) {
+  const h = setup();
+  const doc = h.open('/a.fw.md', CRLF);
+  let panel;
+  h.commands.set('vscode.openWith', () => {
+    panel = h.openPanel(doc);
+    panel.send({ type: 'ready' });
+  });
+  if (from) h.vscode.window.activeTextEditor = textEditor(h, doc, caret, shown);
+  const done = h.provider.openLiveEditor(doc.uri);
+  await sleep(150);
+  const reveals = panel.posted.filter((m) => m.type === 'revealRange');
+  panel.send({ ...report(0, 0), revealed: 1 });
+  await done;
+  return reveals.map((m) => [m.from, m.to, m.top]);
+}
+
+test('the live editor opens with the text editor\'s caret, through revealRange', async () => {
+  assert.deepEqual(await openLive([2, 2], [0, 3]), [[12, 12, undefined]]);
+});
+
+test('a text editor scrolled away from its caret gives the live editor the caret and its top line', async () => {
+  assert.deepEqual(await openLive([0, 2], [2, 3]), [[2, 2, 10]]);
+});
+
+test('a caret nobody placed only carries how far the text was scrolled', async () => {
+  assert.deepEqual(await openLive([0, 0], [0, 3]), []);
+  assert.deepEqual(await openLive([0, 0], [2, 3]), [[10, 10, undefined]]);
+  assert.deepEqual(await openLive([2, 2], [0, 3], { from: false }), []);
+});

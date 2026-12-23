@@ -524,7 +524,6 @@ class LiveSession {
       }
 
       case 'openAsText': {
-        await this.flush(true);
         this.deps.onOpenAsText(this.document.uri);
         break;
       }
@@ -602,22 +601,27 @@ class LiveSession {
   }
 
   /** The id the webview reports the reveal under; 0 when nothing was sent. */
-  revealRange(from: number, to: number, preserveFocus = false): number {
+  revealRange(from: number, to: number, preserveFocus = false, top?: number): number {
     if (!this.ready || this.disposed) return 0;
     this.panel.reveal(this.panel.viewColumn, preserveFocus);
     const id = ++this.#revealSeq;
-    this.post({ type: 'revealRange', from, to, focus: !preserveFocus, id });
+    this.post({ type: 'revealRange', from, to, focus: !preserveFocus, id, ...(top === undefined ? {} : { top }) });
     return id;
   }
 
-  async revealDocumentRange(range: vscode.Range, preserveFocus: boolean): Promise<boolean> {
+  async revealDocumentRange(range: vscode.Range, preserveFocus: boolean, top?: vscode.Position): Promise<boolean> {
     if (this.disposed) return false;
     // A panel that was never shown only loads once it is.
     this.panel.reveal(this.panel.viewColumn, preserveFocus);
     if (!(await this.whenReady(REVEAL_READY_TIMEOUT_MS))) return false;
     await this.#applyPendingEdits();
     const valid = this.document.validateRange(range);
-    const id = this.revealRange(this.document.offsetAt(valid.start), this.document.offsetAt(valid.end), preserveFocus);
+    const id = this.revealRange(
+      this.document.offsetAt(valid.start),
+      this.document.offsetAt(valid.end),
+      preserveFocus,
+      top && this.document.offsetAt(top),
+    );
     if (id) await this.#waitForRevealReport(id);
     return true;
   }
@@ -955,13 +959,58 @@ export class FwmdCustomEditorProvider
   }
 
   async revealRange(uri: vscode.Uri, range: vscode.Range, options?: RevealRangeOptions): Promise<boolean> {
-    // The active panel, else the most recently active one.
+    const target = this.#currentSession(uri);
+    return target ? target.revealDocumentRange(range, options?.preserveFocus ?? false) : false;
+  }
+
+  /** Opens the text editor with the live editor's caret, and what it showed if the caret was not in that. */
+  async openTextEditor(uri: vscode.Uri): Promise<void> {
+    const session = this.#currentSession(uri);
+    await session?.flush(true);
+    const from = session?.liveEditor;
+    this.allowTextEditor(uri);
+    await vscode.commands.executeCommand('vscode.openWith', uri, 'default');
+    if (!session || !from) return;
+    const editor = await vscode.window.showTextDocument(session.document);
+    editor.selection = from.selection;
+    const [shown] = from.visibleRanges;
+    if (shown && !shown.contains(from.selection.active)) {
+      editor.revealRange(shown, vscode.TextEditorRevealType.AtTop);
+    } else {
+      editor.revealRange(from.selection, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    }
+  }
+
+  /** Opens the live editor with the caret of the text editor in front, if that shows this document. */
+  async openLiveEditor(uri: vscode.Uri): Promise<void> {
+    const key = uri.toString();
+    const text = vscode.window.activeTextEditor;
+    const from = text?.document.uri.toString() === key ? text : undefined;
+    // Read before the text editor goes away.
+    const selection = from?.selection;
+    const shown = from?.visibleRanges[0];
+    await vscode.commands.executeCommand('vscode.openWith', uri, pickLiveViewType(uri));
+    if (!from?.viewColumn || !selection) return;
+    const untouched = selection.isEmpty && selection.active.line === 0 && selection.active.character === 0;
+    // A caret nobody has placed says nothing; where the text was scrolled to does.
+    if (untouched && !shown?.start.line) return;
+    const session = await this.#waitForLiveSessionInColumn(key, from.viewColumn);
+    const away = shown && !shown.contains(selection.active) ? shown.start : undefined;
+    await session?.revealDocumentRange(
+      untouched && away ? new vscode.Range(away, away) : selection,
+      false,
+      untouched ? undefined : away,
+    );
+  }
+
+  /** The active panel of a document, else the most recently active one. */
+  #currentSession(uri: vscode.Uri): LiveSession | undefined {
     const rank = (s: LiveSession) => (s.panel.active ? Infinity : s.activatedAt);
     let target: LiveSession | undefined;
     for (const session of this.#sessions.get(uri.toString()) ?? []) {
       if (!target || rank(session) >= rank(target)) target = session;
     }
-    return target ? target.revealDocumentRange(range, options?.preserveFocus ?? false) : false;
+    return target;
   }
 
   #allSessions(): LiveSession[] {

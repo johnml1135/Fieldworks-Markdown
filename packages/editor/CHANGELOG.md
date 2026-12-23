@@ -4,6 +4,8 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- Added `editor.scrollToSource(offset)`. `revealRange` into the front matter now opens its box and puts the caret there, where it selected the whole block and typing replaced it; `getViewState` reports a caret in that box (#151).
+
 **Breaking**
 
 - Removed exports that nothing used and the README did not name: `getMetaDefaults`, `openMenuSearchOnView`, `setFormatRowOpenOnView` (use `editor.openMenuSearch()` and `editor.setFormatRowOpen()`), `toolbarPlugin`, `toolbarPluginKey`, `ToolbarPluginOptions`, `bubbleMenuPlugin`, `bubbleMenuPluginKey`, `BubbleMenuPluginOptions`, `openLinkPopover`, `LinkPopoverHandle`, `triggerQuickFixOnView`, `exampleNumbersPluginKey`, `activeSpanInfoEquals` and `getWsResolverFromState`.

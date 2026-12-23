@@ -4,6 +4,8 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- **Source** and "Edit file with Rich Text Editor" keep your place: the other editor opens with the same caret and selection, or at the same text if you had scrolled away from the caret (#151).
+
 - The **Current** view is gone, and so are the syntax colours in the raw boxes of a gloss and of the front matter. **Source** opens VS Code's own text editor, as before.
 
 - Text tagged `ta-Taml` or `ta-IN` uses the settings given for `ta`, from front matter or from another extension; across a region the name is not used (#59).

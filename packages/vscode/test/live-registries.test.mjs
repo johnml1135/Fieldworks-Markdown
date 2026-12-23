@@ -975,3 +975,17 @@ test('a picker reply is taken however late it comes', async (t) => {
   assert.deepEqual(h.posted.at(-1), { type: 'pickNotApplied', message: 'gone' });
   h.handle.dispose();
 });
+
+test('a flush reports the caret before the text, and a reveal with a top line scrolls to it', () => {
+  const h = createWebviewHarness();
+  h.send({ type: 'init', text: 'hello', editable: true, writingSystems: {}, diagnostics: [], diagnosticsVersion: 0 });
+  const scrolled = [];
+  h.latestEditor().getViewState = () => ({ anchor: 2, head: 4, visible: [] });
+  h.latestEditor().scrollToSource = (offset) => scrolled.push(offset);
+  h.posted.length = 0;
+  h.send({ type: 'flushRequest', id: 3 });
+  assert.deepEqual(h.posted.map((m) => [m.type, m.head]), [['viewState', 4], ['flushDone', undefined]]);
+  h.send({ type: 'revealRange', from: 2, to: 2, focus: false, id: 1, top: 0 });
+  assert.deepEqual(scrolled, [0]);
+  h.handle.dispose();
+});
