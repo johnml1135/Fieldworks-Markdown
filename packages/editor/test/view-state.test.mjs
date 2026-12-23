@@ -117,6 +117,41 @@ for (const eol of ['\n', '\r\n']) {
   });
 }
 
+// VS Code takes the keyboard from the frame and gives it back, and the focused cell is dropped on the way.
+test('a gloss cell keeps the caret while nothing has the keyboard, and gets the keyboard back', () => {
+  const h = open(DOC);
+  const from = DOC.indexOf('goat', DOC.indexOf('\\ge'));
+  h.editor.revealRange(from, from + 4);
+  const cell = h.document.activeElement;
+  h.editor.getViewState();
+  cell.blur();
+  const range = () => {
+    const { anchor, head } = h.editor.getViewState();
+    return [anchor, head];
+  };
+  assert.deepEqual(range(), [from, from + 4]);
+  h.editor.focus();
+  assert.equal(h.document.activeElement, cell);
+  assert.deepEqual(range(), [from, from + 4]);
+  h.destroy();
+});
+
+test('a gloss cell is forgotten once the caret goes elsewhere', () => {
+  const h = open(DOC);
+  const goat = DOC.indexOf('goat', DOC.indexOf('\\ge'));
+  const now = DOC.indexOf('now');
+  for (const focus of [true, false]) {
+    h.editor.revealRange(goat, goat + 4);
+    h.editor.getViewState();
+    h.editor.revealRange(now, now + 3, { focus });
+    h.document.activeElement.blur();
+    assert.equal(h.caret(), now + 3);
+    h.editor.focus();
+    assert.equal(h.document.activeElement.classList.contains('ProseMirror'), true);
+  }
+  h.destroy();
+});
+
 test('a gloss inside a quote still maps past the line prefixes', () => {
   const text = '> ```{.gloss}\n> \\tx-seh mbuzi\n> ```\n';
   const h = open(text);

@@ -137,6 +137,51 @@ function heldSelection(view: EditorView): Offsets | undefined {
   return { anchor: held.anchor, head: held.head };
 }
 
+/** The cell, caption or textarea the caret was last read in, until the keyboard or the caret goes elsewhere. */
+const surfaces = new WeakMap<EditorView, { element: HTMLElement; release: () => void }>();
+
+export function forgetSurface(view: EditorView): void {
+  surfaces.get(view)?.release();
+}
+
+function rememberSurface(view: EditorView, element: HTMLElement): void {
+  if (surfaces.get(view)?.element === element) return;
+  forgetSurface(view);
+  const events = ['focusin', 'mousedown'] as const;
+  const left = (event: Event) => {
+    if (!element.contains(event.target as Node)) release();
+  };
+  const release = () => {
+    surfaces.delete(view);
+    for (const name of events) view.dom.removeEventListener(name, left, true);
+  };
+  for (const name of events) view.dom.addEventListener(name, left, true);
+  surfaces.set(view, { element, release });
+}
+
+/**
+ * The surface the caret was in, when nothing has the keyboard now. A host that takes the keyboard from the
+ * frame leaves no element focused, and ProseMirror's own selection is then the whole gloss block or picture.
+ */
+function droppedSurface(view: EditorView): HTMLElement | null {
+  const doc = view.dom.ownerDocument;
+  const element = surfaces.get(view)?.element;
+  return element?.isConnected && (!doc.activeElement || doc.activeElement === doc.body) ? element : null;
+}
+
+/** Gives the keyboard back to a dropped surface, with the caret it had. False when none was dropped. */
+export function focusDroppedSurface(view: EditorView): boolean {
+  const element = droppedSurface(view);
+  if (!element) return false;
+  const sel = view.dom.ownerDocument.getSelection();
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = sel ?? {};
+  element.focus({ preventScroll: true });
+  if (anchorNode && focusNode && element.contains(anchorNode) && element.contains(focusNode)) {
+    sel!.setBaseAndExtent(anchorNode, anchorOffset!, focusNode, focusOffset!);
+  }
+  return true;
+}
+
 /** LF offsets in `norm` of the start of each body line of the gloss fence that opens at `blockStart`. */
 function glossLineStarts(norm: string, blockStart: number, raw: string): number[] {
   const starts: number[] = [];
@@ -181,10 +226,9 @@ function normStart(sm: SerializePrev, pos: number): number {
   return sm.lineIndex.origToNorm(sm.sourceMap.pmToMd(pos, 1));
 }
 
-/** The caret in a nested surface that has focus, or `undefined` when ProseMirror's own selection holds. */
-function surfaceSelection(ctx: ViewStateContext): Offsets | undefined {
+/** The caret in the nested surface `active`, or `undefined` when ProseMirror's own selection holds. */
+function surfaceSelection(ctx: ViewStateContext, active: HTMLElement | null): Offsets | undefined {
   const { view, serialized } = ctx;
-  const active = view.dom.ownerDocument.activeElement as HTMLElement | null;
   // The toolbar's front matter box is outside `view.dom`.
   const inDrawer = !!active?.matches('.fwmd-meta-textarea') && !!view.dom.closest('.fwmd-editor')?.contains(active);
   if (!active || active === view.dom || (!view.dom.contains(active) && !inDrawer)) return undefined;
@@ -297,9 +341,19 @@ function visibleBlocks(ctx: ViewStateContext): { from: number; to: number }[] {
 }
 
 export function readViewState(ctx: ViewStateContext): EditorViewState {
-  const nested = surfaceSelection(ctx);
-  if (nested) revealed.get(ctx.view)?.release();
-  return { ...(nested ?? heldSelection(ctx.view) ?? richSelection(ctx)), visible: visibleBlocks(ctx) };
+  const active = ctx.view.dom.ownerDocument.activeElement as HTMLElement | null;
+  const nested = surfaceSelection(ctx, active);
+  if (nested) {
+    revealed.get(ctx.view)?.release();
+    rememberSurface(ctx.view, active!);
+  }
+  const caret = () => {
+    const held = heldSelection(ctx.view);
+    if (held) return held;
+    const dropped = droppedSurface(ctx.view);
+    return (dropped && surfaceSelection(ctx, dropped)) || richSelection(ctx);
+  };
+  return { ...(nested ?? caret()), visible: visibleBlocks(ctx) };
 }
 
 /** The box that edits the front matter, opened: the toolbar's drawer, or else the card's. */

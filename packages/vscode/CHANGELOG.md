@@ -4,6 +4,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- A caret in a gloss cell or picture caption is no longer lost when VS Code takes the keyboard from the editor and gives it back: switching to **Source** lands on that word, not on the whole gloss.
 - **Source** and "Edit file with Rich Text Editor" keep your place: the other editor opens with the same caret and selection, or at the same text if you had scrolled away from the caret (#151).
 
 - The **Current** view is gone, and so are the syntax colours in the raw boxes of a gloss and of the front matter. **Source** opens VS Code's own text editor, as before.
