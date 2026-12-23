@@ -1,0 +1,37 @@
+[
+  {
+    "severity": "error",
+    "code": "fwmd.lang.no-vernacular",
+    "line": 1,
+    "column": 5,
+    "endColumn": 7
+  },
+  {
+    "severity": "error",
+    "code": "fwmd.lang.no-vernacular",
+    "line": 1,
+    "column": 48,
+    "endColumn": 50
+  },
+  {
+    "severity": "error",
+    "code": "fwmd.lang.no-analysis",
+    "line": 5,
+    "column": 8,
+    "endColumn": 10
+  },
+  {
+    "severity": "error",
+    "code": "fwmd.link.bad-guid",
+    "line": 5,
+    "column": 34,
+    "endColumn": 35
+  },
+  {
+    "severity": "error",
+    "code": "fwmd.lang.no-vernacular",
+    "line": 5,
+    "column": 45,
+    "endColumn": 47
+  }
+]

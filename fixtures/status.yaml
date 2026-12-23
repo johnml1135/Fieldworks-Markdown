@@ -104,6 +104,12 @@ l1-check-not-a-block:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
+l1-check-span-label:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
 l1-check-undeclared-ws:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
@@ -141,6 +147,10 @@ l1-resolution-front-matter-wins:
   markdown-it-fwmd: pass
   mystmd: xfail
 l1-rtl-script-default:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l1-span-label:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail

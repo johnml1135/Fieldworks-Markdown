@@ -162,7 +162,8 @@ export function scanInline(text: string, isNote?: (raw: string) => boolean): { s
     } else if (c === ']') {
       const o = stack.pop();
       if (!o || isNote?.(text.slice(o.at, i + 1))) continue;
-      if (o.image) {
+      // before a block the `!` of a picture is text and the brackets are a span
+      if (o.image && !(text[i + 1] === '{' && blockAt(text, i + 1))) {
         if (text[i + 1] === '(') {
           const close = closeParen(text, i + 1);
           if (close > 0) {
