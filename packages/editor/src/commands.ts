@@ -843,19 +843,3 @@ export function isMarkActive(state: EditorState, markType: MarkType): boolean {
   }
   return state.doc.rangeHasMark(from, to, markType);
 }
-
-/**
- * The key bindings that apply or remove inline marks. The editor and the nested picture
- * caption editor share them, so a mark shortcut works the same in both.
- */
-export function markKeyBindings(): Record<string, Command> {
-  return {
-    'Mod-b': toggleBold(),
-    'Mod-i': toggleItalic(),
-    'Mod-Shift-x': toggleStrike(),
-    'Mod-`': toggleCode(),
-    'Mod-Shift-v': toggleWritingSystem({ via: 'v' }),
-    'Mod-Shift-a': toggleWritingSystem({ via: 'a' }),
-    'Mod-Shift-Space': exitWritingSystem(),
-  };
-}

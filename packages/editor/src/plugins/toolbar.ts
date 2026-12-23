@@ -1,27 +1,10 @@
 import { loadedSince } from '../meta.js';
-import { redo, undo } from 'prosemirror-history';
-import { type Command, Plugin, PluginKey } from 'prosemirror-state';
+import { type Command, type EditorState, Plugin, PluginKey } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import {
-  type ActiveBlockType,
-  exitWritingSystem,
-  getActiveBlockType,
-  insertGlossExample,
-  insertHorizontalRule,
-  isInTable,
-  isMarkActive,
-  toggleBlockquote,
-  toggleBold,
-  toggleBulletList,
-  toggleCode,
-  toggleItalic,
-  toggleOrderedList,
-  toggleStrike,
-  toggleWritingSystem,
-} from '../commands.js';
+import { ACTIONS, type CommandAction, type EditorAction, tooltipOf } from '../actions.js';
+import { type ActiveBlockType, getActiveBlockType, isInTable } from '../commands.js';
 import { createFrontMatterPanel } from '../front-matter-panel.js';
 import type { ToolbarMode, WritingSystemOverride } from '../host.js';
-import { fwmdSchema } from '../schema.js';
 import { getMetaDefaults } from '../ws-resolve.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 import { type LinkPopoverHandle, openLinkPopover } from './link-popover.js';
@@ -363,22 +346,29 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         });
       }
 
-      // Primary row buttons
-      const undoBtn = makeBtn({
-        label: '↶',
-        title: 'Undo (Mod+Z)',
-        ariaLabel: 'Undo',
-        className: 'fwmd-tb-desktop-only',
-        onClick: () => runCmd(undo),
-      });
+      /** The buttons that show as pressed while their action is on. */
+      const toggles: [HTMLButtonElement, (state: EditorState) => boolean][] = [];
+      const actionBtn = (
+        action: EditorAction & { button: { label: string; aria?: string } },
+        onClick: (btn: HTMLButtonElement) => void,
+        className?: string,
+      ) => {
+        const btn = makeBtn({
+          label: action.button.label,
+          title: tooltipOf(action),
+          ariaLabel: action.button.aria ?? action.title,
+          className,
+          onClick,
+        });
+        if (action.isActive) toggles.push([btn, action.isActive]);
+        return btn;
+      };
+      const commandBtn = (action: CommandAction & { button: { label: string; className?: string } }, className?: string) =>
+        actionBtn(action, () => runCmd(action.run), className ?? action.button.className);
 
-      const redoBtn = makeBtn({
-        label: '↷',
-        title: 'Redo (Mod+Y)',
-        ariaLabel: 'Redo',
-        className: 'fwmd-tb-desktop-only',
-        onClick: () => runCmd(redo),
-      });
+      // Primary row buttons
+      const undoBtn = commandBtn(ACTIONS.undo, 'fwmd-tb-desktop-only');
+      const redoBtn = commandBtn(ACTIONS.redo, 'fwmd-tb-desktop-only');
 
       const aaBtn = makeBtn({
         label: 'Aa',
@@ -403,19 +393,8 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           })
         : null;
 
-      const vBtn = makeBtn({
-        label: 'V',
-        title: 'Vernacular span (.v) (Mod+Shift+V)',
-        ariaLabel: 'Vernacular writing system',
-        onClick: () => runCmd(toggleWritingSystem({ via: 'v' })),
-      });
-
-      const aBtn = makeBtn({
-        label: 'A',
-        title: 'Analysis span (.a) (Mod+Shift+A)',
-        ariaLabel: 'Analysis writing system',
-        onClick: () => runCmd(toggleWritingSystem({ via: 'a' })),
-      });
+      const vBtn = commandBtn(ACTIONS.vernacular);
+      const aBtn = commandBtn(ACTIONS.analysis);
 
       const langBtn = makeBtn({
         title: 'Choose writing system language',
@@ -447,13 +426,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           })
         : null;
 
-      const glossBtn = makeBtn({
-        label: 'Gloss',
-        title: 'Insert interlinear gloss (Mod+Shift+G)',
-        ariaLabel: 'Insert interlinear gloss',
-        className: isCompact ? undefined : 'fwmd-tb-desktop-only',
-        onClick: () => runCmd(insertGlossExample()),
-      });
+      const glossBtn = commandBtn(ACTIONS.gloss, isCompact ? undefined : 'fwmd-tb-desktop-only');
 
       const sectionBtn = !isCompact
         ? makeBtn({
@@ -466,90 +439,19 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         : null;
 
       // Secondary formatting row buttons
-      const boldBtn = makeBtn({
-        label: 'B',
-        title: 'Bold (Mod+B)',
-        ariaLabel: 'Bold',
-        className: 'fwmd-tb-bold',
-        onClick: () => runCmd(toggleBold()),
+      const boldBtn = commandBtn(ACTIONS.bold);
+      const italicBtn = commandBtn(ACTIONS.italic);
+      const strikeBtn = commandBtn(ACTIONS.strike);
+      const codeBtn = commandBtn(ACTIONS.code);
+      const linkBtn = actionBtn(ACTIONS.link, (btn) => {
+        closeDropdown();
+        linkPopover = openLinkPopover({ view: editorView, anchorEl: btn });
       });
-
-      const italicBtn = makeBtn({
-        label: 'I',
-        title: 'Italic (Mod+I)',
-        ariaLabel: 'Italic',
-        className: 'fwmd-tb-italic',
-        onClick: () => runCmd(toggleItalic()),
-      });
-
-      const strikeBtn = makeBtn({
-        label: 'S',
-        title: 'Strikethrough (Mod+Shift+X)',
-        ariaLabel: 'Strikethrough',
-        className: 'fwmd-tb-strike',
-        onClick: () => runCmd(toggleStrike()),
-      });
-
-      const codeBtn = makeBtn({
-        label: '</>',
-        title: 'Inline code (Mod+`)',
-        ariaLabel: 'Inline code',
-        className: 'fwmd-tb-mono',
-        onClick: () => runCmd(toggleCode()),
-      });
-
-      const linkBtn = makeBtn({
-        label: 'Link',
-        title: 'Insert or edit link',
-        ariaLabel: 'Link',
-        onClick: (btn) => {
-          closeDropdown();
-          linkPopover = openLinkPopover({ view: editorView, anchorEl: btn });
-        },
-      });
-
-      const bulletBtn = makeBtn({
-        label: '•',
-        title: 'Bullet list (Mod+Shift+8)',
-        ariaLabel: 'Bullet list',
-        onClick: () => runCmd(toggleBulletList()),
-      });
-
-      const orderedBtn = !isCompact
-        ? makeBtn({
-            label: '1.',
-            title: 'Numbered list (Mod+Shift+9)',
-            ariaLabel: 'Numbered list',
-            onClick: () => runCmd(toggleOrderedList()),
-          })
-        : null;
-
-      const quoteBtn = !isCompact
-        ? makeBtn({
-            label: '❝',
-            title: 'Blockquote',
-            ariaLabel: 'Blockquote',
-            onClick: () => runCmd(toggleBlockquote()),
-          })
-        : null;
-
-      const hrBtn = !isCompact
-        ? makeBtn({
-            label: '—',
-            title: 'Insert divider (---)',
-            ariaLabel: 'Insert divider',
-            onClick: () => runCmd(insertHorizontalRule()),
-          })
-        : null;
-
-      const plainBtn = !isCompact
-        ? makeBtn({
-            label: 'Plain',
-            title: 'Exit writing-system span (Mod+Shift+Space / Esc)',
-            ariaLabel: 'Exit writing-system span',
-            onClick: () => runCmd(exitWritingSystem()),
-          })
-        : null;
+      const bulletBtn = commandBtn(ACTIONS.bullet);
+      const orderedBtn = !isCompact ? commandBtn(ACTIONS.ordered) : null;
+      const quoteBtn = !isCompact ? commandBtn(ACTIONS.quote) : null;
+      const hrBtn = !isCompact ? commandBtn(ACTIONS.divider) : null;
+      const plainBtn = !isCompact ? commandBtn(ACTIONS.exitSpan) : null;
 
       // Source & Meta buttons (Full mode)
       const openSource = options.onRequestNativeSource;
@@ -796,27 +698,15 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         if (blockBtn) {
           blockBtn.textContent = `${BLOCK_LABELS[getActiveBlockType(state)]} ▾`;
         }
-        setPressed(boldBtn, isMarkActive(state, fwmdSchema.marks.strong));
-        setPressed(italicBtn, isMarkActive(state, fwmdSchema.marks.em));
-        setPressed(strikeBtn, isMarkActive(state, fwmdSchema.marks.strike));
-        setPressed(codeBtn, isMarkActive(state, fwmdSchema.marks.code));
-        setPressed(linkBtn, isMarkActive(state, fwmdSchema.marks.link));
+        for (const [btn, isActive] of toggles) setPressed(btn, isActive(state));
 
         const defaults = getMetaDefaults(getMetaFromState(state));
-        vBtn.title = formatShortcut(
-          defaults.vernacular
-            ? `Vernacular (.v: ${defaults.vernacular}) (Mod+Shift+V)`
-            : 'Vernacular span (.v) (Mod+Shift+V)',
-        );
-        aBtn.title = formatShortcut(
-          defaults.analysis
-            ? `Analysis (.a: ${defaults.analysis}) (Mod+Shift+A)`
-            : 'Analysis span (.a) (Mod+Shift+A)',
-        );
+        const spanTip = (action: EditorAction, cls: string, tag: string | undefined) =>
+          formatShortcut(tooltipOf(action, tag ? `${action.title} (.${cls}: ${tag})` : undefined));
+        vBtn.title = spanTip(ACTIONS.vernacular, 'v', defaults.vernacular);
+        aBtn.title = spanTip(ACTIONS.analysis, 'a', defaults.analysis);
 
         const activeWs = getActiveWritingSystemFromState(state);
-        setPressed(vBtn, activeWs?.via === 'v');
-        setPressed(aBtn, activeWs?.via === 'a');
         setPressed(langBtn, !!(activeWs && !activeWs.via));
         if (activeWs?.lang && !activeWs.via) {
           langLongSpan.textContent = activeWs.lang;
@@ -826,27 +716,10 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           langShortSpan.innerHTML = GLOBE_SVG;
         }
 
-        const { $from } = state.selection;
-        let inBullet = false;
-        let inOrdered = false;
-        for (let d = $from.depth; d >= 1; d--) {
-          const n = $from.node(d).type.name;
-          if (n === 'bullet_list') {
-            inBullet = true;
-            break;
-          }
-          if (n === 'ordered_list') {
-            inOrdered = true;
-            break;
-          }
-        }
-        setPressed(bulletBtn, inBullet);
-        setPressed(orderedBtn, inOrdered);
-        setPressed(quoteBtn, getActiveBlockType(state) === 'blockquote');
         setPressed(tableBtn, isInTable(state));
 
-        undoBtn.disabled = !undo(state);
-        redoBtn.disabled = !redo(state);
+        undoBtn.disabled = !ACTIONS.undo.run(state);
+        redoBtn.disabled = !ACTIONS.redo.run(state);
       };
 
       if (!isCompact) {
