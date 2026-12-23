@@ -170,23 +170,40 @@ describe('bold on part of a span with an id writes the id once', () => {
   });
 });
 
-describe('a span whose text is also the label of a definition is written so that no reader links it', () => {
-  // Pandoc reads `[d]{lang=fr}` as a span; this reader takes it for the link, so a letter is written as a reference
+describe('a span whose text is also the label of a definition is written as it is', () => {
+  test('a ! typed right before it stays text', () => {
+    for (const source of ['[d]: /u\n\n[d]{lang=fr} z\n', 'y [d]{lang=fr}\n\n[d]: /u\n']) {
+      const h = open(source);
+      try {
+        const { view } = h;
+        const span = at(view, 'd');
+        view.dispatch(view.state.tr.replaceWith(span, span, view.state.schema.text('!')));
+        const read = parseFwmd(h.text()).doc;
+        assert.equal(read.textContent, view.state.doc.textContent, h.text());
+        assert.ok(!h.text().includes('&#'), h.text());
+      } finally {
+        h.destroy();
+      }
+    }
+  });
+
   const paragraph = (view) => {
     select(view, view.state.doc.content.size - 1);
     setParagraph()(view.state, (tr) => view.dispatch(tr), view);
   };
   const cases = [
-    ['a link definition', '[d]: /u\n\n# d {lang=fr}', '[d]: /u\n\n[&#100;]{lang=fr}'],
-    ['a footnote definition', '[^d]: n\n\n# ^d {lang=fr}', '[^d]: n\n\n[&#94;d]{lang=fr}'],
-    ['a label in another script and case', '[ÉTÉ]: /u\n\n# été {lang=fr}', '[ÉTÉ]: /u\n\n[&#233;té]{lang=fr}'],
-    ['text that is no label', '[x]: /u\n\n# d {lang=fr}', '[x]: /u\n\n[d]{lang=fr}'],
+    ['a link definition', '[d]: /u\n\n# d {lang=fr}', '[d]: /u\n\n[d]{lang=fr}'],
+    ['a footnote definition', '[^d]: n\n\n# ^d {lang=fr}', '[^d]: n\n\n[\\^d]{lang=fr}'],
+    ['a label in another script and case', '[ÉTÉ]: /u\n\n# été {lang=fr}', '[ÉTÉ]: /u\n\n[été]{lang=fr}'],
+    ['an exclamation mark before the span', '[d]: /u\n\n# x![d]{lang=fr}', '[d]: /u\n\nx![d]{lang=fr}'],
+    ['a span that is the whole text after a mark', '[d]: /u\n\n# ![d]{lang=fr}', '[d]: /u\n\n![d]{lang=fr}'],
   ];
   for (const [name, source, expected] of cases) {
     test(name, () => {
       check(source, paragraph, expected);
       const read = parseFwmd(expected).doc.lastChild;
-      assert.ok(read.firstChild.marks.every((mark) => mark.type.name === 'ws'), read.toString());
+      assert.equal(read.textContent, parseFwmd(source).doc.lastChild.textContent, read.toString());
+      assert.ok(read.lastChild.marks.some((mark) => mark.type.name === 'ws'), read.toString());
     });
   }
 });
