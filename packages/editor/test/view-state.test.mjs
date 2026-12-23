@@ -117,6 +117,79 @@ for (const eol of ['\n', '\r\n']) {
   });
 }
 
+// VS Code takes the keyboard from the frame and gives it back, and the focused cell is dropped on the way.
+test('a gloss cell keeps the caret while nothing has the keyboard, and gets the keyboard back', () => {
+  const h = open(DOC);
+  const from = DOC.indexOf('goat', DOC.indexOf('\\ge'));
+  h.editor.revealRange(from, from + 4);
+  const cell = h.document.activeElement;
+  h.editor.getViewState();
+  cell.blur();
+  const range = () => {
+    const { anchor, head } = h.editor.getViewState();
+    return [anchor, head];
+  };
+  assert.deepEqual(range(), [from, from + 4]);
+  h.editor.focus();
+  assert.equal(h.document.activeElement, cell);
+  assert.deepEqual(range(), [from, from + 4]);
+  h.destroy();
+});
+
+test('a gloss cell is forgotten once the caret goes elsewhere', () => {
+  const h = open(DOC);
+  const goat = DOC.indexOf('goat', DOC.indexOf('\\ge'));
+  const now = DOC.indexOf('now');
+  for (const focus of [true, false]) {
+    h.editor.revealRange(goat, goat + 4);
+    h.editor.getViewState();
+    h.editor.revealRange(now, now + 3, { focus });
+    h.document.activeElement.blur();
+    assert.equal(h.caret(), now + 3);
+    h.editor.focus();
+    assert.equal(h.document.activeElement.classList.contains('ProseMirror'), true);
+  }
+  h.destroy();
+});
+
+// jsdom does not blur an element that becomes hidden, as Chromium does, so the test blurs it.
+test('a box that has been closed again is not given the keyboard', () => {
+  const h = open(DOC, { toolbar: true });
+  const now = DOC.indexOf('now');
+  h.editor.revealRange(now);
+  caretInCell(h, '[data-fwmd-cell="ge"][data-word="1"][data-morph="0"]', 4);
+  h.editor.getViewState();
+  const meta = h.container.querySelector('.fwmd-tb-meta');
+  meta.click();
+  const box = h.container.querySelector('.fwmd-meta-textarea');
+  box.focus();
+  h.editor.getViewState();
+  meta.click();
+  box.blur();
+  assert.equal(h.caret(), now);
+  h.editor.focus();
+  assert.equal(h.document.activeElement.classList.contains('ProseMirror'), true);
+  h.destroy();
+});
+
+test('a gloss cell is forgotten once the mouse or keyboard goes outside the text', () => {
+  const h = open(DOC, { toolbar: true });
+  const outside = h.document.body.appendChild(h.document.createElement('button'));
+  for (const leave of [
+    () => outside.dispatchEvent(new h.document.defaultView.MouseEvent('mousedown', { bubbles: true })),
+    () => outside.focus(),
+  ]) {
+    const cell = caretInCell(h, '[data-fwmd-cell="ge"][data-word="1"][data-morph="0"]', 4);
+    h.editor.getViewState();
+    leave();
+    h.document.activeElement.blur();
+    cell.blur();
+    h.editor.focus();
+    assert.equal(h.document.activeElement.classList.contains('ProseMirror'), true);
+  }
+  h.destroy();
+});
+
 test('a gloss inside a quote still maps past the line prefixes', () => {
   const text = '> ```{.gloss}\n> \\tx-seh mbuzi\n> ```\n';
   const h = open(text);
