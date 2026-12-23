@@ -38,7 +38,6 @@ export {
 } from './gloss-model.js';
 export {
   createWsResolver,
-  getMetaDefaults,
   resolveEffectiveWs,
   type EffectiveWs,
   type MetaDefaults,
@@ -103,22 +102,6 @@ export {
   type MenuSearchController,
 } from './plugins/menu-search.js';
 export {
-  openMenuSearchOnView,
-  setFormatRowOpenOnView,
-  toolbarPlugin,
-  toolbarPluginKey,
-  type ToolbarPluginOptions,
-} from './plugins/toolbar.js';
-export {
-  bubbleMenuPlugin,
-  bubbleMenuPluginKey,
-  type BubbleMenuPluginOptions,
-} from './plugins/bubble-menu.js';
-export {
-  openLinkPopover,
-  type LinkPopoverHandle,
-} from './plugins/link-popover.js';
-export {
   formatShortcut,
   isMacPlatform,
 } from './plugins/shortcut.js';
@@ -128,23 +111,19 @@ export {
   getDiagnosticsAtPos,
   setDiagnosticsMeta,
   setIgnoreDiagnosticSourcesMeta,
-  triggerQuickFixOnView,
   type DiagnosticsPluginOptions,
   type DiagnosticsState,
   type SetDiagnosticsPayload,
 } from './plugins/diagnostics.js';
 export {
   exampleNumbersPlugin,
-  exampleNumbersPluginKey,
   getExampleGroupNumber,
   getExampleNumber,
   type ExampleNumbersState,
 } from './plugins/example-numbers.js';
 export {
-  activeSpanInfoEquals,
   escapeCssFontName,
   getActiveWritingSystemFromState,
-  getWsResolverFromState,
   setWritingSystemsMeta,
   wsDecorationsPlugin,
   wsDecorationsPluginKey,
