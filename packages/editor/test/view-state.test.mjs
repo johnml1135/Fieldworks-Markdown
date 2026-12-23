@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountTestEditor } from './_dom-harness.mjs';
+import { sameNode } from './_same-node.mjs';
 
 const DOC = [
   '---',
@@ -93,7 +94,7 @@ for (const eol of ['\n', '\r\n']) {
       const from = find();
       const focused = h.document.activeElement;
       h.editor.revealRange(from, from + 3, { focus: false });
-      assert.equal(h.document.activeElement, focused, 'the focus stays where it was');
+      sameNode(h.document.activeElement, focused, 'the focus stays where it was');
       const { anchor, head } = h.editor.getViewState();
       assert.deepEqual([anchor, head], [from, from + 3]);
 

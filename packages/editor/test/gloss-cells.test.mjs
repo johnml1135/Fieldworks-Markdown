@@ -12,6 +12,7 @@ import {
 } from '@fwmd/editor';
 import { check } from 'markdown-it-fwmd';
 import { mountTestEditor } from './_dom-harness.mjs';
+import { sameNode } from './_same-node.mjs';
 
 const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
 const GUID = '7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d';
@@ -249,7 +250,7 @@ test('in the grid, a picked gloss with spaces and hyphens keeps the grid and the
     assert.equal(cell('mb').textContent, 'in.front');
     assert.equal(cell('ge').textContent, 'mother.in.law');
     assert.equal(read().words[0].morphs[0].sn, GUID);
-    assert.equal(block.querySelector('.fwmd-gloss-raw'), null);
+    sameNode(block.querySelector('.fwmd-gloss-raw'), null);
     h.assertValidMarkdown('picked gloss');
   } finally {
     h.destroy();
@@ -361,7 +362,7 @@ test('a hyphen typed in a morpheme cell divides it, valid at every key; Tab buil
     assert.equal(columns(), 2);
     assert.equal(cell('mb').textContent, 'ny-');
     assert.equal(cell('mb', 0, 1).textContent, 'umba');
-    assert.equal(h.document.activeElement, cell('ge'));
+    sameNode(h.document.activeElement, cell('ge'));
     assert.deepEqual(h.uncaughtErrors, []);
   } finally {
     h.destroy();
@@ -375,7 +376,7 @@ test('leaving a divided cell by a click keeps the focus on the cell clicked, als
     cell('ge', 1).focus();
     await new Promise((resolve) => setTimeout(resolve, 5));
     assert.equal(columns(), 3);
-    assert.equal(h.document.activeElement, cell('ge', 1));
+    sameNode(h.document.activeElement, cell('ge', 1));
   } finally {
     h.destroy();
   }
@@ -412,7 +413,7 @@ test('a pasted hyphen divides too', () => {
     assert.deepEqual(morphs(), DIVIDED);
     key(cell('mb'), 'Enter');
     assert.equal(columns(), 2);
-    assert.equal(h.document.activeElement, cell('ge'));
+    sameNode(h.document.activeElement, cell('ge'));
   } finally {
     h.destroy();
   }
@@ -585,11 +586,10 @@ test('after a typed hyphen and leaving the cell, a jump selects the cell of the 
     const line = text.indexOf('\\mb');
     const from = text.indexOf('umba', line);
     h.editor.revealRange(from, from + 4);
-    // not assert.equal, which takes a minute to print two elements
-    assert.ok(h.document.activeElement === cell('mb', 0, 1), h.document.activeElement.textContent);
+    sameNode(h.document.activeElement, cell('mb', 0, 1));
     const next = text.indexOf('yangu', from);
     h.editor.revealRange(next, next + 'yangu'.length);
-    assert.ok(h.document.activeElement === cell('mb', 1, 0), h.document.activeElement.textContent);
+    sameNode(h.document.activeElement, cell('mb', 1, 0));
   } finally {
     h.destroy();
   }

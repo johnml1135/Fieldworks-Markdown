@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 
 import { mountTestEditor } from './_dom-harness.mjs';
+import { sameNode } from './_same-node.mjs';
 
 const GUID = '7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d';
 
@@ -359,7 +360,7 @@ test('rich caption: during composition the caption keeps its DOM, Enter and undo
   assert.equal(enter.defaultPrevented, false, 'Enter belongs to the IME');
   assert.equal(undo.defaultPrevented, false, 'Ctrl+Z belongs to the IME');
   v.dispatch(v.state.tr.insertText('உ', 2));
-  assert.equal(cap.querySelector('em'), em, 'emphasis element not re-created mid-composition');
+  sameNode(cap.querySelector('em'), em, 'emphasis element not re-created mid-composition');
   cap.dispatchEvent(new h.window.Event('compositionend', { bubbles: true }));
   assert.equal(h.editor.getText(), '![Aஉ *small* hut](pictures/hut.jpg)\n');
   h.destroy();

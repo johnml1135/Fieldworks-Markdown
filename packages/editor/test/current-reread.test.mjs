@@ -7,6 +7,7 @@ import { NodeSelection, Selection } from 'prosemirror-state';
 
 import { parseFwmd } from '../dist/core.js';
 import { open } from './_operate.mjs';
+import { sameNode } from './_same-node.mjs';
 
 const shown = (doc) => {
   const blocks = [];
@@ -78,7 +79,7 @@ test('a save while a fence is half typed keeps the box, its caret and what follo
     assert.equal(text, `one\n\n\`\`\`\ncode\n\`\`${rest}`);
     assert.equal(box(h).value, text.slice(5, -1));
     assert.equal(box(h).selectionStart, 11);
-    assert.equal(h.document.activeElement, box(h));
+    sameNode(h.document.activeElement, box(h));
     h.typeIn(box(h), box(h).value.replace('code\n``', 'code\n```'));
     h.editor.setMode('rich');
     assert.equal(h.text(), `one\n\n\`\`\`\ncode\n\`\`\`${rest}`);
@@ -96,7 +97,7 @@ test('Down from a box that took in the blocks below stays in the box', () => {
     box(h).focus();
     box(h).setSelectionRange(8, 8);
     h.pressKey(box(h), 'ArrowDown');
-    assert.equal(h.document.activeElement, box(h));
+    sameNode(h.document.activeElement, box(h));
     assert.equal(box(h).value, `\`\`\`\ncode${rest}`.trimEnd());
   } finally {
     h.destroy();

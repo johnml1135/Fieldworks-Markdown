@@ -34,6 +34,7 @@ import {
   toggleWritingSystem,
 } from '@fwmd/editor';
 import { mountTestEditor } from './_dom-harness.mjs';
+import { sameNode } from './_same-node.mjs';
 
 const RICH_FM = [
   '---',
@@ -128,7 +129,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       let linkInput = pop.querySelector('.fwmd-link-input');
       h.typeIn(linkInput, 'https://example.org');
       h.clickButton(pop.querySelector('.is-primary'));
-      assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+      sameNode(h.document.querySelector('.fwmd-link-popover'), null);
       assert.match(h.editor.getText(), /\[world\]\(https:\/\/example\.org\)/);
 
       // Cursor inside link -> reopen -> Remove button should appear
@@ -151,7 +152,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       pop = h.document.querySelector('.fwmd-link-popover');
       assert.ok(pop);
       h.pressKey(pop.querySelector('.fwmd-link-input'), 'Escape');
-      assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+      sameNode(h.document.querySelector('.fwmd-link-popover'), null);
       assert.equal(h.editor.getText(), beforeEsc);
 
       // Bullet list -> Numbered list -> unwrap
@@ -886,7 +887,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.ok(pop, 'LinkPopover should open on heading selection');
       h.typeIn(pop.querySelector('.fwmd-link-input'), 'https://example.test');
       h.clickButton(pop.querySelector('.is-primary'));
-      assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+      sameNode(h.document.querySelector('.fwmd-link-popover'), null);
       assert.match(h.editor.getText(), /\[\*\*Head\*\*\]\(https:\/\/example\.test\)/);
       const afterLink = h.editor.getText();
       h.clickToolbar('Undo');
@@ -949,7 +950,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.match(h.editor.getText(), /:::\s*\{\.example\}/);
       h.assertValidMarkdown('7b nodesel-frontmatter');
 
-      assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+      sameNode(h.document.querySelector('.fwmd-link-popover'), null);
       assert.equal(h.document.querySelector('.fwmd-dropdown')?.hidden, true);
       assert.deepEqual(h.errors, []);
       assert.deepEqual(h.uncaughtErrors, []);
@@ -1001,7 +1002,7 @@ test('8a. Toolbar variant: compact', () => {
 test('8b. Toolbar variant: none', () => {
   const none = mountTestEditor('Plain none mode.', { toolbar: 'none' });
   try {
-    assert.equal(none.container.querySelector('.fwmd-toolbar'), null);
+    sameNode(none.container.querySelector('.fwmd-toolbar'), null);
     assert.ok(none.pmEl());
     none.selectText('none');
     none.pressKey(none.pmEl(), 'b', { ctrlKey: true });

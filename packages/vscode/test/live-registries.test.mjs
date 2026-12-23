@@ -6,6 +6,7 @@ import * as fwmdEditor from '@fwmd/editor';
 import { buildSync } from 'esbuild';
 import { JSDOM } from 'jsdom';
 import { loadTs, pkgDir } from './_load.mjs';
+import { sameNode } from '../../editor/test/_same-node.mjs';
 
 const {
   PickerRegistry,
@@ -626,17 +627,17 @@ test('the text gets the keyboard when the frame does, and not from another field
   const h = focusHarness(false);
   h.focusFrame();
   await later();
-  assert.equal(h.doc.activeElement, h.doc.body, 'a frame without the focus takes none');
+  sameNode(h.doc.activeElement, h.doc.body, 'a frame without the focus takes none');
   h.frame.focused = true;
   h.focusFrame();
   await later();
-  assert.equal(h.doc.activeElement, h.box);
+  sameNode(h.doc.activeElement, h.box);
   const other = h.doc.createElement('input');
   h.doc.body.appendChild(other);
   other.focus();
   h.focusFrame();
   await later();
-  assert.equal(h.doc.activeElement, other);
+  sameNode(h.doc.activeElement, other);
   h.handle.dispose();
 });
 
@@ -750,11 +751,11 @@ test('mountWebviewClient manages non-fwmd banner show/dismiss, error recovery vi
 
   // Clicking "Dismiss" hides banner and keeps it dismissed on local edits
   buttons[1].click();
-  assert.equal(h.root.querySelector('.fwmd-host-banner'), null);
+  sameNode(h.root.querySelector('.fwmd-host-banner'), null);
 
   const ed = h.latestEditor();
   ed.opts.onChange({ text: '# Still plain', changes: [], version: 1 });
-  assert.equal(h.root.querySelector('.fwmd-host-banner'), null);
+  sameNode(h.root.querySelector('.fwmd-host-banner'), null);
   assert.equal(h.posted.at(-1)?.type, 'change');
 
   // Error banner overrides info notice and is non-dismissible
@@ -778,7 +779,7 @@ test('mountWebviewClient manages non-fwmd banner show/dismiss, error recovery vi
     editable: false,
   });
   assert.equal(ed.isEditable(), false);
-  assert.equal(h.root.querySelector('.fwmd-host-banner'), null);
+  sameNode(h.root.querySelector('.fwmd-host-banner'), null);
   assert.deepEqual(h.posted.at(-1), { type: 'versionSync', version: 2 });
 
   // Removing fwmd: 1 shows info banner again because infoBannerDismissed was reset
@@ -787,7 +788,7 @@ test('mountWebviewClient manages non-fwmd banner show/dismiss, error recovery vi
 
   // Empty text clears banner; setEditable toggles editable
   h.send({ type: 'setText', text: '   ' });
-  assert.equal(h.root.querySelector('.fwmd-host-banner'), null);
+  sameNode(h.root.querySelector('.fwmd-host-banner'), null);
   h.send({ type: 'setEditable', editable: true });
   assert.equal(ed.isEditable(), true);
 
