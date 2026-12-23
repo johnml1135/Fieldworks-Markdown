@@ -633,12 +633,20 @@ const marks: Record<string, MarkSpec> = {
 
   code: {
     code: true,
-    excludes: 'code',
+    // Code says a `^` or `~` as it is, without an escape.
+    excludes: 'code literal',
     attrs: { ...elementAttrSpec(), nest: { default: 0 } },
     parseDOM: [withStored('code')],
     toDOM(mark) {
       return contentDom('code', mark.attrs);
     },
+  },
+
+  /** A `^` or `~` that was written escaped, and is again when its block is written. */
+  literal: {
+    inclusive: false,
+    parseDOM: [{ tag: 'span[data-fwmd-literal]' }],
+    toDOM: () => ['span', { 'data-fwmd-literal': '' }, 0],
   },
 };
 

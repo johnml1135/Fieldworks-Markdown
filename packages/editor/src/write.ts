@@ -38,6 +38,8 @@ function runOf(nodes: readonly PmNode[], at: number, mark: Mark): number {
   return to - from;
 }
 
+const INNERMOST = /^(code|literal)$/;
+
 /**
  * The marks of each node from the outside in: the longer run is outside, then the order they were nested in where they
  * were read. Without that number, equal marks join.
@@ -49,7 +51,7 @@ function nested(nodes: readonly PmNode[]): PmNode[] {
       .map((mark) => ({ mark, run: runOf(nodes, i, mark) }))
       .sort(
         (a, b) =>
-          Number(a.mark.type.name === 'code') - Number(b.mark.type.name === 'code') ||
+          Number(INNERMOST.test(a.mark.type.name)) - Number(INNERMOST.test(b.mark.type.name)) ||
           b.run - a.run ||
           a.mark.attrs.nest - b.mark.attrs.nest,
       );
@@ -183,6 +185,7 @@ const writeText: Write = (state, node, parent, index) => {
     text = text.slice(alert[0].length);
   }
   let rest = escapeText(text, lineStart, inLabel, references);
+  if (node.marks.some((m) => m.type.name === 'literal')) rest = text.replace(/[\^~]/g, '\\$&');
   // after a reference that starts a line, `:` would make a definition of it
   let above = index - 2;
   while (above >= 0 && /^[ \t]*$/.test(parent.child(above).text ?? '-')) above--;
@@ -190,10 +193,11 @@ const writeText: Write = (state, node, parent, index) => {
   if (state.options.spell) {
     // The letter beside an emphasis marker that has punctuation on its other side, written as a character reference:
     // the marker then has punctuation on both sides, and opens or closes there.
-    const marked = (other: PmNode | null) => !!other?.marks.some((mark) => !mark.isInSet(node.marks));
+    const marked = (other: PmNode | null) => !!other?.marks.some((mark) => mark.type.name !== 'literal' && !mark.isInSet(node.marks));
     const spelled = (c: string) => `&#${c.codePointAt(0)};`;
-    if (marked(parent.maybeChild(index - 1))) rest = rest.replace(/^[\p{L}\p{N}]/u, spelled);
-    if (marked(parent.maybeChild(index + 1))) rest = rest.replace(/[\p{L}\p{N}]$/u, spelled);
+    // Not only letters and digits: a vowel sign, virama, combining accent or joiner ends a word too.
+    if (marked(parent.maybeChild(index - 1))) rest = rest.replace(/^[^\s\p{P}\p{S}]/u, spelled);
+    if (marked(parent.maybeChild(index + 1))) rest = rest.replace(/[^\s\p{P}\p{S}]$/u, spelled);
   }
   // A `^` that opens a span's text would make `[^d]{...}` a footnote mark, where a definition has that name.
   if (inLabel) rest = rest.replace(/^\^/, '\\^');
@@ -220,7 +224,10 @@ const readable = (url: string): string =>
     }
   });
 
-/** An address, then its title. Spaces, angle brackets and unbalanced parentheses would end it early. */
+/**
+ * An address, then its title. Spaces, angle brackets and unbalanced parentheses would end it early. An `&` that would
+ * make an entity is written `&amp;`: in a title Pandoc still reads an entity after `\&`.
+ */
 function destination(href: string, title: string | null): string {
   let depth = 0;
   for (const c of href) {
@@ -229,8 +236,9 @@ function destination(href: string, title: string | null): string {
   }
   const url = readable(href)
     .replace(depth === 0 ? /[<>\\]/g : /[()<>\\]/g, '\\$&')
+    .replace(ENTITY, '&amp;')
     .replace(/ /g, '%20');
-  return title ? `${url} "${title.replace(/["\\]/g, '\\$&')}"` : url;
+  return title ? `${url} "${title.replace(/["\\]/g, '\\$&').replace(ENTITY, '&amp;')}"` : url;
 }
 
 const attrsOf = (attrs: Record<string, unknown>): string => formatAttrBlock(pickElementAttrs(attrs));
@@ -262,6 +270,7 @@ const marks: ConstructorParameters<typeof MarkdownSerializer>[1] = {
   },
   em: withAttrs('em', '*'),
   strong: withAttrs('strong', '**'),
+  literal: { open: '', close: '', mixable: true },
   strike: {
     open: '~~',
     close: (_state, mark) => `~~${attrsOf(mark.attrs)}`,
