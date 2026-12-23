@@ -4,6 +4,7 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- Taking a paragraph out of a quote no longer deletes a link definition written in the quote, and deleting an alert's text and typing anew keeps `[!NOTE]` (#55).
 - A caret in a gloss cell, picture caption or source box stays there when the frame loses the keyboard and gets it back: `getViewState` reports it and `editor.focus()` returns to it, where the whole block was selected (#151).
 - Added `editor.scrollToSource(offset)`. `revealRange` into the front matter now opens its box and puts the caret there, where it selected the whole block and typing replaced it; `getViewState` reports a caret in that box (#151).
 
