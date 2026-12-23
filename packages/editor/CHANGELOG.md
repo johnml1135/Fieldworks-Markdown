@@ -4,6 +4,8 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+- Diagnostics, hovers and jumps point at the right text after a span inside a link (#135).
+- In the Rich view, a spelling mark or hover no longer covers a whole HTML block or the front matter; FWMD's own errors still mark them (#61).
 - `@fwmd/editor/vscode-api` holds the types of the VS Code extension's API (`FwmdApi` and what it takes and returns), for other extensions; `@types/vscode` is an optional peer dependency (#48).
 - Removing or emptying a heading or paragraph between two lists keeps them two lists, with an empty comment `<!-- -->` between; typing in the emptied paragraph takes the comment away again, and removing the comment joins the lists (#67).
 - A line break at the start or end of a paragraph, which the file cannot hold, is no longer shown once the caret leaves the paragraph (#67).
@@ -16,7 +18,7 @@ All notable changes to this package. It is versioned with the repository release
 - `revealRange` scrolls only when the word itself is not on screen below the toolbar, and reaches it in a tall block inside a scrolling box of the host page. With `focus: false`, Source text that cannot be read no longer takes the focus (#80).
 - **Quick Fix** in a hover keeps the hover until the menu opens. When the fixes cannot be loaded, the menu says so (`getCodeActions` rejecting); before, nothing showed (#83).
 - Diagnostics, hovers and jumps point at the right text after a span inside struck or emphasised link text (#98).
-- A span whose text is also the label of a link or footnote definition is written with its first letter as a character reference (`[&#100;]{lang=fr}`), so that it is not read as that link or note (#89).
+- A span whose text is also the label of a link definition is written as it is (`[d]{lang=fr}`), which the reader takes for a span; a `^` that opens a span's text is written `\^` (#89).
 - Text dragged out of a div, list or heading with a language, or copied out of one, keeps its language; a drag within it no longer nests a second div. Text dropped from another window is read where it lands, not where the caret is (#79).
 - Typing `**`, `*` or `~~` around a word that has a language keeps the language, and bold across the edge of a span with an id no longer writes the id twice (#79).
 - A space or tab typed at the start of a list item or paragraph is not written to the file, where it could end a list's nesting or turn the line into code (#67).

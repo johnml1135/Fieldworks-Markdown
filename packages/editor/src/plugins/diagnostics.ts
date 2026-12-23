@@ -272,6 +272,16 @@ function shouldSuppressDiagnostic(
   return false;
 }
 
+/** Blocks the Rich view shows as one unit, with no place inside them for a finding. */
+const WHOLE_BLOCK = '.fwmd-raw-html, .fwmd-fm-card';
+
+/** Whether `deco` would mark such a block whole. Only FWMD's own findings, about the block itself, may. */
+function marksWholeBlock(doc: PmNode, deco: Decoration, diag: EditorDiagnostic): boolean {
+  const node = doc.nodeAt(deco.from);
+  if (!node || deco.to !== deco.from + node.nodeSize || diag.source === 'fwmd') return false;
+  return node.type.name === 'raw_html_block' || node.type.name === 'front_matter';
+}
+
 function buildRawDiagnosticsDecorations(
   doc: PmNode,
   payload: SetDiagnosticsPayload,
@@ -280,7 +290,7 @@ function buildRawDiagnosticsDecorations(
   for (const diag of payload.diagnostics) {
     const range = payload.sourceMap.mdRangeToPm(diag.from, diag.to);
     const deco = makeDiagnosticDecoration(doc, range.from, range.to, diag);
-    if (deco) decos.push(deco);
+    if (deco && !marksWholeBlock(doc, deco, diag)) decos.push(deco);
   }
   return DecorationSet.create(doc, decos);
 }
@@ -607,6 +617,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         if (hoverTimer !== null) clearTimeout(hoverTimer);
         const clientX = e.clientX;
         const clientY = e.clientY;
+        const wholeBlock = (e.target as Element).closest?.(WHOLE_BLOCK);
         hoverTimer = setTimeout(async () => {
           hoverTimer = null;
           if (tooltipHovered) return;
@@ -619,7 +630,8 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
 
           const diags = getDiagnosticsAtPos(editorView.state, hit.pos, hit.pos);
           let hoverInfo: EditorHover | null = null;
-          if (options.getHover && options.getSourceMap) {
+          // Over a whole block there is only the block's edge to ask about, which is not what is pointed at.
+          if (options.getHover && options.getSourceMap && !wholeBlock) {
             const sm = options.getSourceMap();
             if (sm) {
               try {

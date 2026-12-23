@@ -5,7 +5,7 @@ import { mountTestEditor } from './_dom-harness.mjs';
 import { randomWord, textEdit } from './_random.mjs';
 
 /** Mounts the real editor and also hands out its ProseMirror view. */
-export function open(text) {
+export function open(text, host = {}) {
   let view = null;
   const update = EditorView.prototype.updateState;
   EditorView.prototype.updateState = function (state) {
@@ -13,7 +13,7 @@ export function open(text) {
     return update.call(this, state);
   };
   const rewrites = [];
-  const h = mountTestEditor(text, { freshDom: true, onRewrite: (block) => rewrites.push(block) });
+  const h = mountTestEditor(text, { freshDom: true, onRewrite: (block) => rewrites.push(block), ...host });
   view ??= (h.editor.setWritingSystems({}), view);
   return {
     ...h,

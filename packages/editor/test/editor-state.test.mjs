@@ -928,7 +928,8 @@ test('diagnosticsPlugin suppresses cSpell in vernacular/gloss/front-matter/non-a
 
   // Live config update: disabling suppression restores cSpell squiggles cleanly
   state = state.apply(state.tr.setMeta(setIgnoreDiagnosticSourcesMeta, []));
-  assert.deepEqual(activeIds(), ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'f1', 'v1']);
+  // Not c5: a finding about a word of the front matter does not mark the whole block (#61).
+  assert.deepEqual(activeIds(), ['c1', 'c2', 'c3', 'c4', 'c6', 'f1', 'v1']);
 
   // Re-enabling (case-insensitive) suppresses them again
   state = state.apply(state.tr.setMeta(setIgnoreDiagnosticSourcesMeta, ['CSPELL']));

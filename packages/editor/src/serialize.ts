@@ -8,7 +8,6 @@ import {
 } from './attrs.js';
 import { type ContainerTools, type Patched, patchContainer, divFence } from './containers.js';
 import { LineIndex } from './lines.js';
-import { keyOf } from './notes.js';
 import { mergeEdit } from './patch.js';
 import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
@@ -67,24 +66,6 @@ export function describeRewrite({ type, line, before, after, removed, inexact }:
     ? `Text removed from the ${block} at line ${line}: ${removed.map(quote).join(', ')}.`
     : `The ${block} at line ${line} was rewritten in its standard form: ${quote(before)} became ${quote(after)}.`;
   return `${what} Undo brings the earlier text back.`;
-}
-
-/** The link and footnote definitions of the document being written. */
-let defined: References = {};
-
-/**
- * The text of a span as written between its brackets. Where it is also the label of a definition, a reader takes
- * `[text]{...}` for a link or a note, so its first letter is written as a character reference, which no label
- * matches and every reader reads as that letter.
- */
-function spanText(text: string): string {
-  const md = getParser();
-  const note = text.startsWith('^') && keyOf(md, text.slice(1)) in defined;
-  if (!note && !(md.utils.normalizeReference(text) in defined)) return text;
-  return text.replace(
-    /^((?:[*_~]|\\[!-/:-@[-`{-~])*)([\p{L}\p{N}^])/u,
-    (_all, before: string, first: string) => `${before}&#${first.codePointAt(0)};`,
-  );
 }
 
 /** `text` without block markers, escapes and spacing. */
@@ -588,6 +569,9 @@ function spanned(paragraph: PmNode, attrs: ElementAttrs): PmNode {
   });
   return paragraph.type.create(null, content);
 }
+
+/** A `^` that opens a span's text would make `[^d]{...}` a footnote mark, where a definition has that name. */
+const spanText = (text: string): string => text.replace(/^\^/, '\\^');
 
 /**
  * `[text]{attrs}`. The text is wrapped as written, so a span already in it stays, even one that says
@@ -1482,7 +1466,6 @@ export function serializeFwmd(
     ? [newNodes[0] === oldNodes[0] ? state.blocks[0] : { raw: String(newNodes[0].attrs.raw || ''), sepBefore: '' }]
     : [];
 
-  defined = state.references;
   const result = splice(
     oldNodes.slice(oldFront),
     closeOld(oldNodes.slice(oldFront), newNodes.slice(newFront), state.blocks.slice(oldFront)),

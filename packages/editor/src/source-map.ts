@@ -417,9 +417,12 @@ class BlockAligner {
   private closesHere(mark: Mark): boolean {
     const at = (s: string) => this.raw.startsWith(s, this.mdPos);
     switch (mark.type.name) {
+      // A span ends in `]{`, and a link's text in `]` followed by anything else, so that a span inside a
+      // link is closed before the link.
       case 'link':
+        return (at(']') && !at(']{')) || at('>');
       case 'ws':
-        return at(']') || at('>');
+        return at(']{') || at('>');
       case 'strong':
         return at('**') || at('__');
       case 'em':
