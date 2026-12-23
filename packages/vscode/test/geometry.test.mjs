@@ -1485,7 +1485,7 @@ test('a key the editor used stops before the window, in the text, a caption, a g
       }
       // Undo and plain paste are used there; a key the field does not use is the host's.
       for (const keys of [Z, CTRL_SHIFT_V]) await stopped(keys, where);
-      for (const keys of [CTRL_ALT_V, J]) await passed(keys, where);
+      for (const keys of [B, CTRL_ALT_V, J]) await passed(keys, where);
     }
   } finally {
     await close();

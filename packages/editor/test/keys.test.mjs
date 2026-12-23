@@ -40,15 +40,14 @@ test('the Google Docs keys format the selection', () => {
     ['Ctrl+Shift+A', { key: 'A', keyCode: 65, ...ctrlShift }, '[hello]{.a} world'],
     ['Ctrl+Shift+7', { key: '&', keyCode: 55, ...ctrlShift }, '1. hello world'],
     ['Ctrl+Shift+9', { key: '(', keyCode: 57, ...ctrlShift }, '1. hello world'],
-    ['Ctrl+Shift+8', { key: '*', keyCode: 56, ...ctrlShift }, 'hello world'],
+    ['Ctrl+Shift+8', { key: '*', keyCode: 56, ...ctrlShift }, '- hello world'],
     ['Ctrl+Alt+5', { key: '5', keyCode: 53, ...ctrlAlt }, '##### hello world'],
     ['Ctrl+Alt+6', { key: '6', keyCode: 54, ...ctrlAlt }, '###### hello world'],
     ['Alt+Shift+5', { key: '%', keyCode: 53, alt: true, shift: true }, '~~hello~~ world'],
   ]) {
     const h = open();
     assert.equal(press(h, event).defaultPrevented, true, name);
-    assert.ok(h.text().endsWith(`${html}\n`), `${name}: ${h.text()}`);
-    if (name === 'Ctrl+Shift+8') assert.equal(h.view.state.doc.child(1).type.name, 'bullet_list');
+    assert.ok(h.editor.getText().endsWith(`${html}\n`), `${name}: ${h.editor.getText()}`);
     h.destroy();
   }
 });
@@ -56,7 +55,7 @@ test('the Google Docs keys format the selection', () => {
 test('Ctrl+Shift+V is left to the browser, which pastes plain text', () => {
   const h = open();
   assert.equal(press(h, { key: 'V', keyCode: 86, ...ctrlShift }).defaultPrevented, false);
-  assert.equal(h.text(), SOURCE);
+  assert.equal(h.editor.getText(), SOURCE);
   h.destroy();
 });
 
@@ -66,7 +65,7 @@ test('Ctrl+\\ clears the formatting and keeps the link and the writing system', 
   const end = source.indexOf('there') + 5;
   h.editor.revealRange(source.indexOf('hello'), end);
   assert.equal(press(h, { key: '\\', keyCode: 220, ...ctrl }).defaultPrevented, true);
-  assert.ok(h.text().endsWith('[hello [there](/u)]{.v} world\n'), h.text());
+  assert.ok(h.editor.getText().endsWith('[hello [there](/u)]{.v} world\n'), h.editor.getText());
   assert.equal(press(h, { key: '\\', keyCode: 220, ...ctrl }).defaultPrevented, true, 'with nothing left to clear');
   h.destroy();
 });
@@ -74,15 +73,15 @@ test('Ctrl+\\ clears the formatting and keeps the link and the writing system', 
 test('Ctrl+] and Ctrl+[ indent and outdent a list item, and outside a list the host has them', () => {
   const list = open('- one\n- two\n', 'two');
   assert.equal(press(list, { key: ']', keyCode: 221, ...ctrl }).defaultPrevented, true);
-  assert.equal(list.text(), '- one\n  - two\n');
+  assert.equal(list.editor.getText(), '- one\n  - two\n');
   assert.equal(press(list, { key: '[', keyCode: 219, ...ctrl }).defaultPrevented, true);
-  assert.equal(list.text(), '- one\n- two\n');
+  assert.equal(list.editor.getText(), '- one\n- two\n');
   list.destroy();
   const plain = open();
   for (const event of [{ key: ']', keyCode: 221 }, { key: '[', keyCode: 219 }]) {
     assert.equal(press(plain, { ...event, ...ctrl }).defaultPrevented, false);
   }
-  assert.equal(plain.text(), SOURCE);
+  assert.equal(plain.editor.getText(), SOURCE);
   plain.destroy();
 });
 
@@ -106,7 +105,7 @@ test('Ctrl+Alt shortcuts work on a Cyrillic and a Greek layout, by the position 
     const h = open();
     // The harness loads prosemirror-keymap as on Linux, which would also fall back; on Windows only we do.
     assert.equal(press(h, { key, keyCode, ...ctrlAlt }).defaultPrevented, true, key);
-    assert.ok(h.text().endsWith(`${html}\n`), `${key}: ${h.text()}`);
+    assert.ok(h.editor.getText().endsWith(`${html}\n`), `${key}: ${h.editor.getText()}`);
     h.destroy();
   }
 });
@@ -121,7 +120,7 @@ test('a character typed with AltGr is never taken', () => {
     for (const mods of [{ altGraph: true }, { altGraph: true, ...ctrlAlt }, { altGraph: true, ...ctrlAlt, shift: true }]) {
       const h = open();
       assert.equal(press(h, { key, keyCode, ...mods }).defaultPrevented, false, `${key} ${JSON.stringify(mods)}`);
-      assert.equal(h.text(), SOURCE);
+      assert.equal(h.editor.getText(), SOURCE);
       h.destroy();
     }
   }
