@@ -47,7 +47,7 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 
 ## Keys in the Rich Text Editor
 
-They follow Google Docs. `Mod` is `Ctrl`, or `Cmd` on macOS. A key the editor uses is not also given to VS Code, so `Ctrl+B` no longer opens or closes the side bar while you type there.
+They follow Google Docs. `Mod` is `Ctrl`, or `⌘` on macOS. A key the editor uses is not also given to VS Code, so `Ctrl+B` no longer opens or closes the side bar while you type there.
 
 | Key | Does |
 |---|---|

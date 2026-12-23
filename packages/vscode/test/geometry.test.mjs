@@ -1420,6 +1420,10 @@ const KEYS_DOC = [
   '',
   'hello world',
   '',
+  '```',
+  'code here',
+  '```',
+  '',
   '![a caption](missing.png)',
   '',
   '```{.gloss}',
@@ -1440,14 +1444,16 @@ test('a key the editor used stops before the window, in the text, a caption, a g
       await page.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers });
     }
     await new Promise((r) => setTimeout(r, 60));
-    // Without the keydowns of Ctrl or Shift themselves.
-    return page.eval(`return window.__keys.filter((k) => k.key.length === 1);`);
+    return page.eval('return window.__keys;');
   };
   const B = ['b', 'KeyB', 66, 2];
   const J = ['j', 'KeyJ', 74, 2];
   const CTRL_ALT_V = ['v', 'KeyV', 86, 3];
   const CTRL_SHIFT_V = ['V', 'KeyV', 86, 10];
   const Z = ['z', 'KeyZ', 90, 2];
+  const ESCAPE = (modifiers) => ['Escape', 'Escape', 27, modifiers];
+  const ENTER = (modifiers) => ['Enter', 'Enter', 13, modifiers];
+  const [CTRL, SHIFT] = [2, 8];
   const focus = (expression) =>
     page.eval(`
       const el = ${expression};
@@ -1469,6 +1475,20 @@ test('a key the editor used stops before the window, in the text, a caption, a g
     await page.eval(`getSelection().selectAllChildren(document.querySelector('.fwmd-pm > p')); await new Promise((r) => setTimeout(r, 50));`);
     for (const keys of [B, CTRL_ALT_V, CTRL_SHIFT_V, Z]) await stopped(keys, 'text');
     await passed(J, 'text');
+    // prosemirror-view prevents these whether or not anything uses them.
+    await focus(`document.querySelector('.fwmd-pm > p')`);
+    await page.eval(`getSelection().collapseToStart(); await new Promise((r) => setTimeout(r, 50));`);
+    for (const keys of [ESCAPE(0), ESCAPE(SHIFT), ESCAPE(CTRL), ENTER(CTRL), ENTER(0), ENTER(SHIFT)]) await passed(keys, 'text');
+
+    await focus(`document.querySelector('.fwmd-pm pre code').closest('.fwmd-pm')`);
+    await page.eval(`
+      const code = document.querySelector('.fwmd-pm pre code');
+      getSelection().collapse(code.firstChild, 2);
+      await new Promise((r) => setTimeout(r, 50));
+    `);
+    // No bold in a code block; Ctrl+Enter leaves it, so there the editor has used the key.
+    await passed(B, 'code block');
+    await stopped(ENTER(CTRL), 'code block');
 
     await focus(`document.querySelector('.fwmd-caption')`);
     for (const keys of [B, CTRL_ALT_V, CTRL_SHIFT_V, Z]) await stopped(keys, 'caption');

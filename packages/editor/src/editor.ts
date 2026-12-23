@@ -13,6 +13,7 @@ import {
   type Command,
   EditorState,
   NodeSelection,
+  Plugin,
   Selection,
   TextSelection,
   type Transaction,
@@ -242,6 +243,21 @@ function buildFwmdKeymap() {
   });
 }
 
+/**
+ * prosemirror-view prevents Enter, Escape, Mod-B and Mod-I even when nothing uses them. This plugin comes last,
+ * so it sees only keys that no handler took, and marks them for a host that asks whether the editor used a key.
+ */
+function unusedKeys(): Plugin {
+  return new Plugin({
+    props: {
+      handleKeyDown(_view, event) {
+        if ([13, 27, 66, 73].includes(event.keyCode)) Object.assign(event, { fwmdUnused: true });
+        return false;
+      },
+    },
+  });
+}
+
 interface Reload {
   parsed?: ParsedDoc;
   silent: boolean;
@@ -341,6 +357,7 @@ export function createFwmdEditorState(
           }),
         ]
       : []),
+    unusedKeys(),
   ];
 
   return EditorState.create({

@@ -550,14 +550,16 @@ export function mountWebviewClient(
   }
 
   // VS Code runs its own binding for every key that reaches the window, also one the editor has used: Ctrl+B
-  // made the text bold and toggled the side bar. So a used key stops at the document. So do two more: undo and
-  // redo, which belong to the editor's history, and Ctrl+Shift+V, which is left to the browser to paste as
-  // plain text. macOS has no such paste of its own.
-  const onKey = (e: KeyboardEvent) => {
+  // made the text bold and toggled the side bar. So a used key with Ctrl, Cmd or Alt stops at the document;
+  // Escape, Enter, Tab and the F keys alone go on. `defaultPrevented` says used, except where the editor marks
+  // the key `fwmdUnused`. Two more stop: undo and redo, which belong to the editor's history, and Ctrl+Shift+V,
+  // which is left to the browser to paste as plain text. macOS has no such paste of its own.
+  const onKey = (e: KeyboardEvent & { fwmdUnused?: boolean }) => {
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
     const history = mod && (/^[yz]$/i.test(e.key) || e.keyCode === 89 || e.keyCode === 90);
     const plainPaste = mod && e.shiftKey && !isMacPlatform() && (e.key.toLowerCase() === 'v' || e.keyCode === 86);
-    if (e.defaultPrevented || history || plainPaste) e.stopPropagation();
+    const used = e.defaultPrevented && !e.fwmdUnused && (e.ctrlKey || e.metaKey || e.altKey);
+    if (used || history || plainPaste) e.stopPropagation();
     const target = e.target as HTMLElement;
     if (!history || e.defaultPrevented || target.isContentEditable || target.matches('input, textarea')) return;
     // Pressed on a button or on the page: give the key to the editor.
