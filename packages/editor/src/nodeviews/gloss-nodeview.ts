@@ -105,11 +105,39 @@ interface CellEntry {
   lead?: string;
 }
 
-const FREE_LABELS: Record<FreeTier['marker'], string> = {
+export const FREE_LABELS: Record<FreeTier['marker'], string> = {
   ft: 'Free',
   lt: 'Lit',
   nt: 'Note',
 };
+
+/** Gives an element the language, direction and font of a tier; returns the tag, or none when there is none. */
+export function applyTierStyle(
+  el: HTMLElement,
+  resolver: WsResolver,
+  kind: 'vernacular' | 'analysis',
+  explicitTag: string | null,
+  invalidTag?: boolean,
+): string | undefined {
+  const tag = invalidTag
+    ? null
+    : explicitTag || (kind === 'vernacular' ? resolver.defaults.vernacular : resolver.defaults.analysis) || null;
+  if (!tag) return undefined;
+  const ws = resolver.resolve(tag);
+  el.setAttribute('lang', tag);
+  if (ws.direction) el.setAttribute('dir', ws.direction);
+  if (ws.font) el.style.fontFamily = `'${escapeCssFontName(ws.font)}'`;
+  if (ws.fontSizeScale !== undefined && ws.fontSizeScale !== 1) {
+    el.style.fontSize = `${ws.fontSizeScale}em`;
+  }
+  return tag;
+}
+
+/** Whether the words run right to left, as the `\\tx` writing system says. */
+export function isRtlGloss(model: GlossModel, resolver: WsResolver): boolean {
+  const tag = model.txInvalidTag ? null : model.txTag || resolver.defaults.vernacular || null;
+  return !!tag && resolver.resolve(tag).direction === 'rtl';
+}
 
 function formatTierTag(marker: string, tag: string | null): string {
   return tag !== null ? `\\${marker}-${tag}` : `\\${marker}`;
@@ -220,19 +248,7 @@ export class GlossNodeView implements NodeView {
     explicitTag: string | null,
     invalidTag?: boolean,
   ): string | undefined {
-    const resolver = this.lastResolver;
-    const tag = invalidTag
-      ? null
-      : explicitTag || (kind === 'vernacular' ? resolver.defaults.vernacular : resolver.defaults.analysis) || null;
-    if (!tag) return undefined;
-    const ws = resolver.resolve(tag);
-    el.setAttribute('lang', tag);
-    if (ws.direction) el.setAttribute('dir', ws.direction);
-    if (ws.font) el.style.fontFamily = `'${escapeCssFontName(ws.font)}'`;
-    if (ws.fontSizeScale !== undefined && ws.fontSizeScale !== 1) {
-      el.style.fontSize = `${ws.fontSizeScale}em`;
-    }
-    return tag;
+    return applyTierStyle(el, this.lastResolver, kind, explicitTag, invalidTag);
   }
 
   private syncRawValidity(
@@ -536,17 +552,8 @@ export class GlossNodeView implements NodeView {
     const line = doc.createElement('div');
     line.className = 'fwmd-flex-line';
 
-    const txEffectiveTag = parsed.txInvalidTag
-      ? null
-      : parsed.txTag || this.lastResolver.defaults.vernacular || null;
-    let isRtl = false;
-    if (txEffectiveTag) {
-      const txWs = this.lastResolver.resolve(txEffectiveTag);
-      if (txWs.direction === 'rtl') {
-        isRtl = true;
-        line.setAttribute('dir', 'rtl');
-      }
-    }
+    const isRtl = isRtlGloss(parsed, this.lastResolver);
+    if (isRtl) line.setAttribute('dir', 'rtl');
     this.dom.classList.toggle('is-rtl', isRtl);
 
     // Left tier-label gutter

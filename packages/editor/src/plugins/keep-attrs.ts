@@ -23,7 +23,6 @@ import { SourceStep } from '../history-source.js';
 import { APPLY_EDITS_META } from '../meta.js';
 import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
-import { serializeBlock } from '../write.js';
 import { copyWithLines, followLines, linesOutOfCells, languageAt, languageAround, placePastedLine } from './follow-lines.js';
 import { transformPastedHTML } from '../paste-html.js';
 
@@ -517,28 +516,6 @@ export function keepPastedAttrs(pasted: Slice, state: EditorState, drag?: 'move'
   return new Slice(content, slice.openStart, slice.openEnd);
 }
 
-/**
- * A slice as plain text. ProseMirror's own leaves out what a node holds in its attributes: a gloss, raw HTML and
- * front matter are their source here, a rule `---` and a hard break a new line. Only the clipboard reads it so.
- */
-function plainText(slice: Slice): string {
-  return slice.content.textBetween(0, slice.content.size, '\n\n', (node) => {
-    switch (node.type.name) {
-      case 'gloss_block':
-        return serializeBlock(node);
-      case 'raw_html_block':
-      case 'front_matter':
-        return String(node.attrs.raw);
-      case 'horizontal_rule':
-        return '---';
-      case 'hard_break':
-        return '\n';
-      default:
-        return node.type.spec.leafText?.(node) ?? '';
-    }
-  });
-}
-
 export function keepAttrsPlugin(): Plugin {
   // Ctrl (Alt on a Mac) may go down after the drag starts, so the drop event has the last word.
   let copyDrop: boolean | null = null;
@@ -590,7 +567,6 @@ export function keepAttrsPlugin(): Plugin {
         },
       },
       transformCopied: (slice, view) => copyWithLines(slice, view.state),
-      clipboardTextSerializer: plainText,
       transformPastedHTML,
       transformPasted: (slice, view) => {
         const copy = copyDrop ?? !view.dragging?.move;

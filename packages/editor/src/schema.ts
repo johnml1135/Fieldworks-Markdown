@@ -352,6 +352,16 @@ const nodes: Record<string, NodeSpec> = {
         tag: 'pre.fwmd-gloss',
         getAttrs: (dom) => ({ ...readElementDomAttrs(dom), ...fenceAttrs(dom), raw: textOf(dom) }),
       },
+      // The aligned table that is copied (clipboard.ts) holds its source; above the rule for any table.
+      {
+        tag: 'table[data-fwmd-gloss-raw]',
+        priority: 60,
+        getAttrs: (dom) => ({
+          ...readElementDomAttrs(dom),
+          ...fenceAttrs(dom),
+          raw: (dom as DomAttrReader).getAttribute!('data-fwmd-gloss-raw') ?? '',
+        }),
+      },
     ],
     toDOM(node) {
       const domAttrs = fenceDom(elementDomAttrs(node.attrs, 'fwmd-gloss'), node.attrs);
