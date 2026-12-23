@@ -19,10 +19,11 @@ export interface Ctx {
   version?: string;
   offset: number; // front matter lines before the body
   ws: { [lowerTag: string]: WsProps };
+  hostWs?: { [lowerTag: string]: WsProps }; // entries a host adds, below front matter
 }
 
 function resolveDirFont(ctx: Ctx, tag: string): { dir?: string; font?: string } {
-  const r = resolveWs(ctx.ws, tag);
+  const r = resolveWs(ctx.ws, tag, ctx.hostWs);
   return { dir: r.direction, font: r.font };
 }
 

@@ -14,9 +14,9 @@ npm install markdown-it-fwmd markdown-it
 
 | Import | Contains | `markdown-it` needed |
 |---|---|---|
-| `markdown-it-fwmd` | default plugin, `fwmdSyntax`, `readMeta`, `check`, `resolveWritingSystem`, `parseFrontMatter`, type `Ctx` | yes |
+| `markdown-it-fwmd` | default plugin, `fwmdSyntax`, `readMeta`, `check`, `resolveWritingSystem`, `matchWritingSystem`, `parseFrontMatter`, type `Ctx` | yes |
 | `markdown-it-fwmd/check` | `check()` | yes |
-| `markdown-it-fwmd/ws` | `resolveWritingSystem`, `parseFrontMatter` | no (a few KB: use in a webview or editor that only needs fonts and direction) |
+| `markdown-it-fwmd/ws` | `resolveWritingSystem`, `matchWritingSystem`, `parseFrontMatter` | no (a few KB: use in a webview or editor that only needs fonts and direction) |
 | `markdown-it-fwmd/gloss` | `parseGloss`, `parseGlossDetailed`, `wordsOfLine`, `morphsOfToken`, `validTag` | no (standalone `{.gloss}` tier parser and alignment checker) |
 
 The package is marked `"sideEffects": false`, so a bundler drops what you do not import.

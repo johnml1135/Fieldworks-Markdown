@@ -2,6 +2,10 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
+## Unreleased
+
+- Text tagged `ta-Taml` or `ta-IN` uses the settings given for `ta`, from front matter or from another extension; across a region the name is not used (#59).
+
 ## 0.4.0 - 2026-12-23
 
 **Changes to how files are read**

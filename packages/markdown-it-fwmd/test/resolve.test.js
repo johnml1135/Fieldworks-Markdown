@@ -145,3 +145,39 @@ test('a gloss tier token is found after a blockquote prefix', () => {
   const d = check(src).find((x) => x.code === 'fwmd.gloss.unknown-tier');
   assert.deepStrictEqual([d.line, d.column, d.endColumn], [3, 3, 6]);
 });
+
+test('matchWritingSystem says which id a tag uses and why, or names the near misses', () => {
+  const { matchWritingSystem } = require('../dist/cjs/index');
+  const match = (tag, ...ids) => {
+    const m = matchWritingSystem(tag, ids);
+    return m.id === undefined ? m.nearMisses : [m.id, m.reason];
+  };
+  assert.deepStrictEqual(match('TA', 'ta'), ['ta', 'exact']);
+  assert.deepStrictEqual(match('ta-Taml', 'ta'), ['ta', 'implied-script']);
+  assert.deepStrictEqual(match('ta', 'ta-Taml'), ['ta-Taml', 'implied-script']);
+  assert.deepStrictEqual(match('ta-Taml-IN', 'ta', 'ta-IN'), ['ta-IN', 'implied-script']);
+  assert.deepStrictEqual(match('ta-IN', 'ta'), ['ta', 'region-ignored']);
+  assert.deepStrictEqual(match('ta', 'ta-IN'), ['ta-IN', 'region-ignored']);
+  assert.deepStrictEqual(match('ta-SG', 'ta-LK', 'ta', 'ta-IN'), ['ta', 'region-ignored']);
+  assert.deepStrictEqual(match('ta-SG', 'ta-LK', 'ta-IN', 'fr'), ['ta-IN', 'ta-LK']);
+  assert.deepStrictEqual(match('ta-SG', 'ta', 'ta-Taml'), ['ta', 'ta-Taml']);
+  assert.deepStrictEqual(match('ar-Latn', 'ar'), ['ar']);
+  assert.deepStrictEqual(match('pa-PK', 'pa'), ['pa']);
+  assert.deepStrictEqual(match('pa-PK', 'pa-Arab'), ['pa-Arab', 'region-ignored']);
+  assert.deepStrictEqual(match('seh-fonipa', 'seh'), ['seh']);
+  assert.deepStrictEqual(match('seh-MZ-fonipa', 'seh-fonipa'), ['seh-fonipa', 'region-ignored']);
+  assert.deepStrictEqual(match('seh-x-dialect', 'seh'), ['seh']);
+  assert.deepStrictEqual(match('qaa-x-kal', 'qaa-x-foo'), ['qaa-x-foo']);
+  assert.deepStrictEqual(match('seh-Zxxx-x-audio', 'seh'), ['seh']);
+  assert.deepStrictEqual(match('zzz-Latn', 'zzz'), ['zzz']);
+  assert.deepStrictEqual(match('zzz', 'zzz-Latn'), ['zzz-Latn']);
+  assert.deepStrictEqual(match('x-a', 'x-b'), []);
+  assert.deepStrictEqual(match('fr', 'ta'), []);
+});
+
+test('resolveWritingSystem borrows all but the name across a region, and all for an implied script', () => {
+  const fm = { 'writing-systems': { ta: { name: 'Tamil', font: 'Latha', keyboard: 'keyman:ta' } } };
+  const borrowed = { font: 'Latha', direction: 'ltr', keyboard: 'keyman:ta', keyboardRef: { kind: 'keyman', id: 'ta' } };
+  assert.deepStrictEqual(resolveWritingSystem('ta-Taml', fm), { tag: 'ta-Taml', name: 'Tamil', ...borrowed });
+  assert.deepStrictEqual(resolveWritingSystem('ta-IN', fm), { tag: 'ta-IN', ...borrowed });
+});

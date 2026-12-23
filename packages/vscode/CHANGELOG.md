@@ -2,6 +2,10 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
+## Unreleased
+
+- Text tagged `ta-Taml` or `ta-IN` uses the settings given for `ta`, from front matter or from another extension; across a region the name is not used (#59).
+
 ## 0.4.0 - 2026-12-23
 
 **Changes to how your files are read**

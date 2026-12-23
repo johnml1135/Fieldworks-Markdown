@@ -4,7 +4,7 @@ import type { Diagnostic } from './check.js';
 import { Ctx, resolvable } from './plugin.js';
 import type { LineMarks } from './attrs.js';
 import { Where, parseGloss, validTag } from './gloss.js';
-import { parseKeyboard, scanKeyboards } from './ws.js';
+import { matchWritingSystem, parseKeyboard, scanKeyboards } from './ws.js';
 import { Block, Region, blockAt, scanInline } from './locate.js';
 import { badValues } from './attr-values.js';
 
@@ -78,11 +78,19 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
   };
   const lineOf = (t: Token) => ctx.offset + (t.map ? t.map[0] : 0) + 1;
   const endOf = (t: Token) => ctx.offset + (t.map ? t.map[1] : 1);
-  const eq = (a?: string, b?: string) => a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
-  const wsDeclared = Object.keys(ctx.ws).length > 0;
+  const same = (tag: string, id?: string) => {
+    const { reason } = matchWritingSystem(tag, id === undefined ? [] : [id]);
+    return reason !== undefined && reason !== 'region-ignored';
+  };
+  const wsIds = Object.keys(ctx.ws);
   const declared = (tag: string, line: number, at?: At) => {
-    if (wsDeclared && !ctx.ws[tag.toLowerCase()] && !eq(tag, ctx.vernacular) && !eq(tag, ctx.analysis)) {
-      report('warning', 'fwmd.ws.undeclared', line, `writing system ${tag} is not in writing-systems`, undefined, at);
+    const m = matchWritingSystem(tag, wsIds);
+    if (m.reason === 'region-ignored') {
+      report('info', 'fwmd.ws.region-ignored', line,
+        `writing system ${tag} uses the font, direction and keyboard of ${m.id}`, undefined, at);
+    } else if (m.id === undefined && wsIds.length > 0 && !same(tag, ctx.vernacular) && !same(tag, ctx.analysis)) {
+      const near = m.nearMisses.length ? ` (not used for it: ${m.nearMisses.join(', ')})` : '';
+      report('warning', 'fwmd.ws.undeclared', line, `writing system ${tag} is not in writing-systems${near}`, undefined, at);
     }
   };
   const diag = {

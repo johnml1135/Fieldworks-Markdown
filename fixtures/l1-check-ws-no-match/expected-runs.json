@@ -1,0 +1,14 @@
+[
+{"text":"a","from":186,"to":187,"map":[[0,186,1,1]],"kind":"prose","group":186,"lang":"ar-Latn"},
+{"text":" ","from":202,"to":203,"map":[[0,202,1,1]],"kind":"prose","group":186},
+{"text":"b","from":204,"to":205,"map":[[0,204,1,1]],"kind":"prose","group":186,"lang":"seh-fonipa"},
+{"text":" ","from":223,"to":224,"map":[[0,223,1,1]],"kind":"prose","group":186},
+{"text":"c","from":225,"to":226,"map":[[0,225,1,1]],"kind":"prose","group":186,"lang":"seh-x-dialect"},
+{"text":"d","from":250,"to":251,"map":[[0,250,1,1]],"kind":"prose","group":250,"lang":"seh-Zxxx-x-audio"},
+{"text":" ","from":275,"to":276,"map":[[0,275,1,1]],"kind":"prose","group":250},
+{"text":"e","from":277,"to":278,"map":[[0,277,1,1]],"kind":"prose","group":250,"lang":"pa-PK"},
+{"text":" ","from":291,"to":292,"map":[[0,291,1,1]],"kind":"prose","group":250},
+{"text":"f","from":293,"to":294,"map":[[0,293,1,1]],"kind":"prose","group":250,"lang":"qaa-x-kal"},
+{"text":"g","from":314,"to":315,"map":[[0,314,1,1]],"kind":"prose","group":314,"lang":"zzz-Latn"},
+{"text":"no script on either side","from":334,"to":358,"map":[[0,334,24,24]],"kind":"prose","group":334,"lang":"zzz-IN"}
+]

@@ -1,0 +1,51 @@
+[
+  {
+    "severity": "info",
+    "code": "fwmd.ws.region-ignored",
+    "line": 24,
+    "column": 10,
+    "endColumn": 15
+  },
+  {
+    "severity": "info",
+    "code": "fwmd.ws.region-ignored",
+    "line": 24,
+    "column": 30,
+    "endColumn": 35
+  },
+  {
+    "severity": "info",
+    "code": "fwmd.ws.region-ignored",
+    "line": 26,
+    "column": 10,
+    "endColumn": 12
+  },
+  {
+    "severity": "info",
+    "code": "fwmd.ws.region-ignored",
+    "line": 26,
+    "column": 23,
+    "endColumn": 28
+  },
+  {
+    "severity": "warning",
+    "code": "fwmd.ws.undeclared",
+    "line": 28,
+    "column": 39,
+    "endColumn": 44
+  },
+  {
+    "severity": "info",
+    "code": "fwmd.ws.region-ignored",
+    "line": 30,
+    "column": 11,
+    "endColumn": 16
+  },
+  {
+    "severity": "info",
+    "code": "fwmd.ws.region-ignored",
+    "line": 35,
+    "column": 5,
+    "endColumn": 15
+  }
+]
