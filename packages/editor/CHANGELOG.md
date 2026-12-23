@@ -17,6 +17,7 @@ All notable changes to this package. It is versioned with the repository release
 - Bolding or italicizing part of a word next to a hyphen no longer splits a letter in the saved file, and only that spot is written as a character code.
 - A numbered list that starts again, or a second list right after another, is saved so that it stays a list of its own. It may use `)` instead of `.`, or `*` instead of `-`.
 - A paragraph that starts `a.`, `i)`, `(a)` or `(1)` is saved with a backslash, so that Pandoc shows a paragraph, as the editor does, not a list.
+- The private-use character U+E000, which some fonts give a letter of their own, is no longer shown and saved as `{` (#173).
 
 ## 0.5.0 - 2026-12-23
 

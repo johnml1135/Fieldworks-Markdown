@@ -21,7 +21,7 @@ type State = MarkdownSerializerState & {
   inAutolink?: boolean;
   inTightList: boolean;
   flushClose(size: number): void;
-  options: { references: References; cell?: boolean; spell?: Spell; taken?: string[] };
+  options: { references: References; cell?: boolean; spell?: Spell; taken?: string[]; caption?: boolean };
 };
 type Write = (state: State, node: PmNode, parent: PmNode, index: number) => void;
 
@@ -141,6 +141,8 @@ export function prepare(written: PmNode): PmNode {
 /** What would be read as an entity, or as the attributes of what is before it. */
 const ENTITY = /&(?=#[xX]?[0-9a-fA-F]{1,7};|[a-zA-Z][a-zA-Z0-9]{1,31};)/g;
 const ATTR_OPEN = /\{(?=\s*(?:[#.][^{}\s]|[^{}\s=]+=)[^{}]*\})/g;
+/** In a caption a typed `{` is a letter wherever it stands. */
+const ANY_BRACE = /\{/g;
 /** Markers that would start a list, heading, quote, div, table, rule or setext underline. */
 const LINE_STARTS = [/^([ \t]*)((?=[^\n]*-)(?=[^\n]*[|:])[|:-](?=[-|: \t]*$))/, /^([ \t]*)(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|:::|[-=](?=[-= \t]*$))/, /^([ \t]*\d{1,9})([.)](?=\s|$))/];
 /**
@@ -165,7 +167,7 @@ function isDefined(label: string, references: References): boolean {
  * `text` escaped. A bracket is written plain where it can open no link, note or span, so that task boxes and GitHub
  * alerts stay readable.
  */
-function escapeText(text: string, lineStart: boolean, inLabel: boolean, references: References, blockStart: boolean): string {
+function escapeText(text: string, lineStart: boolean, inLabel: boolean, blockStart: boolean, { references, caption }: State['options']): string {
   const bracket = (c: string, i: number): boolean => {
     if (inLabel || text[i - 1] === '^') return true;
     if (c === ']') return i === text.length - 1 || '([{:'.includes(text[i + 1]);
@@ -179,7 +181,7 @@ function escapeText(text: string, lineStart: boolean, inLabel: boolean, referenc
       return (c === '[' || c === ']') && !bracket(c, i) ? c : `\\${c}`;
     })
     .replace(ENTITY, '\\&')
-    .replace(ATTR_OPEN, '\\{');
+    .replace(caption ? ANY_BRACE : ATTR_OPEN, '\\{');
   // `x^2^` and `H~2~O` are left as typed, though Pandoc reads markup there: an escape would take away what the author
   // wrote for Pandoc.
   if (lineStart) for (const start of LINE_STARTS) out = out.replace(start, '$1\\$2');
@@ -224,7 +226,7 @@ const writeText: Write = (state, node, parent, index) => {
   }
   // the rest of an alert's text is a later line
   const blockStart = !cell && parent.type.name !== 'heading' && before === null && !alert;
-  let rest = escapeText(text, lineStart, inLabel, references, blockStart);
+  let rest = escapeText(text, lineStart, inLabel, blockStart, state.options);
   if (node.marks.some((m) => m.type.name === 'literal')) rest = text.replace(/[\^~]/g, '\\$&');
   // after a reference that starts a line, `:` would make a definition of it
   let above = index - 2;
@@ -560,4 +562,9 @@ function render(node: PmNode, options: State['options']): string {
  */
 export function serializeBlock(node: PmNode, references: References = {}, spell?: Spell, taken?: string[]): string {
   return render(node, { references, spell, taken });
+}
+
+/** A picture's caption, a paragraph, as Markdown. */
+export function serializeCaption(paragraph: PmNode): string {
+  return render(paragraph, { references: {}, caption: true });
 }
