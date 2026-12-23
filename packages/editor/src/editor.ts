@@ -74,7 +74,13 @@ import {
   setWritingSystemsMeta,
   wsDecorationsPlugin,
 } from './plugins/ws-decorations.js';
-import { readViewState, selectInSurface, type ViewStateContext } from './view-state.js';
+import {
+  focusDroppedSurface,
+  forgetSurface,
+  readViewState,
+  selectInSurface,
+  type ViewStateContext,
+} from './view-state.js';
 import { fwmdSchema } from './schema.js';
 import {
   assembleDoc,
@@ -440,6 +446,7 @@ export function createFwmdEditor(
 
   const destroyView = () => {
     if (view) {
+      forgetSurface(view);
       view.destroy();
       view = null;
     }
@@ -757,6 +764,7 @@ export function createFwmdEditor(
       } else {
         sel = Selection.near($from);
       }
+      forgetSurface(view);
       view.dispatch(view.state.tr.setSelection(sel));
       const focus = options?.focus !== false;
       if (focus) {
@@ -839,7 +847,8 @@ export function createFwmdEditor(
     },
 
     focus(): void {
-      view?.focus();
+      // Back to the cell or caption: on the whole block, typing would replace it.
+      if (view && !focusDroppedSurface(view)) view.focus();
     },
 
     destroy(): void {
