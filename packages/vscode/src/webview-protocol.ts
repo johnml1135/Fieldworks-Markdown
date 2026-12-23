@@ -30,7 +30,6 @@ export type HostToWebview =
       customBlockLanguages?: string[];
       /** The picker kinds with a registered provider. */
       pickerKinds?: PickerKind[];
-      nativeSource?: boolean;
       ignoreDiagnosticSourcesInVernacular?: string[];
     }
   | { type: 'setText'; text: string; editable?: boolean }

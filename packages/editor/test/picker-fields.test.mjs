@@ -112,7 +112,6 @@ test('a late pick changes nothing and says so when its morpheme changed or moved
     'the example was replaced': (t) => t.h.editor.setText(doc('\\tx  zz', '\\mb  q-r', '\\ge  s-t')),
     'the example was removed': (t) => t.h.editor.setText('nothing here\n'),
     'the editor became read-only': (t) => t.h.editor.setEditable(false),
-    'the document is open as source': (t) => t.h.editor.setMode('source'),
   };
   for (const [name, change] of Object.entries(changes)) {
     const t = open();

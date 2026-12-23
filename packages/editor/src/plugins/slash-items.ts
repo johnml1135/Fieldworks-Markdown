@@ -23,8 +23,6 @@ export function getSlashItems(
     state,
     dispatch: NOOP,
     hostWs,
-    mode: 'rich',
-    setMode: NOOP,
     toggleFormatRow: NOOP,
     toggleMetaDrawer: NOOP,
   });

@@ -26,10 +26,9 @@ export function scrollToReveal(
 ): void {
   if (!el?.scrollIntoView) return;
   const editor = el.closest('.fwmd-editor');
-  // Out of the layout: front matter behind the toolbar, or a block behind its source card.
+  // Out of the layout: front matter behind the toolbar.
   if (el.getClientRects().length === 0) {
     if (el.closest('[data-fwmd-front-matter]')) editor?.scrollIntoView({ block: 'start' });
-    else editor?.querySelector('.fwmd-current-source-card')?.scrollIntoView({ block: 'nearest' });
     return;
   }
   const win = el.ownerDocument.defaultView;

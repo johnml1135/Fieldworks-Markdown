@@ -125,29 +125,6 @@ test('a gloss inside a quote still maps past the line prefixes', () => {
   h.destroy();
 });
 
-test('Current mode maps the source card and holds back while it has uncommitted typing', () => {
-  const h = open('one\n\ntwo words\n');
-  h.editor.revealRange(5);
-  h.editor.setMode('current');
-  const area = h.container.querySelector('.fwmd-current-source-input');
-  area.focus();
-  area.setSelectionRange(4, 4);
-  assert.equal(h.caret(), 'one\n\ntwo '.length);
-  area.value = 'two new words';
-  assert.equal(h.editor.getViewState(), null);
-  h.destroy();
-});
-
-test('Source mode maps the textarea onto the CRLF text', () => {
-  const text = 'one\r\ntwo\r\n';
-  const h = open(text);
-  h.editor.setMode('source');
-  const area = h.container.querySelector('.fwmd-full-source');
-  area.setSelectionRange(5, 5);
-  assert.equal(h.caret(), 6);
-  h.destroy();
-});
-
 test('typing one word gives the host one minimal change per keystroke', () => {
   const h = open('Say now.\n\nAnother paragraph.\n');
   h.editor.revealRange(3);
@@ -250,7 +227,7 @@ test('a range revealed across two gloss cells is reported as asked, not as the w
   h.destroy();
 });
 
-test('visible ranges follow the blocks on screen, with the Current mode card standing in for its block', () => {
+test('visible ranges follow the blocks on screen', () => {
   const text = 'one\n\ntwo\n\nthree\n';
   const h = open(text);
   const onScreen = (el) => {
@@ -264,12 +241,6 @@ test('visible ranges follow the blocks on screen, with the Current mode card sta
   onScreen(paragraphs[1]);
   offScreen(paragraphs[2]);
   const shown = () => h.editor.getViewState().visible.map((r) => text.slice(r.from, r.to).trim());
-  assert.deepEqual(shown(), ['two']);
-
-  h.editor.revealRange(text.indexOf('two'));
-  h.editor.setMode('current');
-  h.pmEl().querySelectorAll(':scope > p').forEach(offScreen);
-  onScreen(h.container.querySelector('.fwmd-current-source-card'));
   assert.deepEqual(shown(), ['two']);
   h.destroy();
 });

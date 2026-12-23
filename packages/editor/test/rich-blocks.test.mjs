@@ -8,7 +8,6 @@ const GUID = '7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d';
 
 function mount(text) {
   const h = mountTestEditor(text);
-  h.editor.setMode('rich');
   return h;
 }
 
@@ -76,18 +75,9 @@ test('editing text inside a custom-style div keeps fences and attributes byte-id
   h.destroy();
 });
 
-test('current and source modes keep the markup visible for a custom-style div', () => {
-  const h = mount(STYLED);
-  h.editor.setMode('source');
-  assert.equal(h.editor.getText(), STYLED);
-  assert.ok(h.container.textContent.includes('custom-style="Example Sentence"'));
-  h.destroy();
-});
-
 test('rich: host resolveImageSrc maps the picture src but the text keeps the original path', () => {
   const src = '![A hut](pictures/hut.jpg)\n';
   const h = mountTestEditor(src, { resolveImageSrc: (s) => `https://webview.test/doc/${s}` });
-  h.editor.setMode('rich');
   const img = h.pmEl().querySelector('.fwmd-figure img');
   assert.equal(img.getAttribute('src'), 'https://webview.test/doc/pictures/hut.jpg');
   assert.equal(h.editor.getText(), src);
@@ -97,7 +87,6 @@ test('rich: host resolveImageSrc maps the picture src but the text keeps the ori
 test('rich: host hears whether a picture loaded; a failed load marks the figure broken', () => {
   const seen = [];
   const h = mountTestEditor('![A hut](pictures/hut.jpg)\n', { onImageLoad: (i) => seen.push(i) });
-  h.editor.setMode('rich');
   const img = h.pmEl().querySelector('.fwmd-figure img');
   img.dispatchEvent(new img.ownerDocument.defaultView.Event('error'));
   assert.deepEqual(seen, [{ src: 'pictures/hut.jpg', loaded: false, naturalWidth: 0 }]);

@@ -11,9 +11,6 @@ import {
   deleteRow,
   deleteTable,
   getAvailableWritingSystems,
-  highlightFwmd,
-  highlightGlossBody,
-  highlightYaml,
   parseFwmd,
   parseGlossTiers,
   renderHoverContent,
@@ -21,30 +18,6 @@ import {
 } from '../dist/index.js';
 import { mountTestEditor } from './_dom-harness.mjs';
 import { sameNode } from './_same-node.mjs';
-
-function stripHighlightTags(html) {
-  return html
-    .replace(/<[^>]+>/g, '')
-    .replace(/&quot;/g, '"')
-    .replace(/&gt;/g, '>')
-    .replace(/&lt;/g, '<')
-    .replace(/&amp;/g, '&');
-}
-
-function assertHighlightParity(fn, input, label) {
-  const html = fn(input);
-  assert.equal(stripHighlightTags(html), input, `Highlight parity mismatch for ${label}`);
-  // Only our own <span class="fwmd-syn-..."> and </span> tags are allowed in highlighted HTML.
-  const withoutAllowedSpans = html
-    .replace(/<span class="fwmd-syn-[a-z-]+">/g, '')
-    .replace(/<\/span>/g, '');
-  assert.equal(
-    /[<>]/.test(withoutAllowedSpans),
-    false,
-    `Unescaped angle brackets found in highlight output for ${label}: ${withoutAllowedSpans}`,
-  );
-  return html;
-}
 
 const NON_CONFLICT_CASES = [
   // 1. Malformed YAML front matter
@@ -449,7 +422,7 @@ test('4. Malformed tables & deleting every row/column down to deleted table with
   }
 });
 
-test('5. Merge conflicts: parse refusal, error banner, Source mode & Current mode recovery', () => {
+test('5. Merge conflicts: parse refusal, and the text is kept and a way to its source offered', () => {
   const conflictDoc = '# Title\n\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> branch\n';
   const badParsed = parseFwmd(conflictDoc);
   assert.equal(badParsed.ok, false);
@@ -464,97 +437,48 @@ test('5. Merge conflicts: parse refusal, error banner, Source mode & Current mod
   const fencedConflict = parseFwmd('```\n<<<<<<< HEAD\na\n=======\nb\n>>>>>>> x\n```');
   assert.equal(fencedConflict.ok, true);
 
-  // Mounting conflict doc with no onError shows .fwmd-error-banner cleanly without throwing
-  const edBanner = mountTestEditor(conflictDoc, { onError: undefined });
+  const banner = (h) => h.container.querySelector('.fwmd-error-banner');
+
+  // A file that cannot be read when opened: no view, the text kept, and "Open source" when the host can.
+  let opened = 0;
+  for (const onRequestNativeSource of [undefined, () => opened++]) {
+    const h = mountTestEditor(conflictDoc, { onError: undefined, onRequestNativeSource });
+    try {
+      assert.match(banner(h).textContent, /merge conflict/i);
+      sameNode(h.pmEl(), null);
+      assert.equal(h.editor.getText(), conflictDoc);
+      assert.equal(h.editor.getViewState(), null);
+      const button = banner(h).querySelector('button');
+      assert.equal(button?.textContent, onRequestNativeSource ? 'Open source' : undefined);
+      if (button) h.clickButton(button);
+      // The text mended outside brings the view back.
+      h.editor.setText('# Title\n\nResolved paragraph.');
+      sameNode(banner(h), null);
+      assert.ok(h.pmEl().textContent.includes('Resolved paragraph.'));
+      assert.deepEqual(h.uncaughtErrors, []);
+    } finally {
+      h.destroy();
+    }
+  }
+  assert.equal(opened, 1);
+
+  // A host with its own error display is told, both on opening and on an outside change.
+  const h = mountTestEditor('Hello world.', { onRequestNativeSource: () => {} });
   try {
-    const banner = edBanner.container.querySelector('.fwmd-error-banner');
-    assert.ok(banner, 'Expected .fwmd-error-banner on initial conflict');
-    assert.equal(edBanner.uncaughtErrors.length, 0);
+    // An edit that would leave the file unreadable is refused: the view and the text stay.
+    assert.equal(h.editor.applyEdits([{ from: 0, to: 0, insert: '<<<<<<< HEAD\na\n=======\nb\n>>>>>>> c\n' }]), false);
+    assert.equal(h.editor.getText(), 'Hello world.');
+    assert.ok(h.pmEl());
+    assert.equal(h.errors.length, 1);
+    h.editor.setText(conflictDoc);
+    assert.equal(h.errors.length, 2);
+    assert.equal(h.editor.getText(), conflictDoc);
+    sameNode(h.pmEl(), null);
+    h.editor.setText('Mended.');
+    assert.equal(h.pmEl().textContent, 'Mended.');
+    assert.deepEqual(h.uncaughtErrors, []);
   } finally {
-    edBanner.destroy();
-  }
-
-  // Source mode blocks switching to Rich on conflict, preserves text, and recovers when resolved
-  const edSource = mountTestEditor('Hello world.', { onError: undefined });
-  try {
-    edSource.clickMode('Source');
-    assert.equal(edSource.editor.getMode(), 'source');
-    const srcTa = edSource.container.querySelector('.fwmd-full-source');
-    assert.ok(srcTa);
-
-    edSource.typeIn(srcTa, conflictDoc);
-    edSource.clickMode('Rich');
-
-    assert.equal(edSource.editor.getMode(), 'source', 'Must remain in source mode on conflict');
-    assert.ok(
-      edSource.container.querySelector('.fwmd-error-banner'),
-      'Must show error banner when Rich switch is blocked',
-    );
-    assert.equal(srcTa.value, conflictDoc, 'Must not lose user text in Source mode');
-
-    // Fix conflict markers -> Rich recovers cleanly
-    edSource.typeIn(srcTa, '# Title\n\nResolved paragraph.');
-    edSource.clickMode('Rich');
-    assert.equal(edSource.editor.getMode(), 'rich');
-    sameNode(edSource.container.querySelector('.fwmd-error-banner'), null);
-    assert.ok(edSource.editor.getText().includes('Resolved paragraph.'));
-    assert.equal(edSource.uncaughtErrors.length, 0);
-  } finally {
-    edSource.destroy();
-  }
-
-  // Current mode shows inline card error and preserves text until fixed
-  const edCurrent = mountTestEditor('First paragraph.');
-  try {
-    edCurrent.clickMode('Current');
-    assert.equal(edCurrent.editor.getMode(), 'current');
-    const curTa = edCurrent.container.querySelector('.fwmd-current-source-input');
-    const curErr = edCurrent.container.querySelector('.fwmd-current-source-error');
-    assert.ok(curTa && curErr);
-
-    const cardConflict = '<<<<<<< HEAD\nA\n=======\nB\n>>>>>>> C';
-    edCurrent.typeIn(curTa, cardConflict);
-    edCurrent.clickMode('Rich');
-
-    assert.equal(edCurrent.editor.getMode(), 'current', 'Must stay in Current mode on conflict');
-    assert.equal(curErr.hidden, false, 'Inline card error must be visible');
-    assert.ok(curErr.textContent.length > 0);
-    assert.equal(curTa.value, cardConflict, 'Must keep user text intact in Current mode');
-
-    // Fix conflict -> switches to Rich cleanly
-    edCurrent.typeIn(curTa, 'Fixed paragraph.');
-    edCurrent.clickMode('Rich');
-    assert.equal(edCurrent.editor.getMode(), 'rich');
-    assert.ok(edCurrent.editor.getText().includes('Fixed paragraph.'));
-    assert.equal(edCurrent.uncaughtErrors.length, 0);
-  } finally {
-    edCurrent.destroy();
-  }
-});
-
-test('6a. highlightFwmd, highlightYaml & highlightGlossBody preserve exact 1:1 character parity on all malformed inputs', () => {
-  for (const c of NON_CONFLICT_CASES) {
-    assertHighlightParity(highlightFwmd, c.input, `highlightFwmd:${c.name}`);
-  }
-  assertHighlightParity(highlightFwmd, '<<<<<<< HEAD\nfoo\n=======\nbar\n>>>>>>> b', 'highlightFwmd:conflict');
-
-  const yamlCases = [
-    '',
-    '---\n---',
-    '\uFEFF---\r\nfwmd: 1\r\nvernacular: 123\r\nwriting-systems: null\r\n---\r\n',
-    '---\n  bad: indent\nfoo: bar: baz\n: missing\n# comment\n  ar: {name: "<script>alert(1)</script>", direction: rtl}\n---',
-  ];
-  for (let i = 0; i < yamlCases.length; i++) {
-    assertHighlightParity(highlightYaml, yamlCases[i], `highlightYaml:${i}`);
-  }
-
-  const glossCases = [
-    '',
-    '\\tx\tword1   word2\r\n\\zz  <script>alert(1)</script>\r\nplain bad line\t',
-    '\\tx-ar  كلمة\n\\ft-en  ',
-  ];
-  for (let i = 0; i < glossCases.length; i++) {
-    assertHighlightParity(highlightGlossBody, glossCases[i], `highlightGlossBody:${i}`);
+    h.destroy();
   }
 });
 
@@ -632,7 +556,7 @@ test('6b. renderHoverContent neutralizes hostile HTML/XSS in DOMParser mode, wit
   }
 });
 
-test('6c. Pure-state round-trip on all 34 malformed inputs + live DOM Aa->Bold + V + Current + Rich + Source + Rich on 8 archetypes', () => {
+test('6c. Pure-state round-trip on all 34 malformed inputs + live DOM Aa->Bold + V on 8 archetypes', () => {
   for (const { name, input } of NON_CONFLICT_CASES) {
     const parsed = parseFwmd(input);
     assert.equal(parsed.ok, true, `Expected parseFwmd.ok for ${name}`);
@@ -676,10 +600,6 @@ test('6c. Pure-state round-trip on all 34 malformed inputs + live DOM Aa->Bold +
       ed.clickButton(boldBtn);
 
       ed.clickToolbar('Vernacular writing system');
-      ed.clickMode('Current');
-      ed.clickMode('Rich');
-      ed.clickMode('Source');
-      ed.clickMode('Rich');
 
       assert.equal(
         ed.container.querySelectorAll('script').length,

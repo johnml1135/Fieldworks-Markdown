@@ -31,7 +31,7 @@ import {
   toggleWritingSystem,
 } from '../commands.js';
 import { canInsertFootnote, insertFootnote } from '../footnotes.js';
-import type { EditorMode, WritingSystemOverride } from '../host.js';
+import type { WritingSystemOverride } from '../host.js';
 import { getMetaFromState, wsDecorationsPluginKey } from './ws-decorations.js';
 
 export type MenuActionCategory =
@@ -71,8 +71,8 @@ export interface MenuActionContext {
   dispatch: (tr: Transaction) => void;
   view?: EditorView;
   hostWs?: Record<string, WritingSystemOverride>;
-  mode: EditorMode;
-  setMode: (mode: EditorMode) => void;
+  /** Opens the source in the host's text editor; absent, there is no Source action. */
+  openSource?: () => void;
   toggleFormatRow: () => void;
   toggleMetaDrawer: () => void;
   openLink?: () => void;
@@ -81,16 +81,14 @@ export interface MenuActionContext {
 }
 
 export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
-  const { state, dispatch, view, mode } = ctx;
-  const isRichOrCurrent = mode !== 'source';
+  const { state, dispatch, view } = ctx;
   const meta = getMetaFromState(state);
   const overrides = ctx.hostWs ?? wsDecorationsPluginKey.getState(state)?.hostWs;
   const availableWs = getAvailableWritingSystems(meta, overrides);
-  const inTable = isRichOrCurrent && isInTable(state);
-  const activeBlock = isRichOrCurrent ? getActiveBlockType(state) : null;
+  const inTable = isInTable(state);
+  const activeBlock = getActiveBlockType(state);
 
-  // The other views do not show the place where the note would be typed.
-  const footnote = mode === 'rich' && !ctx.inField && (view?.editable ?? true) && canInsertFootnote(state);
+  const footnote = !ctx.inField && (view?.editable ?? true) && canInsertFootnote(state);
 
   const runPm = (cmd: Command) => {
     cmd(state, dispatch, view);
@@ -112,7 +110,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+B',
       keywords: ['strong', 'weight'],
-      enabled: isRichOrCurrent,
       command: toggleBold(),
     }),
     pmAction({
@@ -121,7 +118,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+I',
       keywords: ['em', 'emphasis'],
-      enabled: isRichOrCurrent,
       command: toggleItalic(),
     }),
     pmAction({
@@ -130,7 +126,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+Shift+X',
       keywords: ['strike', 'del'],
-      enabled: isRichOrCurrent,
       command: toggleStrike(),
     }),
     pmAction({
@@ -139,7 +134,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+`',
       keywords: ['code', 'monospace'],
-      enabled: isRichOrCurrent,
       command: toggleCode(),
     }),
     ...(ctx.openLink
@@ -149,7 +143,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
             title: 'Link',
             category: 'Formatting' as const,
             keywords: ['url', 'href', 'lexicon'],
-            enabled: isRichOrCurrent,
             run: () => ctx.openLink?.(),
           },
         ]
@@ -160,7 +153,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+Alt+0',
       keywords: ['text', 'body', 'normal'],
-      enabled: isRichOrCurrent,
       active: activeBlock === 'paragraph',
       menuGroup: 'block',
       slash: {
@@ -178,7 +170,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+Alt+1',
       keywords: ['h1', 'title'],
-      enabled: isRichOrCurrent,
       active: activeBlock === 'heading1',
       menuGroup: 'block',
       slash: {
@@ -196,7 +187,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+Alt+2',
       keywords: ['h2', 'subtitle'],
-      enabled: isRichOrCurrent,
       active: activeBlock === 'heading2',
       menuGroup: 'block',
       slash: {
@@ -214,7 +204,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+Alt+3',
       keywords: ['h3'],
-      enabled: isRichOrCurrent,
       active: activeBlock === 'heading3',
       menuGroup: 'block',
       slash: {
@@ -232,7 +221,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+Alt+4',
       keywords: ['h4'],
-      enabled: isRichOrCurrent,
       active: activeBlock === 'heading4',
       menuGroup: 'block',
       command: setHeading(4),
@@ -242,7 +230,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Quote',
       category: 'Formatting',
       keywords: ['blockquote', '>'],
-      enabled: isRichOrCurrent,
       active: activeBlock === 'blockquote',
       menuGroup: 'block',
       slash: {
@@ -260,7 +247,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Code block',
       category: 'Formatting',
       keywords: ['pre', 'fence', 'motif'],
-      enabled: isRichOrCurrent,
       active: activeBlock === 'code_block',
       menuGroup: 'block',
       slash: {
@@ -278,7 +264,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+Shift+8',
       keywords: ['ul', 'list', 'unordered'],
-      enabled: isRichOrCurrent,
       slash: {
         id: 'bullet_list',
         description: 'Unordered list',
@@ -294,7 +279,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Formatting',
       shortcut: 'Mod+Shift+9',
       keywords: ['ol', 'ordered', 'list'],
-      enabled: isRichOrCurrent,
       slash: {
         id: 'ordered_list',
         description: 'Ordered list',
@@ -309,7 +293,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Divider',
       category: 'Formatting',
       keywords: ['hr', 'horizontal rule', '---'],
-      enabled: isRichOrCurrent,
       slash: {
         id: 'divider',
         description: 'Horizontal rule (---)',
@@ -324,7 +307,7 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Undo',
       category: 'Formatting',
       shortcut: 'Mod+Z',
-      enabled: isRichOrCurrent && undo(state),
+      enabled: undo(state),
       command: undo,
     }),
     pmAction({
@@ -332,7 +315,7 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Redo',
       category: 'Formatting',
       shortcut: 'Mod+Y',
-      enabled: isRichOrCurrent && redo(state),
+      enabled: redo(state),
       command: redo,
     }),
     {
@@ -340,7 +323,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Toggle formatting row',
       category: 'Formatting',
       keywords: ['aa', 'toolbar', 'options'],
-      enabled: isRichOrCurrent,
       run: () => ctx.toggleFormatRow(),
     },
 
@@ -351,7 +333,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Writing Systems',
       shortcut: 'Mod+Shift+V',
       keywords: ['.v', 'language', 'span'],
-      enabled: isRichOrCurrent,
       command: toggleWritingSystem({ via: 'v' }),
     }),
     pmAction({
@@ -360,7 +341,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Writing Systems',
       shortcut: 'Mod+Shift+A',
       keywords: ['.a', 'language', 'span'],
-      enabled: isRichOrCurrent,
       command: toggleWritingSystem({ via: 'a' }),
     }),
   ];
@@ -373,7 +353,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         title: `Writing system: ${label}`,
         category: 'Writing Systems',
         keywords: ['language', 'span', ws.tag, ...(ws.name ? [ws.name] : [])],
-        enabled: isRichOrCurrent,
         command: toggleWritingSystem(ws.via ? { via: ws.via } : { lang: ws.tag }),
       }),
     );
@@ -386,7 +365,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Writing Systems',
       shortcut: 'Mod+Shift+Space',
       keywords: ['plain', 'exit', 'leave', 'esc'],
-      enabled: isRichOrCurrent,
       command: exitWritingSystem(),
     }),
   );
@@ -398,7 +376,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Insert 3×3 table',
       category: 'Table',
       keywords: ['table', 'grid'],
-      enabled: isRichOrCurrent,
       menuGroup: 'table',
       slash: {
         id: 'table',
@@ -506,7 +483,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       category: 'Insert',
       shortcut: 'Mod+Shift+G',
       keywords: ['gloss', 'interlinear', 'flex', 'tx', 'mb', 'ge'],
-      enabled: isRichOrCurrent,
       slash: {
         id: 'gloss',
         title: 'Interlinear gloss',
@@ -522,7 +498,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Example group (:::)',
       category: 'Insert',
       keywords: ['example', 'group', 'subexample', 'insert', ':::'],
-      enabled: isRichOrCurrent,
       menuGroup: 'section',
       slash: {
         id: 'example_group',
@@ -539,7 +514,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Language section: Vernacular (.v)',
       category: 'Insert',
       keywords: ['section', 'div', 'vernacular', 'insert', '.v'],
-      enabled: isRichOrCurrent,
       menuGroup: 'section',
       slash: {
         id: 'section_v',
@@ -556,7 +530,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Language section: Analysis (.a)',
       category: 'Insert',
       keywords: ['section', 'div', 'analysis', 'insert', '.a'],
-      enabled: isRichOrCurrent,
       menuGroup: 'section',
       command: insertLanguageSection({ via: 'a' }),
     }),
@@ -570,7 +543,6 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
         title: `Language section: ${label}`,
         category: 'Insert',
         keywords: ['section', 'div', 'language', 'insert', ws.tag, ...(ws.name ? [ws.name] : [])],
-        enabled: isRichOrCurrent,
         menuGroup: 'section',
         ...(ws.via !== 'v'
           ? {
@@ -592,35 +564,19 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
   // View & Document
   actions.push(
     {
-      id: 'view-rich',
-      title: 'View: Rich (WYSIWYG)',
-      category: 'View',
-      keywords: ['mode', 'wysiwyg', 'rich'],
-      enabled: true,
-      run: () => ctx.setMode('rich'),
-    },
-    {
-      id: 'view-current',
-      title: 'View: Current paragraph Markdown',
-      category: 'View',
-      keywords: ['mode', 'current', 'markdown', 'block'],
-      enabled: true,
-      run: () => ctx.setMode('current'),
-    },
-    {
       id: 'view-source',
-      title: 'View: Full Markdown source',
+      title: 'Source',
       category: 'View',
-      keywords: ['mode', 'source', 'markdown', 'raw'],
-      enabled: true,
-      run: () => ctx.setMode('source'),
+      keywords: ['markdown', 'raw', 'text editor'],
+      enabled: Boolean(ctx.openSource),
+      run: () => ctx.openSource?.(),
     },
     {
       id: 'doc-meta',
       title: 'Toggle metadata',
       category: 'Document',
       keywords: ['front matter', 'yaml', 'meta', 'fwmd'],
-      enabled: isRichOrCurrent,
+      enabled: true,
       run: () => ctx.toggleMetaDrawer(),
     },
   );
