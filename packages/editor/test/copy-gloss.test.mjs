@@ -88,6 +88,7 @@ describe('a copied gloss is a table of aligned words', () => {
     assert.equal(word.dir, 'rtl');
     assert.match(word.style.fontFamily, /Scheherazade New/);
     assert.equal(table.querySelector('td[lang="en"]').dir, 'ltr');
+    assert.equal(table.querySelector('tr').lastElementChild.textContent, '(1)');
   });
 
   test('a category tier, and text that looks like HTML stays text', () => {
@@ -95,6 +96,18 @@ describe('a copied gloss is a table of aligned words', () => {
     const table = copied(source).dom.querySelector('table');
     assert.deepEqual(rows(table), [['(1)', 'நூல்<b>'], ['நூல்'], ['<i>book</i>'], ['N']]);
     assert.equal(table.querySelector('b, i'), null);
+  });
+
+  test('a gloss copied out of a div with a language keeps its number', () => {
+    using('::: {lang=ta}\n\n```{.gloss}\n\\tx a\n```\n\n:::', (view) => {
+      let at;
+      view.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'gloss_block') at = pos;
+      });
+      select(view, NodeSelection.create(view.state.doc, at));
+      const { dom } = view.serializeForClipboard(view.state.selection.content());
+      assert.equal(dom.querySelector('td[rowspan]')?.textContent, '(1)');
+    });
   });
 
   test('two examples keep their own numbers', () => {

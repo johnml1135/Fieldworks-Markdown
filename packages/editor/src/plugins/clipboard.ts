@@ -14,12 +14,15 @@ import type { WsResolver } from '../ws-resolve.js';
 import { getExampleNumber } from './example-numbers.js';
 import { getWsResolverFromState } from './ws-decorations.js';
 
-/** The number shown beside this gloss; only a gloss inside the selection is the one copied. */
+/**
+ * The number shown beside this gloss: that of the first in the selection with its source, which copying may have
+ * rebuilt with the language around it.
+ */
 function exampleNumber(view: EditorView, node: PmNode, used: Set<number>): string | null {
   const { from, to } = view.state.selection;
   let found: number | null = null;
   view.state.doc.nodesBetween(from, to, (child, pos) => {
-    if (found === null && child === node && !used.has(pos)) found = pos;
+    if (found === null && child.type === node.type && child.attrs.raw === node.attrs.raw && !used.has(pos)) found = pos;
     return found === null;
   });
   if (found === null) return null;
@@ -112,7 +115,9 @@ function glossTable(
     number.setAttribute('style', CELL);
     number.setAttribute('rowspan', String(body.childElementCount));
     number.textContent = label;
-    words.prepend(number);
+    // On the left, as in the editor: that is the end of a right-to-left row.
+    if (rtl) words.append(number);
+    else words.prepend(number);
   }
   return table;
 }
