@@ -27,10 +27,12 @@ const TOKEN = new RegExp(`(#[${NAME}.:-]+)|(\\.[${NAME}-]+)|([A-Za-z_:][A-Za-z0-
 const SPACE = /[^\S\n]*/y;
 
 /**
- * The attribute block opening at text[open] === '{', or undefined when it is not a well-formed one. It stops at the
- * first character that does not fit, so trying every `{` of a long line stays linear.
+ * The attribute block opening at text[open], or undefined when no `{` stands there or it is not a well-formed one. It
+ * stops at the first character that does not fit, so trying every `{` of a long line stays linear.
  */
 export function blockAt(text: string, open: number): Block | undefined {
+  // attrBlocks() asks after every block, also past the end: a sticky pattern set there starts again at 0
+  if (text[open] !== '{') return undefined;
   const toks: AttrTok[] = [];
   let i = open + 1;
   for (;;) {
