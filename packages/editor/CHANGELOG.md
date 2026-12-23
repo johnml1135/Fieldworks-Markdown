@@ -2,24 +2,31 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
-## Unreleased
-
-- Taking a paragraph out of a quote no longer deletes a link definition written in the quote, and deleting an alert's text and typing anew keeps `[!NOTE]` (#55).
-- A caret in a gloss cell, picture caption or source box stays there when the frame loses the keyboard and gets it back: `getViewState` reports it and `editor.focus()` returns to it, where the whole block was selected (#151).
-- Added `editor.scrollToSource(offset)`. `revealRange` into the front matter now opens its box and puts the caret there, where it selected the whole block and typing replaced it; `getViewState` reports a caret in that box (#151).
+## 0.5.0 - 2026-12-23
 
 **Breaking**
 
-- An edited block is written by `prosemirror-markdown` with the FieldWorks additions, so its Markdown style may change (a wrapped paragraph becomes one line, list numbers run 1, 2, 3, indented code gets fences, reference-style links become direct links); blocks you did not edit keep their bytes.
+- An edited block is written by `prosemirror-markdown` with the FieldWorks additions, so its Markdown style may change: a wrapped paragraph becomes one line, list numbers run 1, 2, 3, indented code gets fences, reference-style links become direct links. Blocks you did not edit keep their bytes.
 - `RewrittenBlock` has only `type`, `line`, `from`, `to`, `before` and `after` (`removed` and `inexact` are gone). `onRewrite` is called only for a block whose text cannot say what the view shows.
+- The **Current** view, the built-in full-document **Source** box and the mode switch are gone, with no replacement API. Removed: `EditorMode`, `host.mode`, `host.onModeChange`, `editor.getMode`, `editor.setMode`, the exports `highlightFwmd`, `highlightYaml`, `highlightGlossBody`, `createHighlightedTextarea`, the current-source plugin and `syncToolbarOnView`, and the `--fwmd-syn-*` tokens. The raw boxes of a gloss and of the front matter are plain text boxes.
+- `Source` shows only when the host supplies `onRequestNativeSource`, which opens the host's own text editor. The message for a file that cannot be read offers **Open source** through the same callback.
 - Removed exports that nothing used and the README did not name: `getMetaDefaults`, `openMenuSearchOnView`, `setFormatRowOpenOnView` (use `editor.openMenuSearch()` and `editor.setFormatRowOpen()`), `toolbarPlugin`, `toolbarPluginKey`, `ToolbarPluginOptions`, `bubbleMenuPlugin`, `bubbleMenuPluginKey`, `BubbleMenuPluginOptions`, `openLinkPopover`, `LinkPopoverHandle`, `triggerQuickFixOnView`, `exampleNumbersPluginKey`, `activeSpanInfoEquals` and `getWsResolverFromState`.
-- The **Current** view, the built-in full-document **Source** box and the mode switch are gone, with no replacement API. Removed: `EditorMode`, `host.mode`, `host.onModeChange`, `editor.getMode`, `editor.setMode`, the exports `highlightFwmd`, `highlightYaml`, `highlightGlossBody`, `createHighlightedTextarea`, the current-source plugin and `syncToolbarOnView`, and the `--fwmd-syn-*` tokens.
-- `Source` shows only when the host supplies `onRequestNativeSource`, which opens the host's own text editor. A file that cannot be read keeps its text and, in the built-in message, offers **Open source** through the same callback.
-- The raw boxes of a gloss and of the front matter are plain text boxes without syntax colours.
 
-- Text tagged `ta-Taml` or `ta-IN` uses the settings given for `ta`, from front matter or from another extension; across a region the name is not used (#59).
-- Without `DOMParser`, `sanitizeHtmlToFragment` and `renderSanitizedHtml` show the HTML as text; the second HTML parser is gone.
+**New**
+
+- `editor.scrollToSource(offset)` scrolls to a place in the text and leaves the caret (#151).
 - `@fwmd/editor/text-change` exports `computeMinimalChanges`, the smallest surrogate-safe change from one text to another.
+
+**Editing**
+
+- A caret in a gloss cell, picture caption or source box stays there when the frame loses the keyboard and gets it back: `getViewState` reports it and `editor.focus()` returns to it (#151).
+- `revealRange` into the front matter opens its box and puts the caret there, where it selected the whole block and typing replaced it (#153).
+- Taking a paragraph out of a quote no longer deletes a link definition written in the quote, and deleting an alert's text and typing anew keeps `[!NOTE]` (#55).
+
+**Languages and HTML**
+
+- Writing-system settings apply as `markdown-it-fwmd` 0.6.0 matches them: `ta-Taml` and `ta-IN` can use those given for `ta` (#59).
+- Without `DOMParser`, `sanitizeHtmlToFragment` and `renderSanitizedHtml` show the HTML as text; the second HTML parser is gone.
 
 ## 0.4.0 - 2026-12-23
 

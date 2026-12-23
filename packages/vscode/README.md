@@ -4,7 +4,7 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 
 ![Rich Text Editor in Light Modern with dual fonts, fenced divs, and FLEx interlinear gloss](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-rich-light.png)
 
-*Rich Text Editor (`Rich` mode): dual fonts across Tamil, Sena, and RTL Arabic, quiet accent-bar fenced divs (`TITLE`, `DESCRIPTION`, `DISCUSSION`), and a wrapping FLEx-style interlinear gloss.*
+*Rich Text Editor: dual fonts across Tamil, Sena, and RTL Arabic, quiet accent-bar fenced divs (`TITLE`, `DESCRIPTION`, `DISCUSSION`), and a wrapping FLEx-style interlinear gloss.*
 
 ## Quick start & file associations
 
@@ -125,7 +125,7 @@ A change to any of these needs a changelog entry and a message to vern. A new me
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.4.0.vsix
+code --install-extension fwmd-0.5.0.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -134,5 +134,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.4.0.vsix
+code --install-extension packages/vscode/fwmd-0.5.0.vsix
 ```

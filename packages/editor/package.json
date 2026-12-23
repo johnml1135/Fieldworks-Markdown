@@ -1,6 +1,6 @@
 {
   "name": "@fwmd/editor",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Host-agnostic ProseMirror WYSIWYG editor for FieldWorks Markdown (FWMD)",
   "license": "MIT",
   "homepage": "https://github.com/johnml1135/Fieldworks-Markdown/tree/main/packages/editor#readme",
@@ -61,7 +61,7 @@
   "dependencies": {
     "entities": "^4.5.0",
     "markdown-it": "^14.1.0",
-    "markdown-it-fwmd": "0.5.0",
+    "markdown-it-fwmd": "0.6.0",
     "prosemirror-commands": "^1.6.0",
     "prosemirror-dropcursor": "^1.8.0",
     "prosemirror-gapcursor": "^1.3.0",
