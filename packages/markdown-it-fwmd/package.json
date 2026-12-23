@@ -1,6 +1,6 @@
 {
   "name": "markdown-it-fwmd",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "markdown-it plugin for FieldWorks Markdown (FWMD)",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
