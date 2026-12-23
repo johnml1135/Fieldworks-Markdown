@@ -4,6 +4,9 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+- Pasting from Word, Excel, Google Docs or Confluence keeps more of what you copied: Word lists arrive as lists, merged table cells leave empty cells so that columns stay in place, and superscripts and subscripts are written as `^2^` and `~2~`.
+- A picture that cannot be pasted leaves "(picture not pasted)" in its place, and hidden text is left out.
+- A pasted language mark is kept only when it is one of your document's writing systems.
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
 - **Ctrl+F** finds text in the Rich Text Editor.
 - The text sits in a centred page column, with more room around headings. A wide table scrolls by itself instead of widening the whole page.
