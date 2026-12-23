@@ -60,7 +60,7 @@ export interface GlossParseError {
 export type GlossParseResult = GlossModel | GlossParseError;
 
 const SINGLE = new Set<string>(['tx', 'mb', 'ge', 'ps', 'sn']);
-const isSep = (c: string): boolean => c === '-' || c === '=';
+export const isSep = (c: string): boolean => c === '-' || c === '=';
 
 /**
  * Parses raw FWMD gloss fence content (`\tx`, `\mb`, `\ge`, `\ps`, `\lt`, `\ft`, `\nt`)

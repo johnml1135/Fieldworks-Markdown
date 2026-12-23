@@ -7,7 +7,7 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import { type Selection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { glossCellText, glossMorphPieces, morphsOfToken } from './gloss-model.js';
+import { glossCellText, glossMorphPieces, isSep, morphsOfToken } from './gloss-model.js';
 import { LineIndex } from './lines.js';
 import { parseFwmd } from './parse.js';
 import { blockPosOf, currentSourcePluginKey } from './plugins/current-source.js';
@@ -44,8 +44,6 @@ export interface GlossSpan {
 
 const cellSelector = (s: GlossSpan): string =>
   `[data-fwmd-cell="${s.kind}"][data-word="${s.word}"][data-morph="${s.morph}"][data-free="${s.free}"]`;
-
-const isSep = (c: string): boolean => c === '-' || c === '=';
 
 export function glossSpans(raw: string): GlossSpan[] {
   const spans: GlossSpan[] = [];
