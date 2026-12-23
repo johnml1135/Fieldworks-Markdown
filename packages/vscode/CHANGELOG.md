@@ -2,6 +2,10 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
+## Unreleased
+
+- Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
+
 ## 0.5.0 - 2026-12-23
 
 **Changes to how your files are saved**

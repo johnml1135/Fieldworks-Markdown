@@ -1,4 +1,4 @@
-import { Schema, type MarkSpec, type NodeSpec } from 'prosemirror-model';
+import { Schema, type Mark, type MarkSpec, type NodeSpec } from 'prosemirror-model';
 import { tableNodes } from 'prosemirror-tables';
 import {
   type AttrPair,
@@ -122,6 +122,13 @@ function fenceDom(out: Record<string, string>, attrs: Record<string, unknown>) {
   out[OWN_ATTR] = OWN;
   return out;
 }
+
+/*
+ * Google Docs and Word say bold, italic and struck in `style`, and Docs wraps all it copies in a `<b>` of normal
+ * weight. These are the rules of `prosemirror-schema-basic`, and one for strikethrough.
+ */
+const styleRule = (style: string, value: RegExp) => ({ style, getAttrs: (v: string) => value.test(v) && null });
+const unmark = (style: string, name: string) => ({ style, clearMark: (mark: Mark) => mark.type.name === name });
 
 const textOf = (dom: unknown) => (dom as { textContent: string | null }).textContent ?? '';
 
@@ -609,7 +616,12 @@ const marks: Record<string, MarkSpec> = {
 
   em: {
     attrs: { ...elementAttrSpec(), nest: { default: 0 } },
-    parseDOM: [withStored('em'), withStored('i')],
+    parseDOM: [
+      withStored('em'),
+      withStored('i'),
+      { style: 'font-style=italic' },
+      unmark('font-style=normal', 'em'),
+    ],
     toDOM(mark) {
       return contentDom('em', mark.attrs);
     },
@@ -617,7 +629,16 @@ const marks: Record<string, MarkSpec> = {
 
   strong: {
     attrs: { ...elementAttrSpec(), nest: { default: 0 } },
-    parseDOM: [withStored('strong'), withStored('b')],
+    parseDOM: [
+      withStored('strong'),
+      {
+        tag: 'b',
+        getAttrs: (dom) => (dom as HTMLElement).style.fontWeight !== 'normal' && { ...readElementDomAttrs(dom) },
+      },
+      unmark('font-weight=400', 'strong'),
+      unmark('font-weight=normal', 'strong'),
+      styleRule('font-weight', /^(bold(er)?|[5-9]\d{2,})$/),
+    ],
     toDOM(mark) {
       return contentDom('strong', mark.attrs);
     },
@@ -625,7 +646,12 @@ const marks: Record<string, MarkSpec> = {
 
   strike: {
     attrs: { ...elementAttrSpec(), nest: { default: 0 } },
-    parseDOM: [withStored('s'), withStored('del'), withStored('strike')],
+    parseDOM: [
+      withStored('s'),
+      withStored('del'),
+      withStored('strike'),
+      styleRule('text-decoration', /\bline-through\b/),
+    ],
     toDOM(mark) {
       return contentDom('s', mark.attrs);
     },
