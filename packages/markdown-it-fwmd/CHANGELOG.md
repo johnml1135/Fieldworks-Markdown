@@ -4,6 +4,9 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- A `:::` closing line indented less than an open div inside a list item (or outside its quote) now stays text instead of closing the outer div, matching Pandoc. (part of #200)
+- With `html: false`, a `:::` opener inside a commented-out quote or list line after an earlier HTML block no longer opens a div. (part of #200)
+- Deeply nested divs with many indented `:::` lines inside code fences parse about 4× faster than in 0.7.0. (part of #200)
 - A picture's text (`alt`) keeps escaped characters and character references: `![a \* &amp;](x.png)` was rendered as `a  `. (#178)
 
 ## 0.7.0 - 2026-12-24

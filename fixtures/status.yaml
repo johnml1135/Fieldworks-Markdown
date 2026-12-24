@@ -548,6 +548,10 @@ l1-div-closer-below-list-markers:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: untested
+l1-div-closer-less-indented:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
 l1-div-note-before-list-closer:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
