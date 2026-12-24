@@ -55,8 +55,7 @@ The file name `publish.yaml` must not change: every policy below names it.
 
    Then click "Register".
 4. Test it: Actions > publish > Run workflow on `main`, tag `v0.5.1`, `dry_run` off, `target` `open-vsx`. The token exchange must succeed and the version is skipped as already published. The first real publish by the workflow is the next release.
-
-Until step 3 is done, the `open-vsx` job of every release fails; the Marketplace and npm job is not affected.
+5. When that run passes, turn it on for releases: `gh variable set OPEN_VSX_REGISTERED --body true`. Until then a release skips the `open-vsx` job; the Marketplace and npm job is not affected.
 
 Trusted publishing needs npm 11.5.1 or newer and Node 22.14 or newer (docs.npmjs.com). npm generates provenance by itself for GitHub Actions; the pipeline also passes `--provenance`. The publish job installs `npm@11`. The vsce version is pinned in `publish.yaml` (`VSCE_VERSION`, `--oidc` with `--packagePath` is supported in 4.1.1); bump it deliberately. The ovsx version is pinned there too (`OVSX_VERSION` 1.5.0).
 

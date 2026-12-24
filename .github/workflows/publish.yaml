@@ -149,9 +149,10 @@ jobs:
         run: node "$CHECKER" "${TAG#v}" 60 15
 
   open-vsx:
+    # A release skips this until the repository variable OPEN_VSX_REGISTERED is true (RELEASING.md); a manual run does not.
     if: >-
       inputs.target != 'marketplace' &&
-      (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && github.ref == 'refs/heads/main'))
+      ((github.event_name == 'release' && vars.OPEN_VSX_REGISTERED == 'true') || (github.event_name == 'workflow_dispatch' && !inputs.dry_run && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
