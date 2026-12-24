@@ -85,6 +85,10 @@ test('reads hostile lines in about linear time', () => {
     'many blocks in one paragraph': (n) => '[word]{lang=fr} and '.repeat(n),
     'many quoted blocks in one paragraph': (n) => '[word]{lang=fr style="a b"} and '.repeat(n),
     'many blocks and code spans': (n) => '`c` [word]{lang=fr} '.repeat(n),
+    'unclosed links': (n) => '[a]('.repeat(n),
+    'unclosed links with braces': (n) => '[a]({'.repeat(n),
+    'unclosed pictures': (n) => '![a]('.repeat(n),
+    'links closed all at the end': (n) => `${'[a]('.repeat(n)}${')'.repeat(n)}`,
   };
   const readers = {
     render: (text) => md.render(text),

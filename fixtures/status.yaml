@@ -540,6 +540,18 @@ l1-check-yaml-comments:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: untested
+l1-div-closer-after-open-fence:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-closer-below-list-markers:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-div-note-before-list-closer:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
 l1-div-trailing-colons:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass

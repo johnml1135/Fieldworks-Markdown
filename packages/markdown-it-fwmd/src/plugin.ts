@@ -10,8 +10,8 @@ type Token = ReturnType<MarkdownIt['parse']>[number];
 import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
 import { WsProps, resolveWs, wsEntries } from './ws.js';
 import { attrBlocks, blockAt } from './locate.js';
-import { applyAttrLines, attrSyntax, lineText } from './attrs.js';
-import { NoteRef, noteSection, noteSyntax, takeNotes } from './notes.js';
+import { applyAttrLines, attrSyntax, lineText, ruleOf } from './attrs.js';
+import { NoteRef, keepLineEnds, noteSection, noteSyntax, takeNotes } from './notes.js';
 
 export interface Ctx {
   vernacular?: string;
@@ -99,33 +99,99 @@ function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ex
 
 // A class word may hold the `{` of a `]{` or `){`; with no `}` in the word, that opens no block.
 const OPEN = /^(:{3,})\s*(?:\{(.*)\}|([^\s{}:](?:[^\s{}]|(?<=[\])])\{)*))\s*$/;
-const CLOSE = /^:{3,}\s*$/;
 
 /** `token.meta` of a `div_open`: the length of its fence, and whether its own closing line was found. */
 export interface DivMeta { fence: number; closed: boolean }
 
 // Where a div's content ends, as Pandoc reads it. A closing line closes the innermost open div whose fence is no
 // longer than it, even from inside a fenced code block. A div with no closer runs to the end of its container.
-// An opening line inside a code or HTML block is text. One scan answers for every div nested in the one asked about.
+// An opening line inside a code or HTML block is text. markdown-it's own rules say what stands inside a div: divRule
+// parses the content, closeRule meets the closing line, and code and HTML blocks are handed an end before it.
 
-interface DivEnd {
-  end: number; // the closing line, else the first line after the content
-  closed: boolean; // `end` is this div's own closing line
-  indent: number; // the block indent the opening line is parsed at
-  limit: number; // the container end the scan stopped at
+/** A div whose content is being parsed. */
+interface Open {
+  len: number;
+  min: number; // the shortest fence of this div and those around it
+  col: number; // the block indent its content is parsed at
+  quotes: number; // the block quote markers before it
+  level: number; // the token level of its own blocks
+  end?: number; // the closing line met, its own or that of a div around it
+  own?: boolean;
+  inside?: boolean; // that line was met inside a list item or another block of the content
+  next?: number; // the first line past the last one asked from that closes a div
 }
-// A fenced code block or HTML block the scan is inside; `col` and `quotes` say what container it is in.
-interface Opaque { ends: (text: string) => boolean; html: boolean; blankEnds: boolean; col: number; quotes: number }
+interface Divs {
+  open: Open[]; // innermost last
+  closers: number[]; // the lines that hold only `:::`, quote markers aside
+  quotes: number[]; // by line, for those
+  found: Map<number, { end: number; closed: boolean; col: number }>; // by opening line, for a second parse
+}
 
-const CODE_FENCE = /^(?:(`{3,})(?![^`]*`)|(~{3,}))/; // `[^`]`: a long run of backticks must fail at once
-const LIST_MARKER = /^(?:[-+*]|\d{1,9}[.)])(?: {1,4}(?! )| |$)/;
-const BLOCK_START = /^(?:[-+*>#]|\d{1,9}[.)]|:::|```|~~~)/; // a dedented line that cannot be a lazy continuation
-const scanned = new WeakMap<StateBlock, Map<number, DivEnd>>();
+const CLOSER = /^[ \t>]*:{3,}[ \t]*$/;
+const quoteMarks = (text: string) => text.split('>').length - 1;
+const states = new WeakMap<StateBlock, Divs>();
 
-const closesFence = (ch: string, len: number) => (text: string) => {
-  const t = text.trimEnd();
-  return t.length >= len && t === ch.repeat(t.length);
-};
+function divsOf(state: StateBlock): Divs {
+  let divs = states.get(state);
+  if (!divs) {
+    divs = { open: [], closers: [], quotes: [], found: new Map() };
+    const lines = state.src.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if (!CLOSER.test(lines[i])) continue;
+      divs.closers.push(i);
+      divs.quotes[i] = quoteMarks(lines[i]);
+    }
+    states.set(state, divs);
+  }
+  return divs;
+}
+
+// The index in `open` of the div that the line closes, or -1.
+function closedBy(state: StateBlock, { open, quotes }: Divs, line: number): number {
+  if (!open.length || quotes[line] === undefined) return -1;
+  const colons = lineText(state, line).trim().length;
+  if (colons < open[open.length - 1].min) return -1;
+  for (let k = open.length - 1; k >= 0; k--) {
+    const { len, col, quotes: around } = open[k];
+    const rel = state.sCount[line] - col;
+    if (colons >= len && quotes[line] === around && rel >= 0 && rel < 4) return k;
+  }
+  return -1;
+}
+
+// The first line after `startLine` that closes a div, or `endLine`: where a code or HTML block there stops. Asked
+// in document order, so one search answers until its line is passed.
+function beforeCloser(state: StateBlock, startLine: number, endLine: number): number {
+  const divs = states.get(state);
+  const top = divs?.open[divs.open.length - 1];
+  if (!top) return endLine;
+  if (top.next === undefined || top.next <= startLine) {
+    const { closers } = divs!;
+    let low = 0;
+    for (let high = closers.length; low < high; ) {
+      const mid = (low + high) >> 1;
+      if (closers[mid] > startLine) high = mid;
+      else low = mid + 1;
+    }
+    while (low < closers.length && closedBy(state, divs!, closers[low]) < 0) low++;
+    top.next = low < closers.length ? closers[low] : Infinity;
+  }
+  return Math.min(top.next, endLine);
+}
+
+// A closing line ends a paragraph, list or quote as a terminator does, and ends the content of the innermost div.
+function closeRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
+  const divs = states.get(state);
+  const k = divs ? closedBy(state, divs, startLine) : -1;
+  if (k < 0) return false;
+  if (silent) return true;
+  const top = divs!.open[divs!.open.length - 1];
+  top.end = startLine;
+  top.own = k === divs!.open.length - 1;
+  top.inside = state.level !== top.level || state.blkIndent !== top.col;
+  state.line = endLine; // every block around it up to the div is done
+  return true;
+}
 
 // The start and end conditions of markdown-it's html_block rule (rules_block/html_block.mjs, not exported). The last
 // one, a lone tag, cannot interrupt a paragraph.
@@ -144,108 +210,6 @@ const HTML_BLOCKS: [RegExp, RegExp][] = [
 const htmlBlock = (text: string, inParagraph: boolean): number =>
   text[0] !== '<' ? -1 : HTML_BLOCKS.findIndex(([start], i) => (!inParagraph || i < HTML_BLOCKS.length - 1) && start.test(text));
 
-// The text after `n` block quote markers, or null when the line has fewer.
-function unquoted(text: string, n: number): string | null {
-  for (; n > 0; n--) {
-    const m = /^ {0,3}> ?/.exec(text);
-    if (!m) return null;
-    text = text.slice(m[0].length);
-  }
-  return text;
-}
-
-function scanDivs(state: StateBlock, startLine: number, endLine: number, len: number, ends: Map<number, DivEnd>): DivEnd {
-  // open divs, innermost last; `col` is the indent of their content relative to the block indent, `min` the
-  // shortest fence up to here, so a line that can close none of them is dismissed at once
-  const open = [{ line: startLine, len, col: 0, min: len }];
-  const lists: number[] = [];
-  let inside: Opaque | null = null;
-  let blank = false;
-  let paragraph = false; // the line before was paragraph text
-  let line = startLine + 1;
-  const done = (at: number, closed: boolean) => {
-    const d = open.pop()!;
-    ends.set(d.line, { end: at, closed, indent: state.blkIndent + d.col, limit: endLine });
-  };
-  for (; line < endLine && open.length; line++) {
-    const text = lineText(state, line);
-    if (text === '') {
-      blank = true;
-      paragraph = false;
-      if (inside && inside.blankEnds) inside = null;
-      continue;
-    }
-    const rel = state.sCount[line] - state.blkIndent;
-    if (rel < 0 && (blank || BLOCK_START.test(text))) { // the container has ended: the parser stops there itself
-      line = endLine;
-      break;
-    }
-    blank = false;
-    while (lists.length && rel < lists[lists.length - 1]) lists.pop();
-    while (open.length > 1 && rel < open[open.length - 1].col) done(line, false);
-    const colons = CLOSE.test(text) ? text.trimEnd().length : 0;
-    const top = open[open.length - 1];
-    let k = colons >= top.min && rel - top.col < 4 ? open.length - 1 : -1;
-    while (k >= 0 && !(colons >= open[k].len && rel - open[k].col < 4)) k--;
-    if (inside) {
-      const inner: string | null = inside.quotes ? unquoted(text, inside.quotes) : text;
-      if (inner !== null && (inside.quotes || rel >= inside.col)) {
-        const blankLine = inside.blankEnds && inner.trim() === '';
-        if (blankLine || ((inside.html || inside.quotes || rel - inside.col < 4) && inside.ends(inner))) { inside = null; continue; }
-        if (k < 0) continue;
-      }
-      inside = null; // its container ended, or a div closes around it
-    }
-    if (k >= 0) {
-      while (open.length > k + 1) done(line, false);
-      done(line, true);
-      paragraph = false;
-      continue;
-    }
-    const base = lists.length ? lists[lists.length - 1] : 0;
-    if (rel - base >= 4) continue; // indented code
-    let rest = text;
-    let col = base;
-    let quotes = 0;
-    let nested = false; // a second marker on the line, as in `- - item`
-    for (;;) {
-      const q = /^ {0,3}> ?/.exec(rest);
-      if (q) { quotes++; rest = rest.slice(q[0].length); continue; }
-      const li = LIST_MARKER.exec(rest);
-      if (!li) break;
-      rest = rest.slice(li[0].length);
-      if (!quotes) { col = (nested ? col : rel) + li[0].length; lists.push(col); nested = true; }
-    }
-    const inParagraph = paragraph;
-    paragraph = false;
-    const f = CODE_FENCE.exec(rest);
-    if (f) {
-      const run = f[1] || f[2];
-      inside = { ends: closesFence(run[0], run.length), html: false, blankEnds: false, col: quotes ? 0 : col, quotes };
-      continue;
-    }
-    const h = htmlBlock(rest, inParagraph);
-    if (h >= 0) {
-      const end = HTML_BLOCKS[h][1];
-      if (!end.test(rest)) inside = { ends: (t) => end.test(t), html: true, blankEnds: end === BLANK_END, col: quotes ? 0 : col, quotes };
-      continue;
-    }
-    const o = quotes ? null : OPEN.exec(rest);
-    if (o) open.push({ line, len: o[1].length, col, min: Math.min(o[1].length, open[open.length - 1].min) });
-    else paragraph = rest !== '' && !/^#{1,6}( |$)/.test(rest);
-  }
-  while (open.length) done(line, false);
-  return ends.get(startLine)!;
-}
-
-function divEnd(state: StateBlock, startLine: number, endLine: number, len: number): DivEnd {
-  let ends = scanned.get(state);
-  if (!ends) scanned.set(state, (ends = new Map()));
-  const hit = ends.get(startLine);
-  if (hit && hit.indent === state.blkIndent && hit.end <= endLine && endLine <= hit.limit) return hit;
-  return scanDivs(state, startLine, endLine, len, ends);
-}
-
 function divRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
   const m = OPEN.exec(lineText(state, startLine));
@@ -253,7 +217,7 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
   // markdown-it drops whatever is nested past maxNesting, so a deeper opener stays text.
   if (state.level >= (state.md.options as { maxNesting: number }).maxNesting * 0.8) return false;
   if (silent) return true;
-  const { end, closed } = divEnd(state, startLine, endLine, m[1].length);
+  const len = m[1].length;
   const open = state.push('div_open', 'div', 1);
   open.block = true;
   const text = lineText(state, startLine);
@@ -262,15 +226,44 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
     if (k === 'class') open.attrJoin(k, v);
     else if (k !== 'id' || open.attrGet('id') === null) open.attrSet(k, v);
   }
-  open.meta = { fence: m[1].length, closed } satisfies DivMeta; // runs.ts: which divs are still open
   const oldParent = state.parentType;
   const oldLine = state.lineMax;
-  (state as any).parentType = 'div';
-  state.lineMax = end;
-  state.line = startLine + 1;
-  state.md.block.tokenize(state, startLine + 1, end);
-  // Short of `end`, the container ran out first (a quote or list item): what follows is not ours to skip.
-  const next = state.line < end ? state.line : closed ? end + 1 : end;
+  const divs = divsOf(state);
+  const around = divs.open[divs.open.length - 1];
+  const lineStart = state.src.lastIndexOf('\n', state.bMarks[startLine] - 1) + 1;
+  const div: Open = {
+    len, min: Math.min(len, around ? around.min : len), col: state.blkIndent, level: state.level,
+    quotes: quoteMarks(state.src.slice(lineStart, state.bMarks[startLine] + state.tShift[startLine])),
+  };
+  const tokens = state.tokens.length;
+  const parse = (end: number) => {
+    (state as any).parentType = 'div';
+    state.lineMax = end;
+    state.line = startLine + 1;
+    div.next = undefined; // a second parse starts above what was last asked
+    state.md.block.tokenize(state, startLine + 1, end);
+  };
+  const known = divs.found.get(startLine);
+  let end = known && known.col === state.blkIndent ? Math.min(known.end, endLine) : undefined;
+  let closed = end !== undefined && known!.closed && known!.end === end;
+  divs.open.push(div);
+  if (end === undefined) {
+    const restoreLines = keepLineEnds(state);
+    parse(endLine);
+    end = div.end;
+    closed = !!div.own;
+    // A closing line inside a list item or the like left that block unended: parse again, up to the line.
+    if (div.inside) {
+      state.tokens.length = tokens;
+      restoreLines();
+      parse(end!);
+    }
+    divs.found.set(startLine, { end: end ?? endLine, closed, col: state.blkIndent });
+  } else parse(end);
+  divs.open.pop();
+  // With no closing line, the container ran out first (a quote or list item): what follows is not ours to skip.
+  const next = end === undefined ? Math.min(state.line, endLine) : state.line < end ? state.line : closed ? end + 1 : end;
+  open.meta = { fence: len, closed } satisfies DivMeta; // runs.ts: which divs are still open
   open.map = [startLine, next];
   state.lineMax = oldLine;
   (state as any).parentType = oldParent;
@@ -292,7 +285,8 @@ function hiddenOpenersRule(state: StateBlock, startLine: number, endLine: number
   let seen = htmlSeen.get(state);
   if (!seen) {
     const openers: number[] = [];
-    for (let i = 0; i < state.lineMax; i++) if (OPEN.test(lineText(state, i))) openers.push(i);
+    // not lineMax: inside a div that is its end
+    for (let i = 0; i < state.bMarks.length - 1; i++) if (OPEN.test(lineText(state, i))) openers.push(i);
     htmlSeen.set(state, (seen = { openers, none: [] }));
   }
   const lastOpener = seen.openers[seen.openers.length - 1];
@@ -301,7 +295,7 @@ function hiddenOpenersRule(state: StateBlock, startLine: number, endLine: number
   let next = startLine + 1;
   let opener = false;
   if (!end.test(lineText(state, startLine))) {
-    for (; next < endLine; next++) {
+    for (const stop = beforeCloser(state, startLine, endLine); next < stop; next++) {
       const text = lineText(state, next);
       if (state.sCount[next] < state.blkIndent && (end === BLANK_END || text !== '')) break;
       if (end.test(text)) {
@@ -523,11 +517,24 @@ function frontMatterRule(state: StateCore): void {
   (state.env as any).fwmd = readMeta(meta, lines);
 }
 
+// markdown-it's own rule, handed an end that its block cannot run past.
+function endBeforeCloser(md: MarkdownIt, name: string, first: string, alt: string[]): void {
+  const read = ruleOf<Parameters<typeof md.block.ruler.at>[1]>(md.block.ruler, name);
+  md.block.ruler.at(name, (state, startLine, endLine, silent) => {
+    // only a line that may open the block: the search is not worth it elsewhere
+    const opens = !silent && first.includes(state.src[state.bMarks[startLine] + state.tShift[startLine]]);
+    return read(state, startLine, opens ? beforeCloser(state, startLine, endLine) : endLine, silent);
+  }, { alt });
+}
+
 /** The FWMD syntax (attrs, spans, divs, front matter) without the rendering rule. check() uses this alone. */
 export function fwmdSyntax(md: MarkdownIt): void {
   md.use(bracketedSpans);
   attrSyntax(md);
   md.block.ruler.before('fence', 'fwmd_div', divRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
+  md.block.ruler.before('table', 'fwmd_div_close', closeRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
+  endBeforeCloser(md, 'fence', '`~', ['paragraph', 'reference', 'blockquote', 'list']);
+  endBeforeCloser(md, 'html_block', '<', ['paragraph', 'reference', 'blockquote']);
   md.block.ruler.before('paragraph', 'fwmd_hidden_openers', hiddenOpenersRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
   md.core.ruler.before('normalize', 'fwmd_front_matter', frontMatterRule);
 }

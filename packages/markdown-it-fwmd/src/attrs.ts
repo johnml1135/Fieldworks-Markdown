@@ -74,7 +74,7 @@ function attrLineRule(state: StateBlock, startLine: number, endLine: number, sil
 }
 
 type Ruler<T> = { __rules__: { name: string; fn: T }[] };
-const ruleOf = <T>(ruler: unknown, name: string): T => (ruler as Ruler<T>).__rules__.find((r) => r.name === name)!.fn;
+export const ruleOf = <T>(ruler: unknown, name: string): T => (ruler as Ruler<T>).__rules__.find((r) => r.name === name)!.fn;
 
 // `[d]{.x}` is a span, as Pandoc reads it, also when `d` is a link label: the link and picture rules leave such
 // brackets to the span rule, and the `!` before them stays text. `bracket` is where the rule's `[` stands.

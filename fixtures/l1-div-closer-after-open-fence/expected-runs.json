@@ -1,0 +1,5 @@
+[
+  {"text":"p\na","from":15,"to":18,"map":[[0,15,3,3]],"kind":"prose","group":15,"lang":"fr"},
+  {"text":"r","from":36,"to":37,"map":[[0,36,1,1]],"kind":"prose","group":36,"lang":"fr"},
+  {"text":"after","from":43,"to":48,"map":[[0,43,5,5]],"kind":"prose","group":43}
+]
