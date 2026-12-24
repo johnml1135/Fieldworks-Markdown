@@ -59,6 +59,7 @@
     "test": "node ../../scripts/test.mjs editor"
   },
   "dependencies": {
+    "dompurify": "^3.5.2",
     "entities": "^4.5.0",
     "markdown-it": "^14.1.0",
     "markdown-it-fwmd": "0.7.0",
@@ -87,9 +88,9 @@
   "devDependencies": {
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^22.0.0",
+    "@types/vscode": "^1.100.0",
     "jsdom": "^31.3.0",
-    "typescript": "^5.6.0",
-    "@types/vscode": "^1.100.0"
+    "typescript": "^5.6.0"
   },
   "repository": {
     "type": "git",

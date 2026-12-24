@@ -4,6 +4,10 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+**Changed**
+
+- Hover Markdown rendering now uses `markdown-it` (with `html: false`, `linkify: false`, `breaks: true`) and HTML sanitization uses `DOMPurify` behind the existing `renderHoverContent`, `sanitizeHtmlToFragment`, and `renderSanitizedHtml` APIs (part of #208). Adjacent `-` and `*` bullets now follow CommonMark and render as separate `<ul>` lists.
+
 **Fixed**
 
 - In a code block, a formatting key that does nothing there, such as Ctrl+Alt+V, Ctrl+B or Ctrl+K, no longer lights up a toolbar button or underlines the line, and is marked for the host so that it does not act on it. Ctrl+] and Ctrl+[ outside a list, and every key that is not the editor's, still reach the host. (#177)

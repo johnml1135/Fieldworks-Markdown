@@ -4,6 +4,10 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+**Changed**
+
+- Hover Markdown rendering and HTML sanitization now use `markdown-it` and `DOMPurify` (via `@fwmd/editor`, part of #208).
+
 **Fixed**
 
 - A `:::` closing line indented less than an open div inside a list item now stays text in the preview instead of closing the outer div, matching Pandoc. (part of #200)
