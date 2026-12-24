@@ -1405,6 +1405,10 @@ const KEYS_DOC = [
   '\\ge house dog',
   '```',
   '',
+  '| one | two |',
+  '| --- | --- |',
+  '| c | d |',
+  '',
 ].join('\n');
 
 test('a key the editor uses stops before the window, and every other key reaches it', { skip: skipReason }, async () => {
@@ -1466,6 +1470,60 @@ test('a key the editor uses stops before the window, and every other key reaches
     await focus(`document.querySelector('[data-fwmd-cell="ge"]')`);
     await stopped(letter('z'), 'gloss cell');
     for (const keys of [...hosts, ESCAPE(0)]) await passed(keys, 'gloss cell');
+
+    // Ctrl+Tab and Ctrl+Shift+Tab switch editors in VS Code, wherever the caret is.
+    const switches = [2, 10].map((modifiers) => ['Tab', 'Tab', 9, modifiers]);
+    const goes = async (where) => {
+      for (const keys of switches) await passed(keys, where);
+    };
+    const at = () =>
+      page.eval(`
+        const el = document.activeElement;
+        const node = getSelection().anchorNode;
+        const cell = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('td, th');
+        return el.getAttribute('data-fwmd-cell') ? [...document.querySelectorAll('[data-fwmd-cell]')].indexOf(el) : cell?.textContent;
+      `);
+    const caret = (expression) =>
+      page.eval(`
+        document.querySelector('.fwmd-pm').focus();
+        const el = ${expression};
+        getSelection().collapse(el.firstChild ?? el, el.textContent.length ? 1 : 0);
+        await new Promise((r) => setTimeout(r, 50));
+      `);
+    const moves = async (where) => {
+      const from = await at();
+      await chord('Tab', 'Tab', 9, 0);
+      const next = await at();
+      assert.notEqual(next, from, `${where}: Tab moves on`);
+      await chord('Tab', 'Tab', 9, 8);
+      assert.equal(await at(), from, `${where}: Shift+Tab moves back`);
+    };
+
+    await caret(`document.querySelector('.fwmd-pm > p')`);
+    await goes('text');
+    await caret(`[...document.querySelectorAll('.fwmd-pm td')][0]`);
+    await goes('table cell');
+    await moves('table cell');
+    await focus(`document.querySelector('.fwmd-caption')`);
+    await goes('caption');
+    await focus(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')][0]`);
+    await goes('gloss cell');
+    await moves('gloss cell');
+    await page.eval(`
+      if (!document.querySelector('.fwmd-toolbar-meta-drawer')?.querySelector('input, textarea')?.offsetParent) document.querySelector('.fwmd-tb-meta').click();
+      await new Promise((r) => setTimeout(r, 50));
+      document.querySelector('.fwmd-toolbar-meta-drawer').querySelector('input, textarea').focus();
+    `);
+    await goes('metadata box');
+    await caret(`document.querySelector('.fwmd-pm > p')`);
+    await chord('End', 'End', 35, 0);
+    await page.send('Input.insertText', { text: ' /' });
+    await new Promise((r) => setTimeout(r, 100));
+    const menu = `const m = document.querySelector('.fwmd-slash-menu'); return !!m && !m.hidden && getComputedStyle(m).display !== 'none';`;
+    assert.equal(await page.eval(menu), true, 'the slash menu is open');
+    const words = await page.eval(`return document.querySelector('.fwmd-pm').innerHTML;`);
+    await goes('slash menu');
+    assert.equal(await page.eval(`return document.querySelector('.fwmd-pm').innerHTML;`), words, 'slash menu: nothing is picked');
   } finally {
     await close();
   }
