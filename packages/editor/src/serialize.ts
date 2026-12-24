@@ -225,8 +225,8 @@ function saidInline(inline: Inline[]): Inline[] {
 }
 
 /**
- * A block's meaning: what the writer takes from it, without the fence it has. An address is taken in the form the
- * parser gives it, percent-encoded, as the document holds one set in the editor as it was typed.
+ * A block's meaning: what the writer takes from it, without the fence, list bullet, or `{...}` placement.
+ * Addresses are compared as written (the editor parser uses identity link normalization, #192).
  */
 function said(node: PmNode): string {
   return JSON.stringify(prepare(node).toJSON(), (key, value) => {

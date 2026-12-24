@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 
 import { EditorState } from 'prosemirror-state';
+import { DecorationSet } from 'prosemirror-view';
 
 import {
   diagnosticsPlugin,
@@ -242,6 +244,83 @@ test('diagnosticsPlugin handles >64 child blocks inside a single fenced_div recu
   assert.equal(placed.length, diags.length);
   const lastRange = parsed.sourceMap.mdRangeToPm(src.indexOf('alpha79'), src.indexOf('alpha79') + 'alpha79'.length);
   assert.equal(getDiagnosticsAtPos(loaded, lastRange.from, lastRange.from).length, 3);
+});
+
+test('lazy sourceMap after parseFwmd({ positions: false }) matches reference links without OOB offsets', () => {
+  const src = '[word][r1] here\n\n[r1]: https://example.com\n';
+  const a = parseFwmd(src, undefined, { positions: true });
+  const b = parseFwmd(src, undefined, { positions: false });
+  assert.ok(a.ok && b.ok);
+  const here = src.indexOf('here');
+  assert.equal(b.sourceMap.mdToPm(here), a.sourceMap.mdToPm(here));
+  assert.equal(b.sourceMap.mdToPm(here), 6);
+  assert.ok(b.sourceMap.mdToPm(here) <= b.doc.content.size);
+});
+
+test('createDecorationSetByBlock produces a DecorationSet structurally .eq() to DecorationSet.create and falls back safely', () => {
+  const blocks = [];
+  for (let i = 0; i < 70; i++) {
+    blocks.push(`Paragraph p${i} here.`);
+  }
+  const src = blocks.join('\n\n') + '\n';
+  const parsed = parseFwmd(src);
+  assert.ok(parsed.ok);
+  assert.ok(parsed.doc.childCount > 64);
+
+  const diags = [0, 5, 17, 33, 49, 69].flatMap((i) => {
+    const needle = `p${i}`;
+    const from = src.indexOf(needle);
+    return [
+      { from, to: from + needle.length, severity: 'warning', message: needle, source: 'fwmd', code: `w${i}` },
+      { from, to: from + needle.length, severity: 'info', message: `${needle}-2`, source: 'fwmd', code: `i${i}` },
+      { from, to: from + needle.length, severity: 'error', message: `${needle}-3`, source: 'fwmd', code: `e${i}` },
+    ];
+  });
+  assert.ok(diags.length > 16);
+
+  const base = EditorState.create({ doc: parsed.doc, plugins: [wsDecorationsPlugin({}), diagnosticsPlugin()] });
+  const loaded = base.apply(base.tr.setMeta(setDiagnosticsMeta, { diagnostics: diags, version: 1, sourceMap: parsed.sourceMap }));
+  const built = diagnosticsPluginKey.getState(loaded).decorations;
+  const expected = DecorationSet.create(parsed.doc, built.find());
+  assert.ok(built.eq(expected), 'DecorationSet from createDecorationSetByBlock must equal DecorationSet.create');
+
+  // Verify runtime fallback when Decoration.prototype.copy is missing/changed.
+  const out = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+      import assert from 'node:assert/strict';
+      import { Decoration, DecorationSet } from 'prosemirror-view';
+      import { EditorState } from 'prosemirror-state';
+      const orig = Object.getOwnPropertyDescriptor(Decoration.prototype, 'copy');
+      delete Decoration.prototype.copy;
+      const { parseFwmd, diagnosticsPlugin, diagnosticsPluginKey, setDiagnosticsMeta, wsDecorationsPlugin } = await import(${JSON.stringify(new URL('../dist/index.js', import.meta.url).href)});
+      const src = Array.from({ length: 70 }, (_, i) => 'Paragraph p' + i + ' here.').join('\\n\\n') + '\\n';
+      const parsed = parseFwmd(src);
+      const diags = [0, 5, 17, 33, 49, 69].flatMap((i) => {
+        const needle = 'p' + i;
+        const from = src.indexOf(needle);
+        return [
+          { from, to: from + needle.length, severity: 'warning', message: needle, source: 'fwmd', code: 'w' + i },
+          { from, to: from + needle.length, severity: 'info', message: needle, source: 'fwmd', code: 'i' + i },
+          { from, to: from + needle.length, severity: 'error', message: needle, source: 'fwmd', code: 'e' + i },
+        ];
+      });
+      const base = EditorState.create({ doc: parsed.doc, plugins: [wsDecorationsPlugin({}), diagnosticsPlugin()] });
+      const loaded = base.apply(base.tr.setMeta(setDiagnosticsMeta, { diagnostics: diags, version: 1, sourceMap: parsed.sourceMap }));
+      if (orig) Object.defineProperty(Decoration.prototype, 'copy', orig);
+      const built = diagnosticsPluginKey.getState(loaded).decorations;
+      const expected = DecorationSet.create(parsed.doc, built.find());
+      assert.equal(built.find().length, diags.length);
+      assert.ok(built.eq(expected));
+      console.log('FALLBACK_OK');
+      `,
+    ],
+    { encoding: 'utf8', cwd: join(import.meta.dirname, '..') },
+  );
+  assert.ok(out.includes('FALLBACK_OK'), out);
 });
 
 test('serializeFwmd works identically when misread/asShown use positions: false', () => {

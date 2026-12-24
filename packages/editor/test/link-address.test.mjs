@@ -2,10 +2,23 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 
+import { DOMParser as PmDOMParser } from 'prosemirror-model';
 import { TextSelection } from 'prosemirror-state';
 
-import { getActiveLinkAttrs, parseFwmd, serializeFwmd, setLink } from '../dist/index.js';
+import {
+  CUSTOM_BLOCK_HTML_POLICY,
+  fwmdSchema,
+  getActiveLinkAttrs,
+  parseFwmd,
+  serializeFwmd,
+  setLink,
+  toggleBold,
+} from '../dist/index.js';
+import { sanitizeUrl } from '../dist/html-sanitize.js';
+import { isSafePastedNoteDef } from '../dist/notes.js';
 import { getPlainParser } from '../dist/parse.js';
+import { captionText } from '../dist/serialize.js';
+import { JSDOM } from 'jsdom';
 import { open } from './_operate.mjs';
 
 const ADDRESSES = [
@@ -24,8 +37,8 @@ const ADDRESSES = [
   'a\\b',
 ];
 
-/** The addresses that `<address>` cannot say, or would show as other text. */
-const NOT_AUTOLINKS = ['https://example.org/a b', 'https://example.org/<x>', 'https://example.org/%C3%A9', 'https://xn--9ca.org/'];
+/** The addresses that `<address>` cannot say. */
+const NOT_AUTOLINKS = ['https://example.org/a b', 'https://example.org/<x>'];
 
 /** Sets `href` on the word `word`, or with `typed` at a caret, where the address is also the text. */
 function link(source, href, typed) {
@@ -72,8 +85,8 @@ describe('an address set in the link box', () => {
     }
   });
 
-  for (const href of ['javascript:alert(1)', 'data:text/html,x']) {
-    test(`${href}, which the parser refuses, is reported`, () => {
+  for (const href of ['javascript:alert(1)', 'data:text/html,x', 'vbscript:msgbox(1)', 'file:///etc/passwd', 'java\tscript:alert(1)', '&#x01;javascript:alert(1)']) {
+    test(`${JSON.stringify(href)}, which the parser refuses, is reported`, () => {
       const h = link('see [word](https://example.org/x) here\n', href);
       assert.equal(h.rewrites.length, 1);
       h.destroy();
@@ -153,4 +166,199 @@ describe('a text that reads back with another address', () => {
       assert.equal(reported('a/é', '', make), 1);
     });
   }
+});
+
+describe('#192: editing beside a link or image keeps its address as written', () => {
+  const rows = [
+    { name: 'IDN host', source: 'see [w](https://é.org/x) tail\n', expectedAddr: 'https://é.org/x', expectedWritten: '[w](https://é.org/x)' },
+    { name: 'bare percent', source: 'see [w](https://example.org/%) tail\n', expectedAddr: 'https://example.org/%', expectedWritten: '[w](https://example.org/%)' },
+    { name: 'brackets', source: 'see [w](https://example.org/[x]) tail\n', expectedAddr: 'https://example.org/[x]', expectedWritten: '[w](https://example.org/[x])' },
+    { name: 'percent-encoded UTF-8', source: 'see [w](https://example.org/%C3%A9) tail\n', expectedAddr: 'https://example.org/%C3%A9', expectedWritten: '[w](https://example.org/%C3%A9)' },
+    { name: 'space in angle brackets', source: 'see [w](<a b>) tail\n', expectedAddr: 'a b', expectedWritten: '[w](<a b>)' },
+    { name: 'unbalanced paren in angle brackets', source: 'see [w](<a(b>) tail\n', expectedAddr: 'a(b', expectedWritten: '[w](<a(b>)' },
+    { name: 'IDN autolink', source: 'see <https://é.org/x> tail\n', expectedAddr: 'https://é.org/x', expectedWritten: '<https://é.org/x>' },
+    { name: 'percent-encoded autolink', source: 'see <https://example.org/%C3%A9> tail\n', expectedAddr: 'https://example.org/%C3%A9', expectedWritten: '<https://example.org/%C3%A9>' },
+    { name: 'punycode autolink', source: 'see <https://xn--9ca.org/> tail\n', expectedAddr: 'https://xn--9ca.org/', expectedWritten: '<https://xn--9ca.org/>' },
+  ];
+
+  for (const row of rows) {
+    test(`${row.name}: typing, bolding beside, and link box keep address as written`, () => {
+      const h = open(row.source);
+      try {
+        // Place caret inside the link first and verify the link box shows the unencoded address.
+        let linkPos;
+        h.view.state.doc.descendants((node, pos) => {
+          if (linkPos === undefined && node.isText && node.marks.some((m) => m.type.name === 'link')) linkPos = pos;
+        });
+        assert.ok(linkPos !== undefined);
+        h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, linkPos, linkPos + 1)));
+        assert.equal(getActiveLinkAttrs(h.view.state)?.href, row.expectedAddr);
+
+        // Type beside the link.
+        let tailPos;
+        h.view.state.doc.descendants((node, pos) => {
+          if (tailPos === undefined && node.isText && node.text.includes('tail')) tailPos = pos + node.text.indexOf('tail');
+        });
+        h.view.dispatch(h.view.state.tr.insertText('new ', tailPos));
+        assert.deepEqual(h.rewrites, []);
+        assert.ok(h.text().includes(row.expectedWritten), `expected ${row.expectedWritten} in ${h.text()}`);
+
+        // Structural edit: bold the word beside the link.
+        let newTailPos;
+        h.view.state.doc.descendants((node, pos) => {
+          if (newTailPos === undefined && node.isText && node.text.includes('tail')) newTailPos = pos + node.text.indexOf('tail');
+        });
+        h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, newTailPos, newTailPos + 4)));
+        toggleBold()(h.view.state, h.view.dispatch, h.view);
+        assert.deepEqual(h.rewrites, []);
+        assert.ok(h.text().includes(row.expectedWritten), `after bold: expected ${row.expectedWritten} in ${h.text()}`);
+        assert.deepEqual(addressesIn(h.text()), [row.expectedAddr]);
+      } finally {
+        h.destroy();
+      }
+    });
+  }
+
+  test('images, tables, captions, and reference links keep addresses as written', () => {
+    const imgCases = [
+      ['![alt](https://é.org/100%.png) tail\n', '![alt](https://é.org/100%.png)'],
+      ['![alt](<a b/é.png>) tail\n', '![alt](<a b/é.png>)'],
+      ['![alt](https://example.org/%C3%A9.png) tail\n', '![alt](https://example.org/%C3%A9.png)'],
+    ];
+    for (const [source, expected] of imgCases) {
+      const h = open(source);
+      try {
+        let tailPos;
+        h.view.state.doc.descendants((node, pos) => {
+          if (tailPos === undefined && node.isText && node.text.includes('tail')) tailPos = pos + node.text.indexOf('tail');
+        });
+        h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, tailPos, tailPos + 4)));
+        toggleBold()(h.view.state, h.view.dispatch, h.view);
+        assert.deepEqual(h.rewrites, []);
+        assert.ok(h.text().includes(expected), `expected ${expected} in ${h.text()}`);
+      } finally {
+        h.destroy();
+      }
+    }
+
+    // Table cell
+    const tableSrc = '| Link |\n| --- |\n| [w](https://é.org/x) [s](<a b>) tail |\n';
+    const th = open(tableSrc);
+    try {
+      let tailPos;
+      th.view.state.doc.descendants((node, pos) => {
+        if (tailPos === undefined && node.isText && node.text.includes('tail')) tailPos = pos + node.text.indexOf('tail');
+      });
+      th.view.dispatch(th.view.state.tr.setSelection(TextSelection.create(th.view.state.doc, tailPos, tailPos + 4)));
+      toggleBold()(th.view.state, th.view.dispatch, th.view);
+      assert.deepEqual(th.rewrites, []);
+      assert.ok(th.text().includes('[w](https://é.org/x)'), th.text());
+      assert.ok(th.text().includes('[s](<a b>)'), th.text());
+    } finally {
+      th.destroy();
+    }
+
+    // Caption
+    const capParsed = parseFwmd('See [w](https://é.org/x) and [s](<a b>) and [p](https://example.org/%C3%A9).\n');
+    assert.ok(capParsed.ok);
+    const cap = captionText(capParsed.doc.firstChild);
+    assert.equal(cap, 'See [w](https://é.org/x) and [s](<a b>) and [p](https://example.org/%C3%A9).');
+
+    // Reference link
+    const rh = open('see [w][r] tail\n\n[r]: https://é.org/x\n');
+    try {
+      let linkPos;
+      rh.view.state.doc.descendants((node, pos) => {
+        if (linkPos === undefined && node.isText && node.marks.some((m) => m.type.name === 'link')) linkPos = pos;
+      });
+      rh.view.dispatch(rh.view.state.tr.setSelection(TextSelection.create(rh.view.state.doc, linkPos, linkPos + 1)));
+      assert.equal(getActiveLinkAttrs(rh.view.state)?.href, 'https://é.org/x');
+      let tailPos;
+      rh.view.state.doc.descendants((node, pos) => {
+        if (tailPos === undefined && node.isText && node.text.includes('tail')) tailPos = pos + node.text.indexOf('tail');
+      });
+      rh.view.dispatch(rh.view.state.tr.setSelection(TextSelection.create(rh.view.state.doc, tailPos, tailPos + 4)));
+      toggleBold()(rh.view.state, rh.view.dispatch, rh.view);
+      assert.deepEqual(rh.rewrites, []);
+      assert.ok(rh.text().includes('https://é.org/x'), rh.text());
+    } finally {
+      rh.destroy();
+    }
+  });
+});
+
+describe('security with unencoded href/src', () => {
+  const dangerous = [
+    'javascript:alert(1)',
+    'JAVASCRIPT:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+    'file:///etc/passwd',
+    'java\tscript:alert(1)',
+    'java&#x09;script:alert(1)',
+    'java&Tab;script:alert(1)',
+    'java&NewLine;script:alert(1)',
+    '&#x01;javascript:alert(1)',
+    '&#x6a;avascript:alert(1)',
+    'da&#x09;ta:text/html,x',
+  ];
+
+  for (const url of dangerous) {
+    test(`parseFwmd rejects dangerous link/image URL: ${JSON.stringify(url)}`, () => {
+      const linkDoc = parseFwmd(`[x](<${url}>)\n`);
+      assert.ok(linkDoc.ok);
+      assert.deepEqual(addressesIn(`[x](<${url}>)\n`), []);
+      const imgDoc = parseFwmd(`![x](<${url}>)\n`);
+      assert.ok(imgDoc.ok);
+      let imgCount = 0;
+      imgDoc.doc.descendants((node) => {
+        if (node.type.name === 'image') imgCount++;
+      });
+      assert.equal(imgCount, 0);
+    });
+  }
+
+  test('parseFwmd keeps benign non-ASCII, space, silfw:, and data:image URLs', () => {
+    for (const url of ['https://é.org/x', 'a b', 'silfw://localhost/item', 'data:image/png;base64,abc']) {
+      assert.deepEqual(addressesIn(`[x](<${url}>)\n`), [url]);
+    }
+  });
+
+  test('cross-window paste, sanitizeUrl, and isSafePastedNoteDef still block dangerous URLs', () => {
+    const dom = new JSDOM('');
+    const pmParser = PmDOMParser.fromSchema(fwmdSchema);
+    const pastedUrl = (url, kind) =>
+      /^silfw:[^\u0000-\u001f\u007f]*$/i.test(url.trim()) ? url.trim() : sanitizeUrl(url, kind, CUSTOM_BLOCK_HTML_POLICY);
+
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'vbscript:x', 'java\tscript:alert(1)', 'file:///etc/passwd']) {
+      assert.equal(sanitizeUrl(bad, 'href', CUSTOM_BLOCK_HTML_POLICY), null, `sanitizeUrl(${JSON.stringify(bad)})`);
+      assert.equal(isSafePastedNoteDef(`[^n]: [x](<${bad}>)`, pastedUrl), false, `noteDef(${JSON.stringify(bad)})`);
+      const doc = new dom.window.DOMParser().parseFromString(`<p><a href="${bad}">x</a><img src="${bad}" alt="i"></p>`, 'text/html');
+      const parsed = pmParser.parse(doc.body);
+      let links = 0;
+      let imgs = 0;
+      parsed.descendants((n) => {
+        if (n.marks.some((m) => m.type.name === 'link')) links++;
+        if (n.type.name === 'image') imgs++;
+      });
+      assert.equal(links, 0, `pasted <a href=${JSON.stringify(bad)}>`);
+      assert.equal(imgs, 0, `pasted <img src=${JSON.stringify(bad)}>`);
+    }
+
+    // Benign unencoded URLs pass
+    for (const good of ['https://é.org/x', 'https://example.org/%', 'a b']) {
+      assert.equal(sanitizeUrl(good, 'href', CUSTOM_BLOCK_HTML_POLICY), good);
+      assert.equal(isSafePastedNoteDef(`[^n]: [x](<${good}>)`, pastedUrl), true, `good noteDef ${good}`);
+    }
+    assert.equal(isSafePastedNoteDef('[^n]: [x](https://é.org/x)', pastedUrl), true);
+    const goodDom = new dom.window.DOMParser().parseFromString(
+      '<p><a href="https://é.org/x">a</a><a href="silfw://localhost/item">b</a></p>',
+      'text/html',
+    );
+    const goodHrefs = [];
+    pmParser.parse(goodDom.body).descendants((n) => {
+      for (const m of n.marks) if (m.type.name === 'link') goodHrefs.push(m.attrs.href);
+    });
+    assert.deepEqual(goodHrefs, ['https://é.org/x', 'silfw://localhost/item']);
+  });
 });
