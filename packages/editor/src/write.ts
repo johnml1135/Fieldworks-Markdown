@@ -106,11 +106,12 @@ function attributed(node: PmNode): PmNode {
   const name = node.type.name;
   const attrs = pickElementAttrs(node.attrs);
   if (!hasElementAttrs(attrs)) return node;
-  if (name === 'paragraph') return isBlank(node) ? node : spanned(node, attrs);
+  if (name === 'paragraph') return isBlank(node) || node.attrs.lineAbove ? node : spanned(node, attrs);
   if (name === 'table_cell' || name === 'table_header') {
     const cells = node.content.content.map((c) => (c.isTextblock && !isBlank(c) ? spanned(c, mergeElementAttrs(attrs, pickElementAttrs(c.attrs))) : c));
     return node.type.create({ ...node.attrs, ...NO_ATTRS }, cells);
   }
+  if (name === 'list_item' && node.attrs.lineAbove) return node;
   const first = node.firstChild;
   if (name !== 'list_item' || !first || isBlank(first) || (first.type.name !== 'paragraph' && first.type.name !== 'heading')) return node;
   const merged = mergeElementAttrs(attrs, pickElementAttrs(first.attrs));
@@ -380,13 +381,18 @@ function lines(state: MarkdownSerializerState, node: PmNode, text: string): void
 const raw: Write = (state, node) => lines(state, node, String(node.attrs.raw));
 const rawInline: Write = (state, node) => state.text(String(node.attrs.raw), false);
 
-/** A list's, table's or rule's attributes go on their own line above it. */
+/** Writes a block's attributes on a line above it (always for blocks without inline attrs, else when `lineAbove` is set). */
 const lineAbove =
-  (write: Write): Write =>
+  (write: Write, always = true): Write =>
   (state, node, parent, index) => {
-    const block = attrsOf(node.attrs);
+    const block = (always || node.attrs.lineAbove) ? attrsOf(node.attrs) : '';
     if (block) {
-      state.write(`${block}\n`);
+      if (node.type.name === 'paragraph' && parent.type.name === 'list_item' && !state.inTightList) {
+        state.write(block);
+        state.closeBlock(node);
+      } else {
+        state.write(`${block}\n`);
+      }
     }
     write(state, node, parent, index);
   };
@@ -446,7 +452,7 @@ const table: Write = (state, node) => {
     // A cell holds one line of text: a heading or quote put in one keeps its text only.
     cell.descendants((block) => {
       if (!block.isTextblock) return true;
-      const paragraph = block.type.schema.nodes.paragraph.create(null, block.content);
+      const paragraph = block.type.schema.nodes.paragraph.create({ ...block.attrs, lineAbove: false }, block.content);
       parts.push(render(paragraph, { references, spell, cell: true }).replace(/\\?\n/g, ' ').replace(/\|/g, '\\|'));
       return false;
     });
@@ -478,13 +484,24 @@ function joins(before: PmNode, block: PmNode): boolean {
   return /^(heading|code_block|gloss_block|blockquote)$/.test(block.type.name);
 }
 
-const listItem: Write = (state, node) => {
+const listItem: Write = (state, node, parent, index) => {
   const tight = state.inTightList;
+  const own = index === 0 && node.attrs.lineAbove ? attrsOf(node.attrs) : '';
+  if (own) {
+    state.write(`${own}\n`);
+  }
   node.forEach((child, _offset, i) => {
     state.inTightList = tight && i > 0 && joins(node.child(i - 1), child);
     if (state.inTightList) state.flushClose(1);
     state.render(child, node, i);
   });
+  const next = parent.maybeChild(index + 1);
+  const nextAttrs = next?.type.name === 'list_item' && next.attrs.lineAbove ? attrsOf(next.attrs) : '';
+  if (nextAttrs) {
+    state.flushClose(tight ? 1 : 2);
+    state.write(nextAttrs);
+    state.closeBlock(node);
+  }
   state.inTightList = tight;
 };
 
@@ -533,6 +550,8 @@ const nodes: Record<string, Write> = {
   attr_space: rawInline,
   note_def: (state, node) => lines(state, node, node.textContent),
   text: writeText,
+  paragraph: lineAbove(defaults.nodes.paragraph as Write, false),
+  blockquote: lineAbove(defaults.nodes.blockquote as Write),
   list_item: listItem,
   bullet_list: lineAbove(bulletList),
   ordered_list: lineAbove(orderedList),
@@ -540,16 +559,20 @@ const nodes: Record<string, Write> = {
   table: lineAbove(table),
   fenced_div: fencedDiv,
   heading(state, node) {
+    const attrs = attrsOf(node.attrs);
+    if (attrs && node.attrs.lineAbove) state.write(`${attrs}\n`);
     state.write(`${'#'.repeat(node.attrs.level)} `);
     state.renderInline(node, false);
-    const attrs = attrsOf(node.attrs);
     // The space keeps the block's attributes off what ends the text.
-    if (attrs) state.write(node.childCount ? ` ${attrs}` : attrs);
+    if (attrs && !node.attrs.lineAbove) state.write(node.childCount ? ` ${attrs}` : attrs);
     state.closeBlock(node);
   },
   code_block(state, node) {
     const fence = fenceFor(String(node.attrs.fence || '```'), node.textContent);
-    const open = [node.attrs.info, fenceAttrs(pickElementAttrs(node.attrs))].filter(Boolean).join(' ');
+    const attrs = pickElementAttrs(node.attrs);
+    const line = node.attrs.lineAbove ? formatAttrBlock(attrs) : '';
+    const open = [node.attrs.info, line ? '' : fenceAttrs(attrs)].filter(Boolean).join(' ');
+    if (line) state.write(`${line}\n`);
     lines(state, node, `${fence}${open}\n${node.textContent ? `${node.textContent}\n` : ''}${fence}`);
   },
   gloss_block(state, node) {
@@ -559,8 +582,19 @@ const nodes: Record<string, Write> = {
     const info = String(node.attrs.info).trimEnd();
     const word = info.trim().split(/\s+/)[0] === 'gloss';
     const attrs = pickElementAttrs(node.attrs);
+    let line = '';
+    if (node.attrs.lineAbove) {
+      const above = { ...attrs, classes: attrs.classes.filter((c) => c !== 'gloss') };
+      line = formatAttrBlock(above);
+      attrs.id = null;
+      attrs.lang = null;
+      attrs.dir = null;
+      attrs.extraAttrs = [];
+      attrs.classes = attrs.classes.includes('gloss') ? ['gloss'] : [];
+    }
     if (word) attrs.classes = attrs.classes.filter((c) => c !== 'gloss');
     const open = word ? [info, fenceAttrs(attrs)].filter(Boolean).join(' ') : fenceAttrs(attrs) || info;
+    if (line) state.write(`${line}\n`);
     lines(state, node, `${fence}${open}\n${text ? `${text}\n` : ''}${fence}`);
   },
   image(state, node) {

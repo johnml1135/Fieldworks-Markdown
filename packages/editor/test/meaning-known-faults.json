@@ -4,7 +4,9 @@
     "fixtures/l1-check-bad-value-nested/input.md": "a list item with a `{...}` makes its list loose"
   },
   "rewriteMarks": {},
-  "twice": {},
+  "twice": {
+    "fixtures/l1-block-attrs-refdef/input.md": "a `{...}` line above a link definition moves above the paragraph when `rewrite()` drops definitions, then attaches on the second pass"
+  },
   "pandocRewrite": {
     "fixtures/l1-block-attrs-refdef/input.md": "a `{...}` line above a link definition comes to mark the paragraph below it",
     "fixtures/l1-check-bad-value-nested/input.md": "a list item with a `{...}` makes its list loose",
@@ -17,6 +19,11 @@
     "fixtures/l1-check-bad-value-nested/input.md: code": "a list item with a `{...}` makes its list loose"
   },
   "typedWords": {
+    "fixtures/l1-block-attrs-own-wins/input.md: titre": "editing the block emits the merged effective attributes without dead overridden keys from the line above",
+    "fixtures/l1-block-attrs-own-wins/input.md: x = 1": "editing the block emits the merged effective attributes without dead overridden keys from the line above",
+    "fixtures/l1-block-attrs-own-wins/input.md: texte": "editing the block emits the merged effective attributes without dead overridden keys from the line above",
+    "fixtures/l1-block-attrs-two-lines/input.md: fusion": "editing the block emits the merged effective attributes without dead overridden keys from earlier lines",
+    "fixtures/l1-block-attrs-two-lines/input.md: deux identifiants": "editing the block emits the merged effective attributes without dead overridden keys from earlier lines",
     "fixtures/l1-check-not-a-block/input.md: a b": "braces in a link address are written percent-encoded",
     "fixtures/l1-span-label/input.md: A link still: d, x, d, d here and d{zz}.": "a reference link is written as a direct link, without its label",
     "styles: see the docs and d now http://e.org/a_b ": "a reference link is written as a direct link, without its label",

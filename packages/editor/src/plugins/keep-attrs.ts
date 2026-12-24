@@ -3,11 +3,10 @@
  * four cases: text that moved keeps its language; a list item or cell that is taken apart leaves
  * its attributes on the block that held its text; an id that was copied stays on one part; and
  * removing bold (or italic, strikethrough, code, a link) leaves its attributes on a span.
- * A list, table or rule that arrives with attributes, as from the clipboard, gets them on a `{...}` line
- * above it, which is where the file says them. Such a line follows its block (`follow-lines.ts`).
  */
-import { Fragment, Slice, type Mark, type Node as PmNode } from 'prosemirror-model';
-import { type EditorState, Plugin, Selection, type Transaction } from 'prosemirror-state';
+import { Fragment, Slice, type Mark, type Node as PmNode, type ResolvedPos } from 'prosemirror-model';
+import { type EditorState, NodeSelection, Plugin, Selection, type Transaction } from 'prosemirror-state';
+import { CellSelection } from 'prosemirror-tables';
 import { AddMarkStep, Mapping, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from 'prosemirror-transform';
 import {
   type ElementAttrs,
@@ -16,15 +15,12 @@ import {
   languageOf,
   mergeElementAttrs,
   pickElementAttrs,
-  formatAttrBlock,
 } from '../attrs.js';
 import { SourceStep } from '../history-source.js';
-import { lineAttrs } from '../line-attrs.js';
 import { keyOf, labelEnd } from '../notes.js';
-import { getParser } from '../parse.js';
+import { getParser, parseAttrLine } from '../parse.js';
 import { fwmdSchema } from '../schema.js';
 import { type Range, isFullReload, mapSteps, mergeRanges, skipInvariantTransactions, stepReach } from './changed-ranges.js';
-import { copyWithLines, followLines, linesOutOfCells, languageAt, languageAround, placePastedLine } from './follow-lines.js';
 import { transformPastedHTML } from '../paste-html.js';
 
 /** Set on a transaction that changes attributes on purpose, such as choosing a writing system. */
@@ -34,7 +30,15 @@ const NONE: ElementAttrs = elementAttrs([]);
 const DELIMITED = new Set(['em', 'strong', 'strike']);
 const CARRIED_MARKS = new Set([...DELIMITED, 'code', 'link']);
 const HOLDERS = /^(list_item|table_cell|table_header)$/;
-const LINED = /^(bullet_list|ordered_list|table|horizontal_rule)$/;
+
+function languageAt(doc: PmNode, pos: number): ReturnType<typeof languageOf> {
+  const $inside = doc.resolve(pos + 1);
+  for (let d = $inside.depth; d > 0; d--) {
+    const found = languageOf($inside.node(d).attrs);
+    if (found) return found;
+  }
+  return null;
+}
 
 const same = (a: ElementAttrs, b: ElementAttrs): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -91,6 +95,7 @@ function setAttrs(tr: Transaction, pos: number, attrs: ElementAttrs): void {
   for (const [k, v] of Object.entries(attrs)) {
     if (k in node.type.spec.attrs!) next[k] = v;
   }
+  if (!hasElementAttrs(attrs) && 'lineAbove' in node.type.spec.attrs!) next.lineAbove = false;
   tr.setNodeMarkup(pos, undefined, next);
 }
 
@@ -364,17 +369,6 @@ function keepMarkAttrs(trs: readonly Transaction[], tr: Transaction): void {
   }
 }
 
-/** Moves the attributes of each list, table and rule among `nodes` to a `{...}` line above it. */
-function linesAbove(tr: Transaction, nodes: Map<number, PmNode>): void {
-  const found = [...nodes].filter(([, node]) => LINED.test(node.type.name) && hasElementAttrs(pickElementAttrs(node.attrs)));
-  // From the end, so the positions before stay good.
-  for (const [pos, node] of found.sort((a, b) => b[0] - a[0])) {
-    const raw = formatAttrBlock(pickElementAttrs(node.attrs));
-    setAttrs(tr, pos, NONE);
-    tr.insert(pos, fwmdSchema.nodes.attr_line.create({ raw }));
-  }
-}
-
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The `{...}` text without the id and without braces that said nothing else; `''` when no braces are left. */
@@ -392,7 +386,7 @@ function withoutTakenIds(slice: Slice, state: EditorState, replaced: { from: num
   // a `{...}` kept as written, on its own line or after a space, holds its id in its text
   const rawId = (node: PmNode): string | null =>
     node.type.name === 'attr_space' || node.type.name === 'attr_line'
-      ? (lineAttrs(String(node.attrs.raw).trim())?.id ?? null)
+      ? (parseAttrLine(String(node.attrs.raw).trim())?.id ?? null)
       : null;
   const idsOf = (node: PmNode): string[] =>
     [...[node, ...node.marks].flatMap((x) => (x.attrs.id ? [String(x.attrs.id)] : [])), ...[rawId(node) ?? []].flat()];
@@ -581,7 +575,14 @@ export function keepPastedAttrs(pasted: Slice, state: EditorState, drag?: 'move'
   const push = (node: PmNode, depth: number, side: 'first' | 'last', above: ElementAttrs): PmNode => {
     const attrs = mergeElementAttrs(above, pickElementAttrs(node.attrs));
     const bare = node.type.spec.attrs && hasElementAttrs(pickElementAttrs(node.attrs));
-    const attrsOf = bare ? { ...node.attrs, ...NONE, ...(node.attrs.via !== undefined ? { via: null } : {}) } : node.attrs;
+    const attrsOf = bare
+      ? {
+          ...node.attrs,
+          ...NONE,
+          ...(node.attrs.via !== undefined ? { via: null } : {}),
+          ...(node.attrs.lineAbove ? { lineAbove: false } : {}),
+        }
+      : node.attrs;
     if (node.isTextblock) {
       const rest = { ...without(attrs, here), id: null };
       let content = node.content;
@@ -613,19 +614,121 @@ export function keepPastedAttrs(pasted: Slice, state: EditorState, drag?: 'move'
   return new Slice(content, slice.openStart, slice.openEnd);
 }
 
+type Language = ReturnType<typeof languageOf>;
+
+const sameLanguage = (a: Language, b: Language): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+function languageAround($pos: ResolvedPos): Language {
+  for (let d = $pos.depth; d > 0; d--) {
+    const found = languageOf($pos.node(d).attrs);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The inline content of `node` in `lang`, except where a span or inner block sets its own. */
+function inLanguage(node: PmNode, lang: NonNullable<Language>): PmNode {
+  if (languageOf(node.attrs)) return node;
+  if (node.isTextblock) {
+    if (!node.type.allowsMarkType(fwmdSchema.marks.ws)) return node;
+    const mark = fwmdSchema.marks.ws.create({ lang: lang.lang, via: lang.via, dir: lang.dir });
+    const content: PmNode[] = [];
+    node.forEach((child) =>
+      content.push(child.marks.some((m) => m.type === mark.type) ? child : child.mark(mark.addToSet(child.marks))),
+    );
+    return node.copy(Fragment.from(content));
+  }
+  const content: PmNode[] = [];
+  node.forEach((child) => content.push(inLanguage(child, lang)));
+  return node.copy(Fragment.from(content));
+}
+
+interface Drop {
+  language: Language;
+  joins: boolean;
+}
+
+/**
+ * Copies/drags preserve inherited ancestor language (div/list/quote) and turn a cut-open
+ * block's own language into a span when dragged or pasted into text.
+ */
+function copyWithLanguage(slice: Slice, state: EditorState, drop?: Drop): Slice {
+  const { doc, selection } = state;
+  if (!slice.content.eq(selection.content().content)) return slice;
+  const { from, to, $from, $to } = selection;
+  const said = (node: PmNode, lang: NonNullable<Language>): PmNode =>
+    drop && sameLanguage(drop.language, lang) ? node : inLanguage(node, lang);
+
+  if (selection instanceof NodeSelection) {
+    const around = selection.node.isBlock ? languageAround($from) : null;
+    if (!around || (drop && sameLanguage(drop.language, around))) return slice;
+    return new Slice(Fragment.from(inLanguage(selection.node, around)), 0, 0);
+  }
+  if (selection instanceof CellSelection && selection.isColSelection() && selection.isRowSelection()) {
+    const table = selection.$anchorCell.node(-1);
+    const attrs = { ...pickElementAttrs(table.attrs), id: null };
+    const first = slice.content.firstChild;
+    if (hasElementAttrs(attrs) && first?.type.name === 'table' && slice.content.childCount === 1) {
+      return new Slice(
+        Fragment.from(first.type.create({ ...first.attrs, ...attrs, lineAbove: true }, first.content, first.marks)),
+        slice.openStart,
+        slice.openEnd,
+      );
+    }
+    return slice;
+  }
+
+  const { openStart, openEnd } = slice;
+  let startCut = 0;
+  let endCut = 0;
+  const walk = (fragment: Fragment, depth: number, first: boolean, last: boolean): PmNode[] => {
+    const out: PmNode[] = [];
+    fragment.forEach((child, _offset, i) => {
+      const atStart = first && i === 0 && depth < openStart;
+      const atEnd = last && i === fragment.childCount - 1 && depth < openEnd;
+      if (!atStart && !atEnd) return void out.push(child);
+      const $pos = atStart ? $from : $to;
+      const pos = $pos.before(depth + 1);
+      const original = $pos.node(depth + 1);
+      const partial =
+        doc.textBetween(pos, Math.max(pos, from), '', '\ufffc') !== '' ||
+        doc.textBetween(Math.min(to, pos + original.nodeSize), pos + original.nodeSize, '', '\ufffc') !== '';
+      const opened = drop ? drop.joins : !child.isTextblock;
+      const lang = partial || opened ? languageOf(original.attrs) : null;
+      if (child.isTextblock) {
+        if (!drop || !lang) return void out.push(child);
+        const bare = {
+          ...child.attrs,
+          lang: null,
+          dir: null,
+          classes: (child.attrs.classes as string[]).filter((c) => c !== 'v' && c !== 'a'),
+          ...(child.attrs.lineAbove ? { lineAbove: false } : {}),
+        };
+        return void out.push(said(child.type.create(bare, child.content, child.marks), lang));
+      }
+      const inner = walk(child.content, depth + 1, atStart, atEnd);
+      if (lang && child.type.name === 'fenced_div') {
+        out.push(...inner.map((node) => said(node, lang)));
+        if (atStart) startCut++;
+        if (atEnd) endCut++;
+      } else {
+        const wrapped = lang && drop ? inner.map((node) => said(node, lang)) : inner;
+        out.push(child.copy(Fragment.from(wrapped)));
+      }
+    });
+    return out;
+  };
+  return new Slice(Fragment.from(walk(slice.content, 0, true, true)), openStart - startCut, openEnd - endCut);
+}
+
 export function keepAttrsPlugin(): Plugin {
   // Ctrl (Alt on a Mac) may go down after the drag starts, so the drop event has the last word.
   let copyDrop: boolean | null = null;
-  // Only the drop event says where, and the pasted slice is read before ProseMirror puts it there.
   let dropAt: number | null = null;
   return new Plugin({
     appendTransaction(trs, before, after) {
-      if (skipInvariantTransactions(trs, { ignoreSourceOnly: true })) return null;
+      if (skipInvariantTransactions(trs, { ignoreSourceOnly: true }) || isFullReload(trs)) return null;
       const tr = after.tr;
-      if (isFullReload(trs)) {
-        linesAbove(tr, touched(tr.doc, [[0, tr.doc.content.size]]));
-        return tr.docChanged ? tr : null;
-      }
       const { moved, split } = changedRanges(trs);
       if (moved.now.length > 0) {
         keepMovedText(trs, before, tr, moved.old);
@@ -634,15 +737,6 @@ export function keepAttrsPlugin(): Plugin {
       keepMarkAttrs(trs, tr);
       keepReplacedAttrs(trs, tr);
       if (split.now.length > 0) dropCopiedIds(before.doc, tr, split);
-      const start = tr.mapping.maps.length;
-      if (!trs.some((t) => t.getMeta(attrsChangedOnPurpose))) {
-        followLines(trs, before.doc, tr, (t, from, to, attrs) => addSpan(t, from, to, withLanguage(NONE, languageOf({ ...attrs })!)));
-      }
-      if (moved.now.length > 0) {
-        const now = moved.now.map(([a, b]): Range => [tr.mapping.slice(start).map(a, -1), tr.mapping.slice(start).map(b, 1)]);
-        linesAbove(tr, touched(tr.doc, now));
-        linesOutOfCells(tr, now, addSpan);
-      }
       return tr.docChanged ? tr : null;
     },
     props: {
@@ -657,7 +751,7 @@ export function keepAttrsPlugin(): Plugin {
           return false;
         },
       },
-      transformCopied: (slice, view) => copyWithLines(slice, view.state),
+      transformCopied: (slice, view) => copyWithLanguage(slice, view.state),
       transformPastedHTML,
       transformPasted: (slice, view) => {
         const copy = copyDrop ?? !view.dragging?.move;
@@ -667,21 +761,15 @@ export function keepAttrsPlugin(): Plugin {
         const { doc, selection } = view.state;
         if (view.dragging) {
           let dragged = slice;
-          let joined: EditorState | null = null;
-          // the selection is what is dragged, unless a whole node is dragged without being selected
-          if (at !== null && copyWithLines(selection.content(), view.state).content.eq(slice.content)) {
+          if (at !== null && copyWithLanguage(selection.content(), view.state).content.eq(slice.content)) {
             const $at = doc.resolve(at);
-            // a cell holds one paragraph, so even an empty one is joined
             const joins = $at.parent.isTextblock && ($at.parent.content.size > 0 || HOLDERS.test($at.node(-1).type.name));
-            dragged = copyWithLines(selection.content(), view.state, { language: languageAround($at), joins });
-            if (joins) joined = { doc, selection: Selection.near($at) } as EditorState;
+            dragged = copyWithLanguage(selection.content(), view.state, { language: languageAround($at), joins });
           }
-          const kept = keepPastedAttrs(dragged, view.state, copy ? 'copy' : 'move');
-          return joined ? placePastedLine(kept, joined) : kept;
+          return keepPastedAttrs(dragged, view.state, copy ? 'copy' : 'move');
         }
-        // dropped from another window: it lands there, not at the caret
         const there = at === null ? view.state : ({ doc, selection: Selection.near(doc.resolve(at)) } as EditorState);
-        return placePastedLine(keepPastedAttrs(slice, there), there);
+        return keepPastedAttrs(slice, there);
       },
     },
   });

@@ -150,6 +150,29 @@ export function elementAttrSpec(): Record<string, { default: unknown }> {
   };
 }
 
+/** Block node spec attributes: `ElementAttrs` plus `lineAbove` when read from a `{...}` line above the block. */
+export function blockAttrSpec(): Record<string, { default: unknown }> {
+  return {
+    ...elementAttrSpec(),
+    lineAbove: { default: false },
+  };
+}
+
+/** What a `{...}` line says: all classes, the first id, and the later value of any other key. */
+export function attrsFromLinePairs(pairs: readonly AttrPair[]): ElementAttrs {
+  const out = new Map<string, string>();
+  for (const [k, v] of pairs) {
+    if (k === 'class') out.set(k, out.has(k) ? `${out.get(k)} ${v}` : v);
+    else if (k !== 'id' || !out.has(k)) out.set(k, v);
+  }
+  return elementAttrs([...out]);
+}
+
+/** Merges a `{...}` line's attributes onto a block's own attributes (matching `markdown-it-fwmd` `addAttrs`). */
+export function mergeLineAttrs(line: ElementAttrs, own: ElementAttrs): ElementAttrs {
+  return { ...mergeElementAttrs(line, own), id: line.id ?? own.id };
+}
+
 export function elementAttrs(pairs: AttrPair[] | null | undefined): ElementAttrs {
   const { id, classes, lang, dir, extraAttrs } = extractFwmdAttrs(pairs, { withVia: false });
   return { id, classes, lang, dir, extraAttrs };
@@ -223,6 +246,7 @@ export function elementDomAttrs(attrs: Record<string, unknown>, baseClass?: stri
     out[DOM_ATTR] = JSON.stringify(a);
     out[OWN_ATTR] = OWN;
   }
+  if (attrs.lineAbove) out['data-fwmd-line-above'] = 'true';
   return out;
 }
 
@@ -230,8 +254,9 @@ export function elementDomAttrs(attrs: Record<string, unknown>, baseClass?: stri
  * Reads what `elementDomAttrs` wrote; null when the element carries none or it is not well formed.
  * Clipboard HTML without this window's `data-fwmd-own` mark drops unsafe `extraAttrs` keys.
  */
-export function readElementDomAttrs(dom: unknown): ElementAttrs | null {
-  const json = (dom as { getAttribute?: (n: string) => string | null }).getAttribute?.(DOM_ATTR);
+export function readElementDomAttrs(dom: unknown): (ElementAttrs & { lineAbove?: boolean }) | null {
+  const el = dom as { getAttribute?: (n: string) => string | null };
+  const json = el.getAttribute?.(DOM_ATTR);
   if (!json) return null;
   let v: Partial<ElementAttrs>;
   try {
@@ -243,6 +268,7 @@ export function readElementDomAttrs(dom: unknown): ElementAttrs | null {
   const trusted = isOwn(dom);
   const name = (x: unknown): x is string => typeof x === 'string' && SAFE_NAME.test(x);
   const text = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null);
+  const lineAbove = el.getAttribute?.('data-fwmd-line-above') === 'true';
   return {
     id: name(v.id) ? v.id : null,
     classes: Array.isArray(v.classes) ? v.classes.filter(name) : [],
@@ -257,5 +283,6 @@ export function readElementDomAttrs(dom: unknown): ElementAttrs | null {
             (trusted || isSafePastedExtraAttr(p[0])),
         )
       : [],
+    ...(lineAbove ? { lineAbove: true } : {}),
   };
 }

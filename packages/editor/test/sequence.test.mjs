@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closeHistory, redo, undo } from 'prosemirror-history';
 import { TextSelection } from 'prosemirror-state';
-import { lineAttrs, markedBlocks } from '../dist/line-attrs.js';
 import { parseFwmd, serializeFwmd } from '../dist/index.js';
+import { formatAttrBlock } from '../dist/attrs.js';
 import { open, operate } from './_operate.mjs';
 import { generate, repoMarkdown, rng } from './_random.mjs';
 
@@ -64,7 +64,7 @@ function meaning(doc) {
       while (children[children.length - 1]?.type === 'hard_break') children.pop();
     }
     // An edit can bring a definition below a line, which then marks nothing where the editor still shows it (#97).
-    const { fence, ...others } = node.attrs;
+    const { fence, lineAbove, ...others } = node.attrs;
     const attrs = node.type.name === 'attr_line' ? { raw: node.attrs.raw } : others;
     return { type: node.type.name, attrs, marks, children: spaced(children.filter((c) => c.text !== '')) };
   };
@@ -103,20 +103,23 @@ const linesOf = (doc) => {
   const out = [];
   doc.descendants((node) => {
     if (node.type.name === 'attr_line') out.push(node.attrs.raw);
+    else if (node.attrs.lineAbove) {
+      const raw = formatAttrBlock(node.attrs);
+      if (raw) out.push(raw);
+    }
   });
   return out;
 };
 
-/** The languages each word is shown in: its own span's, else its block's, else that of the line above. */
+/** The languages each word is shown in: its own span's, else its block's. */
 function languages(doc) {
-  const lined = new Map(markedBlocks(doc).map((m) => [m.pos, m.attrs]));
   const out = new Map();
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     const $pos = doc.resolve(pos + 1);
     let around = null;
     for (let d = $pos.depth; d > 0 && !around; d--) {
-      around = said($pos.node(d).attrs) ?? said(lined.get($pos.before(d)) ?? {});
+      around = said($pos.node(d).attrs);
     }
     node.forEach((child) => {
       const own = child.marks.map((m) => said(m.attrs)).filter(Boolean).pop();
@@ -210,14 +213,25 @@ function sequence(seed, sources, asides = false) {
         // with the section, and marks another block when that one goes (#97).
         const along = new Set();
         next.descendants((n) => {
-          if (n !== next && n.lastChild?.type.name === 'attr_line') along.add(lineAttrs(n.lastChild.attrs.raw)?.lang);
+          if (n !== next && n.lastChild?.type.name === 'attr_line') {
+            const m = /lang=([^\s}]+)/.exec(String(n.lastChild.attrs.raw));
+            if (m) along.add(m[1]);
+          }
         });
         doc.forEach((n) => {
-          if (!next.content.content.includes(n)) linesOf(n).forEach((raw) => along.add(lineAttrs(raw)?.lang));
+          if (!next.content.content.includes(n)) {
+            linesOf(n).forEach((raw) => {
+              const m = /lang=([^\s}]+)/.exec(raw);
+              if (m) along.add(m[1]);
+            });
+          }
         });
         // Nor does a line with another line below it mark a block, until that one goes.
         doc.forEach((n, _offset, i) => {
-          if (n.type.name === 'attr_line' && doc.maybeChild(i + 1)?.type.name === 'attr_line') along.add(lineAttrs(n.attrs.raw)?.lang);
+          if (n.type.name === 'attr_line' && doc.maybeChild(i + 1)?.type.name === 'attr_line') {
+            const m = /lang=([^\s}]+)/.exec(String(n.attrs.raw));
+            if (m) along.add(m[1]);
+          }
         });
         for (const [word, now] of languages(next)) {
           // More of a word than there was is new text, which may be anywhere.

@@ -2,6 +2,7 @@ import { Schema, type Mark, type MarkSpec, type NodeSpec } from 'prosemirror-mod
 import { tableNodes } from 'prosemirror-tables';
 import {
   type AttrPair,
+  blockAttrSpec,
   elementAttrSpec,
   elementDomAttrs,
   isOwn,
@@ -211,7 +212,7 @@ const tables = tableNodes({
 
 const tableSpec: NodeSpec = {
   ...tables.table,
-  attrs: elementAttrSpec(),
+  attrs: blockAttrSpec(),
   parseDOM: [withStored('table')],
   toDOM(node) {
     return ['table', elementDomAttrs(node.attrs), ['tbody', 0]];
@@ -242,7 +243,7 @@ const nodes: Record<string, NodeSpec> = {
   paragraph: {
     content: 'inline*',
     group: 'block',
-    attrs: elementAttrSpec(),
+    attrs: blockAttrSpec(),
     parseDOM: [withStored('p')],
     toDOM(node) {
       return contentDom('p', node.attrs);
@@ -255,7 +256,7 @@ const nodes: Record<string, NodeSpec> = {
     defining: true,
     attrs: {
       level: { default: 1 },
-      ...elementAttrSpec(),
+      ...blockAttrSpec(),
     },
     parseDOM: [1, 2, 3, 4, 5, 6].map((level) => withoutBoldStyle(withStored(`h${level}`, { level }))),
     toDOM(node) {
@@ -268,15 +269,16 @@ const nodes: Record<string, NodeSpec> = {
     content: 'block+',
     group: 'block',
     defining: true,
-    parseDOM: [{ tag: 'blockquote' }],
-    toDOM() {
-      return ['blockquote', 0];
+    attrs: blockAttrSpec(),
+    parseDOM: [withStored('blockquote')],
+    toDOM(node) {
+      return contentDom('blockquote', node.attrs);
     },
   },
 
   horizontal_rule: {
     group: 'block',
-    attrs: elementAttrSpec(),
+    attrs: blockAttrSpec(),
     parseDOM: [withStored('hr')],
     toDOM(node) {
       return ['hr', elementDomAttrs(node.attrs)];
@@ -289,7 +291,7 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       order: { default: 1 },
       tight: { default: true },
-      ...elementAttrSpec(),
+      ...blockAttrSpec(),
     },
     parseDOM: [
       {
@@ -314,7 +316,7 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       tight: { default: true },
       bullet: { default: '-' },
-      ...elementAttrSpec(),
+      ...blockAttrSpec(),
     },
     parseDOM: [withStored('ul')],
     toDOM(node) {
@@ -325,7 +327,7 @@ const nodes: Record<string, NodeSpec> = {
   list_item: {
     content: 'block+',
     defining: true,
-    attrs: elementAttrSpec(),
+    attrs: blockAttrSpec(),
     parseDOM: [withStored('li')],
     toDOM(node) {
       return contentDom('li', node.attrs);
@@ -349,6 +351,7 @@ const nodes: Record<string, NodeSpec> = {
       via: { default: null },
       dir: { default: null },
       extraAttrs: { default: [] as AttrPair[] },
+      lineAbove: { default: false },
       fence: { default: ':::' },
     },
     parseDOM: [
@@ -373,7 +376,7 @@ const nodes: Record<string, NodeSpec> = {
     group: 'block',
     atom: true,
     attrs: {
-      ...elementAttrSpec(),
+      ...blockAttrSpec(),
       classes: { default: ['gloss'] as string[] },
       info: { default: '' },
       fence: { default: '```' },
@@ -410,7 +413,7 @@ const nodes: Record<string, NodeSpec> = {
     attrs: {
       info: { default: '' },
       fence: { default: '```' },
-      ...elementAttrSpec(),
+      ...blockAttrSpec(),
     },
     parseDOM: [
       {
@@ -469,7 +472,7 @@ const nodes: Record<string, NodeSpec> = {
     },
   },
 
-  /** A line of only `{...}` that stands apart from any text. It is kept as written. */
+  /** A line of only `{...}` that marks no block (lost or trailing). It is kept as written. */
   attr_line: {
     group: 'block',
     atom: true,

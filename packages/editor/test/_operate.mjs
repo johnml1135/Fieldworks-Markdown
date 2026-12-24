@@ -61,20 +61,28 @@ export function operate(r, h) {
       for (let i = 0; i < k; i++) pos += doc.child(i).nodeSize;
       if (doc.child(k).type.name !== 'front_matter') view.dispatch(view.state.tr.delete(pos, pos + doc.child(k).nodeSize));
     },
-    /** A `{...}` line pasted above a block, or one taken away. */
+    /** A `{...}` line added onto a block, or one taken away. */
     attrLine: () => {
-      const lines = [];
-      const starts = [];
-      doc.descendants((node, pos) => {
-        if (node.type.name === 'attr_line') lines.push([pos, node.nodeSize]);
-        else if (node.isBlock && node.type.name !== 'front_matter' && doc.resolve(pos).parent === doc) starts.push(pos);
-        return !node.isTextblock;
+      const blocks = [];
+      doc.forEach((node, pos) => {
+        if (node.isBlock && node.type.name !== 'front_matter' && 'lineAbove' in node.attrs) blocks.push([pos, node]);
       });
-      if (lines.length && r.next() < 0.4) {
-        const [pos, size] = r.pick(lines);
-        view.dispatch(view.state.tr.delete(pos, pos + size));
-      } else if (starts.length) {
-        view.dispatch(view.state.tr.insert(r.pick(starts), schema.nodes.attr_line.create({ raw: `{lang=e${r.int(100)}}` })));
+      if (!blocks.length) return;
+      const [pos, node] = r.pick(blocks);
+      if (node.attrs.lineAbove && r.next() < 0.4) {
+        view.dispatch(
+          view.state.tr.setNodeMarkup(pos, undefined, {
+            ...node.attrs,
+            id: null,
+            classes: node.type.name === 'gloss_block' ? ['gloss'] : [],
+            lang: null,
+            dir: null,
+            extraAttrs: [],
+            lineAbove: false,
+          }),
+        );
+      } else if (!node.attrs.lang) {
+        view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, lang: `e${r.int(100)}`, lineAbove: true }));
       }
     },
     quickFix: () => h.editor.applyEdits([textEdit(r, h.text())]),

@@ -131,7 +131,11 @@ function blockTypeInputRule(
   return new InputRule(regexp, (state, match, start, end) => {
     const $start = state.doc.resolve(start);
     if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), type)) return null;
-    const attrs = { ...pickElementAttrs($start.parent.attrs), ...getAttrs(match) };
+    const attrs = {
+      ...pickElementAttrs($start.parent.attrs),
+      lineAbove: Boolean($start.parent.attrs.lineAbove),
+      ...getAttrs(match),
+    };
     return state.tr.delete(start, end).setBlockType(start, start, type, attrs);
   });
 }
@@ -158,7 +162,11 @@ function buildFwmdInputRules() {
         const type = fwmdSchema.nodes.gloss_block;
         if ($start.parent.content.size !== end - start) return null;
         if (!$start.node(-1).canReplaceWith($start.index(-1), $start.indexAfter(-1), type)) return null;
-        const gloss = type.create({ ...pickElementAttrs($start.parent.attrs), info: 'gloss' });
+        const gloss = type.create({
+          ...pickElementAttrs($start.parent.attrs),
+          lineAbove: Boolean($start.parent.attrs.lineAbove),
+          info: 'gloss',
+        });
         const tr = state.tr.replaceWith($start.before(), $start.after(), gloss);
         return tr.setSelection(NodeSelection.create(tr.doc, $start.before()));
       }),
@@ -170,7 +178,10 @@ function buildFwmdInputRules() {
         const $start = state.doc.resolve(start);
         if ($start.parent.type.name !== 'paragraph') return null;
         if ($start.parent.content.size !== end - start) return null;
-        const hrNode = fwmdSchema.nodes.horizontal_rule.create(pickElementAttrs($start.parent.attrs));
+        const hrNode = fwmdSchema.nodes.horizontal_rule.create({
+          ...pickElementAttrs($start.parent.attrs),
+          lineAbove: Boolean($start.parent.attrs.lineAbove),
+        });
         const para = fwmdSchema.nodes.paragraph.create();
         const bFrom = $start.before($start.depth);
         const bTo = $start.after($start.depth);

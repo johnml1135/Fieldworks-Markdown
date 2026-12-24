@@ -160,8 +160,8 @@ describe('a pasted copy does not repeat an id', () => {
     ['a {...} holding only the id goes', 'Bonjour {#k}\n\nfin', 1, 'Bonjour'],
     ['only the braces that held the id go', 'Bonjour {#k} {lang=fr}\n\nfin', 1, 'Bonjour {lang=fr}'],
     ['the rest of the braces stays', 'Bonjour {lang=fr #k}\n\nfin', 1, 'Bonjour {lang=fr}'],
-    ['a line holding only the id goes', '{#t}\nBonjour\n\nfin', 2, 'Bonjour'],
-    ['a line keeps what else it says', '{#t lang=fr}\nBonjour\n\nfin', 2, '{lang=fr}\n\nBonjour'],
+    ['a line holding only the id goes', '{#t}\nBonjour\n\nfin', 1, 'Bonjour'],
+    ['a line keeps what else it says', '{#t lang=fr}\nBonjour\n\nfin', 1, '{lang=fr}\nBonjour'],
   ]) {
     test(name, () => {
       const { out } = after(source, (e) => copyAfter(e, 0, firstBlocks(e, blocks)));
@@ -170,22 +170,21 @@ describe('a pasted copy does not repeat an id', () => {
   }
 });
 
-describe('removing a {...} line above an indented block leaves what the block says', () => {
-  const removeLine = (e) => {
-    let line = null;
-    e.view.state.doc.descendants((node, pos) => {
-      if (node.type.name === 'attr_line') line = [pos, pos + node.nodeSize];
-    });
-    e.view.dispatch(e.view.state.tr.delete(...line));
-  };
-  for (const [name, block, expected] of [
-    ['an indented fence', '  ```\n  x\n    y\n  ```', '```\nx\n  y\n```'],
-    ['a fence indented less than its code', '  ~~~\n x\n    y\n  ~~~', '~~~\nx\n  y\n~~~'],
-    ['an indented list', '  * b\n\n    c', '* b\n\n  c'],
+describe('an indented block under a {...} line keeps its language', () => {
+  for (const [name, block] of [
+    ['an indented fence', '  ```\n  x\n    y\n  ```'],
+    ['a fence indented less than its code', '  ~~~\n x\n    y\n  ~~~'],
+    ['an indented list', '  * b\n\n    c'],
   ]) {
     test(name, () => {
-      const { out } = after(`- a\n\n{lang=fr}\n\n${block}`, removeLine);
-      assert.ok(out.endsWith(expected), JSON.stringify(out));
+      const h = open(`- a\n\n{lang=fr}\n\n${block}`);
+      try {
+        const second = h.view.state.doc.child(1);
+        assert.equal(second.attrs.lang, 'fr');
+        assert.equal(second.attrs.lineAbove, true);
+      } finally {
+        h.destroy();
+      }
     });
   }
 });
