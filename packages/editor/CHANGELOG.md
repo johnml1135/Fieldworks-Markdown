@@ -17,10 +17,14 @@ All notable changes to this package. It is versioned with the repository release
 - Bolding or italicizing part of a word next to a hyphen no longer splits a letter in the saved file, and only that spot is written as a character code.
 - A numbered list that starts again, or a second list right after another, is saved so that it stays a list of its own. It may use `)` instead of `.`, or `*` instead of `-`.
 - A paragraph that starts `a.`, `i)`, `(a)` or `(1)` is saved with a backslash, so that Pandoc shows a paragraph, as the editor does, not a list.
-- The private-use character U+E000, which some fonts give a letter of their own, is no longer shown and saved as `{` (#173).
-- Editing a line no longer drops the backslash before a `{`, which hid the text in the braces (#174).
 - No space is added between an emoji and bold, italic or struck text that starts or ends with punctuation, and a list made between two numbered lists no longer joins the one above (#169).
 - Editing a line keeps the style of a code span that another follows, and the class of a `::: .name` block.
+
+## 0.5.1 - 2026-12-23
+
+- Text with an escaped brace before a `{...}` block, such as `a \{.v}{.v}`, no longer hangs the editor or uses up its memory. (#172)
+- A letter that your font keeps at the Private Use Area code U+E000 stays that letter. It was shown and saved as `{`. (#173)
+- When you edit a line, a `{` that you wrote as `\{` keeps its backslash where it is needed. Before, the backslash could be dropped and the text in the braces disappeared from view. (#174)
 
 ## 0.5.0 - 2026-12-23
 
