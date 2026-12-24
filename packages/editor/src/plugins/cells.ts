@@ -2,13 +2,12 @@
  * A table cell is written as one line of text. Blocks can still get into one, by paste, drop or a command,
  * and whatever of them is not text would be left out of the file. They are made paragraphs of their text.
  */
-import { isHistoryTransaction } from 'prosemirror-history';
 import type { Node as PmNode } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import { type ElementAttrs, languageOf, pickElementAttrs } from '../attrs.js';
 import { lineAttrs } from '../line-attrs.js';
-import { APPLY_EDITS_META } from '../meta.js';
 import { fwmdSchema } from '../schema.js';
+import { changedRanges, skipInvariantTransactions } from './changed-ranges.js';
 import { addSpan } from './keep-attrs.js';
 
 interface Paragraph {
@@ -58,24 +57,18 @@ function paragraphsOf(node: PmNode, said: ElementAttrs[], out: Paragraph[]): voi
 export function cellsHoldText(): Plugin {
   return new Plugin({
     appendTransaction(trs, _before, state) {
-      if (!trs.some((t) => t.docChanged) || trs.some((t) => isHistoryTransaction(t) || t.getMeta(APPLY_EDITS_META))) return null;
+      if (skipInvariantTransactions(trs)) return null;
       const cells = new Set<number>();
-      trs.forEach((t, i) => {
-        t.mapping.maps.forEach((map, step) => {
-          map.forEach((_from, _to, a, b) => {
-            const onward = (pos: number, side: -1 | 1) =>
-              trs.slice(i + 1).reduce((at, next) => next.mapping.map(at, side), t.mapping.slice(step + 1).map(pos, side));
-            state.doc.nodesBetween(onward(a, -1), onward(b, 1), (node, pos) => {
-              if (!/^table_(cell|header)$/.test(node.type.name)) return !node.isTextblock;
-              // a line straight in a cell is made a span by keepAttrs
-              let other = false;
-              node.forEach((child) => (other ||= child.type.name !== 'paragraph' && child.type.name !== 'attr_line'));
-              if (other) cells.add(pos);
-              return false;
-            });
-          });
+      for (const [from, to] of changedRanges(trs, state)) {
+        state.doc.nodesBetween(from, to, (node, pos) => {
+          if (!/^table_(cell|header)$/.test(node.type.name)) return !node.isTextblock;
+          // a line straight in a cell is made a span by keepAttrs
+          let other = false;
+          node.forEach((child) => (other ||= child.type.name !== 'paragraph' && child.type.name !== 'attr_line'));
+          if (other) cells.add(pos);
+          return false;
         });
-      });
+      }
       if (!cells.size) return null;
       const tr = state.tr;
       // from the end, so the positions before stay good

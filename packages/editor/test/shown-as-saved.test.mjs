@@ -124,6 +124,23 @@ describe('a removal between two lists', () => {
   test('adds nothing where the file keeps the lists apart itself', () => {
     check('- a\n\nT\n\n* b\n', (h) => removeBlock(h, 1), '- a\n\n* b\n');
   });
+
+  test('replacing emphasized text between two lists with a space keeps them two', () => {
+    const h = open('- a\n\n*x*\n\n- b\n');
+    try {
+      const { view } = h;
+      let pPos = -1;
+      view.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'paragraph' && node.textContent === 'x') pPos = pos;
+      });
+      assert.ok(pPos >= 0);
+      view.dispatch(view.state.tr.insertText(' ', pPos + 1, pPos + 2));
+      assert.ok(h.text().includes('<!-- -->'), JSON.stringify(h.text()));
+      assert.equal(lists(h), 2, JSON.stringify(h.text()));
+    } finally {
+      h.destroy();
+    }
+  });
 });
 
 describe('a line break at the edge of a paragraph', () => {
