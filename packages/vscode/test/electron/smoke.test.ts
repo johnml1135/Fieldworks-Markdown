@@ -747,3 +747,120 @@ suite('FWMD keyboard in VS Code', () => {
     }
   });
 });
+
+/** The open Rich editor's webview, through its own debugging target: script in the page, and a real mouse on it. */
+async function webview() {
+  const targets = (await (await fetch('http://127.0.0.1:9333/json/list')).json()) as {
+    url: string;
+    webSocketDebuggerUrl: string;
+  }[];
+  const frame = targets.find((t) => t.url.startsWith('vscode-webview://') && t.url.includes('index.html'));
+  assert.ok(frame, 'no webview target');
+  const socket = new WebSocket(frame.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+  let id = 0;
+  const call = (method: string, params: Record<string, unknown>) =>
+    new Promise<any>((resolve, reject) => {
+      const mine = ++id;
+      const listen = (event: MessageEvent) => {
+        const reply = JSON.parse(String(event.data));
+        if (reply.id !== mine) return;
+        socket.removeEventListener('message', listen);
+        if (reply.error) reject(new Error(`${method}: ${reply.error.message}`));
+        else resolve(reply.result);
+      };
+      socket.addEventListener('message', listen);
+      socket.send(JSON.stringify({ id: mine, method, params }));
+    });
+  return {
+    async evaluate<T>(expression: string): Promise<T> {
+      return (await call('Runtime.evaluate', { expression, returnByValue: true })).result.value as T;
+    },
+    mouse(type: 'mousePressed' | 'mouseReleased' | 'mouseMoved', x: number, y: number, params: object = {}) {
+      return call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, ...params });
+    },
+    close: () => socket.close(),
+  };
+}
+
+suite('FWMD links in VS Code', () => {
+  suiteTeardown(async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  });
+
+  test('a click in a link in the Rich editor only edits, and Ctrl+click opens it', async function () {
+    this.timeout(60_000);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const api = await vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')!.activate();
+    const uri = vscode.Uri.file(path.join(workspaceRoot, 'link.tmp.fw.md'));
+    // VS Code opens nothing for a scheme it does not know, so no browser starts if this fails.
+    const source = '---\nfwmd: 1\n---\n\nSee [several linked words](fwmdtest:go) here.\n';
+    await vscode.workspace.fs.writeFile(uri, Buffer.from(source));
+    const doc = await vscode.workspace.openTextDocument(uri);
+    let page: Awaited<ReturnType<typeof webview>> | undefined;
+    try {
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'fwmd.liveEditor');
+      await waitFor(() => api.getActiveLiveEditor());
+      await pause(1_000);
+      page = await webview();
+      const view = page;
+      // VS Code opens a clicked link from a listener on this window. This one is added after it, so it sees what VS
+      // Code sees, and `defaultPrevented` then says that VS Code took the link to open.
+      const box = await view.evaluate<{ left: number; right: number; y: number }>(`(() => {
+        const frame = document.querySelector('iframe');
+        const win = frame.contentWindow;
+        win.__linkClicks = [];
+        for (const type of ['click', 'auxclick']) {
+          win.addEventListener(type, (e) => {
+            if (e.composedPath().some((n) => n.tagName === 'A')) win.__linkClicks.push(type + ' ' + e.defaultPrevented);
+          });
+        }
+        const outer = frame.getBoundingClientRect();
+        const rect = frame.contentDocument.querySelector('.fwmd-pm a[href]').getBoundingClientRect();
+        return { left: outer.left + rect.left, right: outer.left + rect.right, y: outer.top + rect.top + rect.height / 2 };
+      })()`);
+      const seen = () => view.evaluate<string[]>(`document.querySelector('iframe').contentWindow.__linkClicks`);
+      const selected = () => doc.getText(api.getActiveLiveEditor()!.selection);
+      const middle = (box.left + box.right) / 2;
+      const click = async (x: number, params: object = {}) => {
+        await view.mouse('mousePressed', x, box.y, params);
+        await view.mouse('mouseReleased', x, box.y, params);
+        await pause(700);
+      };
+      const inLink = () => {
+        const at = doc.offsetAt(api.getActiveLiveEditor()!.selection.active);
+        return at > source.indexOf('[') && at < source.indexOf(']');
+      };
+
+      await click(middle);
+      await waitFor(inLink, 5_000);
+      assert.deepStrictEqual(await seen(), [], 'a click reached VS Code');
+
+      await click(middle, { clickCount: 2 });
+      await waitFor(() => selected().length > 0, 5_000);
+      assert.deepStrictEqual(await seen(), [], 'a double click reached VS Code');
+
+      await view.mouse('mousePressed', box.left + 2, box.y);
+      await view.mouse('mouseMoved', middle, box.y, { buttons: 1 });
+      await view.mouse('mouseReleased', middle, box.y);
+      await waitFor(() => selected().startsWith('several'), 5_000);
+      assert.deepStrictEqual(await seen(), [], 'a drag reached VS Code');
+
+      await click(box.right - 3, { button: 'middle' });
+      assert.deepStrictEqual(await seen(), [], 'a middle click reached VS Code');
+
+      await click(box.left + 3);
+      await click(middle, { modifiers: process.platform === 'darwin' ? 4 : 2 });
+      assert.deepStrictEqual(await seen(), ['click true'], 'Ctrl+click did not reach VS Code');
+      assert.strictEqual(selected(), '', 'Ctrl+click selected the block');
+    } finally {
+      page?.close();
+      await doc.save();
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      await vscode.workspace.fs.delete(uri);
+    }
+  });
+});
