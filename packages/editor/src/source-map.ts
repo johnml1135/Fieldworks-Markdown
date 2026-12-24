@@ -113,16 +113,7 @@ class BlockAligner {
 
     // A footnote definition is its source, line for line, behind the prefixes of its containers.
     if (type === 'note_def') {
-      let pm = pmBase + 1;
-      for (const line of node.textContent.split('\n')) {
-        const found = this.raw.indexOf(line, this.mdPos);
-        if (found >= 0) {
-          this.runs.push({ pmRelFrom: pm, pmRelTo: pm + line.length, mdRelFrom: found, mdRelTo: found + line.length });
-          const nl = this.raw.indexOf('\n', found + line.length);
-          this.mdPos = nl >= 0 ? nl + 1 : this.raw.length;
-        }
-        pm += line.length + 1;
-      }
+      this.alignLines(node.textContent, pmBase + 1, true);
       return;
     }
 
@@ -229,90 +220,56 @@ class BlockAligner {
   }
 
   private alignCodeBlock(node: PmNode, pmBase: number): void {
-    const text = node.textContent;
-    if (text.length === 0) return;
+    const fence = String(node.attrs.fence);
+    // The body starts below the opening fence, which only container prefixes and blank lines come before.
+    if (fence) this.skipLine(Math.max(this.mdPos, this.raw.indexOf(fence, this.mdPos)));
+    if (node.textContent) this.alignLines(node.textContent, pmBase + 1, false);
+    if (!fence) return;
+    // The closing fence, if there is one: a block that nothing closes ends before whatever comes next.
+    const closer = new RegExp(`(?:[ \\t>]*\\n)*[ \\t>]*${fence[0]}{${fence.length},}[ \\t]*(?=\\n|$)`, 'y');
+    closer.lastIndex = this.mdPos;
+    if (closer.test(this.raw)) this.skipLine(closer.lastIndex);
+  }
 
-    const lineStart = this.raw.lastIndexOf('\n', Math.max(0, this.mdPos - 1)) + 1;
-    const prefixRegion = this.raw.slice(lineStart, this.mdPos);
-    const fenceRe = /^((?: {0,3}> ?)*)( {0,3})(?:```|~~~)/;
-    const fenceMatch =
-      prefixRegion.length === 0 || /^(?: {0,3}> ?)* {0,3}$/.test(prefixRegion)
-        ? fenceRe.exec(this.raw.slice(lineStart))
-        : fenceRe.exec(this.raw.slice(this.mdPos));
+  private skipLine(from: number): void {
+    const nl = this.raw.indexOf('\n', from);
+    this.mdPos = nl >= 0 ? nl + 1 : this.raw.length;
+  }
 
-    if (fenceMatch) {
-      const quoteDepth = (fenceMatch[1].match(/>/g) ?? []).length;
-      const fenceIndent = fenceMatch[2].length;
-      const nl = this.raw.indexOf('\n', this.mdPos);
-      const bodyStart = nl >= 0 ? nl + 1 : this.raw.length;
-
-      if (quoteDepth === 0 && fenceIndent === 0) {
-        const bodyEnd = Math.min(this.raw.length, bodyStart + text.length);
-        this.runs.push({
-          pmRelFrom: pmBase + 1,
-          pmRelTo: pmBase + 1 + text.length,
-          mdRelFrom: bodyStart,
-          mdRelTo: bodyEnd,
-        });
-        const closeStart =
-          bodyEnd < this.raw.length && this.raw[bodyEnd] === '\n' ? bodyEnd + 1 : bodyEnd;
-        const closeNl = this.raw.indexOf('\n', closeStart);
-        this.mdPos = closeNl >= 0 ? closeNl + 1 : this.raw.length;
-        return;
-      }
-
-      let ti = 0;
-      let mi = bodyStart;
-      while (ti < text.length && mi < this.raw.length) {
-        for (let q = 0; q < quoteDepth; q++) {
-          const qm = /^ {0,3}> ?/.exec(this.raw.slice(mi));
-          if (!qm) break;
-          mi += qm[0].length;
+  /**
+   * Text that keeps the lines of its source from the line at `mdPos` on, each without the prefixes of its containers: the
+   * end of the source line, except that what is left of a tab used in part by a prefix reads as spaces, which all stand
+   * for that tab. `trimmed`: the text's last line has no trailing white space.
+   */
+  private alignLines(text: string, pmBase: number, trimmed: boolean): void {
+    let lineStart = this.raw.lastIndexOf('\n', this.mdPos - 1) + 1;
+    let pm = pmBase;
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const last = i === lines.length - 1;
+      this.skipLine(lineStart);
+      const nl = this.raw.indexOf('\n', lineStart);
+      let source = this.raw.slice(lineStart, nl >= 0 ? nl : this.raw.length).replace(/\0/g, '\uFFFD');
+      if (trimmed && last) source = source.trimEnd();
+      // The fewest leading spaces that the source does not hold itself.
+      let spaces = 0;
+      while (!source.endsWith(line.slice(spaces)) && line[spaces] === ' ') spaces++;
+      const rest = line.length - spaces;
+      const from = lineStart + source.length - rest;
+      // A line that is not found gets no run.
+      if (source.endsWith(line.slice(spaces)) && (spaces === 0 || this.raw[from - 1] === '\t')) {
+        if (spaces > 0) {
+          this.runs.push({ pmRelFrom: pm, pmRelTo: pm + spaces, mdRelFrom: from - 1, mdRelTo: from, atom: true });
         }
-        let sp = 0;
-        while (sp < fenceIndent && this.raw[mi] === ' ') {
-          mi++;
-          sp++;
+        const ending = !last && nl >= 0 ? 1 : 0;
+        if (rest + ending > 0) {
+          this.runs.push({ pmRelFrom: pm + spaces, pmRelTo: pm + line.length + ending, mdRelFrom: from, mdRelTo: from + rest + ending });
         }
-        const nextNl = text.indexOf('\n', ti);
-        const lineLen = nextNl < 0 ? text.length - ti : nextNl - ti + 1;
-        this.runs.push({
-          pmRelFrom: pmBase + 1 + ti,
-          pmRelTo: pmBase + 1 + ti + lineLen,
-          mdRelFrom: mi,
-          mdRelTo: Math.min(this.raw.length, mi + lineLen),
-        });
-        ti += lineLen;
-        const rawNl = this.raw.indexOf('\n', mi);
-        mi = rawNl >= 0 ? rawNl + 1 : this.raw.length;
       }
-      const closeNl = this.raw.indexOf('\n', mi);
-      this.mdPos = closeNl >= 0 ? closeNl + 1 : this.raw.length;
-      return;
+      pm += line.length + 1;
+      lineStart = this.mdPos;
     }
-
-    // Indented code block: line by line up to 4 spaces
-    let ti = 0;
-    let mi = this.mdPos;
-    while (ti < text.length && mi < this.raw.length) {
-      let sp = 0;
-      while (sp < 4 && this.raw[mi] === ' ') {
-        mi++;
-        sp++;
-      }
-      const nextNl = text.indexOf('\n', ti);
-      const lineLen = nextNl < 0 ? text.length - ti : nextNl - ti + 1;
-      this.runs.push({
-        pmRelFrom: pmBase + 1 + ti,
-        pmRelTo: pmBase + 1 + ti + lineLen,
-        mdRelFrom: mi,
-        mdRelTo: Math.min(this.raw.length, mi + lineLen),
-      });
-      ti += lineLen;
-      const rawNl = this.raw.indexOf('\n', mi);
-      mi = rawNl >= 0 ? rawNl + 1 : this.raw.length;
-    }
-    this.mdPos = mi;
   }
 
   private alignInlineChildren(container: PmNode, pmStart: number): void {
@@ -343,6 +300,8 @@ class BlockAligner {
         this.runs.push({ pmRelFrom: pmPos, pmRelTo: pmPos + 1, mdRelFrom: startMd, mdRelTo: this.mdPos });
       } else if (child.type.name === 'image') {
         const startMd = this.mdPos;
+        // Braces after the picture's attributes may be text that the parser kept.
+        this.textAhead = container.maybeChild(i + 1)?.text ?? '';
         if (this.raw.startsWith('![', this.mdPos)) {
           this.mdPos += 2;
           let depth = 1;
