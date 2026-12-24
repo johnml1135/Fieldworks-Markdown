@@ -34,6 +34,21 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 
 *Responsive `@container` layout for split panes and narrow viewports (390px).*
 
+## Links, find, copy and paste
+
+- **Links:** a click in a link places the cursor, so you can edit its words. **Ctrl+click** (⌘+click on macOS) opens it. In the preview a plain click opens it.
+- **Find:** `Ctrl+F` (⌘F) opens VS Code's find box.
+- **Paste from Word, Excel, Google Docs or Confluence:** headings, lists, tables, bold, italic and links are kept. Superscripts and subscripts are written as `^2^` and `~2~`.
+- **Copy to Word or Google Docs:** a gloss arrives as a table with each word over its gloss. Pasted back into this editor, it is the same gloss. We have tried this with LibreOffice Writer, not yet with Word or Google Docs themselves.
+
+What the clipboard does not keep:
+
+- A picture that the other program holds in its own files cannot be pasted. "(picture not pasted)" marks its place.
+- Underlining, colours and highlighting are dropped, and hidden text is left out.
+- A language mark is kept only for your document's writing systems.
+- A table cell holds only text. A gloss or list pasted into one becomes its text.
+- A copy of the whole document leaves the metadata block behind.
+
 ## Commands
 
 | Command ID | Title | Where |
@@ -56,12 +71,16 @@ They follow Google Docs. `Mod` is `Ctrl`, or `⌘` on macOS. A key the editor us
 | `` Mod+` `` | Inline code |
 | `Mod+\` | Clear bold, italic, strikethrough and code |
 | `Mod+K` | Link |
+| `Ctrl+click` (⌘+click) on a link | Open it |
+| `Mod+F` | Find |
 | `Mod+Alt+0` to `Mod+Alt+6` | Paragraph, headings 1 to 6 |
 | `Mod+Shift+7` (or `9`), `Mod+Shift+8` | Numbered list, bullet list |
 | `Tab` or `Mod+]`, `Shift+Tab` or `Mod+[` | Indent, outdent a list item |
 | `Mod+Alt+V` | Vernacular span |
 | `Mod+Alt+A`, `Mod+Shift+A` | Analysis span |
 | `Ctrl+Shift+V` (Windows and Linux) | Paste without formatting |
+| `Mod+Shift+G` | Insert interlinear example |
+| `Alt+/`, `/` | Menu search, insert menu |
 
 **Vernacular was `Mod+Shift+V`.** That key now pastes without formatting. On macOS, paste without formatting is not available yet.
 
@@ -147,7 +166,7 @@ A change to any of these needs a changelog entry and a message to vern. A new me
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.5.2.vsix
+code --install-extension fwmd-0.6.0.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -156,5 +175,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.5.2.vsix
+code --install-extension packages/vscode/fwmd-0.6.0.vsix
 ```

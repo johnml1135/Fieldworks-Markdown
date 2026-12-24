@@ -65,7 +65,7 @@ const HOVER =
 const PICTURES = [
   {
     name: 'editor-rich-light',
-    size: [1080, 670],
+    size: [1080, 730],
     text: doc(
       '::: {.title}',
       '## Case Suffixes and Interlinear Examples',
