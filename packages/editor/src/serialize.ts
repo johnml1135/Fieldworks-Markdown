@@ -149,21 +149,32 @@ export function assembleDoc(doc: PmNode, state: TextState, prev: SerializePrev):
   return assembled;
 }
 
-/** `raw` plus the closing lines its divs lack. A div with no closer would take in whatever is written after it. */
+/**
+ * `raw` plus the closing lines its unclosed top-level divs lack. A div with no closer would take in whatever is
+ * written after it. Reads `div_open.meta` from a single markdown-it-fwmd parse.
+ */
 function closeDivs(raw: string): string {
-  const fences = raw.match(/:{3,}/g);
-  if (!fences) return raw;
-  // as long as the longest fence, so that each line added closes the innermost div still open
-  const closer = fences.reduce((a, b) => (b.length > a.length ? b : a));
-  let closed = raw;
-  for (let i = 0; i < fences.length; i++) {
-    const lines = closed.split('\n').length;
-    const tokens = getParser().parse(`${closed}\n\nx\n`, {});
-    // the probe line comes out as a paragraph of its own once nothing before it is open
-    if (tokens.some((t) => t.type === 'paragraph_open' && t.level === 0 && t.map![0] === lines + 1)) break;
-    closed += `\n${closer}`;
+  if (!raw.includes(':::')) return raw;
+  const lineCount = raw.split('\n').length;
+  const tokens = getParser().parse(raw, {});
+  const unclosed: number[] = [];
+  let depth = 0;
+  let needsBlank = false;
+  for (const t of tokens) {
+    if (t.nesting === 1) {
+      if (t.type === 'div_open' && !t.meta?.closed) {
+        // Only an unbroken chain of unclosed top-level divs can swallow what follows `raw`.
+        if (depth === unclosed.length) unclosed.push(t.meta.fence);
+        // An unclosed div nested inside a list/container ignores a col-0 closer unless a blank line ends it first.
+        else if (t.map?.[1] === lineCount) needsBlank = true;
+      }
+      depth++;
+    } else if (t.nesting === -1) {
+      depth--;
+    }
   }
-  return closed;
+  if (!unclosed.length) return raw;
+  return `${raw}${needsBlank ? '\n\n' : '\n'}${unclosed.reverse().map((n) => ':'.repeat(n)).join('\n')}`;
 }
 
 /** A piece of a textblock's content, as `toJSON` gives it. */
@@ -236,7 +247,15 @@ function asShown(node: PmNode, references: References, text: string, anew: (how:
     return read.ok && !!read.blockEntries[0] && said(read.blockEntries[0].node) === said(node);
   };
   // Only where it makes the text read as shown: elsewhere the references would be there for nothing.
-  return reads(text) ? text : ([anew('needed'), anew('all')].find(reads) ?? text);
+  if (reads(text)) return text;
+  const tried = new Set([text]);
+  for (const how of ['needed', 'all'] as const) {
+    const candidate = anew(how);
+    if (tried.has(candidate)) continue;
+    tried.add(candidate);
+    if (reads(candidate)) return candidate;
+  }
+  return text;
 }
 
 /** A picture's caption, a paragraph, as Markdown that reads back as shown. */
@@ -258,14 +277,6 @@ function definitionsIn(raw: string): string[] {
     .filter((t) => t.type === 'fwmd_refdef' && t.level > 0 && !t.meta.footnote)
     .map((t) => lines.slice(t.map![0], t.map![1]).join('\n').replace(/^[ \t>]*(?:(?:[-+*]|\d+[.)])[ \t]+)?/gm, ''));
 }
-
-/**
- * The ways to write a changed run, tried until one reads back as what is shown: as the writer has it; with a blank
- * line around what changed; with the blocks that a neighbor can change made to stand
- * alone: an open div closed, a kept block that is indented written anew. Each with and without the letters beside an emphasis marker
- * spelled out (see {@link serializeBlock}). The last also gives a kept list another marker where it joins the one above.
- */
-const WAYS = [0, 1, 2].flatMap((plain) => [false, true].map((spell) => ({ plain, spell })));
 
 /** Where the text of a run of blocks comes from. */
 interface Source {
@@ -368,7 +379,16 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
     return next[above] !== old[was];
   };
 
-  const write = ({ plain, spell }: (typeof WAYS)[number]) => {
+  let lastSolid = next.length - 1;
+  while (lastSolid >= 0 && !solid(next[lastSolid])) lastSolid--;
+
+  /**
+   * Writes the changed run once. Closes unclosed top-level divs when anything follows. Optional fallback flags run
+   * only after a read-back failure: `spellTargets` re-spells letters beside emphasis markers in just those misread
+   * blocks; `separate` adds blank lines around moved blocks; `rewriteKept` re-marks colliding kept lists and rewrites
+   * kept indented blocks at column 0.
+   */
+  const write = ({ spellTargets, separate, rewriteKept }: { spellTargets?: Set<number>; separate?: boolean; rewriteKept?: boolean } = {}) => {
     const done: BlockOrigin[] = [];
     /**
      * The markers a list at `j` must not take: of the written list of its kind above, and, for one written anew, of a
@@ -396,15 +416,19 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
       while (above >= 0 && !solid(next[above])) above--;
       const taken = isList(node) ? takenAt(j, above) : [];
       const anew = (how?: Spell) => serializeBlock(node, state.references, how, taken);
-      if (!source.kept && taken.includes(markerIn(raw))) raw = anew();
       // what parts a block from the one above is the blank line right after that one
-      if (plain && j !== newFirst && (moved(j) || moved(above)) && !/^\n[ \t>]*\n/.test(sepBefore)) {
+      if (separate && j !== newFirst && (moved(j) || moved(above)) && !/^\n[ \t>]*\n/.test(sepBefore)) {
         sepBefore = `\n\n${sepBefore.replace(/^\s+/, '')}`;
       }
-      if (spell && !source.kept) raw = asShown(node, state.references, raw, anew);
-      if (plain === 2) {
-        if (node.type.name === 'fenced_div') raw = closeDivs(raw);
-        else if (source.kept && (/^[ \t]/.test(raw) || (isList(node) && taken.includes(markerIn(raw))))) raw = anew();
+      if (source.kept) {
+        if (rewriteKept && ((isList(node) && taken.includes(markerIn(raw))) || /^[ \t]/.test(raw))) {
+          raw = anew();
+        } else if (node.type.name === 'fenced_div' && (j < lastSolid || trailing.trim())) {
+          raw = closeDivs(raw);
+        }
+      } else {
+        if (taken.includes(markerIn(raw))) raw = anew();
+        if (spellTargets?.has(j)) raw = asShown(node, state.references, raw, anew);
       }
       return { raw, sepBefore };
     };
@@ -412,7 +436,7 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
     const blocks = done;
     let tail = trailing;
     // What follows the last block, such as a link definition, must not run into a changed one.
-    if (plain && tail.trim() && moved(newSolid[newSolid.length - 1])) tail = `\n\n${tail.replace(/^\n+/, '')}`;
+    if (separate && tail.trim() && moved(newSolid[newSolid.length - 1])) tail = `\n\n${tail.replace(/^\n+/, '')}`;
     // Nor may it join the line of the block above, as when every block below the front matter is gone.
     if (tail.trim() && !tail.startsWith('\n') && blocks.some((b) => b.raw)) tail = `\n\n${tail}`;
     // A `---` break that comes to open the file, with a line further down to close it, would be front matter.
@@ -425,29 +449,78 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
   };
 
   const wanted = newSolid.map((j) => said(next[j]));
-  /** The blocks of the run that do not read back as shown; null when all do. */
-  const misread = ({ blocks, tail }: ReturnType<typeof write>): number[] | null => {
+  /** The non-synthetic top-level blocks read back from a run. */
+  const parseRun = ({ blocks, tail }: ReturnType<typeof write>) => {
     // The leading line keeps a rule at the start from being read as front matter.
     const text = blocks.slice(first, last).map((b) => b.sepBefore + b.raw).join('') + (end ? '' : tail);
     const read = parseFwmd(`\n${text}`, state.references);
-    const got = read.ok ? read.blockEntries.filter((e) => !read.origins.get(e.node)?.syntheticEmpty) : [];
-    if (got.length !== wanted.length) return newSolid.filter((j) => !sources.get(j)!.kept);
+    return read.ok ? read.blockEntries.filter((e) => !read.origins.get(e.node)?.syntheticEmpty) : [];
+  };
+  /** The blocks of the run that do not read back as shown; null when all do. */
+  const misread = (run: ReturnType<typeof write>): { wrong: number[] | null; countOk: boolean } => {
+    const got = parseRun(run);
+    if (got.length !== wanted.length) return { wrong: newSolid.filter((j) => !sources.get(j)!.kept), countOk: false };
     const wrong = newSolid.filter((_, k) => said(got[k].node) !== wanted[k]);
-    return wrong.length ? wrong : null;
+    return { wrong: wrong.length ? wrong : null, countOk: true };
   };
 
-  let chosen = write(WAYS[0]);
-  let wrong = misread(chosen);
-  for (let i = 1; wrong && i < WAYS.length; i++) {
-    const other = write(WAYS[i]);
-    if (misread(other)) continue;
-    chosen = other;
-    wrong = null;
-  }
-  // Nothing reads back as shown: the text is still written, as plainly as it can be, and named in the report.
+  const unchangedRun = (a: ReturnType<typeof write>, b: ReturnType<typeof write>) =>
+    a.tail === b.tail && a.blocks.every((x, i) => x.raw === b.blocks[i].raw && x.sepBefore === b.blocks[i].sepBefore);
+
+  let chosen = write();
+  let { wrong, countOk } = misread(chosen);
+  // If any changed block fails read-back, try spelling letters beside emphasis markers in just those misread blocks
+  // (keeping single-newline separators such as `{#id}\nblock`), then try blank-line separation and rewriting kept
+  // colliding lists / indented blocks only if still wrong.
   if (wrong) {
-    chosen = write({ plain: 1, spell: true });
-    wrong = misread(chosen) ?? [];
+    const spellTargets = new Set(wrong.filter((j) => !sources.get(j)!.kept));
+    if (spellTargets.size) {
+      const spelled = write({ spellTargets });
+      if (!unchangedRun(spelled, chosen)) {
+        const res = misread(spelled);
+        if (!res.wrong || (res.countOk && (!countOk || res.wrong.length < wrong.length))) {
+          chosen = spelled;
+          ({ wrong, countOk } = res);
+        }
+      }
+    }
+    if (wrong) {
+      const separated = write({ spellTargets, separate: true });
+      if (!unchangedRun(separated, chosen)) {
+        chosen = separated;
+        ({ wrong, countOk } = misread(separated));
+      }
+      if (wrong) {
+        const rewrittenKept = write({ spellTargets, separate: true, rewriteKept: true });
+        if (!unchangedRun(rewrittenKept, chosen)) {
+          const res = misread(rewrittenKept);
+          if (!res.wrong || (!countOk && res.countOk)) {
+            chosen = rewrittenKept;
+            ({ wrong, countOk } = res);
+          }
+        }
+      }
+    }
+  }
+
+  // When a kept block had to be rewritten (colliding list marker or unindent), carry any inner link definitions it lost.
+  for (const j of newSolid) {
+    const source = sources.get(j)!;
+    if (!source.kept || source.from === undefined) continue;
+    const orig = state.blocks[source.from].raw;
+    if (chosen.blocks[j].raw === orig) continue;
+    const dropped = definitionsIn(orig).filter((d) => !chosen.blocks[j].raw.includes(d));
+    if (!dropped.length) continue;
+    let afterIdx = j + 1;
+    while (afterIdx < next.length && !solid(next[afterIdx])) afterIdx++;
+    if (afterIdx < next.length) {
+      const b = chosen.blocks[afterIdx];
+      const was = b.sepBefore.trim();
+      chosen.blocks[afterIdx] = { ...b, sepBefore: `\n\n${[...dropped, was].filter(Boolean).join('\n\n')}\n\n` };
+    } else {
+      const rest = chosen.tail.replace(/^\n+/, '');
+      chosen.tail = `${chosen.blocks.some((b) => b.raw) ? '\n\n' : ''}${dropped.join('\n\n')}${rest ? `\n\n${rest}` : '\n'}`;
+    }
   }
 
   // A heading is written on one line, so the break of a setext heading is lost with the first edit, whether the editor

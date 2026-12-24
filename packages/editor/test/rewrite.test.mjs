@@ -447,6 +447,39 @@ test('two kept lists that a removed block leaves together are written with two m
   assert.equal(serializeFwmd(without, prev).markdown, '1. a\n\n1) b\n');
 });
 
+test('a kept list separated from another by a link definition stays byte-for-byte intact and keeps inner definitions', () => {
+  for (const source of [
+    'see [link][x]\n\n1. a\n\n[d]: /u\n\nmid\n\n1. b\n\n   [x]: /url\n',
+    '1. a\n\n[d]: /u\n\nmid\n\n1.   b\n',
+    '- a\n\n[d]: /u\n\nmid\n\n-   b\n',
+  ]) {
+    const prev = parseFwmd(source);
+    const { doc } = prev;
+    const mid = doc.content.content.findIndex((n) => n.textContent === 'mid');
+    const without = doc.type.create(null, doc.content.content.filter((_, i) => i !== mid));
+    const { markdown, rewritten } = serializeFwmd(without, prev);
+    assert.equal(markdown, source.replace('mid\n\n', ''));
+    assert.deepEqual(rewritten, []);
+  }
+});
+
+test('a colliding kept list rewritten with another marker keeps its inner link definitions', () => {
+  for (const [source, expected, expectRewritten] of [
+    ['- a\n\nmid\n\n- b\n\n  [x]: /url\n', '- a\n\n* b\n\n[x]: /url\n', 1],
+    ['1. a\n\nmid\n\n1. b\n\n   [x]: /url\n', '1. a\n\n1) b\n\n[x]: /url\n', 1],
+    ['see [link][x]\n\n- a\n\nmid\n\n- b\n  - c\n\n  [x]: /url\n', 'see [link][x]\n\n- a\n\n* b\n\n  - c\n\n[x]: /url\n', 0],
+  ]) {
+    const prev = parseFwmd(source);
+    const { doc } = prev;
+    const mid = doc.content.content.findIndex((n) => n.textContent === 'mid');
+    const without = doc.type.create(null, doc.content.content.filter((_, i) => i !== mid));
+    const { markdown, rewritten } = serializeFwmd(without, prev);
+    assert.equal(markdown, expected);
+    assert.equal(rewritten.length, expectRewritten);
+    assert.ok('X' in parseFwmd(markdown).references, markdown);
+  }
+});
+
 test('a list made between lists with the two markers leaves the one above and marks the one below anew', () => {
   const prev = parseFwmd('1. a\n\nmid\n\n1) c\n');
   const { doc } = prev;
