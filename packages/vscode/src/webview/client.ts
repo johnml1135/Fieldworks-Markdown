@@ -30,6 +30,24 @@ const VIEW_STATE_THROTTLE_MS = 50;
 /** How long a reveal waits for the frame to get the keyboard; VS Code asks for it just before the reveal. */
 const REVEAL_FOCUS_WAIT_MS = 500;
 
+function formatByteSize(bytes: number): string {
+  const mb = 1024 * 1024;
+  if (bytes >= mb) {
+    return `${Number((bytes / mb).toFixed(1))} MB`;
+  }
+  if (bytes >= 1024) {
+    return `${Number((bytes / 1024).toFixed(1))} KB`;
+  }
+  return `${bytes} bytes`;
+}
+
+function describeTooLarge(byteLength: number, limitBytes: number): string {
+  const sizeLabel = formatByteSize(byteLength);
+  const limitLabel = formatByteSize(limitBytes);
+  const actual = sizeLabel === limitLabel ? `just over ${limitLabel}` : sizeLabel;
+  return `This file is ${actual}, which is above the ${limitLabel} limit for the Rich Text Editor. Large files are faster to edit as plain text.`;
+}
+
 export interface WebviewClientHost {
   postMessage(message: WebviewToHost): void;
   onMessage(handler: (message: HostToWebview) => void): () => void;
@@ -65,6 +83,7 @@ export function mountWebviewClient(
   const pickerTimeoutMs = host.pickerTimeoutMs ?? Infinity;
 
   const bannerSlot = doc.createElement('div');
+  const tooLargeSlot = doc.createElement('div');
   const editorSlot = doc.createElement('div');
   // Lets other extensions contribute to `webview/context`; VS Code's own cut, copy and paste stay.
   editorSlot.setAttribute(
@@ -72,6 +91,7 @@ export function mountWebviewClient(
     JSON.stringify({ webviewSection: 'fwmdEditor', preventDefaultContextMenuItems: false }),
   );
   root.appendChild(bannerSlot);
+  root.appendChild(tooLargeSlot);
   root.appendChild(editorSlot);
 
   const imageBase =
@@ -187,6 +207,69 @@ export function mountWebviewClient(
 
   function clearBanners(): void {
     bannerSlot.textContent = '';
+  }
+
+  function clearTooLarge(): void {
+    tooLargeSlot.textContent = '';
+  }
+
+  function showTooLarge(msg: Extract<HostToWebview, { type: 'tooLarge' }>): void {
+    editor?.destroy();
+    editor = null;
+    hasActiveError = false;
+    clearBanners();
+    clearTooLarge();
+
+    const card = doc.createElement('section');
+    card.className = 'fwmd-too-large';
+    card.setAttribute('role', 'region');
+    card.setAttribute('aria-labelledby', 'fwmd-too-large-title');
+
+    const title = doc.createElement('h2');
+    title.className = 'fwmd-too-large-title';
+    title.id = 'fwmd-too-large-title';
+    title.textContent = `Large file: ${msg.fileName}`;
+
+    const body = doc.createElement('p');
+    body.className = 'fwmd-too-large-text';
+    body.textContent = describeTooLarge(msg.byteLength, msg.limitBytes);
+
+    const hint = doc.createElement('p');
+    hint.className = 'fwmd-too-large-hint';
+    hint.textContent =
+      'You can change this limit in settings with fwmd.maxRichEditorFileSizeKB (set to 0 to disable it).';
+
+    const actions = doc.createElement('div');
+    actions.className = 'fwmd-too-large-actions';
+
+    const openTextBtn = doc.createElement('button');
+    openTextBtn.type = 'button';
+    openTextBtn.className = 'fwmd-host-banner-btn';
+    openTextBtn.textContent = 'Open as Plain Text';
+    openTextBtn.addEventListener('click', () => {
+      host.postMessage({ type: 'openAsText' });
+    });
+
+    const openAnywayBtn = doc.createElement('button');
+    openAnywayBtn.type = 'button';
+    openAnywayBtn.className = 'fwmd-host-banner-btn is-secondary';
+    openAnywayBtn.textContent = 'Open in Rich Text Editor Anyway';
+    openAnywayBtn.addEventListener('click', () => {
+      openAnywayBtn.disabled = true;
+      host.postMessage({ type: 'openAnyway' });
+    });
+
+    actions.appendChild(openTextBtn);
+    actions.appendChild(openAnywayBtn);
+    card.appendChild(title);
+    card.appendChild(body);
+    card.appendChild(hint);
+    card.appendChild(actions);
+    tooLargeSlot.appendChild(card);
+
+    if (doc.hasFocus?.()) {
+      openTextBtn.focus();
+    }
   }
 
   function showBanner(opts: {
@@ -318,6 +401,7 @@ export function mountWebviewClient(
   function mountEditor(msg: Extract<HostToWebview, { type: 'init' }>): void {
     editor?.destroy();
     editor = null;
+    clearTooLarge();
     hasActiveError = false;
     localEditorVersion = 0;
     lastWritingSystems = msg.writingSystems;
@@ -420,6 +504,9 @@ export function mountWebviewClient(
     if (disposed || !msg || typeof msg !== 'object') return;
 
     switch (msg.type) {
+      case 'tooLarge':
+        showTooLarge(msg);
+        break;
       case 'init':
         mountEditor(msg);
         break;
@@ -609,7 +696,9 @@ export function mountWebviewClient(
       editor?.destroy();
       editor = null;
       clearBanners();
+      clearTooLarge();
       bannerSlot.remove?.();
+      tooLargeSlot.remove?.();
       editorSlot.remove?.();
     },
   };

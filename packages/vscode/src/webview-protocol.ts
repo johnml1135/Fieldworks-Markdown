@@ -34,6 +34,7 @@ export type HostToWebview =
       ignoreDiagnosticSourcesInVernacular?: string[];
       controls?: ControlsMode;
     }
+  | { type: 'tooLarge'; byteLength: number; limitBytes: number; fileName: string }
   | { type: 'setText'; text: string; editable?: boolean }
   | { type: 'setEditable'; editable: boolean }
   | { type: 'setControls'; controls: ControlsMode }
@@ -71,6 +72,7 @@ export type WebviewToHost =
       editable: boolean;
     }
   | { type: 'openAsText' }
+  | { type: 'openAnyway' }
   | { type: 'pickNotApplied'; message: string }
   | { type: 'rewritten'; block: string; line: number; before: string; after: string; message: string }
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }

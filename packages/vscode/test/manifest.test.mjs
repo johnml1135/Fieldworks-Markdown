@@ -70,6 +70,10 @@ test('package.json declares Phase 1 and Phase 2 extension metadata with zero ext
   const ignoreCfg = pkg.contributes.configuration.properties['fwmd.ignoreSpellcheckSourcesInVernacular'];
   assert.equal(ignoreCfg.type, 'array');
   assert.deepEqual(ignoreCfg.default, ['cSpell']);
+  const maxSizeCfg = pkg.contributes.configuration.properties['fwmd.maxRichEditorFileSizeKB'];
+  assert.equal(maxSizeCfg.type, 'number');
+  assert.equal(maxSizeCfg.minimum, 0);
+  assert.equal(maxSizeCfg.default, 2048);
   assert.ok(Array.isArray(pkg.contributes.menus['editor/title']));
   assert.ok(Array.isArray(pkg.contributes.menus.commandPalette));
 });

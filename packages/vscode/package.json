@@ -172,6 +172,12 @@
             "cSpell"
           ],
           "description": "Diagnostic sources (such as cSpell) to hide on vernacular, gloss, front-matter, and non-analysis-script spans in the Rich Text Editor."
+        },
+        "fwmd.maxRichEditorFileSizeKB": {
+          "type": "number",
+          "minimum": 0,
+          "default": 2048,
+          "description": "Maximum file size in KB to open directly in the Rich Text Editor. Above this limit, the editor prompts you to open the file as plain text first (set to 0 to disable the limit)."
         }
       }
     },
