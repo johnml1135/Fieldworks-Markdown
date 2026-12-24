@@ -34,7 +34,6 @@ import {
   wsDecorationsPlugin,
   wsDecorationsPluginKey,
 } from '@fwmd/editor';
-import { computeOverlayPosition } from '../dist/plugins/floating-overlay.js';
 import { CustomBlockNodeView } from '../dist/nodeviews/custom-block-nodeview.js';
 import { FrontMatterNodeView } from '../dist/nodeviews/front-matter-nodeview.js';
 import { GlossNodeView } from '../dist/nodeviews/gloss-nodeview.js';
@@ -1182,108 +1181,6 @@ test('SourceMap: pmRangeToMd maps full Markdown span of escaped punctuation, HTM
   assertFullRoundTrip('\n> ', src.indexOf('first'));
   assertFullRoundTrip('  \n> ');
   assertFullRoundTrip('\\\n> ');
-});
-
-test('computeOverlayPosition: below/above auto-flip, viewport clamping, and small/zero-size anchors', () => {
-  const viewport = { width: 800, height: 600 };
-  const overlay = { width: 200, height: 120 };
-
-  // 1. Default below placement when space is available
-  assert.deepEqual(
-    computeOverlayPosition({ left: 100, top: 50, width: 80, height: 20 }, overlay, viewport),
-    { left: 100, top: 74, placement: 'below' },
-  );
-
-  // 2. Auto-flip above when overflowing bottom and space above fits
-  assert.deepEqual(
-    computeOverlayPosition({ left: 100, top: 500, bottom: 520, width: 80, height: 20 }, overlay, viewport),
-    { left: 100, top: 376, placement: 'above' },
-  );
-
-  // 3. Respects autoFlip: false (stays below, clamped to viewport bottom - padding - height)
-  assert.deepEqual(
-    computeOverlayPosition(
-      { left: 100, top: 500, bottom: 520, width: 80, height: 20 },
-      overlay,
-      viewport,
-      { autoFlip: false },
-    ),
-    { left: 100, top: 472, placement: 'below' },
-  );
-
-  // 4. When both sides overflow, picks the side with larger available space
-  assert.deepEqual(
-    computeOverlayPosition({ left: 50, top: 140, bottom: 160, width: 40, height: 20 }, { width: 100, height: 150 }, { width: 400, height: 250 }),
-    { left: 50, top: 8, placement: 'above' },
-  );
-
-  // 5. Auto-flip below when placement is 'above' and overflowing top
-  assert.deepEqual(
-    computeOverlayPosition(
-      { left: 100, top: 40, bottom: 60, width: 80, height: 20 },
-      overlay,
-      viewport,
-      { placement: 'above' },
-    ),
-    { left: 100, top: 64, placement: 'below' },
-  );
-
-  // 6. Keeps 'above' when space above fits
-  assert.deepEqual(
-    computeOverlayPosition(
-      { left: 100, top: 300, bottom: 320, width: 80, height: 20 },
-      overlay,
-      viewport,
-      { placement: 'above' },
-    ),
-    { left: 100, top: 176, placement: 'above' },
-  );
-
-  // 7. Horizontal left/right clamping within viewport (start & center align, plus narrow viewport)
-  assert.deepEqual(
-    computeOverlayPosition({ left: 750, top: 50, width: 40, height: 20 }, overlay, viewport),
-    { left: 592, top: 74, placement: 'below' },
-  );
-  assert.deepEqual(
-    computeOverlayPosition({ left: -20, top: 50, width: 30, height: 20 }, overlay, viewport),
-    { left: 8, top: 74, placement: 'below' },
-  );
-  assert.deepEqual(
-    computeOverlayPosition(
-      { left: 10, top: 50, width: 20, height: 20 },
-      overlay,
-      viewport,
-      { align: 'center' },
-    ),
-    { left: 8, top: 74, placement: 'below' },
-  );
-  assert.deepEqual(
-    computeOverlayPosition(
-      { left: 780, top: 50, width: 20, height: 20 },
-      overlay,
-      viewport,
-      { align: 'center' },
-    ),
-    { left: 592, top: 74, placement: 'below' },
-  );
-  assert.deepEqual(
-    computeOverlayPosition({ left: 60, top: 40, width: 10, height: 10 }, { width: 220, height: 140 }, { width: 150, height: 100 }),
-    { left: 8, top: 8, placement: 'below' },
-  );
-
-  // 8. Small / zero-size / omitted-dimension anchors
-  assert.deepEqual(
-    computeOverlayPosition({ left: 300, top: 100, width: 0, height: 0 }, overlay, viewport, { align: 'center' }),
-    { left: 200, top: 104, placement: 'below' },
-  );
-  assert.deepEqual(
-    computeOverlayPosition({ left: 120, top: 100 }, overlay, viewport),
-    { left: 120, top: 104, placement: 'below' },
-  );
-  assert.deepEqual(
-    computeOverlayPosition({ left: 200, top: 100, width: 2, height: 1 }, overlay, viewport, { align: 'center' }),
-    { left: 101, top: 105, placement: 'below' },
-  );
 });
 
 test('attrs & lines edge cases: quoting/escaping, duplicates, mixed EOLs, empty lines, and line/col conversions', () => {

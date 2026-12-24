@@ -38,6 +38,8 @@ export interface SlashActionMeta {
   command?: Command;
 }
 
+export type MenuGroup = 'block' | 'table' | 'section';
+
 export interface MenuAction {
   id: string;
   title: string;
@@ -46,7 +48,7 @@ export interface MenuAction {
   keywords?: readonly string[];
   enabled?: boolean;
   active?: boolean;
-  menuGroup?: 'block' | 'table' | 'section';
+  menuGroup?: MenuGroup;
   slash?: SlashActionMeta;
   command?: Command;
   run: () => void;
@@ -465,6 +467,10 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
   );
 
   return actions;
+}
+
+export function getMenuGroupActions(ctx: MenuActionContext, group: MenuGroup): MenuAction[] {
+  return buildMenuActions(ctx).filter((a) => a.menuGroup === group && a.enabled !== false);
 }
 
 export function filterMenuActions(actions: readonly MenuAction[], query: string): MenuAction[] {
