@@ -3,10 +3,10 @@
 // check() and the text reader; `takeNotes` and `inlineNotes` then put them where the renderer and Pandoc do.
 import type MarkdownIt from 'markdown-it';
 
-type StateBlock = MarkdownIt.StateBlock;
-type StateCore = MarkdownIt.StateCore;
-type StateInline = MarkdownIt.StateInline;
-// not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
+// not MarkdownIt.State* / MarkdownIt.Token: those namespaces do not exist in the ESM types a consumer compiles against
+type StateBlock = Parameters<Parameters<MarkdownIt['block']['ruler']['push']>[1]>[0];
+type StateCore = Parameters<Parameters<MarkdownIt['core']['ruler']['push']>[1]>[0];
+type StateInline = Parameters<Parameters<MarkdownIt['inline']['ruler']['push']>[1]>[0];
 type Token = ReturnType<MarkdownIt['parse']>[number];
 type TokenType = StateCore['Token'];
 
@@ -25,9 +25,11 @@ export interface NoteRef {
   body?: Token[];
 }
 
-// The index of the `]` of a `[^label]` at src[at], or -1. A label holds no line break and no unescaped bracket,
-// and not only spaces. The scan stops at the next `[`, so many of them cost linear time.
-function labelEnd(src: string, at: number, max: number): number {
+/**
+ * The index of the `]` of a `[^label]` at `src[at]`, or -1. A label holds no line break and no unescaped bracket,
+ * and not only spaces. The scan stops at the next `[`, so many of them cost linear time.
+ */
+export function noteLabelEnd(src: string, at: number, max: number): number {
   if (src.charCodeAt(at) !== 0x5b || src.charCodeAt(at + 1) !== 0x5e) return -1;
   let visible = false;
   for (let i = at + 2; i < max; i++) {
@@ -86,19 +88,40 @@ export function keepLineEnds(state: StateBlock): () => void {
   };
 }
 
-function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
-  if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+/** The opening line match of a `[^label]: ...` footnote definition. */
+export interface NoteDefMatch {
+  /** Normalized key from `noteKey`, including its leading `^`. */
+  label: string;
+  /** Index of the closing `]` in `state.src`. */
+  close: number;
+  /** Index of the opening `[` in `state.src`. */
+  start: number;
+  /** End index of `startLine` (`state.eMarks[startLine]`). */
+  max: number;
+}
+
+/**
+ * Matches a footnote definition header `[^label]:` at `startLine`.
+ * Returns the normalized label and line offsets, or `null` if the line does not start one.
+ */
+export function matchNoteDef(state: StateBlock, startLine: number): NoteDefMatch | null {
+  if (state.sCount[startLine] - state.blkIndent >= 4) return null;
   const start = state.bMarks[startLine] + state.tShift[startLine];
   const max = state.eMarks[startLine];
-  const close = labelEnd(state.src, start, max);
-  if (close < 0 || state.src[close + 1] !== ':') return false;
+  const close = noteLabelEnd(state.src, start, max);
+  if (close < 0 || state.src[close + 1] !== ':') return null;
   // markdown-it drops whatever is nested past maxNesting, so a deeper definition stays text.
-  if (state.level >= (state.md.options as { maxNesting: number }).maxNesting * 0.8) return false;
-  if (silent) return true;
+  if (state.level >= (state.md.options as { maxNesting: number }).maxNesting * 0.8) return null;
   const label = noteKey(state.md, state.src.slice(start + 1, close));
-  const env = state.env as NoteEnv;
-  (env.fwmdNotes || (env.fwmdNotes = {}))[label] = true;
+  return { label, close, start, max };
+}
 
+/**
+ * Tokenizes a footnote definition body starting at `startLine` using Pandoc's 4-column continuation indent
+ * and restores all block-state fields before returning.
+ */
+export function tokenizeNoteBody(state: StateBlock, startLine: number, endLine: number, def: NoteDefMatch): void {
+  const { close, start, max } = def;
   const after = close + 2;
   const { blkIndent, listIndent, parentType, tight } = state;
   const bMark = state.bMarks[startLine];
@@ -131,17 +154,7 @@ function definitionRule(state: StateBlock, startLine: number, endLine: number, s
   (state as { parentType: string }).parentType = 'fwmd_note';
   const restoreLines = indentFirstLine(state, startLine, after, indent);
 
-  const open = state.push('fwmd_note_open', 'div', 1);
-  open.meta = { label };
   state.md.block.tokenize(state, startLine, endLine);
-  open.map = [startLine, state.line];
-  // Pandoc counts the blank lines that end a note as the note's own: they do not make a list around it loose.
-  const last = state.line - 1;
-  if (last > startLine && state.isEmpty(last)) {
-    shortened.get(state)?.push([last, state.eMarks[last]]);
-    state.eMarks[last] = state.bMarks[last] + state.tShift[last] + 1;
-  }
-  state.push('fwmd_note_close', 'div', -1);
 
   restoreLines();
   state.bsCount[startLine] = bsCount;
@@ -152,6 +165,26 @@ function definitionRule(state: StateBlock, startLine: number, endLine: number, s
   state.listIndent = listIndent;
   state.parentType = parentType;
   state.tight = tight;
+}
+
+function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
+  const def = matchNoteDef(state, startLine);
+  if (!def) return false;
+  if (silent) return true;
+  const env = state.env as NoteEnv;
+  (env.fwmdNotes || (env.fwmdNotes = {}))[def.label] = true;
+
+  const open = state.push('fwmd_note_open', 'div', 1);
+  open.meta = { label: def.label };
+  tokenizeNoteBody(state, startLine, endLine, def);
+  open.map = [startLine, state.line];
+  // Pandoc counts the blank lines that end a note as the note's own: they do not make a list around it loose.
+  const last = state.line - 1;
+  if (last > startLine && state.isEmpty(last)) {
+    shortened.get(state)?.push([last, state.eMarks[last]]);
+    state.eMarks[last] = state.bMarks[last] + state.tShift[last] + 1;
+  }
+  state.push('fwmd_note_close', 'div', -1);
   return true;
 }
 
@@ -173,7 +206,7 @@ function referenceRule(state: StateInline, silent: boolean): boolean {
   if (!notes) return false;
   const bang = state.src.charCodeAt(state.pos) === 0x21; // `![^a]` is `!` and a note, not a picture
   const at = bang ? state.pos + 1 : state.pos;
-  const close = labelEnd(state.src, at, state.posMax);
+  const close = noteLabelEnd(state.src, at, state.posMax);
   if (close < 0) return false;
   const label = noteKey(state.md, state.src.slice(at + 1, close));
   if (!Object.prototype.hasOwnProperty.call(notes, label) || owners.get(state.tokens) === label) return false;

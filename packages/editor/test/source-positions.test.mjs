@@ -4,7 +4,9 @@ import { join, relative } from 'node:path';
 import test from 'node:test';
 
 import { decodeHTMLStrict } from 'entities';
+import { EditorState } from 'prosemirror-state';
 
+import { fwmdSchema, getBlockRuns, serializeFwmd } from '../dist/core.js';
 import { parse } from './_fwmd-html.mjs';
 
 const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
@@ -192,4 +194,96 @@ test('text after a span inside struck link text maps to where it is written', ()
   });
   assert.equal(sourceMap.pmToMd(at), src.indexOf('word'));
   assert.equal(sourceMap.mdToPm(src.indexOf('word')), at);
+});
+
+// PR #211 P2: escaped-bracket footnote labels must survive edits in buildStandaloneBlockRuns.
+test('escaped-bracket footnote label maps accurately after edit via serializeFwmd', () => {
+  const src = 'Hi [^a\\]b] after\n\n[^a\\]b]: note\n';
+  const parsed = parse(src);
+  let afterPos = -1;
+  parsed.doc.descendants((node, pos) => {
+    if (node.isText && node.text.includes('after')) afterPos = pos + node.text.indexOf('after');
+  });
+  assert.ok(afterPos >= 0);
+  const tr = EditorState.create({ doc: parsed.doc }).tr.insertText('later', afterPos, afterPos + 'after'.length);
+  const ser = serializeFwmd(tr.doc, parsed);
+  let laterPos = -1;
+  tr.doc.descendants((node, pos) => {
+    if (node.isText && node.text.includes('later')) laterPos = pos + node.text.indexOf('later');
+  });
+  assert.equal(ser.markdown, 'Hi [^a\\]b] later\n\n[^a\\]b]: note\n');
+  assert.equal(ser.sourceMap.pmToMd(laterPos), ser.markdown.indexOf('later'));
+});
+
+// PR #211 P2: uncached getBlockRuns must preserve link/image reference definitions.
+test('getBlockRuns resolves reference links and images on uncached nodes', () => {
+  const cases = [
+    {
+      name: 'full ref link',
+      src: '[click][r] after\n\n[r]: https://example.com\n',
+      raw: '[click][r] after',
+      expected: [
+        { pmRelFrom: 1, pmRelTo: 6, mdRelFrom: 1, mdRelTo: 6 },
+        { pmRelFrom: 6, pmRelTo: 12, mdRelFrom: 10, mdRelTo: 16 },
+      ],
+    },
+    {
+      name: 'collapsed ref link',
+      src: '[click][] after\n\n[click]: https://example.com\n',
+      raw: '[click][] after',
+      expected: [
+        { pmRelFrom: 1, pmRelTo: 6, mdRelFrom: 1, mdRelTo: 6 },
+        { pmRelFrom: 6, pmRelTo: 12, mdRelFrom: 9, mdRelTo: 15 },
+      ],
+    },
+    {
+      name: 'shortcut ref link',
+      src: '[click] after\n\n[click]: https://example.com\n',
+      raw: '[click] after',
+      expected: [
+        { pmRelFrom: 1, pmRelTo: 6, mdRelFrom: 1, mdRelTo: 6 },
+        { pmRelFrom: 6, pmRelTo: 12, mdRelFrom: 7, mdRelTo: 13 },
+      ],
+    },
+    {
+      name: 'formatted full ref link',
+      src: '[*click*][r] after\n\n[r]: https://example.com\n',
+      raw: '[*click*][r] after',
+      expected: [
+        { pmRelFrom: 1, pmRelTo: 6, mdRelFrom: 2, mdRelTo: 7 },
+        { pmRelFrom: 6, pmRelTo: 12, mdRelFrom: 12, mdRelTo: 18 },
+      ],
+    },
+    {
+      name: 'ref image',
+      src: '![alt][img] after\n\n[img]: https://example.com/a.png\n',
+      raw: '![alt][img] after',
+      expected: [
+        { pmRelFrom: 1, pmRelTo: 2, mdRelFrom: 0, mdRelTo: 11 },
+        { pmRelFrom: 2, pmRelTo: 8, mdRelFrom: 11, mdRelTo: 17 },
+      ],
+    },
+    {
+      name: 'code span with ref-like syntax does not mask literal',
+      src: '`[click][r]` [click][r] after\n\n[r]: https://example.com\n',
+      raw: '`[click][r]` [click][r] after',
+      expected: [
+        { pmRelFrom: 1, pmRelTo: 11, mdRelFrom: 1, mdRelTo: 11 },
+        { pmRelFrom: 11, pmRelTo: 12, mdRelFrom: 12, mdRelTo: 13 },
+        { pmRelFrom: 12, pmRelTo: 17, mdRelFrom: 14, mdRelTo: 19 },
+        { pmRelFrom: 17, pmRelTo: 23, mdRelFrom: 23, mdRelTo: 29 },
+      ],
+    },
+  ];
+  for (const { name, src, raw, expected } of cases) {
+    const parsed = parse(src);
+    const cachedRuns = getBlockRuns(parsed.doc.firstChild, raw);
+    const freshNode = fwmdSchema.nodeFromJSON(parsed.doc.firstChild.toJSON());
+    const runs = getBlockRuns(freshNode, raw);
+    for (const run of runs) {
+      assert.ok(run.pmRelTo <= freshNode.nodeSize, `${name}: pmRelTo ${run.pmRelTo} > nodeSize ${freshNode.nodeSize}`);
+    }
+    assert.deepEqual(runs, cachedRuns, `${name} (matches cached)`);
+    assert.deepEqual(runs, expected, name);
+  }
 });
