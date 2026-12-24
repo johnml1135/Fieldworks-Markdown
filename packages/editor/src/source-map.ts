@@ -50,6 +50,12 @@ function lineEndAt(raw: string, pos: number): string | null {
 
 const ESCAPABLE = /^[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
 
+function columnWidth(prefix: string): number {
+  let col = 0;
+  for (const ch of prefix) col += ch === '\t' ? 4 - (col % 4) : 1;
+  return col;
+}
+
 class BlockAligner {
   private mdPos = 0;
   readonly runs: OffsetRun[] = [];
@@ -221,14 +227,30 @@ class BlockAligner {
 
   private alignCodeBlock(node: PmNode, pmBase: number): void {
     const fence = String(node.attrs.fence);
+    let quoteDepth = 0;
+    let minIndent = 0;
     // The body starts below the opening fence, which only container prefixes and blank lines come before.
-    if (fence) this.skipLine(Math.max(this.mdPos, this.raw.indexOf(fence, this.mdPos)));
+    if (fence) {
+      const fencePos = Math.max(this.mdPos, this.raw.indexOf(fence, this.mdPos));
+      const openStart = fencePos > 0 ? this.raw.lastIndexOf('\n', fencePos - 1) + 1 : 0;
+      const openPrefix = this.raw.slice(openStart, fencePos);
+      quoteDepth = (openPrefix.match(/>/g) ?? []).length;
+      if (quoteDepth === 0) {
+        const list = /^((?:[ \t]*(?:[-*+]|\d+[.)])[ \t]+)+)/.exec(openPrefix);
+        if (list) minIndent = columnWidth(list[1]);
+      }
+      this.skipLine(fencePos);
+    }
     if (node.textContent) this.alignLines(node.textContent, pmBase + 1, false);
     if (!fence) return;
-    // The closing fence, if there is one: a block that nothing closes ends before whatever comes next.
-    const closer = new RegExp(`(?:[ \\t>]*\\n)*[ \\t>]*${fence[0]}{${fence.length},}[ \\t]*(?=\\n|$)`, 'y');
+    // The closing fence, if there is one: it must stay at the opening quote depth (and list indent),
+    // and may follow one blank line only when ProseMirror stripped the lone newline of an empty block.
+    const prefix = quoteDepth > 0 ? `(?:[ \\t]*>){${quoteDepth}}([ \\t]*)` : '([ \\t]*)';
+    const blank = node.textContent ? '' : quoteDepth > 0 ? `(?:(?:[ \\t]*>){${quoteDepth}}[ \\t]*\\n)?` : '(?:[ \\t]*\\n)?';
+    const closer = new RegExp(`${blank}${prefix}${fence[0]}{${fence.length},}[ \\t]*(?=\\n|$)`, 'y');
     closer.lastIndex = this.mdPos;
-    if (closer.test(this.raw)) this.skipLine(closer.lastIndex);
+    const m = closer.exec(this.raw);
+    if (m && (quoteDepth > 0 || columnWidth(m[1]) >= minIndent)) this.skipLine(closer.lastIndex);
   }
 
   private skipLine(from: number): void {

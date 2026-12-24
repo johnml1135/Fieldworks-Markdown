@@ -94,6 +94,12 @@ test('lines behind the prefixes of containers, and braces after a picture that a
   check('1. > ~~~\n   > one\n   > ~~~\n   > after\n');
   check('- ```\n  ```\n\n  after\n\n- ```\n\n  ```\n  then\n');
   check('> ```\n> nothing closes\n\n```\nnext\n```\n');
+  check('::: note\n> ```\n> nothing closes\n\n```\nnext\n```\n:::\n');
+  check('- > ```\n  > nothing closes\n\n  ```\n  next\n  ```\n');
+  check('::: note\n> ```\n\n```\nnext\n```\n:::\n');
+  check('::: note\n> ```\n\n> ```\n> next\n> ```\n:::\n');
+  check('::: note\n- ```\n\n```\nnext\n```\n:::\n');
+  check('> ```\n>\n> ```\n> then\n');
   check('-     indented\n      code\n\n  after\n');
   check('- item\n\n\t\tcode after tabs\n\nafter\n');
   check('- item[^a]\n\n\t[^a]: in a list,  \n\tand on   \n\nafter\n');
