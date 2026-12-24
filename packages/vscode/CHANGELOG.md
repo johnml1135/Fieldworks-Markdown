@@ -6,6 +6,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 **Fixed**
 
+- A `:::` closing line indented less than an open div inside a list item now stays text in the preview instead of closing the outer div, matching Pandoc. (part of #200)
 - In a code block, a formatting key that does nothing there, such as Ctrl+Alt+V, Ctrl+B or Ctrl+K, no longer reaches VS Code, lights up a toolbar button or underlines the line. Ctrl+] and Ctrl+[ outside a list, and every key that is not the editor's, still reach VS Code. (#177)
 - On a German keyboard, Ctrl+ö and Ctrl+ß are no longer taken for Ctrl+` (inline code) and Ctrl+[ (outdent). (#177)
 - The preview keeps escaped characters and character references, such as `\*` and `&amp;`, in a picture's text. (#178)

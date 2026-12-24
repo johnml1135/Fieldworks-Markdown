@@ -124,6 +124,7 @@ interface Divs {
   open: Open[]; // innermost last
   closers: number[]; // the lines that hold only `:::`, quote markers aside
   quotes: number[]; // by line, for those
+  colons: number[]; // by line, the fence length of those
   found: Map<number, { end: number; closed: boolean; col: number }>; // by opening line, for a second parse
 }
 
@@ -134,12 +135,13 @@ const states = new WeakMap<StateBlock, Divs>();
 function divsOf(state: StateBlock): Divs {
   let divs = states.get(state);
   if (!divs) {
-    divs = { open: [], closers: [], quotes: [], found: new Map() };
+    divs = { open: [], closers: [], quotes: [], colons: [], found: new Map() };
     const lines = state.src.split('\n');
     for (let i = 0; i < lines.length; i++) {
       if (!CLOSER.test(lines[i])) continue;
       divs.closers.push(i);
       divs.quotes[i] = quoteMarks(lines[i]);
+      divs.colons[i] = lines[i].lastIndexOf(':') - lines[i].indexOf(':') + 1;
     }
     states.set(state, divs);
   }
@@ -147,14 +149,17 @@ function divsOf(state: StateBlock): Divs {
 }
 
 // The index in `open` of the div that the line closes, or -1.
-function closedBy(state: StateBlock, { open, quotes }: Divs, line: number): number {
+function closedBy(state: StateBlock, { open, quotes, colons: lengths }: Divs, line: number): number {
   if (!open.length || quotes[line] === undefined) return -1;
-  const colons = lineText(state, line).trim().length;
+  const colons = lengths[line];
   if (colons < open[open.length - 1].min) return -1;
   for (let k = open.length - 1; k >= 0; k--) {
     const { len, col, quotes: around } = open[k];
+    if (colons < len) continue;
     const rel = state.sCount[line] - col;
-    if (colons >= len && quotes[line] === around && rel >= 0 && rel < 4) return k;
+    if (quotes[line] === around && rel >= 0 && rel < 4) return k;
+    // A closer indented less than the innermost matching div (or outside its quote) stays text, as in Pandoc.
+    if (quotes[line] < around || (quotes[line] === around && rel < 0)) return -1;
   }
   return -1;
 }
@@ -235,12 +240,13 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
     len, min: Math.min(len, around ? around.min : len), col: state.blkIndent, level: state.level,
     quotes: quoteMarks(state.src.slice(lineStart, state.bMarks[startLine] + state.tShift[startLine])),
   };
+  const same = !!around && around.len === div.len && around.col === div.col && around.quotes === div.quotes;
   const tokens = state.tokens.length;
-  const parse = (end: number) => {
+  const parse = (end: number, next?: number) => {
     (state as any).parentType = 'div';
     state.lineMax = end;
     state.line = startLine + 1;
-    div.next = undefined; // a second parse starts above what was last asked
+    div.next = next; // a second parse starts above what was last asked
     state.md.block.tokenize(state, startLine + 1, end);
   };
   const known = divs.found.get(startLine);
@@ -249,7 +255,7 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
   divs.open.push(div);
   if (end === undefined) {
     const restoreLines = keepLineEnds(state);
-    parse(endLine);
+    parse(endLine, same ? around.next : undefined);
     end = div.end;
     closed = !!div.own;
     // A closing line inside a list item or the like left that block unended: parse again, up to the line.
@@ -259,7 +265,7 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
       parse(end!);
     }
     divs.found.set(startLine, { end: end ?? endLine, closed, col: state.blkIndent });
-  } else parse(end);
+  } else parse(end, same ? around.next : undefined);
   divs.open.pop();
   // With no closing line, the container ran out first (a quote or list item): what follows is not ours to skip.
   const next = end === undefined ? Math.min(state.line, endLine) : state.line < end ? state.line : closed ? end + 1 : end;
@@ -278,6 +284,20 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
 interface HtmlSeen { openers: number[]; none: number[] } // `none[i]`: no opener before this line in a block of kind i
 const htmlSeen = new WeakMap<StateBlock, HtmlSeen>();
 
+const LIST_MARK = /(?:[-+*]|\d{1,9}[.)])[ \t]+/y;
+// Whether a line holds an opener, possibly behind quote or list markers.
+function hasOpener(text: string): boolean {
+  if (!text.includes(':::')) return false;
+  let i = 0;
+  for (;;) {
+    while (text[i] === ' ' || text[i] === '\t' || text[i] === '>') i++;
+    LIST_MARK.lastIndex = i;
+    if (!LIST_MARK.test(text)) break;
+    i = LIST_MARK.lastIndex;
+  }
+  return OPEN.test(text.slice(i));
+}
+
 function hiddenOpenersRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
   if ((state.md.options as { html: boolean }).html || state.sCount[startLine] - state.blkIndent >= 4) return false;
   const h = htmlBlock(lineText(state, startLine), silent);
@@ -285,8 +305,9 @@ function hiddenOpenersRule(state: StateBlock, startLine: number, endLine: number
   let seen = htmlSeen.get(state);
   if (!seen) {
     const openers: number[] = [];
-    // not lineMax: inside a div that is its end
-    for (let i = 0; i < state.bMarks.length - 1; i++) if (OPEN.test(lineText(state, i))) openers.push(i);
+    // Read the raw source: container rules mutate bMarks/tShift while entering quotes and lists.
+    const lines = state.src.split('\n');
+    for (let i = 0; i < lines.length; i++) if (hasOpener(lines[i])) openers.push(i);
     htmlSeen.set(state, (seen = { openers, none: [] }));
   }
   const lastOpener = seen.openers[seen.openers.length - 1];
@@ -302,7 +323,7 @@ function hiddenOpenersRule(state: StateBlock, startLine: number, endLine: number
         if (text !== '') next++;
         break;
       }
-      if (OPEN.test(text)) opener = true;
+      if (hasOpener(text)) opener = true;
     }
   }
   if (!opener) { seen.none[h] = next; return false; }

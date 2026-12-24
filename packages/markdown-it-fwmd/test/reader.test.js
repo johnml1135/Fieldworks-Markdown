@@ -90,9 +90,20 @@ test('a very long run of backticks stays fast', () => {
 
 test('with html: false a commented-out opener still opens nothing', () => {
   const html = (src) => render(src, { html: false });
-  // also in a div that comes after another one
+  // also in a div that comes after another one, or in a quote/comment after an earlier HTML block
   assert.doesNotMatch(html('::: a\n<!--\n-->\n:::\n\n::: b\n<!--\n::: hidden\n-->\n:::\n'), /class="hidden"/);
-  for (const src of ['<!--\n::: hidden\n-->\n', 'p\n<!--\n\n::: hidden\n-->\n', '<pre>\n::: hidden\n</pre>\n', '> <?x\n> ::: hidden\n> ?>\n']) {
+  assert.doesNotMatch(html('::: a\n<!--\n-->\n\n> <!--\n> ::: hidden\n> -->\n:::\n'), /class="hidden"/);
+  for (const src of [
+    '<!--\n::: hidden\n-->\n',
+    'p\n<!--\n\n::: hidden\n-->\n',
+    '<pre>\n::: hidden\n</pre>\n',
+    '> <?x\n> ::: hidden\n> ?>\n',
+    '<!--\n-->\n\n> <!--\n> ::: hidden\n> -->\n',
+    '<!--\n::: a\n-->\n\n> <!--\n> ::: hidden\n> -->\n',
+    '<!--\n-->\n<!--\n> ::: hidden\n-->\n',
+    '<!--\n-->\n<!--\n- ::: hidden\n-->\n',
+    '> <!--\n> a\n> -->\n\n> <!--\n> ::: hidden\n> -->\n',
+  ]) {
     assert.doesNotMatch(html(src), /<div/);
     assert.match(html(src), /::: hidden/);
   }

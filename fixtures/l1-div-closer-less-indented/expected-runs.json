@@ -1,0 +1,13 @@
+[
+  {"text":"hello\n:::\nafter","from":24,"to":41,"map":[[0,24,10,10],[10,36,5,5]],"kind":"prose","group":24,"lang":"fr"},
+  {"text":"end","from":43,"to":46,"map":[[0,43,3,3]],"kind":"prose","group":43,"lang":"fr"},
+  {"text":"item","from":68,"to":72,"map":[[0,68,4,4]],"kind":"prose","group":68,"lang":"fr"},
+  {"text":"hello\n:::\nafter","from":84,"to":102,"map":[[0,84,6,6],[6,91,4,4],[10,97,5,5]],"kind":"prose","group":84,"lang":"fr"},
+  {"text":"end","from":104,"to":107,"map":[[0,104,3,3]],"kind":"prose","group":104,"lang":"fr"},
+  {"text":"hello\n:::\nafter","from":139,"to":159,"map":[[0,139,6,6],[6,147,4,4],[10,154,5,5]],"kind":"prose","group":139,"lang":"fr"},
+  {"text":"end","from":161,"to":164,"map":[[0,161,3,3]],"kind":"prose","group":161,"lang":"fr"},
+  {"text":"hello","from":195,"to":200,"map":[[0,195,5,5]],"kind":"prose","group":195,"lang":"fr"},
+  {"text":"after","from":207,"to":212,"map":[[0,207,5,5]],"kind":"prose","group":207},
+  {"text":"hello","from":238,"to":243,"map":[[0,238,5,5]],"kind":"prose","group":238,"lang":"fr"},
+  {"text":"mid","from":253,"to":256,"map":[[0,253,3,3]],"kind":"prose","group":253,"lang":"fr"}
+]
