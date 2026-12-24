@@ -4,8 +4,10 @@ import {
   type AttrPair,
   elementAttrSpec,
   elementDomAttrs,
+  isOwn,
+  OWN,
+  OWN_ATTR,
   readElementDomAttrs,
-  toDomFwmdAttrs,
 } from './attrs.js';
 import { CUSTOM_BLOCK_HTML_POLICY, sanitizeUrl } from './html-sanitize.js';
 import { isSafePastedNoteDef, isSafePastedNoteRef } from './notes.js';
@@ -94,11 +96,8 @@ function storedWithGuid(dom: unknown) {
 /*
  * The clipboard is HTML, which any web page can imitate. What would go into the file as markup, not as text
  * (raw HTML, front matter, an info line such as `{=html}`, any link target), is taken back only from HTML that
- * carries this window's own mark. Elsewhere it arrives as the text it shows.
+ * carries this window's own mark (`OWN_ATTR`/`OWN`/`isOwn` in attrs.ts). Elsewhere it arrives as the text it shows.
  */
-const OWN_ATTR = 'data-fwmd-own';
-const OWN = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
-const isOwn = (dom: unknown) => (dom as DomAttrReader).getAttribute?.(OWN_ATTR) === OWN;
 /**
  * A link or picture address from elsewhere, such as another editor window. A FieldWorks address opens
  * FieldWorks and is part of this format; the rest are filtered as in any HTML.

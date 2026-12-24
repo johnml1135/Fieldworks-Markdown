@@ -612,3 +612,99 @@ describe('hostile external HTML posing as footnotes is rejected', () => {
     });
   }
 });
+
+describe('hostile extraAttrs from another window are stripped while safe attributes stay (#207)', () => {
+  const hostileAttrs = JSON.stringify({
+    extraAttrs: [
+      ['onclick', 'alert(1)'],
+      ['ONMOUSEOVER', 'alert(2)'],
+      ['style', 'color:red'],
+      ['href', 'javascript:alert(1)'],
+      ['src', 'javascript:alert(2)'],
+      ['formaction', 'javascript:alert(3)'],
+      ['xlink:href', 'javascript:alert(4)'],
+      ['raw', '<b>x</b>'],
+      ['=html', '<b>y</b>'],
+      ['guid', 'abc'],
+      ['data-note', 'ok'],
+      ['custom', 'kept'],
+    ],
+  });
+  const encoded = hostileAttrs.replace(/'/g, '&#39;');
+  const assertOnlySafeAttrs = (out) => {
+    for (const bad of ['onclick', 'ONMOUSEOVER', 'style=', 'href=', 'src=', 'formaction', 'xlink:href', 'raw=', '=html']) {
+      assert.ok(!out.includes(bad), `unexpected ${bad} in ${out}`);
+    }
+    assert.ok(out.includes('guid=abc'), `missing guid=abc in ${out}`);
+    assert.ok(out.includes('data-note=ok'), `missing data-note=ok in ${out}`);
+    assert.ok(out.includes('custom=kept'), `missing custom=kept in ${out}`);
+  };
+
+  const cases = [
+    ['fenced div', `<div data-fwmd-div="true" data-fwmd-attrs='${encoded}'><p>hi</p></div>`],
+    ['fenced div with explicit other window mark', `<div data-fwmd-div="true" data-fwmd-own="other" data-fwmd-attrs='${encoded}'><p>hi</p></div>`],
+    ['ws span', `<p><span data-fwmd-ws="true" data-fwmd-attrs='${JSON.stringify({ lang: 'fr', extraAttrs: JSON.parse(hostileAttrs).extraAttrs })}'>hi</span></p>`],
+    ['heading', `<h2 data-fwmd-attrs='${encoded}'>hi</h2>`],
+    ['paragraph', `<p data-fwmd-attrs='${encoded}'>hi</p>`],
+    ['table', `<table data-fwmd-attrs='${encoded}'><tr><th>A</th></tr><tr><td>a</td></tr></table>`],
+    ['code block', `<pre data-fwmd-attrs='${encoded}'><code>hi</code></pre>`],
+    ['gloss block pre', `<pre class="fwmd-gloss" data-fwmd-own="other" data-fwmd-attrs='${encoded}'><code>\\tx a</code></pre>`],
+    ['gloss block table', `<table data-fwmd-gloss-raw="\\tx a" data-fwmd-own="other" data-fwmd-attrs='${encoded}'><tr><td>a</td></tr></table>`],
+    ['link', `<p><a href="https://example.com" data-fwmd-own="other" data-fwmd-attrs='${encoded}'>hi</a></p>`],
+    ['image', `<p><img src="https://example.com/a.png" alt="a" data-fwmd-own="other" data-fwmd-attrs='${encoded}'></p>`],
+  ];
+
+  for (const [name, html] of cases) {
+    test(`${name} from another window drops hostile extraAttrs and keeps safe ones`, () => {
+      const out = pasteHtml(html);
+      assertOnlySafeAttrs(out);
+    });
+  }
+
+  test('table cell from another window drops hostile extraAttrs and keeps safe ones', () => {
+    const html = `<table><tr><th>H</th></tr><tr><td data-fwmd-attrs='${encoded}'>cell</td></tr></table>`;
+    let attrs;
+    after('', (view) => {
+      all(view);
+      view.pasteHTML(html, event(view, 'paste'));
+      view.state.doc.descendants((node) => {
+        if (node.type.name === 'table_cell') attrs = node.attrs.extraAttrs;
+      });
+    });
+    assert.deepEqual(attrs, [
+      ['guid', 'abc'],
+      ['data-note', 'ok'],
+      ['custom', 'kept'],
+    ]);
+  });
+
+  test('same-window copy keeps all extraAttrs verbatim on divs, spans, headings, tables, code blocks, and glosses', () => {
+    const sources = [
+      '::: {style=color:red raw=x guid=abc}\n\nhi\n\n:::',
+      '[hi]{lang=fr style=color:red raw=x guid=abc}',
+      '## hi {style=color:red raw=x guid=abc}',
+      '```{style=color:red raw=x guid=abc}\nhi\n```',
+      '```{.gloss style=color:red raw=x guid=abc}\n\\tx a\n```',
+    ];
+    for (const source of sources) {
+      assert.equal(carried(source), source);
+    }
+
+    // Table with extraAttrs on the table node and a cell.
+    let html;
+    after('| H |\n| --- |\n| cell |', (view) => {
+      const tablePos = find(view, 'table');
+      const cellPos = find(view, 'table_cell');
+      const extra = [['style', 'color:red'], ['raw', 'x'], ['guid', 'abc']];
+      let tr = view.state.tr.setNodeMarkup(tablePos, null, { ...view.state.doc.nodeAt(tablePos).attrs, extraAttrs: extra });
+      tr = tr.setNodeMarkup(cellPos, null, { ...tr.doc.nodeAt(cellPos).attrs, extraAttrs: extra });
+      view.dispatch(tr.setSelection(new AllSelection(tr.doc)));
+      html = copy(view);
+    });
+    const out = after('', (view) => {
+      all(view);
+      view.pasteHTML(html, event(view, 'paste'));
+    });
+    assert.equal(out, '{style=color:red raw=x guid=abc}\n\n| H |\n| --- |\n| [cell]{style=color:red raw=x guid=abc} |');
+  });
+});
