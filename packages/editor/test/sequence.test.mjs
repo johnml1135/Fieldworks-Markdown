@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closeHistory, redo, undo } from 'prosemirror-history';
 import { TextSelection } from 'prosemirror-state';
-import { parseFwmd, serializeFwmd } from '../dist/index.js';
+import { parseFwmd, serializeBlock, serializeFwmd } from '../dist/index.js';
 import { formatAttrBlock } from '../dist/attrs.js';
 import { open, operate } from './_operate.mjs';
 import { generate, repoMarkdown, rng } from './_random.mjs';
@@ -87,7 +87,24 @@ const blankRuns = (text) =>
   (text.replace(/\r\n/g, '\n').replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1.*$/gm, '$1').match(/\n\n\n/g) ?? []).length;
 
 /** The document written afresh, as far as Markdown can say it. */
-const canonical = (doc) => meaning(parseFwmd(serializeFwmd(doc, parseFwmd('')).markdown).doc);
+const canonical = (doc, written = '') => {
+  const hasLost = (n) => n.type.name === 'attr_line' && n.attrs.lost;
+  let text = serializeFwmd(doc, parseFwmd('')).markdown;
+  if (written && doc.content.content.some(hasLost)) {
+    // Keep a `lost` attr_line detached in `canonical()` only when the real text still has a refdef right below it.
+    text = doc.content.content
+      .map((n) => {
+        const raw = serializeBlock(n);
+        if (!raw || !hasLost(n)) return raw;
+        const at = written.indexOf(raw);
+        const after = at >= 0 ? written.slice(at + raw.length).replace(/^\s+/, '') : '';
+        return /^\[[^\]^\n]+\]:/.test(after) ? `${raw}\n\n[_lost]: /_lost` : raw;
+      })
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  return meaning(parseFwmd(text).doc);
+};
 
 /** `text` with a line of only `{...}`, each its own, above some of its blocks. */
 function withLines(r, text) {
@@ -124,9 +141,10 @@ function languages(doc) {
     node.forEach((child) => {
       const own = child.marks.map((m) => said(m.attrs)).filter(Boolean).pop();
       for (const [word] of (child.text ?? '').matchAll(/\p{L}{2,}/gu)) {
-        const seen = out.get(word) ?? { count: 0, langs: new Set() };
+        const seen = out.get(word) ?? { count: 0, langs: new Set(), inCode: false };
         seen.count++;
         seen.langs.add(own ?? around ?? '');
+        if (node.type.spec.code) seen.inCode = true;
         out.set(word, seen);
       }
     });
@@ -200,7 +218,7 @@ function sequence(seed, sources, asides = false) {
       // An edit from outside is to the text itself.
       if (asides && name !== 'outside') asidesKept(source, text, written, next);
       const got = meaning(read.doc);
-      if (got !== meaning(next)) assert.equal(got, canonical(next), 'the text says what is shown');
+      if (got !== meaning(next)) assert.equal(got, canonical(next, written), 'the text says what is shown');
 
       // Taking a line away on purpose takes the language it said.
       const lineTaken = doc.content.content.some(
@@ -241,8 +259,8 @@ function sequence(seed, sources, asides = false) {
             // What the removed block's lines said may go with them, or show on what they now sit above.
             // A word that stands in several places was in several languages, only one of which the line said.
             if (name === 'removeBlock' && (along.has(lang) || (!lang && [...was].some((l) => along.has(l))))) continue;
-            // text joined to a marked block takes its language: it cannot say that it has none
-            const joined = was.has('') && (name === 'join' || name === 'delete');
+            // text joined to a marked block takes its language; code blocks cannot hold ws spans
+            const joined = (was.has('') || now.inCode) && (name === 'join' || name === 'delete');
             assert.ok(was.has(lang) || joined, `the language of ${word} stays: ${[...was]} became ${lang}`);
           }
         }
@@ -252,7 +270,9 @@ function sequence(seed, sources, asides = false) {
       let at = 0;
       const textLines = written.split(/\r?\n/);
       for (const raw of linesOf(next).flatMap((l) => l.split('\n')).filter((l) => l.startsWith('{lang=q'))) {
-        at = textLines.findIndex((l, i) => i >= at && l.endsWith(raw)) + 1;
+        // Two touching `{...}` lines merge onto one block's attrs when loaded, so match the `lang=qN` token in order.
+        const token = /lang=q\d+/.exec(raw)?.[0] ?? raw;
+        at = textLines.findIndex((l, i) => i >= at && (l.endsWith(raw) || l.includes(token))) + 1;
         assert.ok(at > 0, `the line ${raw} is where it was`);
       }
       if (!TYPING.has(name)) continue;
