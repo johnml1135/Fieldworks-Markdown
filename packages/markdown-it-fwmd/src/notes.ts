@@ -72,6 +72,20 @@ function indentFirstLine(state: StateBlock, line: number, from: number, indent: 
   return () => { state.getLines = read; };
 }
 
+// The ends of the lines that definitionRule shortened, to put back before the lines are parsed again. The change has
+// to outlive the rule: a list around the note asks after it whether the note's last line was blank.
+const shortened = new WeakMap<StateBlock, [line: number, end: number][]>();
+
+/** Returns a function that puts back every line end that a parse started after this call has changed. */
+export function keepLineEnds(state: StateBlock): () => void {
+  let ends = shortened.get(state);
+  if (!ends) shortened.set(state, (ends = []));
+  const from = ends.length;
+  return () => {
+    for (const [line, end] of ends.splice(from).reverse()) state.eMarks[line] = end;
+  };
+}
+
 function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
   const start = state.bMarks[startLine] + state.tShift[startLine];
@@ -123,7 +137,10 @@ function definitionRule(state: StateBlock, startLine: number, endLine: number, s
   open.map = [startLine, state.line];
   // Pandoc counts the blank lines that end a note as the note's own: they do not make a list around it loose.
   const last = state.line - 1;
-  if (last > startLine && state.isEmpty(last)) state.eMarks[last] = state.bMarks[last] + state.tShift[last] + 1;
+  if (last > startLine && state.isEmpty(last)) {
+    shortened.get(state)?.push([last, state.eMarks[last]]);
+    state.eMarks[last] = state.bMarks[last] + state.tShift[last] + 1;
+  }
   state.push('fwmd_note_close', 'div', -1);
 
   restoreLines();

@@ -1,0 +1,11 @@
+[
+  {"text":"the note","from":15,"to":23,"map":[[0,15,8,8]],"kind":"prose","group":15},
+  {"text":"body text","from":25,"to":34,"map":[[0,25,9,9]],"kind":"prose","group":25},
+  {"text":"a","from":38,"to":39,"map":[[0,38,1,1]],"kind":"prose","group":38},
+  {"text":"the other note","from":62,"to":76,"map":[[0,62,14,14]],"kind":"prose","group":62},
+  {"text":"more text","from":78,"to":87,"map":[[0,78,9,9]],"kind":"prose","group":78},
+  {"text":"b","from":95,"to":96,"map":[[0,95,1,1]],"kind":"prose","group":95},
+  {"text":"item","from":115,"to":119,"map":[[0,115,4,4]],"kind":"prose","group":115},
+  {"text":"a third","from":129,"to":136,"map":[[0,129,7,7]],"kind":"prose","group":129},
+  {"text":"kept words","from":140,"to":150,"map":[[0,140,10,10]],"kind":"prose","group":140}
+]

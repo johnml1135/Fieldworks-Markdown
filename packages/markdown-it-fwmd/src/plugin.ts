@@ -11,7 +11,7 @@ import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
 import { WsProps, resolveWs, wsEntries } from './ws.js';
 import { attrBlocks, blockAt } from './locate.js';
 import { applyAttrLines, attrSyntax, lineText, ruleOf } from './attrs.js';
-import { NoteRef, noteSection, noteSyntax, takeNotes } from './notes.js';
+import { NoteRef, keepLineEnds, noteSection, noteSyntax, takeNotes } from './notes.js';
 
 export interface Ctx {
   vernacular?: string;
@@ -248,12 +248,14 @@ function divRule(state: StateBlock, startLine: number, endLine: number, silent: 
   let closed = end !== undefined && known!.closed && known!.end === end;
   divs.open.push(div);
   if (end === undefined) {
+    const restoreLines = keepLineEnds(state);
     parse(endLine);
     end = div.end;
     closed = !!div.own;
     // A closing line inside a list item or the like left that block unended: parse again, up to the line.
     if (div.inside) {
       state.tokens.length = tokens;
+      restoreLines();
       parse(end!);
     }
     divs.found.set(startLine, { end: end ?? endLine, closed, col: state.blkIndent });

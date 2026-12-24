@@ -829,6 +829,20 @@ test('findCuts: random documents read in pieces as the whole', () => {
   assert.ok(cuts > SEEDS * 20, String(cuts));
 });
 
+// A div with an indented closing line is parsed twice. The second parse sees the lines as the first did, also the
+// blank line that ends a footnote definition.
+test('findCuts: a footnote definition in a div with an indented closing line', () => {
+  for (const src of [
+    '::: note\n[^n]: the note\n\nbody text\n\n- a\n  :::\n\nafter\n',
+    '::: note\nsee[^n]\n\n[^n]: the note\n\nbody text\n\n- a\n  :::\n\nafter[^n]\n',
+    '::: note\n- item\n\n  [^n]: the note\n\n  lost words\n  :::\n\nafter\n',
+  ]) {
+    sameAtCuts(src, true, () => 0, 'note in a div');
+    const read = readBlock(src, { context: readContext(src, { fwmd: true }), offset: 0 });
+    for (const run of read.runs) assert.strictEqual(src.slice(run.from, run.to), run.text, JSON.stringify(src));
+  }
+});
+
 // What the README tells a caller to do after an edit: `old` are the cuts of the text before, in which the lines
 // from `first` to `last` (in the old text) were changed, and `moved` characters and `lines` lines were added.
 function cutsAfter(src, context, old, { first, last, moved, lines }, reach) {
