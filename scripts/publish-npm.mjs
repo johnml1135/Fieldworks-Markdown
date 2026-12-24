@@ -51,8 +51,9 @@ for (const p of pkgs) {
   process.stderr.write(r.stderr);
   console.log("::endgroup::");
   if (r.status !== 0) {
-    // A rerun after a partial failure meets a version it already staged: staged versions share the version index.
-    if (/already (been )?staged|cannot publish over/i.test(r.stderr)) {
+    // A rerun, or a release that leaves a package unchanged, meets a version that is staged and not yet approved:
+    // `npm view` does not see it, and npm answers "Cannot stage previously published version" (v0.5.2).
+    if (/already (been )?staged|cannot publish over|cannot stage previously published/i.test(r.stderr)) {
       console.log(`::warning::${p.name}@${p.version} is already staged or published; skipped`);
       continue;
     }
