@@ -4,7 +4,7 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
-- A click, double click or drag in a link places the cursor or selects, and no longer opens the link. Ctrl+click (⌘+click on macOS) opens it. (#184)
+- A click, double click or drag in a link in the text places the cursor or selects, and no longer opens the link. Ctrl+click (⌘+click on macOS) opens it. (#184)
 
 ## 0.5.1 - 2026-12-23
 
