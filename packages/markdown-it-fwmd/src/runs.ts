@@ -11,7 +11,19 @@ import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
 import { readGlossTiers } from './gloss-tiers.js';
 import { WsProps, wsEntries } from './ws.js';
 import { splitFrontMatter } from './yaml.js';
-import { Tracked, checkSegments, trackPositions } from './positions.js';
+import {
+  type LineEntry as Line,
+  type OpenItem,
+  type TableCellMeta,
+  type Tracked,
+  alignLine,
+  cellsOf,
+  checkSegments,
+  placeLines,
+  same,
+  trackPositions,
+} from './positions.js';
+export type { OpenItem } from './positions.js';
 
 // not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
 type Token = ReturnType<MarkdownIt['parse']>[number];
@@ -65,8 +77,6 @@ export type DivStack = readonly OpenDiv[];
 /** A fenced code block that is open. */
 export interface FenceState { char: '`' | '~'; length: number }
 
-/** A list item around a cut: its marker (`-`, `+`, `*`, `.` or `)`) and the columns of the marker and of its text. */
-export interface OpenItem { marker: string; indent: number; content: number }
 /**
  * What a piece that starts at a cut of findCuts() is inside of, besides divs: a list, with the items around its
  * first line, or a table, with its number of columns; and the language of that list or table. Plain data: compare
@@ -146,7 +156,6 @@ function makeParser(fwmd: boolean): Parser {
     md.core.ruler.disable('fwmd_front_matter'); // a piece is body text: its `---` lines are not front matter
   }
   noteSyntax(md); // footnotes are plain Markdown (spec L0): read also with FWMD off
-  noteRows(md);
   trackPositions(md);
   md.core.ruler.at('inline', inlineStep);
   md.core.ruler.disable('text_join'); // text and escapes are read before they are joined
@@ -174,8 +183,6 @@ export function isGlossFenceLine(line: string): boolean {
 }
 
 // ---- a piece of a document -----------------------------------------------------------------
-
-interface Line { text: string; start: number } // start: offset in the file
 
 function splitLines(text: string, offset: number): Line[] {
   const out: Line[] = [];
@@ -419,121 +426,6 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
   return held ? found : null;
 }
 
-// ---- where the content of a block came from ------------------------------------------------
-
-// Fills where[from..] with the file offsets of one content line. The line is the end of its source line (markdown-it
-// removes only indentation and container markers before it, and trims spaces after it).
-function alignLine(where: Int32Array, from: number, content: string, line: Line | undefined): void {
-  if (!line) return;
-  const shift = line.text.trimEnd().length - content.trimEnd().length;
-  for (let i = 0; i < content.length; i++) {
-    const at = shift + i;
-    if (at >= 0 && at < line.text.length && same(content[i], line.text[at])) where[from + i] = line.start + at;
-  }
-}
-
-// markdown-it replaces NUL, one unit for one unit.
-const same = (content: string, source: string): boolean => content === source || (content === '\uFFFD' && source === '\0');
-
-// The file offset of each character of a paragraph or heading: `first` is the line its content starts on.
-function placeLines(content: string, lines: Line[], first: number, atx: boolean): Int32Array {
-  const where = new Int32Array(content.length).fill(-1);
-  if (atx) {
-    const line = lines[first];
-    // no container marker holds a `#`, but a footnote's label may
-    const m = line && /^(?:[^#[]*\[\^(?:\\.|[^\]\\])*\]:)?[^#]*#+\s*/.exec(line.text);
-    if (m) {
-      for (let i = 0; i < content.length; i++) {
-        if (same(content[i], line.text[m[0].length + i])) where[i] = line.start + m[0].length + i;
-      }
-    }
-    return where;
-  }
-  let from = 0;
-  content.split('\n').forEach((part, i) => {
-    alignLine(where, from, part, lines[first + i]);
-    from += part.length;
-    const next = lines[first + i + 1];
-    if (from < content.length && next) where[from] = lines[first + i].start + lines[first + i].text.length;
-    from++;
-  });
-  return where;
-}
-
-// The cells of a table row, as markdown-it's table rule splits and trims them (rules_block/table.mjs), with the
-// column of each character. `from` is where the row starts, after the container markers.
-function cellsOf(text: string, from: number): { text: string; at: number[] }[] {
-  const row = text.slice(from);
-  const lead = from + row.length - row.trimStart().length;
-  const line = row.trim();
-  const cells: { text: string; at: number[] }[] = [];
-  let cell = { text: '', at: [] as number[] };
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === '|') {
-      if (line[i - 1] !== '\\') {
-        cells.push(cell);
-        cell = { text: '', at: [] };
-        continue;
-      }
-      cell.text = cell.text.slice(0, -1); // `\|`: the backslash is markup
-      cell.at.pop();
-    }
-    cell.text += line[i];
-    cell.at.push(lead + i);
-  }
-  cells.push(cell);
-  if (cells.length && cells[0].text === '') cells.shift();
-  if (cells.length && cells[cells.length - 1].text === '') cells.pop();
-  return cells.map((c) => {
-    const start = c.text.length - c.text.trimStart().length;
-    const t = c.text.trim();
-    return { text: t, at: c.at.slice(start, start + t.length) };
-  });
-}
-
-// The columns of the list item that starts at the line being parsed, as rules_block/list.mjs counts them.
-function itemColumns(state: InstanceType<MarkdownIt['block']['State']>): Omit<OpenItem, 'marker'> {
-  const { line, src } = state;
-  const start = state.bMarks[line] + state.tShift[line];
-  let pos = start;
-  while (src[pos] >= '0' && src[pos] <= '9') pos++;
-  pos++; // the marker
-  const indent = state.sCount[line];
-  const after = indent + pos - start;
-  let column = after;
-  for (; pos < state.eMarks[line]; pos++) {
-    if (src[pos] === '\t') column += 4 - ((column + state.bsCount[line]) % 4);
-    else if (src[pos] === ' ') column++;
-    else break;
-  }
-  const space = pos >= state.eMarks[line] || column - after > 4 ? 1 : column - after;
-  return { indent, content: after + space };
-}
-
-// The block parser, noting for each list item its columns and for each table cell the column its row starts at: inside a list item or block quote
-// that is known only while the block is being parsed.
-function noteRows(md: MarkdownIt): void {
-  const Base = md.block.State;
-  type Block = InstanceType<typeof Base>;
-  class RowState extends Base {
-    push(type: string, tag: string, nesting: MarkdownIt.Token.Nesting): Token {
-      const self = this as unknown as Block & { row?: Token; cell: number };
-      const t = super.push(type, tag, nesting);
-      if (type === 'list_item_open') t.meta = itemColumns(self);
-      else if (type === 'tr_open') {
-        self.row = t;
-        self.cell = 0;
-      } else if (type === 'inline' && self.parentType === ('table' as typeof self.parentType) && self.row?.map) {
-        const line = self.row.map[0];
-        const lineStart = self.src.lastIndexOf('\n', self.eMarks[line] - 1) + 1;
-        t.meta = { row: line, from: self.bMarks[line] + self.tShift[line] - lineStart, cell: self.cell++ };
-      }
-      return t;
-    }
-  }
-  md.block.State = RowState as unknown as typeof Base;
-}
-
 // ---- runs ----------------------------------------------------------------------------------
 
 class Builder {
@@ -766,7 +658,7 @@ export function* readBlockSteps(block: string, at: BlockAt): Generator<void, Rea
       emitGloss(p, t, lines, ctx, ownLang(t, langs[langs.length - 1]));
       yield;
     } else if (t.type === 'inline') {
-      const meta = t.meta as { row: number; from: number; cell: number } | null;
+      const meta = t.meta as TableCellMeta | null;
       if ((meta ? meta.row : t.map ? t.map[0] : blockLine) < added) continue; // the text of a reopened line
       let where: Int32Array;
       let line: Line;

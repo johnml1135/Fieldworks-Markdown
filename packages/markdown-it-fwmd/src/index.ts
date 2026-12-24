@@ -6,3 +6,5 @@ export { check } from './check.js';
 export type { Diagnostic, CheckOptions } from './check.js';
 export { resolveWritingSystem, matchWritingSystem, parseFrontMatter } from './ws.js';
 export type { ResolvedWs, WsMatch, WsMatchReason, KeyboardRef, Meta } from './ws.js';
+export { trackPositions, checkSegments, placeLines, alignLine, cellsOf, same } from './positions.js';
+export type { Tracked, LineEntry, OpenItem, TableCellMeta, SpanRange } from './positions.js';

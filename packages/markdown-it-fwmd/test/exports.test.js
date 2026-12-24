@@ -38,6 +38,10 @@ test('the exports map resolves ".", "./ws", "./check", "./gloss" and "./runs" fo
   for (const fn of ['validTag', 'wordsOfLine', 'morphsOfToken', 'parseGloss', 'parseGlossDetailed']) {
     assert.strictEqual(typeof glossMod[fn], 'function');
   }
+  const rootMod = require('markdown-it-fwmd');
+  for (const fn of ['trackPositions', 'checkSegments', 'placeLines', 'alignLine', 'cellsOf', 'same']) {
+    assert.strictEqual(typeof rootMod[fn], 'function');
+  }
 });
 
 test('the internals shared with runs are not part of check or gloss', () => {
