@@ -3,13 +3,13 @@
  * aligned words, lists with their markers and tables with a row per line. The table also holds the gloss's
  * source, so that this editor reads it back exactly (schema.ts).
  */
-import { DOMSerializer, type Fragment, type Node as PmNode, type Slice } from 'prosemirror-model';
+import { DOMSerializer, type Fragment, type Node as PmNode, Slice } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { type GlossModel, parseGlossTiers } from '../gloss-model.js';
 import { applyTierStyle, FREE_LABELS, isRtlGloss } from '../nodeviews/gloss-nodeview.js';
 import { fwmdSchema } from '../schema.js';
-import { serializeBlock } from '../write.js';
+import { isBlank, serializeBlock } from '../write.js';
 import type { WsResolver } from '../ws-resolve.js';
 import { getExampleNumber } from './example-numbers.js';
 import { getWsResolverFromState } from './ws-decorations.js';
@@ -267,6 +267,15 @@ function plainText(slice: Slice, view: EditorView): string {
 
 
 
+/** Whether `content` is the metadata block and something more; an empty paragraph beside it is nothing. */
+const metadataAndMore = ({ content }: Fragment): boolean =>
+  content[0]?.type.name === 'front_matter' && content.slice(1).some((node) => !isBlank(node));
+
+/**
+ * The metadata block belongs to its document. A copy of it along with text leaves it behind, so other programs
+ * never get it and another document never gets a second one; and a cut, paste or drop over everything does not
+ * take it away. Selected by itself, it is copied and cut like anything else.
+ */
 export function clipboardPlugin(): Plugin {
   let view: EditorView;
   return new Plugin({
@@ -277,6 +286,20 @@ export function clipboardPlugin(): Plugin {
     props: {
       clipboardSerializer: htmlSerializer(() => view),
       clipboardTextSerializer: (slice) => plainText(slice, view),
+      transformCopied: (slice) =>
+        metadataAndMore(slice.content)
+          ? new Slice(slice.content.cut(slice.content.firstChild!.nodeSize), 0, slice.openEnd)
+          : slice,
+    },
+    appendTransaction(transactions, before, after) {
+      const metadata = before.doc.firstChild!;
+      if (metadata.type.name !== 'front_matter' || after.doc.firstChild!.type.name === 'front_matter') return null;
+      const events = transactions.map((tr) => tr.getMeta('uiEvent'));
+      const keep =
+        events.includes('paste') ||
+        events.includes('drop') ||
+        (events.includes('cut') && metadataAndMore(before.selection.content().content));
+      return keep ? after.tr.insert(0, metadata) : null;
     },
   });
 }

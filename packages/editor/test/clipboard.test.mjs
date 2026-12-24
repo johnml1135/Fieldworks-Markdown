@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 
+import { undo } from 'prosemirror-history';
 import { AllSelection, NodeSelection, TextSelection } from 'prosemirror-state';
 
 import { open } from './_operate.mjs';
@@ -62,7 +63,7 @@ describe('copy and paste keep what a node holds in its attributes', () => {
     'a raw HTML block': '<div class="x">\n  a &amp; <b>b</b>\n</div>',
     'an HTML comment': '<!-- c\n  d -->',
     'raw HTML in a line': 'a <kbd>x</kbd> b <!-- c --> d',
-    'front matter': '---\ntitle: "<T> & தமிழ்"\n\n  k:\t1\n---\n\nbody',
+    'front matter alone': '---\ntitle: "<T> & தமிழ்"\n\n  k:\t1\n---',
     'a line of attributes': '{#k lang=fr .z}\n\n- a\n\nfin',
     'attributes after a space': 'Bonjour {lang=fr}\n\nfin',
     'an image with a GUID': '![al *t*](a.png "ti"){#i .c guid=1234 width=3}',
@@ -183,7 +184,7 @@ describe('copying as plain text loses nothing', () => {
   const cases = {
     'a gloss block gives its source': [`a\n\n${gloss}\n\nb`, `a\n\n${gloss}\n\nb`],
     'raw HTML gives its source': ['a\n\n<div>raw</div>\n\nb', 'a\n\n<div>raw</div>\n\nb'],
-    'front matter gives its source': ['---\ntitle: t\n---\n\nb', '---\ntitle: t\n---\n\nb'],
+    'front matter alone gives its source': ['---\ntitle: t\n---', '---\ntitle: t\n---\n\n'],
     'a rule gives ---': ['a\n\n---\n\nb', 'a\n\n---\n\nb'],
     'a hard break gives a line break': ['x  \ny', 'x\ny'],
     'what already had text keeps it': ['a <kbd>k</kbd>[^n] ![p](q.png)\n\n[^n]: note', 'a <kbd>k</kbd>[^n] ![p](q.png)\n\n[^n]: note'],
@@ -191,6 +192,90 @@ describe('copying as plain text loses nothing', () => {
   for (const [name, [source, expected]] of Object.entries(cases)) {
     test(name, () => assert.equal(plain(source), expected));
   }
+});
+
+describe('the metadata block stays with its document', () => {
+  const meta = '---\nfwmd: 1\nvernacular: seh\n---';
+  const source = `${meta}\n\none **two**\n\nthree`;
+  const body = 'one **two**\n\nthree';
+  const other = '---\nfwmd: 1\nvernacular: sw\n---';
+  const copied = () => {
+    let out;
+    after(source, (view) => (all(view), (out = view.serializeForClipboard(view.state.selection.content()))));
+    return { html: out.dom.innerHTML, text: out.text };
+  };
+  const cut = (view) => {
+    const data = {};
+    const e = new view.dom.ownerDocument.defaultView.Event('cut', { bubbles: true, cancelable: true });
+    e.clipboardData = { clearData() {}, setData: (type, value) => (data[type] = value) };
+    view.dom.dispatchEvent(e);
+    return { html: data['text/html'], text: data['text/plain'] };
+  };
+  const paste = (view, html) => view.pasteHTML(html, event(view, 'paste'));
+  const noMeta = ({ html, text }) => {
+    assert.equal(text, 'one two\n\nthree');
+    assert.doesNotMatch(html, /fwmd: 1|vernacular|front-matter/);
+    assert.match(html, /three/);
+  };
+
+  test('a copy of everything leaves it out, in HTML and in plain text', () => noMeta(copied()));
+
+  test('pasted into another document, it keeps one block, its own', () => {
+    const { html } = copied();
+    const text = after(`${other}\n\nfin`, (view) => (end(view), paste(view, html)));
+    assert.ok(text.startsWith(`${other}\n\n`), text);
+    assert.equal(text.match(/fwmd: 1/g).length, 1);
+  });
+
+  test('pasted over everything in another document, it keeps its block', () => {
+    const { html } = copied();
+    assert.equal(after(`${other}\n\nfin`, (view) => (all(view), paste(view, html))), `${other}\n\n${body}`);
+    assert.equal(after(other, (view) => (all(view), paste(view, html))), `${other}\n\n${body}`);
+  });
+
+  test('a cut of everything keeps it in the document, and undo brings the rest back', () => {
+    const text = after(source, (view) => {
+      all(view);
+      noMeta(cut(view));
+      assert.equal(view.state.doc.firstChild.type.name, 'front_matter');
+      assert.equal(view.state.doc.textContent, '');
+      undo(view.state, view.dispatch);
+    });
+    assert.equal(text, source);
+  });
+
+  test('a cut of everything, then paste, is the document again', () => {
+    assert.equal(after(source, (view) => (all(view), paste(view, cut(view).html))), source);
+    assert.equal(after(source, (view) => {
+      all(view);
+      const { html } = cut(view);
+      all(view);
+      paste(view, html);
+    }), source);
+  });
+
+  test('a drop that would take it away does not', () => {
+    const text = after(source, (view) => {
+      all(view);
+      view.dispatch(view.state.tr.deleteSelection().setMeta('uiEvent', 'drop'));
+    });
+    assert.equal(text.trimEnd(), meta);
+  });
+
+  test('selected by itself it is copied and cut', () => {
+    after(meta, (view) => {
+      all(view);
+      assert.equal(view.serializeForClipboard(view.state.selection.content()).text.trimEnd(), meta);
+      assert.equal(cut(view).text.trimEnd(), meta);
+      assert.notEqual(view.state.doc.firstChild.type.name, 'front_matter');
+    });
+    after(source, (view) => {
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, 0)));
+      const out = view.serializeForClipboard(view.state.selection.content());
+      assert.equal(out.text, meta);
+      assert.match(out.dom.innerHTML, /vernacular: seh/);
+    });
+  });
 });
 
 describe('text pasted from a word processor keeps its bold, italic and strikethrough', () => {
