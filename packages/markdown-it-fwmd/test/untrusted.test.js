@@ -155,3 +155,10 @@ for (const [src, html] of [
 ]) {
   test(`text after a block stays text: ${src}`, () => assert.strictEqual(readOne(src)[0], html));
 }
+
+// Pandoc takes a class word with a `]{` or `){` that opens no block, and so does the div (#179).
+for (const word of ['a]{b', 'a){b', 'a]{']) {
+  test(`a div whose class word is ${word}`, () => {
+    assert.strictEqual(md.render(`::: ${word}\n\nin\n\n:::\n`), `<div class="${word}">\n<p>in</p>\n</div>\n`);
+  });
+}

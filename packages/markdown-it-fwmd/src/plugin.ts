@@ -97,7 +97,8 @@ function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ex
 
 // ---- fenced divs: `::: {attrs}` ... `:::` -------------------------------------------------
 
-const OPEN = /^(:{3,})\s*(?:\{(.*)\}|([^\s{}:][^\s{}]*))\s*$/;
+// A class word may hold the `{` of a `]{` or `){`; with no `}` in the word, that opens no block.
+const OPEN = /^(:{3,})\s*(?:\{(.*)\}|([^\s{}:](?:[^\s{}]|(?<=[\])])\{)*))\s*$/;
 const CLOSE = /^:{3,}\s*$/;
 
 /** `token.meta` of a `div_open`: the length of its fence, and whether its own closing line was found. */
