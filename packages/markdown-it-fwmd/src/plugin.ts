@@ -97,7 +97,8 @@ function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ex
 
 // ---- fenced divs: `::: {attrs}` ... `:::` -------------------------------------------------
 
-const OPEN = /^(:{3,})\s*(?:\{(.*)\}|([^\s{}:][^\s{}]*))\s*$/;
+// A class word may hold the `{` of a `]{` or `){`; with no `}` in the word, that opens no block.
+const OPEN = /^(:{3,})\s*(?:\{(.*)\}|([^\s{}:](?:[^\s{}]|(?<=[\])])\{)*))\s*$/;
 const CLOSE = /^:{3,}\s*$/;
 
 /** `token.meta` of a `div_open`: the length of its fence, and whether its own closing line was found. */
@@ -522,34 +523,6 @@ function frontMatterRule(state: StateCore): void {
   (state.env as any).fwmd = readMeta(meta, lines);
 }
 
-// Pandoc reads `]{...}` and `){...}` as attributes only when the body is well formed: tokens of
-// `#id`, `.class` or `key=value` (value non-empty, bare or quoted). Otherwise the text stays literal.
-// The bracketed span rule takes any braces after `]` or `)`, so a malformed block is hidden from it
-// by swapping its `{` for a private-use character of the same length, which is swapped back afterwards.
-const HIDDEN = '\uE000';
-function hideMalformedAttrs(state: StateCore): void {
-  let close = -1; // the next `}`, kept so that many `{` cost one search
-  state.src = state.src.replace(/([\])])\{/g, (m: string, c: string, at: number, src: string) => {
-    if (close >= 0 && close < at) close = -1;
-    if (close < 0) close = src.indexOf('}', at);
-    if (close < 0) close = src.length;
-    // with no `}` left it is text too: unhidden, markdown-it-bracketed-spans takes the brackets away
-    return close < src.length && blockAt(src, at + 1) ? m : c + HIDDEN;
-  });
-}
-function restoreHidden(state: StateCore): void {
-  const shown = (s: string) => s.split(HIDDEN).join('{');
-  const fix = (t: Token) => {
-    t.content = shown(t.content);
-    // a `]{` or `){` in a quoted value was read with the block it stands in
-    for (const a of t.attrs || []) if (typeof a[1] === 'string') a[1] = shown(a[1]);
-    const raw = (t.meta as { fwmdRaw?: string[] } | null)?.fwmdRaw;
-    if (raw) t.meta = { ...t.meta, fwmdRaw: raw.map(shown) };
-    t.children?.forEach(fix);
-  };
-  state.tokens.forEach(fix);
-}
-
 /** The FWMD syntax (attrs, spans, divs, front matter) without the rendering rule. check() uses this alone. */
 export function fwmdSyntax(md: MarkdownIt): void {
   md.use(bracketedSpans);
@@ -557,8 +530,6 @@ export function fwmdSyntax(md: MarkdownIt): void {
   md.block.ruler.before('fence', 'fwmd_div', divRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
   md.block.ruler.before('paragraph', 'fwmd_hidden_openers', hiddenOpenersRule, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
   md.core.ruler.before('normalize', 'fwmd_front_matter', frontMatterRule);
-  md.core.ruler.before('block', 'fwmd_hide_malformed', hideMalformedAttrs);
-  md.core.ruler.after('fwmd_attrs', 'fwmd_restore', restoreHidden);
 }
 
 export default function fwmd(md: MarkdownIt): void {

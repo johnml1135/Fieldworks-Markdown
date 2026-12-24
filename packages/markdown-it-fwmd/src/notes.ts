@@ -348,7 +348,7 @@ export function noteSyntax(md: MarkdownIt): void {
   md.inline.ruler.before('link', 'fwmd_note_ref', referenceRule);
   md.core.ruler.before('inline', 'fwmd_note_owners', noteOwners);
   try {
-    md.core.ruler.after('fwmd_restore', 'fwmd_nested_notes', nestedReferences);
+    md.core.ruler.after('fwmd_attrs', 'fwmd_nested_notes', nestedReferences);
   } catch {
     md.core.ruler.after('inline', 'fwmd_nested_notes', nestedReferences); // without fwmdSyntax: the text reader
   }

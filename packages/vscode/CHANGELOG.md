@@ -2,6 +2,13 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
+## 0.5.1 - 2026-12-23
+
+- Text with an escaped brace before a `{...}` block, such as `a \{.v}{.v}`, no longer hangs the preview or the Rich Text Editor or uses up its memory. (#172)
+- Text right after a `{...}` block, as in `[w]{.a}x.b}`, is no longer missing from the preview. (#172)
+- A letter that your font keeps at the Private Use Area code U+E000 stays that letter. It was shown and saved as `{`. (#173)
+- When you edit a line, a `{` that you wrote as `\{` keeps its backslash where it is needed. Before, the backslash could be dropped and the text in the braces disappeared from view. (#174)
+
 ## 0.5.0 - 2026-12-23
 
 **Changes to how your files are saved**

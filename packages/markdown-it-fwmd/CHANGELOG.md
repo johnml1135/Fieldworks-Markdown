@@ -2,6 +2,12 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
+## 0.6.1 - 2026-12-23
+
+- Text with an escaped brace before a `{...}` block, such as `a \{.v}{.v}`, no longer hangs the reader or uses up its memory. (#172)
+- Text right after a `{...}` block, as in `[w]{.a}x.b}`, is no longer missing from what is rendered. (#172)
+- A letter that your font keeps at the Private Use Area code U+E000 stays that letter. It was shown as `{`. (#173)
+
 ## 0.6.0 - 2026-12-23
 
 **Changes to how files are read**

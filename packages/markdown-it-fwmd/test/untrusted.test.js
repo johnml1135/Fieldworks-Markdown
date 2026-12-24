@@ -104,3 +104,61 @@ test('reads hostile lines in about linear time', () => {
     }
   }
 });
+
+// An escaped `{` is text, so the block after its `}` marks that `}`. Each runs in a process of its own with limits: a
+// reader that loops fails here instead of taking the test run with it.
+const READ_ONE = `
+  const fwmd = require(process.argv[1]);
+  const { readBlock, readContext } = require(process.argv[1] + '/dist/cjs/runs.js');
+  const src = process.argv[2];
+  const md = new (require('markdown-it'))().use(fwmd.default);
+  const { runs, diagnostics } = readBlock(src, { context: readContext(src, { fwmd: true }), offset: 0 });
+  const found = (list) => list.map((d) => d.code + ' ' + d.line + ':' + d.column);
+  console.log(JSON.stringify([md.render(src), found(fwmd.check(src)), runs.map((r) => r.text), found(diagnostics)]));
+`;
+const readOne = (src) => {
+  const args = ['--max-old-space-size=300', '-e', READ_ONE, require('node:path').join(__dirname, '..'), src];
+  const child = require('node:child_process').spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 20000, cwd: __dirname });
+  assert.strictEqual(child.status, 0, `${JSON.stringify(src)}: ${child.signal || child.stderr.slice(-400)}`);
+  return JSON.parse(child.stdout);
+};
+const NO_V = 'fwmd.lang.no-vernacular';
+const V = '<span class="v">}</span>';
+const TA = '<span lang="ta" dir="ltr" style="font-family: \'Noto Serif Tamil\'">}</span>';
+
+for (const [name, src, html, column, texts] of [
+  ['two blocks', 'a \\{.v}{.v}', `<p>a {.v${V}</p>\n`, 9, ['a {.v}']],
+  ['two lang blocks', 'a \\{lang=ta}{lang=ta}', `<p>a {lang=ta${TA}</p>\n`, 0, ['a {lang=ta', '}']],
+  ['three blocks', 'a \\{.v}{.v}{.v}', `<p>a {.v${V}</p>\n`, 9, ['a {.v}']],
+  ['in a heading', '# h \\{.v}{.v}', `<h1>h {.v${V}</h1>\n`, 11, ['h {.v}']],
+  ['in a link text', '[a \\{.v}{.v}](u)', `<p><a href="u">a {.v${V}</a></p>\n`, 10, ['a {.v}']],
+  ['in a table cell', '| a \\{.v}{.v} |\n|---|', `<table>\n<thead>\n<tr>\n<th>a {.v${V}</th>\n</tr>\n</thead>\n</table>\n`, 11, ['a {.v}']],
+]) {
+  test(`an escaped brace before a block, ${name}`, () => {
+    const found = column ? [`${NO_V} 1:${column}`] : [];
+    assert.deepStrictEqual(readOne(src), [html, found, texts, found]);
+  });
+}
+
+test('an escaped brace before a block, in a gloss line', () => {
+  const [html, found] = readOne('```gloss\n\\tx-seh a \\{.v}{.v}\n\\ft-en b\n```');
+  assert.match(html, />\\\{\.v\}\{\.v\}<\/td>/);
+  assert.deepStrictEqual(found, []);
+});
+
+// Only a `{` opens a block: what follows one was read as another block when it ended like one, and was lost.
+for (const [src, html] of [
+  ['[w]{.a}x.b}', '<p><span class="a">w</span>x.b}</p>\n'],
+  ['w{.a}x.b}', '<p><span class="a">w</span>x.b}</p>\n'],
+  ['`c`x.b}', '<p><code>c</code>x.b}</p>\n'],
+  ['[l](u)x.b}', '<p><a href="u">l</a>x.b}</p>\n'],
+]) {
+  test(`text after a block stays text: ${src}`, () => assert.strictEqual(readOne(src)[0], html));
+}
+
+// Pandoc takes a class word with a `]{` or `){` that opens no block, and so does the div (#179).
+for (const word of ['a]{b', 'a){b', 'a]{']) {
+  test(`a div whose class word is ${word}`, () => {
+    assert.strictEqual(md.render(`::: ${word}\n\nin\n\n:::\n`), `<div class="${word}">\n<p>in</p>\n</div>\n`);
+  });
+}
