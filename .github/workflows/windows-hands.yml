@@ -1,0 +1,122 @@
+name: windows-hands
+
+# The hand test on a real Windows desktop: real key presses, Keyman, the clipboard, and a screenshot of every step.
+# A person starts it (Actions > windows-hands > Run workflow); see docs/building.md. It publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit of the extension to test
+        default: main
+      parts:
+        description: Which parts to run, separated by commas
+        default: typing,shortcuts,clipboard,save
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Plan the runners
+        id: plan
+        env:
+          HANDS_PARTS: ${{ inputs.parts }}
+        run: python3 packages/vscode/test/windows-hands/plan.py >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          path: tested
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          # No cache: this job builds any ref, and ci.yml and release.yml would restore what it saved.
+          package-manager-cache: false
+      - run: npm ci
+        working-directory: tested
+      - run: npm run package --workspace=fwmd
+        working-directory: tested
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: tested/packages/vscode/*.vsix
+          retention-days: 5
+
+  hands:
+    name: ${{ matrix.part }} ${{ matrix.keyboard }}
+    needs: package
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.package.outputs.shards) }}
+    env:
+      HANDS_OUT: out/${{ matrix.folder }}
+    steps:
+      # The test scripts come from the branch the workflow was started on, so an older ref can be tested with them.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+          path: vsix
+      - name: Install what this part needs
+        shell: pwsh
+        timeout-minutes: 10
+        env:
+          HANDS_KMP: ${{ matrix.kmp }}
+          HANDS_OFFICE: ${{ matrix.part == 'clipboard' && '1' || '' }}
+        run: packages/vscode/test/windows-hands/setup.ps1
+      - name: Press keys
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          HANDS_PART: ${{ matrix.part }}
+          HANDS_KEYBOARD: ${{ matrix.keyboard }}
+          HANDS_SHARD: ${{ matrix.shard }}
+        run: python -u packages/vscode/test/windows-hands/run.py
+      - name: Keep this runner's pictures for the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.folder }}
+          path: out/
+          retention-days: 5
+
+  report:
+    needs: [package, hands]
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: hands-*
+          path: shards
+          # Each artifact holds its own hands-NN folder. Without this, one artifact alone is unpacked differently
+          # from several.
+          merge-multiple: true
+      - name: Join the pictures and results
+        env:
+          HANDS_SHARDS: ${{ needs.package.outputs.shards }}
+        run: python3 packages/vscode/test/windows-hands/merge.py
+      - name: Upload the pictures and index.html
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-hands
+          path: out/
+          retention-days: 90
