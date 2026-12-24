@@ -2,7 +2,7 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
-## Unreleased
+## 0.5.2 - 2026-12-24
 
 - A click, double click or drag in a link in the text places the cursor or selects, and no longer opens the link. Ctrl+click (⌘+click on macOS) opens it. (#184)
 - Setting a link to an address with a letter such as é, a space, a bracket or `%` no longer warns that the paragraph could not be written exactly as shown. (#185)

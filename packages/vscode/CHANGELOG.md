@@ -2,7 +2,7 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
-## Unreleased
+## 0.5.2 - 2026-12-24
 
 - A click in a link in the text of the Rich Text Editor no longer opens the browser: it places the cursor. Ctrl+click (⌘+click on macOS) opens the link. The preview opens links on a click, as before. (#184)
 - Setting a link to an address with a letter such as é, a space, a bracket or `%` no longer warns that the paragraph could not be written exactly as shown. (#185)
