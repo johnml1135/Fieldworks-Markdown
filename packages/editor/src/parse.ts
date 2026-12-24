@@ -1,6 +1,15 @@
 import MarkdownIt from 'markdown-it';
 import type { Mark, MarkType, Node as PmNode } from 'prosemirror-model';
-import { fwmdSyntax } from 'markdown-it-fwmd';
+import {
+  type LineEntry,
+  type TableCellMeta,
+  type Tracked,
+  cellsOf,
+  fwmdSyntax,
+  placeLines,
+  same as sameChar,
+  trackPositions,
+} from 'markdown-it-fwmd';
 import { type Meta, parseFrontMatter } from 'markdown-it-fwmd/ws';
 import {
   type AttrPair,
@@ -10,9 +19,9 @@ import {
   pickElementAttrs,
 } from './attrs.js';
 import { LineIndex, computeLfLineStarts } from './lines.js';
-import { keepNotes } from './notes.js';
+import { keepNotes, keyOf } from './notes.js';
 import { fwmdSchema } from './schema.js';
-import { SourceMap } from './source-map.js';
+import { type OffsetRun, SourceMap, getBlockRuns, recordBlockRuns, setBlockRunFallback } from './source-map.js';
 
 type Token = ReturnType<MarkdownIt['parse']>[number];
 
@@ -21,7 +30,7 @@ type Token = ReturnType<MarkdownIt['parse']>[number];
  * like a bare one, which Pandoc reads as super- or subscript.
  */
 function keepLiterals(md: MarkdownIt): void {
-  md.core.ruler.before('text_join', 'fwmd_literal', (state) => {
+  md.core.ruler.after('fwmd_attrs', 'fwmd_literal', (state) => {
     for (const block of state.tokens) {
       for (const t of block.children ?? []) if (t.type === 'text_special' && /^[\^~]$/.test(t.content)) t.type = 'fwmd_literal';
     }
@@ -86,6 +95,8 @@ let sharedParser: MarkdownIt | undefined;
 export function getParser(): MarkdownIt {
   if (!sharedParser) {
     sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax).use(keepNotes).use(keepLiterals);
+    sharedParser.core.ruler.disable('text_join');
+    trackPositions(sharedParser);
   }
   return sharedParser;
 }
@@ -195,43 +206,246 @@ function spaceOnly(tokens: readonly Token[]): string | null {
   let text = '';
   for (const t of tokens) {
     if (t.type === 'softbreak') text += '\n';
-    else if (t.type === 'text' && /^\s*$/.test(t.content)) text += t.content;
+    else if ((t.type === 'text' || t.type === 'text_special') && /^\s*$/.test(t.content)) text += t.content;
     else return null;
   }
   return text || null;
 }
 
-function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
+interface InlineRunTarget {
+  runs: OffsetRun[];
+  where: Int32Array;
+  baseOffset: number;
+  norm: string;
+  rawLen: number;
+}
+
+function pushRun(
+  runs: OffsetRun[],
+  pmRelFrom: number,
+  pmRelTo: number,
+  mdRelFrom: number,
+  mdRelTo: number,
+  atom: boolean,
+): void {
+  if (pmRelTo <= pmRelFrom || mdRelTo < mdRelFrom) return;
+  const prev = runs[runs.length - 1];
+  if (
+    prev &&
+    !atom &&
+    !prev.atom &&
+    prev.pmRelTo - prev.pmRelFrom === prev.mdRelTo - prev.mdRelFrom &&
+    pmRelTo - pmRelFrom === mdRelTo - mdRelFrom &&
+    prev.pmRelTo === pmRelFrom &&
+    prev.mdRelTo === mdRelFrom
+  ) {
+    prev.pmRelTo = pmRelTo;
+    prev.mdRelTo = mdRelTo;
+    return;
+  }
+  runs.push(atom ? { pmRelFrom, pmRelTo, mdRelFrom, mdRelTo, atom: true } : { pmRelFrom, pmRelTo, mdRelFrom, mdRelTo });
+}
+
+function lastAttrEnd(t: Tracked): number | undefined {
+  const segs = (t.meta as { fwmdRawSegs?: number[][] } | null)?.fwmdRawSegs;
+  if (!segs?.length) return undefined;
+  const last = segs[segs.length - 1];
+  if (last.length < 3) return undefined;
+  const s = last[last.length - 3];
+  const l = last[last.length - 2];
+  return s >= 0 ? s + l : undefined;
+}
+
+function firstAttrStart(t: Tracked): number | undefined {
+  const segs = (t.meta as { fwmdRawSegs?: number[][] } | null)?.fwmdRawSegs;
+  if (!segs?.length || !segs[0].length) return undefined;
+  return segs[0][0] >= 0 ? segs[0][0] : undefined;
+}
+
+function mapContentEnd(where: Int32Array, endIdx: number | undefined): number {
+  if (endIdx === undefined || endIdx <= 0) return -1;
+  const idx = endIdx - 1;
+  return idx < where.length && where[idx] >= 0 ? where[idx] + 1 : -1;
+}
+
+function emitSegRuns(
+  target: InlineRunTarget,
+  seg: readonly number[] | undefined,
+  pmBase: number,
+  textLen: number,
+  atomWhenDiff: boolean,
+): void {
+  if (!seg || !seg.length) return;
+  const { runs, where, baseOffset } = target;
+  let done = 0;
+  for (let i = 0; i < seg.length && done < textLen; i += 3) {
+    const start = seg[i];
+    let size = seg[i + 1];
+    let len = seg[i + 2];
+    if (len > textLen - done) {
+      if (size === len) size = textLen - done;
+      len = textLen - done;
+    }
+    if (start >= 0 && start < where.length) {
+      if (size !== len) {
+        const mdFrom = where[start];
+        const mdLast = size > 0 && start + size - 1 < where.length ? where[start + size - 1] : -1;
+        if (mdFrom >= 0 && mdLast === mdFrom + size - 1) {
+          pushRun(runs, pmBase + done, pmBase + done + len, mdFrom - baseOffset, mdLast + 1 - baseOffset, atomWhenDiff);
+        }
+      } else {
+        let j = 0;
+        while (j < len) {
+          const w = start + j < where.length ? where[start + j] : -1;
+          if (w < 0) {
+            j++;
+            continue;
+          }
+          let k = j + 1;
+          while (k < len && start + k < where.length && where[start + k] === w + (k - j)) k++;
+          pushRun(runs, pmBase + done + j, pmBase + done + k, w - baseOffset, w + (k - j) - baseOffset, false);
+          j = k;
+        }
+      }
+    }
+    done += len;
+  }
+}
+
+function emitBreakRun(target: InlineRunTarget, tok: Tracked, pmPos: number, hard: boolean): void {
+  const { where, baseOffset, runs } = target;
+  const startIdx = hard ? (tok.start ?? tok.at) : tok.at;
+  if (startIdx === undefined || startIdx < 0 || startIdx >= where.length) return;
+  const mdFrom = where[startIdx];
+  if (mdFrom < 0) return;
+  let mdTo = -1;
+  if (tok.end !== undefined && tok.end < where.length && where[tok.end] >= 0) {
+    mdTo = where[tok.end];
+  } else if (tok.at !== undefined && tok.at < where.length && where[tok.at] >= 0) {
+    mdTo = where[tok.at] + 1;
+  } else {
+    mdTo = mdFrom + 1;
+  }
+  pushRun(runs, pmPos, pmPos + 1, mdFrom - baseOffset, Math.max(mdFrom, mdTo) - baseOffset, false);
+}
+
+function emitCodeRun(target: InlineRunTarget, tok: Tracked, pmPos: number): void {
+  const { runs, where, baseOffset, norm } = target;
+  const seg = tok.seg;
+  const len = tok.content.length;
+  if (!seg || seg.length < 3 || seg[0] < 0) return;
+  const cStart = seg[0];
+  for (let i = 0; i < len; i++) {
+    const ci = cStart + i;
+    if (ci >= where.length) break;
+    const mdFrom = where[ci];
+    if (mdFrom < 0) continue;
+    let mdTo = mdFrom + 1;
+    if (tok.content[i] === ' ' && norm[mdFrom] === '\n' && ci + 1 < where.length && where[ci + 1] >= 0) {
+      mdTo = where[ci + 1];
+    }
+    pushRun(runs, pmPos + i, pmPos + i + 1, mdFrom - baseOffset, mdTo - baseOffset, false);
+  }
+}
+
+function emitAtomTokenRun(target: InlineRunTarget, tok: Tracked, pmPos: number, includeAttrs: boolean): void {
+  const { where, baseOffset, runs } = target;
+  const mdFrom = tok.start !== undefined && tok.start >= 0 && tok.start < where.length ? where[tok.start] : -1;
+  const endIdx = (includeAttrs ? lastAttrEnd(tok) : undefined) ?? tok.end;
+  const mdTo = mapContentEnd(where, endIdx);
+  if (mdFrom >= 0 && mdTo >= mdFrom) {
+    pushRun(runs, pmPos, pmPos + 1, mdFrom - baseOffset, mdTo - baseOffset, false);
+  }
+}
+
+function emitSpaceOnlyRuns(target: InlineRunTarget, spanTok: Tracked, inner: readonly Tracked[], spaceLen: number, pmPos: number): void {
+  const { where, baseOffset, runs } = target;
+  let emitted = 0;
+  let lastCharMd = -1;
+  const keep = spaceLen - 1;
+  for (const it of inner) {
+    if (it.type === 'softbreak') {
+      if (emitted < keep) emitBreakRun(target, it, pmPos + emitted, false);
+      else if (it.at !== undefined && it.at < where.length && where[it.at] >= 0) lastCharMd = where[it.at];
+      emitted++;
+    } else if (it.seg && it.content.length > 0) {
+      const take = Math.max(0, Math.min(it.content.length, keep - emitted));
+      if (take > 0) emitSegRuns(target, it.seg, pmPos + emitted, take, it.type === 'text_special');
+      if (emitted + it.content.length >= spaceLen) {
+        const idx = spaceLen - 1 - emitted;
+        // find content offset of char `idx` in `it`
+        let seen = 0;
+        for (let k = 0; k < it.seg.length; k += 3) {
+          const [s, sz, l] = [it.seg[k], it.seg[k + 1], it.seg[k + 2]];
+          if (idx < seen + l) {
+            const cIdx = sz === l ? s + (idx - seen) : s;
+            if (cIdx >= 0 && cIdx < where.length && where[cIdx] >= 0) lastCharMd = where[cIdx];
+            break;
+          }
+          seen += l;
+        }
+      }
+      emitted += it.content.length;
+    }
+  }
+  const attrEnd = mapContentEnd(where, lastAttrEnd(spanTok));
+  const attrStartIdx = firstAttrStart(spanTok);
+  const mdFrom = lastCharMd >= 0 ? lastCharMd : attrStartIdx !== undefined && where[attrStartIdx] >= 0 ? where[attrStartIdx] : -1;
+  if (mdFrom >= 0 && attrEnd >= mdFrom) {
+    pushRun(runs, pmPos + keep, pmPos + keep + 1, mdFrom - baseOffset, attrEnd - baseOffset, false);
+  }
+}
+
+function parseInlineTokens(children: readonly Token[] | null, target: InlineRunTarget | null, pmStart: number): PmNode[] {
   if (!children || children.length === 0) return [];
   const out: PmNode[] = [];
   const stack: Mark[] = [];
+  let pmPos = pmStart;
 
-  const tokens = onEmphasis(children);
+  const tokens = onEmphasis(children) as Tracked[];
   for (let at = 0; at < tokens.length; at++) {
     const c = tokens[at];
     switch (c.type) {
       case 'text': {
         if (c.content.length > 0) {
+          if (target) emitSegRuns(target, c.seg, pmPos, c.content.length, false);
           out.push(fwmdSchema.text(c.content, buildMarkSet(stack)));
+          pmPos += c.content.length;
+        }
+        break;
+      }
+      case 'text_special': {
+        if (c.content.length > 0) {
+          if (target) emitSegRuns(target, c.seg, pmPos, c.content.length, true);
+          out.push(fwmdSchema.text(c.content, buildMarkSet(stack)));
+          pmPos += c.content.length;
         }
         break;
       }
       case 'fwmd_literal': {
+        if (target) emitSegRuns(target, c.seg, pmPos, c.content.length, true);
         out.push(fwmdSchema.text(c.content, buildMarkSet([...stack, fwmdSchema.marks.literal.create()])));
+        pmPos += c.content.length;
         break;
       }
       case 'softbreak': {
+        if (target) emitBreakRun(target, c, pmPos, false);
         out.push(fwmdSchema.text(' ', buildMarkSet(stack)));
+        pmPos += 1;
         break;
       }
       case 'hardbreak': {
+        if (target) emitBreakRun(target, c, pmPos, true);
         out.push(fwmdSchema.nodes.hard_break.create(null, null, buildMarkSet(stack)));
+        pmPos += 1;
         break;
       }
       case 'code_inline': {
         if (c.content.length > 0) {
+          if (target) emitCodeRun(target, c, pmPos);
           const code = delimiterMark(fwmdSchema.marks.code, c.attrs, stack);
           out.push(fwmdSchema.text(c.content, buildMarkSet([...stack, code])));
+          pmPos += c.content.length;
         }
         break;
       }
@@ -251,16 +465,31 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
         const close = c.meta?.fwmdBlock ? tokens.findIndex((t, j) => j > at && t.type === 'span_close' && t.level === c.level) : -1;
         // a `{...}` that starts a line after a hard break is around the break alone
         if (close === at + 2 && tokens[at + 1].type === 'hardbreak') {
+          if (target) emitBreakRun(target, tokens[at + 1], pmPos, true);
           out.push(fwmdSchema.nodes.hard_break.create(null, null, buildMarkSet(stack)));
+          pmPos += 1;
+          if (target) {
+            const s = firstAttrStart(c);
+            const e = lastAttrEnd(c);
+            const mdFrom = s !== undefined && s < target.where.length ? target.where[s] : -1;
+            const mdTo = mapContentEnd(target.where, e);
+            if (mdFrom >= 0 && mdTo >= mdFrom) {
+              pushRun(target.runs, pmPos, pmPos + 1, mdFrom - target.baseOffset, mdTo - target.baseOffset, false);
+            }
+          }
           out.push(fwmdSchema.nodes.attr_space.create({ raw: c.meta.fwmdBlock }, null, buildMarkSet(stack)));
+          pmPos += 1;
           at = close;
           break;
         }
-        const space = close < 0 ? null : spaceOnly(tokens.slice(at + 1, close));
+        const inner = close < 0 ? null : tokens.slice(at + 1, close);
+        const space = inner ? spaceOnly(inner) : null;
         if (space !== null) {
+          if (target) emitSpaceOnlyRuns(target, c, inner!, space.length, pmPos);
           if (space.length > 1) out.push(fwmdSchema.text(space.slice(0, -1), buildMarkSet(stack)));
           const raw = space.slice(-1) + String(c.meta.fwmdBlock);
           out.push(fwmdSchema.nodes.attr_space.create({ raw }, null, buildMarkSet(stack)));
+          pmPos += space.length;
           at = close;
           break;
         }
@@ -318,6 +547,7 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
         break;
       }
       case 'image': {
+        if (target) emitAtomTokenRun(target, c, pmPos, true);
         const a = extractFwmdAttrs(c.attrs, { withVia: false, withGuid: true, omit: ['src', 'alt', 'title'] });
         const alt = c.content || c.attrGet('alt') || '';
         out.push(
@@ -337,23 +567,39 @@ function parseInlineTokens(children: readonly Token[] | null): PmNode[] {
             buildMarkSet(stack),
           ),
         );
+        pmPos += 1;
         break;
       }
       case 'fwmd_note_ref': {
+        if (target) emitAtomTokenRun(target, c, pmPos, true);
         out.push(fwmdSchema.nodes.note_ref.create({ raw: c.content }, null, buildMarkSet(stack)));
+        pmPos += 1;
         break;
       }
       case 'fwmd_dropped': {
+        if (target && c.seg && c.seg.length >= 3 && c.seg[0] >= 0) {
+          const s = c.seg[0];
+          const mdFrom = s < target.where.length ? target.where[s] : -1;
+          const mdTo = mapContentEnd(target.where, s + c.seg[1]);
+          if (mdFrom >= 0 && mdTo >= mdFrom) {
+            pushRun(target.runs, pmPos, pmPos + 1, mdFrom - target.baseOffset, mdTo - target.baseOffset, false);
+          }
+        }
         out.push(fwmdSchema.nodes.attr_space.create({ raw: c.meta.raw }, null, buildMarkSet(stack)));
+        pmPos += 1;
         break;
       }
       case 'html_inline': {
+        if (target) emitAtomTokenRun(target, c, pmPos, false);
         out.push(fwmdSchema.nodes.raw_html_inline.create({ raw: c.content }, null, buildMarkSet(stack)));
+        pmPos += 1;
         break;
       }
       default: {
         if (c.content && c.content.length > 0) {
+          if (target) emitSegRuns(target, c.seg, pmPos, c.content.length, false);
           out.push(fwmdSchema.text(c.content, buildMarkSet(stack)));
+          pmPos += c.content.length;
         }
         break;
       }
@@ -368,11 +614,97 @@ function hasClass(t: Token, cls: string): boolean {
   return !!c && c.split(/\s+/).includes(cls);
 }
 
+interface RunContext {
+  runs: OffsetRun[];
+  lines: readonly LineEntry[];
+  baseOffset: number;
+  rawLen: number;
+  norm: string;
+}
+
 interface TokenCursor {
   tokens: readonly Token[];
   idx: number;
   body: string;
   bodyLineStarts: readonly number[];
+  runCtx: RunContext | null;
+}
+
+function alignLineRuns(
+  ctx: RunContext,
+  text: string,
+  pmBase: number,
+  firstLine: number,
+  trimmed: boolean,
+): void {
+  const { runs, lines, baseOffset, rawLen } = ctx;
+  let pm = pmBase;
+  const parts = text.split('\n');
+  for (let i = 0; i < parts.length; i++) {
+    const line = parts[i];
+    const srcLine = lines[firstLine + i];
+    const last = i === parts.length - 1;
+    if (srcLine) {
+      let source = srcLine.text.replace(/\0/g, '\uFFFD');
+      if (trimmed && last) source = source.trimEnd();
+      let spaces = 0;
+      while (!source.endsWith(line.slice(spaces)) && line[spaces] === ' ') spaces++;
+      const rest = line.length - spaces;
+      const fromInLine = source.length - rest;
+      if (source.endsWith(line.slice(spaces)) && (spaces === 0 || srcLine.text[fromInLine - 1] === '\t')) {
+        const mdFrom = srcLine.start + fromInLine - baseOffset;
+        if (spaces > 0 && mdFrom - 1 >= 0) {
+          runs.push({ pmRelFrom: pm, pmRelTo: pm + spaces, mdRelFrom: mdFrom - 1, mdRelTo: mdFrom, atom: true });
+        }
+        const hasNl = !last && srcLine.start + srcLine.text.length - baseOffset < rawLen ? 1 : 0;
+        if (rest + hasNl > 0 && mdFrom >= 0) {
+          pushRun(runs, pm + spaces, pm + line.length + hasNl, mdFrom, mdFrom + rest + hasNl, false);
+        }
+      }
+    }
+    pm += line.length + 1;
+  }
+}
+
+function pushAtomBlockRun(ctx: RunContext, tok: Token, pmBase: number, nodeSize: number): void {
+  if (pmBase === 0) {
+    ctx.runs.push({ pmRelFrom: 0, pmRelTo: nodeSize, mdRelFrom: 0, mdRelTo: ctx.rawLen, atom: true });
+    return;
+  }
+  const map = tok.map;
+  if (!map) return;
+  const sLine = Math.max(0, Math.min(map[0], ctx.lines.length - 1));
+  const eLine = Math.max(sLine, Math.min(map[1], ctx.lines.length));
+  const mdFrom = Math.max(0, ctx.lines[sLine].start - ctx.baseOffset);
+  const mdToRaw = eLine < ctx.lines.length ? ctx.lines[eLine].start : ctx.norm.length;
+  const mdTo = Math.min(ctx.rawLen, Math.max(mdFrom, mdToRaw - ctx.baseOffset));
+  ctx.runs.push({ pmRelFrom: pmBase, pmRelTo: pmBase + nodeSize, mdRelFrom: mdFrom, mdRelTo: mdTo, atom: true });
+}
+
+function inlineTargetFor(ctx: RunContext, inner: Token, fallbackLine: number, atx: boolean): InlineRunTarget {
+  const first = inner.map ? inner.map[0] : fallbackLine;
+  const where = placeLines(inner.content, ctx.lines, first, atx);
+  return { runs: ctx.runs, where, baseOffset: ctx.baseOffset, norm: ctx.norm, rawLen: ctx.rawLen };
+}
+
+function tableCellTargetFor(ctx: RunContext, inner: Token, rowCache: Map<number, { text: string; at: number[] }[]>): InlineRunTarget | null {
+  const meta = inner.meta as TableCellMeta | null;
+  if (!meta) return null;
+  const rowLine = ctx.lines[meta.row];
+  if (!rowLine) return null;
+  let cells = rowCache.get(meta.row);
+  if (!cells) {
+    cells = cellsOf(rowLine.text, meta.from);
+    rowCache.set(meta.row, cells);
+  }
+  const cell = cells[meta.cell];
+  const where = new Int32Array(inner.content.length).fill(-1);
+  if (cell) {
+    for (let i = 0; i < inner.content.length; i++) {
+      if (sameChar(inner.content[i], rowLine.text[cell.at[i]])) where[i] = rowLine.start + cell.at[i];
+    }
+  }
+  return { runs: ctx.runs, where, baseOffset: ctx.baseOffset, norm: ctx.norm, rawLen: ctx.rawLen };
 }
 
 function readDivFence(cur: TokenCursor, tok: Token): string {
@@ -385,16 +717,20 @@ function readDivFence(cur: TokenCursor, tok: Token): string {
   return m ? m[1] : ':::';
 }
 
-function parseContainerChildren(cur: TokenCursor, closeType: string): PmNode[] {
+function parseContainerChildren(cur: TokenCursor, closeType: string, pmBase: number): PmNode[] {
   const children: PmNode[] = [];
+  let pmChild = pmBase + 1;
   while (cur.idx < cur.tokens.length) {
     const t = cur.tokens[cur.idx];
     if (t.type === closeType) {
       cur.idx++;
       break;
     }
-    const node = parseBlockToken(cur);
-    if (node) children.push(node);
+    const node = parseBlockToken(cur, pmChild);
+    if (node) {
+      children.push(node);
+      pmChild += node.nodeSize;
+    }
   }
   return children;
 }
@@ -411,9 +747,11 @@ function extraCells(cur: TokenCursor, line: number, count: number): string {
   return extra.some((cell) => cell.trim()) ? `${extra.join('|').trimEnd()} |` : '';
 }
 
-function parseTable(cur: TokenCursor): PmNode {
+function parseTable(cur: TokenCursor, pmBase: number): PmNode {
   cur.idx++; // table_open
   const rows: PmNode[] = [];
+  const rowCache = new Map<number, { text: string; at: number[] }[]>();
+  let pmRow = pmBase + 1;
 
   while (cur.idx < cur.tokens.length) {
     const t = cur.tokens[cur.idx];
@@ -429,6 +767,7 @@ function parseTable(cur: TokenCursor): PmNode {
       const line = t.map?.[0];
       cur.idx++;
       const cells: PmNode[] = [];
+      let pmCell = pmRow + 1;
       while (cur.idx < cur.tokens.length) {
         const ct = cur.tokens[cur.idx];
         if (ct.type === 'tr_close') {
@@ -446,20 +785,25 @@ function parseTable(cur: TokenCursor): PmNode {
           while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== cellClose) {
             const inner = cur.tokens[cur.idx++];
             if (inner.type === 'inline') {
-              inlineNodes = parseInlineTokens(inner.children);
+              const target = cur.runCtx ? tableCellTargetFor(cur.runCtx, inner, rowCache) : null;
+              inlineNodes = parseInlineTokens(inner.children, target, pmCell + 2);
             }
           }
           if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === cellClose) cur.idx++;
           const para = fwmdSchema.nodes.paragraph.create(null, inlineNodes);
           const cellType = isHeader ? fwmdSchema.nodes.table_header : fwmdSchema.nodes.table_cell;
-          cells.push(cellType.create({ align }, para));
+          const cellNode = cellType.create({ align }, para);
+          cells.push(cellNode);
+          pmCell += cellNode.nodeSize;
         } else {
           cur.idx++;
         }
       }
       if (cells.length > 0) {
         const extra = line === undefined ? '' : extraCells(cur, line, cells.length);
-        rows.push(fwmdSchema.nodes.table_row.create({ extra }, cells));
+        const rowNode = fwmdSchema.nodes.table_row.create({ extra }, cells);
+        rows.push(rowNode);
+        pmRow += rowNode.nodeSize;
       }
       continue;
     }
@@ -473,11 +817,12 @@ function parseTable(cur: TokenCursor): PmNode {
   return fwmdSchema.nodes.table.create(null, rows);
 }
 
-function parseList(cur: TokenCursor, ordered: boolean): PmNode {
+function parseList(cur: TokenCursor, ordered: boolean, pmBase: number): PmNode {
   const openTok = cur.tokens[cur.idx++];
   const closeType = ordered ? 'ordered_list_close' : 'bullet_list_close';
   const items: PmNode[] = [];
   let tight = true;
+  let pmItem = pmBase + 1;
 
   while (cur.idx < cur.tokens.length) {
     const t = cur.tokens[cur.idx];
@@ -488,13 +833,17 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
     if (t.type === 'list_item_open') {
       cur.idx++;
       const itemBlocks: PmNode[] = [];
+      let pmChild = pmItem + 1;
       while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'list_item_close') {
         const inner = cur.tokens[cur.idx];
         if (inner.type === 'paragraph_open' && !inner.hidden) {
           tight = false;
         }
-        const b = parseBlockToken(cur);
-        if (b) itemBlocks.push(b);
+        const b = parseBlockToken(cur, pmChild);
+        if (b) {
+          itemBlocks.push(b);
+          pmChild += b.nodeSize;
+        }
       }
       if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === 'list_item_close') {
         cur.idx++;
@@ -502,7 +851,9 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
       if (itemBlocks.length === 0) {
         itemBlocks.push(fwmdSchema.nodes.paragraph.create());
       }
-      items.push(fwmdSchema.nodes.list_item.create(null, itemBlocks));
+      const itemNode = fwmdSchema.nodes.list_item.create(null, itemBlocks);
+      items.push(itemNode);
+      pmItem += itemNode.nodeSize;
     } else {
       cur.idx++;
     }
@@ -521,17 +872,20 @@ function parseList(cur: TokenCursor, ordered: boolean): PmNode {
   return fwmdSchema.nodes.bullet_list.create({ tight, bullet }, items);
 }
 
-function parseBlockToken(cur: TokenCursor): PmNode | null {
+function parseBlockToken(cur: TokenCursor, pmBase: number): PmNode | null {
   const t = cur.tokens[cur.idx];
   switch (t.type) {
     case 'paragraph_open': {
       cur.idx++;
       let inlineNodes: PmNode[] = [];
       let source = '';
+      const savedRuns = cur.runCtx ? cur.runCtx.runs.length : 0;
+      const fallbackLine = t.map ? t.map[0] : 0;
       while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'paragraph_close') {
         const inner = cur.tokens[cur.idx++];
         if (inner.type === 'inline') {
-          inlineNodes = parseInlineTokens(inner.children);
+          const target = cur.runCtx ? inlineTargetFor(cur.runCtx, inner, fallbackLine, false) : null;
+          inlineNodes = parseInlineTokens(inner.children, target, pmBase + 1);
           source = inner.content;
         }
       }
@@ -539,7 +893,12 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
       // Nothing but blocks, as in `{.g} {lang=it}`: the ones before the space are dropped, so only the whole
       // line says what was written. It marks no block.
       if (inlineNodes.length && inlineNodes.every((n) => n.type.name === 'attr_space')) {
-        return fwmdSchema.nodes.attr_line.create({ raw: source, lost: true });
+        const attrNode = fwmdSchema.nodes.attr_line.create({ raw: source, lost: true });
+        if (cur.runCtx) {
+          cur.runCtx.runs.length = savedRuns;
+          pushAtomBlockRun(cur.runCtx, t, pmBase, attrNode.nodeSize);
+        }
+        return attrNode;
       }
       return fwmdSchema.nodes.paragraph.create(null, inlineNodes);
     }
@@ -548,18 +907,23 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
     case 'fwmd_attr_line': {
       cur.idx++;
       // No pairs: a definition directly above took them. `lost`: one below did.
-      return fwmdSchema.nodes.attr_line.create({ raw: t.content, lost: !!t.meta.lost || !t.meta.pairs.length });
+      const attrNode = fwmdSchema.nodes.attr_line.create({ raw: t.content, lost: !!t.meta.lost || !t.meta.pairs.length });
+      if (cur.runCtx) pushAtomBlockRun(cur.runCtx, t, pmBase, attrNode.nodeSize);
+      return attrNode;
     }
 
     case 'heading_open': {
       const level = Math.max(1, Math.min(6, Number(t.tag.slice(1)) || 1));
       const a = extractFwmdAttrs(t.attrs, { withVia: false, withGuid: false });
+      const atx = t.markup[0] === '#';
+      const fallbackLine = t.map ? t.map[0] : 0;
       cur.idx++;
       let inlineNodes: PmNode[] = [];
       while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'heading_close') {
         const inner = cur.tokens[cur.idx++];
         if (inner.type === 'inline') {
-          inlineNodes = parseInlineTokens(inner.children);
+          const target = cur.runCtx ? inlineTargetFor(cur.runCtx, inner, fallbackLine, atx) : null;
+          inlineNodes = parseInlineTokens(inner.children, target, pmBase + 1);
         }
       }
       if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === 'heading_close') cur.idx++;
@@ -571,7 +935,7 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
 
     case 'blockquote_open': {
       cur.idx++;
-      const children = parseContainerChildren(cur, 'blockquote_close');
+      const children = parseContainerChildren(cur, 'blockquote_close', pmBase);
       if (children.length === 0) children.push(fwmdSchema.nodes.paragraph.create());
       return fwmdSchema.nodes.blockquote.create(null, children);
     }
@@ -580,7 +944,7 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
       const fence = readDivFence(cur, t);
       const a = extractFwmdAttrs(t.attrs, { withVia: true, withGuid: false });
       cur.idx++;
-      const children = parseContainerChildren(cur, 'div_close');
+      const children = parseContainerChildren(cur, 'div_close', pmBase);
       if (children.length === 0) children.push(fwmdSchema.nodes.paragraph.create());
       return fwmdSchema.nodes.fenced_div.create(
         {
@@ -597,17 +961,19 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
     }
 
     case 'bullet_list_open':
-      return parseList(cur, false);
+      return parseList(cur, false, pmBase);
 
     case 'ordered_list_open':
-      return parseList(cur, true);
+      return parseList(cur, true, pmBase);
 
     case 'table_open':
-      return parseTable(cur);
+      return parseTable(cur, pmBase);
 
     case 'hr': {
       cur.idx++;
-      return fwmdSchema.nodes.horizontal_rule.create();
+      const hr = fwmdSchema.nodes.horizontal_rule.create();
+      if (cur.runCtx) pushAtomBlockRun(cur.runCtx, t, pmBase, hr.nodeSize);
+      return hr;
     }
 
     case 'fence': {
@@ -616,7 +982,7 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
       const fence = t.markup || '```';
       const a = extractFwmdAttrs(t.attrs, { withVia: false, withGuid: false });
       if (hasClass(t, 'gloss')) {
-        return fwmdSchema.nodes.gloss_block.create({
+        const gloss = fwmdSchema.nodes.gloss_block.create({
           id: a.id,
           classes: a.classes.length > 0 ? a.classes : ['gloss'],
           lang: a.lang,
@@ -626,9 +992,11 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
           fence,
           raw: rawBody,
         });
+        if (cur.runCtx) pushAtomBlockRun(cur.runCtx, t, pmBase, gloss.nodeSize);
+        return gloss;
       }
       const textNode = rawBody.length > 0 ? [fwmdSchema.text(rawBody)] : [];
-      return fwmdSchema.nodes.code_block.create(
+      const code = fwmdSchema.nodes.code_block.create(
         {
           info: t.info || '',
           fence,
@@ -640,13 +1008,17 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
         },
         textNode,
       );
+      if (cur.runCtx && rawBody.length > 0 && t.map) {
+        alignLineRuns(cur.runCtx, rawBody, pmBase + 1, t.map[0] + 1, false);
+      }
+      return code;
     }
 
     case 'code_block': {
       cur.idx++;
       const rawBody = t.content.replace(/\n$/, '');
       const textNode = rawBody.length > 0 ? [fwmdSchema.text(rawBody)] : [];
-      return fwmdSchema.nodes.code_block.create(
+      const code = fwmdSchema.nodes.code_block.create(
         {
           info: '',
           fence: '',
@@ -656,16 +1028,26 @@ function parseBlockToken(cur: TokenCursor): PmNode | null {
         },
         textNode,
       );
+      if (cur.runCtx && rawBody.length > 0 && t.map) {
+        alignLineRuns(cur.runCtx, rawBody, pmBase + 1, t.map[0], false);
+      }
+      return code;
     }
 
     case 'fwmd_note_def': {
       cur.idx++;
-      return fwmdSchema.nodes.note_def.create(null, fwmdSchema.text(t.content));
+      const note = fwmdSchema.nodes.note_def.create(null, fwmdSchema.text(t.content));
+      if (cur.runCtx && t.map) {
+        alignLineRuns(cur.runCtx, t.content, pmBase + 1, t.map[0], true);
+      }
+      return note;
     }
 
     case 'html_block': {
       cur.idx++;
-      return fwmdSchema.nodes.raw_html_block.create({ raw: t.content.replace(/\n$/, '') });
+      const html = fwmdSchema.nodes.raw_html_block.create({ raw: t.content.replace(/\n$/, '') });
+      if (cur.runCtx) pushAtomBlockRun(cur.runCtx, t, pmBase, html.nodeSize);
+      return html;
     }
 
     default: {
@@ -710,6 +1092,10 @@ export function parseFwmd(src: string, references?: References): ParseResult {
 
   const body = norm.slice(bodyOffsetInNorm);
   const bodyLineStarts = computeLfLineStarts(body);
+  const bodyLines: LineEntry[] = bodyLineStarts.map((start, i) => {
+    const end = i + 1 < bodyLineStarts.length ? bodyLineStarts[i + 1] - 1 : body.length;
+    return { text: body.slice(start, end), start: bodyOffsetInNorm + start };
+  });
   const env: { references?: References } = { references: { ...references } };
   const tokens = getParser().parse(norm, env);
 
@@ -720,6 +1106,9 @@ export function parseFwmd(src: string, references?: References): ParseResult {
 
   if (frontMatterNode) {
     origins.set(frontMatterNode, { raw: fmRaw, sepBefore: '' });
+    recordBlockRuns(frontMatterNode, fmRaw, [
+      { pmRelFrom: 0, pmRelTo: frontMatterNode.nodeSize, mdRelFrom: 0, mdRelTo: fmEndInNorm, atom: true },
+    ]);
     docChildren.push(frontMatterNode);
     blockEntries.push({
       node: frontMatterNode,
@@ -733,15 +1122,12 @@ export function parseFwmd(src: string, references?: References): ParseResult {
   }
 
   let normCursor = fmEndInNorm;
-  const cur: TokenCursor = { tokens, idx: 0, body, bodyLineStarts };
+  const cur: TokenCursor = { tokens, idx: 0, body, bodyLineStarts, runCtx: null };
   let bodyCount = 0;
 
   while (cur.idx < tokens.length) {
     const startTok = tokens[cur.idx];
     const map = startTok.map;
-    const node = parseBlockToken(cur);
-    if (!node) continue;
-
     let rawStart = normCursor;
     let rawEnd = normCursor;
     if (map) {
@@ -756,11 +1142,18 @@ export function parseFwmd(src: string, references?: References): ParseResult {
       if (rawEnd < rawStart) rawEnd = rawStart;
     }
 
+    const runs: OffsetRun[] = [];
+    cur.runCtx = { runs, lines: bodyLines, baseOffset: rawStart, rawLen: rawEnd - rawStart, norm };
+    const node = parseBlockToken(cur, 0);
+    cur.runCtx = null;
+    if (!node) continue;
+
     const sepBefore = norm.slice(normCursor, rawStart);
     const raw = norm.slice(rawStart, rawEnd);
     normCursor = rawEnd;
 
     origins.set(node, { raw, sepBefore });
+    recordBlockRuns(node, raw, runs);
     docChildren.push(node);
     blockEntries.push({
       node,
@@ -777,6 +1170,7 @@ export function parseFwmd(src: string, references?: References): ParseResult {
   if (bodyCount === 0) {
     const emptyPara = fwmdSchema.nodes.paragraph.create();
     origins.set(emptyPara, { raw: '', sepBefore: '', syntheticEmpty: true });
+    recordBlockRuns(emptyPara, '', []);
     docChildren.push(emptyPara);
     blockEntries.push({
       node: emptyPara,
@@ -813,3 +1207,24 @@ export function parseFwmd(src: string, references?: References): ParseResult {
     },
   };
 }
+
+function buildStandaloneBlockRuns(node: PmNode, raw: string): OffsetRun[] {
+  const type = node.type.name;
+  if (type === 'front_matter' || type === 'gloss_block' || type === 'horizontal_rule' || type === 'raw_html_block' || type === 'attr_line') {
+    return [{ pmRelFrom: 0, pmRelTo: node.nodeSize, mdRelFrom: 0, mdRelTo: raw.length, atom: true }];
+  }
+  const references: References = {};
+  const md = getParser();
+  node.descendants((child) => {
+    if (child.type.name === 'note_ref') {
+      const m = /^\[\^([^\]]+)\]/.exec(String(child.attrs.raw || ''));
+      if (m) references[keyOf(md, m[1])] = true;
+    }
+  });
+  const parsed = parseFwmd(raw, references);
+  if (!parsed.ok) return [];
+  const entry = parsed.blockEntries[0];
+  return entry ? getBlockRuns(entry.node, entry.raw) : [];
+}
+
+setBlockRunFallback(buildStandaloneBlockRuns);
