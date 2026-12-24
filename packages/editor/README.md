@@ -60,6 +60,13 @@ The returned `FwmdEditor` handle exposes:
 - `getActiveWritingSystem()`, `toggleWritingSystem(opts)`, `exitWritingSystem()`, `insertGlossExample()`
 - `openMenuSearch()`, `setFormatRowOpen(open)`, `focus()`, `destroy()`
 
+## Links, copy and paste
+
+- A click in a link places the cursor. **Ctrl+click** (⌘+click on macOS) opens it.
+- Paste from Word, Excel, Google Docs and Confluence keeps headings, lists, tables, bold, italic and links. A picture held in the other program's own files becomes "(picture not pasted)". Underlining, colours, highlighting and hidden text are dropped, and a language mark is kept only for the document's or host's writing systems.
+- Copy puts a gloss on the clipboard as a table of aligned words, which this editor reads back as the same gloss, and as aligned plain text. A copy of the whole document leaves the metadata block behind.
+- Find is the host's: in VS Code the extension turns on the webview's find box.
+
 ## How an edit is saved
 
 A block you have not edited keeps its bytes. A block you edit is written again from what the view shows, by [`prosemirror-markdown`](https://github.com/ProseMirror/prosemirror-markdown) with the FieldWorks additions, so its Markdown style may change while its meaning stays:
