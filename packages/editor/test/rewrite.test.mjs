@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { redo, undo } from 'prosemirror-history';
 import { TextSelection } from 'prosemirror-state';
+import { Transform } from 'prosemirror-transform';
+import { fwmdSchema, serializeFwmd } from '../dist/core.js';
 import { describeRewrite, parseFwmd } from '../dist/index.js';
 import { open } from './_operate.mjs';
 
@@ -436,4 +438,57 @@ test('two kept lists that a removed block leaves together stay two', () => {
   h.view.dispatch(h.view.state.tr.delete(from, from + doc.child(1).nodeSize).setMeta('addToHistory', true));
   assert.equal(parseFwmd(h.text()).doc.childCount, h.view.state.doc.childCount, h.text());
   h.destroy();
+});
+
+test('two kept lists that a removed block leaves together are written with two markers', () => {
+  const prev = parseFwmd('1. a\n\nmid\n\n1. b\n');
+  const { doc } = prev;
+  const without = doc.type.create(null, [doc.child(0), doc.child(2)]);
+  assert.equal(serializeFwmd(without, prev).markdown, '1. a\n\n1) b\n');
+});
+
+test('a list made between lists with the two markers leaves the one above and marks the one below anew', () => {
+  const prev = parseFwmd('1. a\n\nmid\n\n1) c\n');
+  const { doc } = prev;
+  const { ordered_list: list, list_item: item } = fwmdSchema.nodes;
+  const made = list.create({ order: 5 }, item.create(null, doc.child(1)));
+  const { markdown, rewritten } = serializeFwmd(doc.type.create(null, [doc.child(0), made, doc.child(2)]), prev);
+  assert.equal(markdown, '1. a\n\n5) mid\n\n1. c\n');
+  assert.deepEqual(rewritten, []);
+});
+
+test('bold or struck text that starts or ends with punctuation takes no space from an emoji beside it', () => {
+  for (const [source, mark] of [
+    ['ok\u{1F600}-y end\n', 'strong'],
+    ['ok\u{1F468}\u200D\u{1F469}-y end\n', 'em'],
+    ['ok\u{1F1EB}\u{1F1F7}-y end\n', 'strike'],
+  ]) {
+    const prev = parseFwmd(source);
+    const from = 1 + source.indexOf('-y');
+    const doc = prev.doc.type.create(null, prev.doc.child(0));
+    const marked = new Transform(doc).addMark(from, from + 2, fwmdSchema.mark(mark)).doc;
+    const delimiter = { strong: '**', em: '*', strike: '~~' }[mark];
+    const { markdown, rewritten } = serializeFwmd(marked, prev);
+    assert.equal(markdown, source.replace('-y', `${delimiter}-y${delimiter}`));
+    assert.deepEqual(rewritten, []);
+  }
+  const prev = parseFwmd('y-\u{1F600}ok\n');
+  const { markdown } = serializeFwmd(new Transform(prev.doc).addMark(1, 3, fwmdSchema.mark('strong')).doc, prev);
+  assert.equal(markdown, '**y-**\u{1F600}ok\n');
+});
+
+test('a rewritten block keeps the attributes of a code span before another, and a class that starts with a dot', () => {
+  for (const [source, written] of [
+    ['`c`{.v}`d` end\n', '`c`{.v}`d` endZ\n'],
+    ['`c`{.v}`d`{.a} end\n', '`c`{.v}`d`{.a} endZ\n'],
+    ['::: .x\na end\n:::\n', '::: {class=".x"}\n\na endZ\n\n:::\n'],
+  ]) {
+    const prev = parseFwmd(source);
+    let end;
+    prev.doc.descendants((node, pos) => {
+      if (node.isText) end = pos + node.nodeSize;
+    });
+    const { markdown } = serializeFwmd(new Transform(prev.doc).insert(end, fwmdSchema.text('Z')).doc, prev);
+    assert.equal(markdown, written);
+  }
 });

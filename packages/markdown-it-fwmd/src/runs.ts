@@ -470,9 +470,8 @@ function alignLine(where: Int32Array, from: number, content: string, line: Line 
   }
 }
 
-// markdown-it replaces NUL, and the plugin hides the `{` of a malformed attribute block, one unit for one unit.
-const same = (content: string, source: string): boolean =>
-  content === source || (content === '\uFFFD' && source === '\0') || (content === '\uE000' && source === '{');
+// markdown-it replaces NUL, one unit for one unit.
+const same = (content: string, source: string): boolean => content === source || (content === '\uFFFD' && source === '\0');
 
 // The file offset of each character of a paragraph or heading: `first` is the line its content starts on.
 function placeLines(content: string, lines: Line[], first: number, atx: boolean): Int32Array {
