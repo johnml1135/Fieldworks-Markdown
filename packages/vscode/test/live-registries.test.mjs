@@ -781,6 +781,77 @@ test('mountWebviewClient forwards init.controls and preserves controls across cu
   h.handle.dispose();
 });
 
+test('mountWebviewClient renders accessible tooLarge prompt without mounting editor and handles actions', () => {
+  const h = createWebviewHarness();
+
+  h.send({
+    type: 'tooLarge',
+    byteLength: Math.round(4.8 * 1024 * 1024),
+    limitBytes: 2 * 1024 * 1024,
+    fileName: 'grammar.fw.md',
+  });
+
+  // ProseMirror / editor must NOT be mounted while gated
+  assert.equal(h.mountCalls.length, 0);
+  const card = h.root.querySelector('.fwmd-too-large');
+  assert.ok(card);
+  assert.equal(card.getAttribute('role'), 'region');
+  assert.match(card.textContent, /grammar\.fw\.md/);
+  assert.match(card.textContent, /4\.8 MB/);
+  assert.match(card.textContent, /2 MB/);
+
+  const buttons = [...card.querySelectorAll('button')];
+  assert.equal(buttons.length, 2);
+  assert.equal(buttons[0].textContent, 'Open as Plain Text');
+  assert.equal(buttons[1].textContent, 'Open in Rich Text Editor Anyway');
+
+  // Primary button requests plain text editor
+  buttons[0].click();
+  assert.deepEqual(h.posted.at(-1), { type: 'openAsText' });
+
+  // Secondary button requests openAnyway and disables itself against double clicks
+  buttons[1].click();
+  assert.equal(buttons[1].disabled, true);
+  assert.deepEqual(h.posted.at(-1), { type: 'openAnyway' });
+
+  // Just-over-limit message avoids claiming "2 MB is above the 2 MB limit"
+  h.send({
+    type: 'tooLarge',
+    byteLength: 2 * 1024 * 1024 + 1,
+    limitBytes: 2 * 1024 * 1024,
+    fileName: 'borderline.fw.md',
+  });
+  assert.match(h.root.querySelector('.fwmd-too-large')?.textContent ?? '', /just over 2 MB/);
+
+  // init clears prompt card and mounts editor
+  h.send({
+    type: 'init',
+    text: '---\nfwmd: 1\n---\nHello',
+    editable: true,
+    writingSystems: {},
+    diagnostics: [],
+    diagnosticsVersion: 0,
+  });
+  sameNode(h.root.querySelector('.fwmd-too-large'), null);
+  assert.ok(h.latestEditor());
+
+  h.handle.dispose();
+});
+
+test('mountWebviewClient disposes cleanly while showing tooLarge prompt', () => {
+  const h = createWebviewHarness();
+  h.send({
+    type: 'tooLarge',
+    byteLength: 3 * 1024 * 1024,
+    limitBytes: 2 * 1024 * 1024,
+    fileName: 'big.fw.md',
+  });
+  assert.ok(h.root.querySelector('.fwmd-too-large'));
+  h.handle.dispose();
+  sameNode(h.root.querySelector('.fwmd-too-large'), null);
+  assert.equal(h.mountCalls.length, 0);
+});
+
 test('mountWebviewClient manages non-fwmd banner show/dismiss, error recovery via setText, and editable toggle', () => {
   const h = createWebviewHarness();
 

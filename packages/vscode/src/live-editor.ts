@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { basename } from 'node:path';
 import type {
   ActiveSpanInfo,
   ControlsMode,
@@ -29,6 +30,19 @@ import type {
   TestDriveStep, HostToWebview, LiveEditorCommand, WebviewToHost } from './webview-protocol.js';
 
 export { FWMD_LIVE_MARKDOWN_VIEW_TYPE, FWMD_LIVE_VIEW_TYPE, isFwmdCustomViewType, pickLiveViewType };
+
+export const DEFAULT_MAX_RICH_EDITOR_FILE_SIZE_KB = 2048;
+
+function fileSizeLimitBytes(getMaxKB?: () => number): number {
+  const kb = getMaxKB?.() ?? DEFAULT_MAX_RICH_EDITOR_FILE_SIZE_KB;
+  if (!Number.isFinite(kb) || kb <= 0) return 0;
+  return Math.floor(kb * 1024);
+}
+
+function documentFileName(document: vscode.TextDocument): string {
+  const rawPath = document.uri.path || document.uri.fsPath || '';
+  return basename(rawPath) || rawPath || 'document';
+}
 
 const DEBOUNCE_MS = 250;
 const SAVE_FLUSH_TIMEOUT_MS = 1_000;
@@ -246,6 +260,8 @@ class LiveSession {
   /** The newest reveal the webview has reported on; its waiters end once that report is published. */
   #revealedUpTo = 0;
   #readyWaiters: (() => void)[] = [];
+  #tooLarge = false;
+  #bypassSizeLimit = false;
   #reported: (ViewOffsets & { version: number }) | undefined;
   #offsets: ViewOffsets | undefined;
   readonly #diagnostics = new Map<vscode.Diagnostic, MovedRange>();
@@ -260,6 +276,7 @@ class LiveSession {
       getWritingSystems: (docUri: string) => Record<string, WritingSystemOverride>;
       getIgnoreDiagnosticSourcesInVernacular?: () => string[];
       getControls?: () => ControlsMode;
+      getMaxRichEditorFileSizeKB?: () => number;
       pickerRegistry: PickerRegistry;
       customBlockRegistry: CustomBlockRegistry;
       onActiveWsUpdate: (session: LiveSession) => void;
@@ -271,7 +288,7 @@ class LiveSession {
     },
   ) {
     this.uriKey = document.uri.toString();
-    this.#sync = new LiveSessionSync(document.getText());
+    this.#sync = new LiveSessionSync('');
   }
 
   get ready(): boolean {
@@ -363,6 +380,44 @@ class LiveSession {
     this.#endRevealWaits(this.#revealedUpTo);
   }
 
+  #checkTooLarge(text: string): { byteLength: number; limitBytes: number } | null {
+    if (this.#bypassSizeLimit) return null;
+    const limitBytes = fileSizeLimitBytes(this.deps.getMaxRichEditorFileSizeKB);
+    if (limitBytes <= 0) return null;
+    const byteLength = Buffer.byteLength(text, 'utf8');
+    return byteLength > limitBytes ? { byteLength, limitBytes } : null;
+  }
+
+  #sendTooLarge(byteLength: number, limitBytes: number): void {
+    this.#tooLarge = true;
+    this.post({
+      type: 'tooLarge',
+      byteLength,
+      limitBytes,
+      fileName: documentFileName(this.document),
+    });
+  }
+
+  #sendInit(text: string): void {
+    this.#tooLarge = false;
+    this.#sync.markReady(text);
+    this.post({
+      type: 'init',
+      text,
+      editable: isDocumentWritable(this.document),
+      writingSystems: this.deps.getWritingSystems(this.uriKey),
+      diagnostics: mapDiagnostics(this.document, this.#diagnostics),
+      diagnosticsVersion: 0,
+      customBlockLanguages: this.deps.customBlockRegistry.languages(),
+      pickerKinds: this.deps.pickerRegistry.kinds(),
+      ignoreDiagnosticSourcesInVernacular:
+        this.deps.getIgnoreDiagnosticSourcesInVernacular?.() ?? ['cSpell'],
+      controls: this.deps.getControls?.() ?? 'fewer',
+    });
+    this.deps.onVisibilityUpdate();
+    for (const waiter of this.#readyWaiters.splice(0)) waiter();
+  }
+
   post(msg: HostToWebview): void {
     if (this.disposed) return;
     void this.panel.webview.postMessage(msg);
@@ -370,26 +425,34 @@ class LiveSession {
 
   async handleMessage(msg: WebviewToHost): Promise<void> {
     if (this.disposed || !msg || typeof msg !== 'object') return;
+    if (
+      this.#tooLarge &&
+      msg.type !== 'ready' &&
+      msg.type !== 'openAnyway' &&
+      msg.type !== 'openAsText' &&
+      msg.type !== 'error'
+    ) {
+      return;
+    }
 
     switch (msg.type) {
       case 'ready': {
         const text = this.document.getText();
-        this.#sync.markReady(text);
-        this.post({
-          type: 'init',
-          text,
-          editable: isDocumentWritable(this.document),
-          writingSystems: this.deps.getWritingSystems(this.uriKey),
-          diagnostics: mapDiagnostics(this.document, this.#diagnostics),
-          diagnosticsVersion: 0,
-          customBlockLanguages: this.deps.customBlockRegistry.languages(),
-          pickerKinds: this.deps.pickerRegistry.kinds(),
-          ignoreDiagnosticSourcesInVernacular:
-            this.deps.getIgnoreDiagnosticSourcesInVernacular?.() ?? ['cSpell'],
-          controls: this.deps.getControls?.() ?? 'fewer',
-        });
-        this.deps.onVisibilityUpdate();
-        for (const waiter of this.#readyWaiters.splice(0)) waiter();
+        const tooLarge = this.#checkTooLarge(text);
+        if (tooLarge) {
+          this.#sendTooLarge(tooLarge.byteLength, tooLarge.limitBytes);
+          this.deps.onVisibilityUpdate();
+          break;
+        }
+        this.#sendInit(text);
+        break;
+      }
+
+      case 'openAnyway': {
+        if (this.#tooLarge) {
+          this.#bypassSizeLimit = true;
+          this.#sendInit(this.document.getText());
+        }
         break;
       }
 
@@ -551,6 +614,16 @@ class LiveSession {
 
   onDidChangeDocument(e: vscode.TextDocumentChangeEvent): void {
     if (e.document !== this.document || e.contentChanges.length === 0) return;
+    if (this.#tooLarge) {
+      const text = this.document.getText();
+      const tooLarge = this.#checkTooLarge(text);
+      if (tooLarge) {
+        this.#sendTooLarge(tooLarge.byteLength, tooLarge.limitBytes);
+      } else {
+        this.#sendInit(text);
+      }
+      return;
+    }
     const result = this.#sync.onHostDocumentChanged(
       this.document.getText(),
       isDocumentWritable(this.document),
@@ -620,7 +693,7 @@ class LiveSession {
   }
 
   async revealDocumentRange(range: vscode.Range, preserveFocus: boolean, top?: vscode.Position): Promise<boolean> {
-    if (this.disposed) return false;
+    if (this.disposed || this.#tooLarge) return false;
     // A panel that was never shown only loads once it is.
     this.panel.reveal(this.panel.viewColumn, preserveFocus);
     if (!(await this.whenReady(REVEAL_READY_TIMEOUT_MS))) return false;
@@ -789,6 +862,7 @@ export interface FwmdLiveEditorDeps {
   getWritingSystems: (docUri: string) => Record<string, WritingSystemOverride>;
   getIgnoreDiagnosticSourcesInVernacular?: () => string[];
   getControls?: () => ControlsMode;
+  getMaxRichEditorFileSizeKB?: () => number;
   pickerRegistry: PickerRegistry;
   customBlockRegistry: CustomBlockRegistry;
   statusBarItem: vscode.StatusBarItem;
@@ -896,6 +970,7 @@ export class FwmdCustomEditorProvider
       getWritingSystems: this.#deps.getWritingSystems,
       getIgnoreDiagnosticSourcesInVernacular: this.#deps.getIgnoreDiagnosticSourcesInVernacular,
       getControls: this.#deps.getControls,
+      getMaxRichEditorFileSizeKB: this.#deps.getMaxRichEditorFileSizeKB,
       pickerRegistry: this.#deps.pickerRegistry,
       customBlockRegistry: this.#deps.customBlockRegistry,
       onActiveWsUpdate: (s) => {

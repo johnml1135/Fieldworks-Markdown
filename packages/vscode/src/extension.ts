@@ -54,6 +54,18 @@ function getIgnoreSpellcheckSourcesInVernacular(): string[] {
   return raw.filter((item): item is string => typeof item === 'string');
 }
 
+const DEFAULT_MAX_RICH_EDITOR_FILE_SIZE_KB = 2048;
+
+function getMaxRichEditorFileSizeKB(): number {
+  const raw = vscode.workspace
+    .getConfiguration('fwmd')
+    .get<unknown>('maxRichEditorFileSizeKB');
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) {
+    return DEFAULT_MAX_RICH_EDITOR_FILE_SIZE_KB;
+  }
+  return raw;
+}
+
 export function activate(context: vscode.ExtensionContext): FwmdApi {
   const registry = new WsRegistry();
   const pickerRegistry = new PickerRegistry();
@@ -82,6 +94,7 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
       applyFontSizeScales(registry.getOverrides(docUri), getFontSizeScales()),
     getIgnoreDiagnosticSourcesInVernacular: getIgnoreSpellcheckSourcesInVernacular,
     getControls: getControlsMode,
+    getMaxRichEditorFileSizeKB,
     pickerRegistry,
     customBlockRegistry,
     statusBarItem,

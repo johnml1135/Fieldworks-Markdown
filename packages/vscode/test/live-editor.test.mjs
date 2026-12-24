@@ -20,7 +20,7 @@ const bundle = buildSync({
 }).outputFiles[0].text;
 
 /** A provider over a fresh fake VS Code, plus a log of every LiveEditor event. */
-function setup({ pickers } = {}) {
+function setup({ pickers, maxRichEditorFileSizeKB, onOpenAsText } = {}) {
   const fake = fakeVscode();
   const req = createRequire(absPath);
   const mod = { exports: {} };
@@ -32,10 +32,11 @@ function setup({ pickers } = {}) {
   const provider = new mod.exports.FwmdCustomEditorProvider({
     extensionUri: fake.vscode.Uri.file('/ext'),
     getWritingSystems: () => ({}),
+    ...(maxRichEditorFileSizeKB !== undefined ? { getMaxRichEditorFileSizeKB: () => maxRichEditorFileSizeKB } : {}),
     pickerRegistry: { kinds: () => [], onDidChange: () => ({ dispose() {} }), ...(pickers ?? { resolve: async () => null }) },
     customBlockRegistry: { onDidChange: () => ({ dispose() {} }), languages: () => [] },
     statusBarItem: { show() {}, hide() {} },
-    onOpenAsText: () => {},
+    onOpenAsText: onOpenAsText ?? (() => {}),
   });
   const events = [];
   provider.onDidChangeActiveLiveEditor((e) => events.push(['active', e]));
@@ -602,4 +603,130 @@ test('a caret nobody placed only carries how far the text was scrolled', async (
   assert.deepEqual(await openLive([0, 0], [0, 3]), []);
   assert.deepEqual(await openLive([0, 0], [2, 3]), [[10, 10, undefined]]);
   assert.deepEqual(await openLive([2, 2], [0, 3], { from: false }), []);
+});
+
+test('files at or below maxRichEditorFileSizeKB open normally', async () => {
+  const h = setup({ maxRichEditorFileSizeKB: 1 });
+  const exact = 'a'.repeat(1024);
+  const doc = h.open('/dir/exact.fw.md', exact);
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  await settle();
+  assert.deepEqual(panel.posted.map((m) => m.type), ['init']);
+  assert.equal(panel.posted[0].text, exact);
+});
+
+test('files above maxRichEditorFileSizeKB send tooLarge without sending full text', async () => {
+  const openedAsText = [];
+  const h = setup({
+    maxRichEditorFileSizeKB: 1,
+    onOpenAsText: (uri) => openedAsText.push(uri.path),
+  });
+  // Multi-byte UTF-8: 400 Arabic letters = 800 bytes? Use 600 chars = 1200 bytes > 1024 byte limit.
+  const largeText = 'م'.repeat(600);
+  assert.ok(largeText.length < 1024);
+  const doc = h.open('/dir/big-guide.fw.md', largeText);
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  await settle();
+
+  assert.equal(panel.posted.length, 1);
+  assert.deepEqual(panel.posted[0], {
+    type: 'tooLarge',
+    byteLength: Buffer.byteLength(largeText, 'utf8'),
+    limitBytes: 1024,
+    fileName: 'big-guide.fw.md',
+  });
+  assert.equal('text' in panel.posted[0], false);
+
+  // Stale change/viewState/revealRange messages while gated do nothing
+  panel.send({ type: 'change', text: 'stale', changes: [{ from: 0, to: 0, insert: 'x' }], version: 1 });
+  panel.send(report(1, 0));
+  await sleep(300);
+  assert.equal(h.log.applied.length, 0);
+  assert.equal(doc.getText(), largeText);
+  assert.equal(
+    await h.provider.revealRange(doc.uri, new h.vscode.Range(new h.vscode.Position(0, 0), new h.vscode.Position(0, 1))),
+    false,
+  );
+
+  // openAsText routes to onOpenAsText / fwmd.openText
+  panel.send({ type: 'openAsText' });
+  await settle();
+  assert.deepEqual(openedAsText, ['/dir/big-guide.fw.md']);
+});
+
+test('openAnyway bypasses the size limit for the session and unlocks editing', async () => {
+  const h = setup({ maxRichEditorFileSizeKB: 1 });
+  const { Range, Position } = h.vscode;
+  const largeText = 'x'.repeat(1200);
+  const doc = h.open('/huge.fw.md', largeText);
+  h.vscode.languages.getDiagnostics = () => [
+    { message: 'warn', severity: 1, range: new Range(new Position(0, 0), new Position(0, 1)) },
+  ];
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  await settle();
+  assert.equal(panel.posted.at(-1).type, 'tooLarge');
+
+  panel.send({ type: 'openAnyway' });
+  await settle();
+  const initMsg = panel.posted.at(-1);
+  assert.equal(initMsg.type, 'init');
+  assert.equal(initMsg.text, largeText);
+  assert.equal(initMsg.diagnostics.length, 1);
+
+  // Edits now reach the document normally and stay bypassed on later host edits
+  const nextText = `${largeText}!`;
+  panel.send({ type: 'change', text: nextText, changes: [{ from: 1200, to: 1200, insert: '!' }], version: 1 });
+  await sleep(300);
+  assert.equal(doc.getText(), nextText);
+});
+
+test('maxRichEditorFileSizeKB of 0 disables the size limit', async () => {
+  const h = setup({ maxRichEditorFileSizeKB: 0 });
+  const largeText = 'a'.repeat(5000);
+  const doc = h.open('/unlimited.fw.md', largeText);
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  await settle();
+  assert.deepEqual(panel.posted.map((m) => m.type), ['init']);
+  assert.equal(panel.posted[0].text, largeText);
+});
+
+test('a gated file transitions to init when shrunk below limit, and updates size when still over', async () => {
+  const h = setup({ maxRichEditorFileSizeKB: 1 });
+  const doc = h.open('/shrink.fw.md', 'a'.repeat(1500));
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  await settle();
+  assert.equal(panel.posted.at(-1).type, 'tooLarge');
+  assert.equal(panel.posted.at(-1).byteLength, 1500);
+
+  doc.edit([{ from: 0, to: 300, insert: '' }]);
+  await settle();
+  assert.equal(panel.posted.at(-1).type, 'tooLarge');
+  assert.equal(panel.posted.at(-1).byteLength, 1200);
+
+  doc.edit([{ from: 0, to: 500, insert: '' }]);
+  await settle();
+  assert.equal(panel.posted.at(-1).type, 'init');
+  assert.equal(panel.posted.at(-1).text.length, 700);
+});
+
+test('disposing a gated session is clean and sends no further messages', async () => {
+  const h = setup({ maxRichEditorFileSizeKB: 1 });
+  const doc = h.open('/close.fw.md', 'a'.repeat(1500));
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  await settle();
+  assert.equal(panel.posted.length, 1);
+
+  panel.close();
+  const countAfterClose = panel.posted.length;
+  doc.edit([{ from: 0, to: 1000, insert: '' }]);
+  panel.send({ type: 'openAnyway' });
+  await settle();
+  assert.equal(panel.posted.length, countAfterClose);
+  assert.equal(h.log.applied.length, 0);
 });
