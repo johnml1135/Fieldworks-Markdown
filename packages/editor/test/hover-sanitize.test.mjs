@@ -345,9 +345,13 @@ test('renderHoverContent markdown mode covers headings, lists, hr, fences, multi
     assert.equal(engine.queryAll(paragraphs[0], 'br').length, 1, `${engine.name}: multi-line paragraph emits <br>`);
     assert.equal(engine.queryAll(paragraphs[0], 'strong')[0].textContent, 'bold');
 
+    // CommonMark (`markdown-it`) starts a new <ul> when the bullet marker switches from `-` to `*`.
     const uls = engine.queryAll(untrusted, 'ul');
-    assert.equal(uls.length, 1);
-    assert.equal(engine.queryAll(uls[0], 'li').length, 2);
+    assert.equal(uls.length, 2);
+    assert.equal(engine.queryAll(uls[0], 'li').length, 1);
+    assert.equal(engine.queryAll(uls[1], 'li').length, 1);
+    assert.equal(engine.queryAll(uls[0], 'strong')[0].textContent, 'one');
+    assert.equal(engine.queryAll(uls[1], 'em')[0].textContent, 'two');
 
     assert.equal(engine.queryAll(untrusted, 'hr').length, 2);
 
@@ -374,4 +378,76 @@ test('renderHoverContent markdown mode covers headings, lists, hr, fences, multi
     click(cmdLink);
     assert.deepEqual(clicked, ['command:vern.go?1']);
   }
+});
+
+test('DOMPurify adapter isolates interleaved/re-entrant policies, var(--fwmd-*), mailto:, and table attrs', () => {
+  const doc = newDoc();
+  let nestedCalled = false;
+  const reentrantPolicy = {
+    ...CUSTOM_BLOCK_HTML_POLICY,
+    get allowClass() {
+      if (!nestedCalled) {
+        nestedCalled = true;
+        // Re-enter with HOVER_HTML_POLICY (allows style, drops class & img)
+        const inner = sanitizeHtmlToFragment(
+          doc,
+          '<div class="drop-me" style="color:var(--fwmd-accent);background-color:var(--evil-var)"><img src="x"></div>',
+          HOVER_HTML_POLICY,
+        );
+        const innerDiv = findAll(inner, 'div')[0];
+        assert.equal(innerDiv.getAttribute('class'), null, 'inner hover policy must drop class');
+        assert.equal(
+          innerDiv.getAttribute('style'),
+          'color:var(--fwmd-accent)',
+          'inner hover policy keeps var(--fwmd-*) and drops unknown vars',
+        );
+        assert.equal(findAll(inner, 'img').length, 0, 'inner hover policy drops img');
+      }
+      return true;
+    },
+  };
+
+  // Outer call must restore CUSTOM_BLOCK_HTML_POLICY after re-entrant hover call returns
+  const outer = sanitizeHtmlToFragment(
+    doc,
+    '<div class="keep-me" style="color:red" dir="RTL">' +
+      '<table><tr><th scope="COL" rowspan="2">H</th></tr></table>' +
+      '<img src="data:image/webp;base64,AAAA" alt="ok">' +
+      '<img src="mailto:x@example.com" alt="no">' +
+      '<a href="mailto:hi@example.com">mail</a>' +
+      '<a href="silfw://localhost/link">fw</a>' +
+      '<a href="command:vern.nope">cmd</a>' +
+      '</div>',
+    reentrantPolicy,
+  );
+  assert.equal(nestedCalled, true);
+
+  const div = findAll(outer, 'div')[0];
+  assert.equal(div.ownerDocument, doc, 'returned nodes must be adopted into caller document');
+  assert.equal(div.getAttribute('class'), 'keep-me');
+  assert.equal(div.getAttribute('style'), null);
+  assert.equal(div.getAttribute('dir'), 'rtl');
+
+  const th = findAll(outer, 'th')[0];
+  assert.equal(th.getAttribute('scope'), 'col');
+  assert.equal(th.getAttribute('rowspan'), '2');
+
+  const imgs = findAll(outer, 'img');
+  assert.equal(imgs[0].getAttribute('src'), 'data:image/webp;base64,AAAA');
+  assert.equal(imgs[1].getAttribute('src'), null);
+
+  const links = findAll(outer, 'a');
+  assert.equal(links[0].getAttribute('href'), 'mailto:hi@example.com');
+  assert.equal(links[1].getAttribute('href'), null, 'silfw: is only allowed by schema pastedUrl');
+  assert.equal(links[2].getAttribute('href'), null, 'command: is rejected under CUSTOM_BLOCK_HTML_POLICY');
+
+  // Subsequent hover call still honors HOVER_HTML_POLICY and var(--fwmd-*) without leakage
+  const hoverAfter = sanitizeHtmlToFragment(
+    doc,
+    '<span class="ignored" style="background-color:var(--fwmd-surface);color:rgba(1, 2, 3, 0.5)">hi</span>',
+    HOVER_HTML_POLICY,
+  );
+  const span = findAll(hoverAfter, 'span')[0];
+  assert.equal(span.getAttribute('class'), null);
+  assert.equal(span.getAttribute('style'), 'background-color:var(--fwmd-surface);color:rgba(1, 2, 3, 0.5)');
 });
