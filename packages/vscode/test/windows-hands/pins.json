@@ -1,0 +1,28 @@
+{
+  "downloads": {
+    "vscode.zip": {
+      "url": "https://update.code.visualstudio.com/1.151.1/win32-x64-archive/stable",
+      "sha256": "4e6ab3d7468ea9c0aeb743c81a38af44031605be9e410f62d6f830ed5e46d75a"
+    },
+    "keyman.msi": {
+      "url": "https://downloads.keyman.com/windows/stable/18.0.255/keymandesktop.msi",
+      "sha256": "0b2ba02994c75978230627e09ab087471ee47a0405fe3e9dd4b5c417968c1a29"
+    },
+    "sil_euro_latin.kmp": {
+      "url": "https://downloads.keyman.com/keyboards/sil_euro_latin/3.0.5/sil_euro_latin.kmp",
+      "sha256": "cae7c46e015fb59fd0531d072862f12c6cc2464fd007e79ded022518246d3bcf"
+    },
+    "sil_ipa.kmp": {
+      "url": "https://downloads.keyman.com/keyboards/sil_ipa/2.0.2/sil_ipa.kmp",
+      "sha256": "d5c049f5f226930bfec58cd50d9bfeb6602bc0b483a297e315877d5c2e2cde2d"
+    },
+    "khmer_angkor.kmp": {
+      "url": "https://downloads.keyman.com/keyboards/khmer_angkor/2.4.2/khmer_angkor.kmp",
+      "sha256": "c1d8bbaadb88adbbaad5f3bd04c30507fbaf22253cd8db0ecf987f3b00d9e0b3"
+    },
+    "libreoffice.msi": {
+      "url": "https://download.documentfoundation.org/libreoffice/stable/26.2.7/win/x86_64/LibreOffice_26.2.7_Win_x86-64.msi",
+      "sha256": "480fecf759fc6393bd614fbf43753eb95a8198fc1a065d41b727e3b664cd1e59"
+    }
+  }
+}

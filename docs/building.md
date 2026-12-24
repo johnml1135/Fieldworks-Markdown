@@ -62,3 +62,15 @@ On your machine all files of a package share one process, so jsdom and the packa
 The conformance suite keeps Pandoc's answers in `.build/pandoc.json`, by the content of the program, filter, arguments and document. It runs `fwmd-html` for all fixtures in one Node process, and a few times on its own to check that the two agree.
 
 In CI every run starts from a clean checkout, so nothing there comes from a record.
+
+## Windows hand test
+
+Types real key presses into the packaged extension in VS Code on GitHub's Windows runners, with Windows layouts and Keyman keyboards, uses the real clipboard, saves, and takes a picture of the whole desktop at every step. Nothing runs on your machine. CI does not call it: start it by hand with Actions > windows-hands > Run workflow, or
+
+```sh
+gh workflow run windows-hands.yml -f ref=main -f parts=typing,shortcuts,clipboard,save
+```
+
+`ref` is what is tested; the test scripts come from the branch the workflow is started on. The run's `windows-hands` artifact holds every picture and `index.html`, which shows each beside the check, the keys sent, the text expected and found, and the result; it opens offline from the unzipped download and is kept 90 days. The job summary has the same table. `FAIL` is a fault of the extension and fails the run; `SETUP` means a keyboard did not work in Notepad, or the harness or an install did not, and says nothing about the extension; `known` is a fault with an issue already.
+
+The scripts are in `packages/vscode/test/windows-hands/`, the pinned versions and checksums in `pins.json` and `requirements.txt` there.
