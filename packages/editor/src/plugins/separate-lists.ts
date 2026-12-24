@@ -9,8 +9,9 @@ import type { Node as PmNode } from 'prosemirror-model';
 import { Plugin, type Transaction } from 'prosemirror-state';
 import { canJoin, Mapping } from 'prosemirror-transform';
 import { parseFwmd } from '../parse.js';
-import { isBlank, serializeBlock } from '../write.js';
+import { serializeBlock } from '../write.js';
 import { skipInvariantTransactions } from './changed-ranges.js';
+import { says } from './edge-breaks.js';
 
 const EMPTY_COMMENT = '<!-- -->';
 
@@ -23,6 +24,19 @@ function readAsOne(first: PmNode, second: PmNode): boolean {
   if (first.type !== second.type) return false;
   const parsed = parseFwmd(`\n${serializeBlock(first)}\n\n${serializeBlock(second)}`);
   return parsed.ok && parsed.blockEntries.filter((e) => !parsed.origins.get(e.node)?.syntheticEmpty).length === 1;
+}
+
+/**
+ * A paragraph that is not written to the file. Unlike `write.ts`'s `isBlank` (which checks
+ * `!c.marks.length`), only inline `code` keeps whitespace from being trimmed when written.
+ */
+function isBlank(node: PmNode): boolean {
+  if (node.type.name !== 'paragraph') return false;
+  for (let i = 0; i < node.childCount; i++) {
+    const child = node.child(i);
+    if (says(child) || child.marks.some((m) => m.type.name === 'code')) return false;
+  }
+  return true;
 }
 
 /** Nothing that the file holds, or only the comment that kept the lists apart. */
