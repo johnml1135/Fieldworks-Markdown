@@ -155,21 +155,26 @@ export function assembleDoc(doc: PmNode, state: TextState, prev: SerializePrev):
  */
 function closeDivs(raw: string): string {
   if (!raw.includes(':::')) return raw;
+  const lineCount = raw.split('\n').length;
   const tokens = getParser().parse(raw, {});
   const unclosed: number[] = [];
   let depth = 0;
+  let needsBlank = false;
   for (const t of tokens) {
     if (t.nesting === 1) {
-      // Only an unbroken chain of unclosed top-level divs can swallow what follows `raw`.
-      if (depth === unclosed.length && t.type === 'div_open' && !t.meta?.closed) {
-        unclosed.push(t.meta.fence);
+      if (t.type === 'div_open' && !t.meta?.closed) {
+        // Only an unbroken chain of unclosed top-level divs can swallow what follows `raw`.
+        if (depth === unclosed.length) unclosed.push(t.meta.fence);
+        // An unclosed div nested inside a list/container ignores a col-0 closer unless a blank line ends it first.
+        else if (t.map?.[1] === lineCount) needsBlank = true;
       }
       depth++;
     } else if (t.nesting === -1) {
       depth--;
     }
   }
-  return unclosed.length ? `${raw}\n${unclosed.reverse().map((n) => ':'.repeat(n)).join('\n')}` : raw;
+  if (!unclosed.length) return raw;
+  return `${raw}${needsBlank ? '\n\n' : '\n'}${unclosed.reverse().map((n) => ':'.repeat(n)).join('\n')}`;
 }
 
 /** A piece of a textblock's content, as `toJSON` gives it. */
@@ -378,12 +383,12 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
   while (lastSolid >= 0 && !solid(next[lastSolid])) lastSolid--;
 
   /**
-   * Writes the changed run once. Keeps neighbors apart (unclosed top-level divs closed when anything follows, kept
-   * lists re-marked when colliding). Optional fallback flags run only after a read-back failure: `spellTargets`
-   * re-spells letters beside emphasis markers in just those misread blocks; `separate` adds blank lines around moved
-   * blocks; `unindent` rewrites kept indented blocks at column 0.
+   * Writes the changed run once. Closes unclosed top-level divs when anything follows. Optional fallback flags run
+   * only after a read-back failure: `spellTargets` re-spells letters beside emphasis markers in just those misread
+   * blocks; `separate` adds blank lines around moved blocks; `rewriteKept` re-marks colliding kept lists and rewrites
+   * kept indented blocks at column 0.
    */
-  const write = ({ spellTargets, separate, unindent }: { spellTargets?: Set<number>; separate?: boolean; unindent?: boolean } = {}) => {
+  const write = ({ spellTargets, separate, rewriteKept }: { spellTargets?: Set<number>; separate?: boolean; rewriteKept?: boolean } = {}) => {
     const done: BlockOrigin[] = [];
     /**
      * The markers a list at `j` must not take: of the written list of its kind above, and, for one written anew, of a
@@ -416,7 +421,7 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
         sepBefore = `\n\n${sepBefore.replace(/^\s+/, '')}`;
       }
       if (source.kept) {
-        if ((isList(node) && taken.includes(markerIn(raw))) || (unindent && /^[ \t]/.test(raw))) {
+        if (rewriteKept && ((isList(node) && taken.includes(markerIn(raw))) || /^[ \t]/.test(raw))) {
           raw = anew();
         } else if (node.type.name === 'fenced_div' && (j < lastSolid || trailing.trim())) {
           raw = closeDivs(raw);
@@ -444,34 +449,38 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
   };
 
   const wanted = newSolid.map((j) => said(next[j]));
-  /** The blocks of the run that do not read back as shown; null when all do. */
-  const misread = ({ blocks, tail }: ReturnType<typeof write>): number[] | null => {
+  /** The non-synthetic top-level blocks read back from a run. */
+  const parseRun = ({ blocks, tail }: ReturnType<typeof write>) => {
     // The leading line keeps a rule at the start from being read as front matter.
     const text = blocks.slice(first, last).map((b) => b.sepBefore + b.raw).join('') + (end ? '' : tail);
     const read = parseFwmd(`\n${text}`, state.references);
-    const got = read.ok ? read.blockEntries.filter((e) => !read.origins.get(e.node)?.syntheticEmpty) : [];
-    if (got.length !== wanted.length) return newSolid.filter((j) => !sources.get(j)!.kept);
+    return read.ok ? read.blockEntries.filter((e) => !read.origins.get(e.node)?.syntheticEmpty) : [];
+  };
+  /** The blocks of the run that do not read back as shown; null when all do. */
+  const misread = (run: ReturnType<typeof write>): { wrong: number[] | null; countOk: boolean } => {
+    const got = parseRun(run);
+    if (got.length !== wanted.length) return { wrong: newSolid.filter((j) => !sources.get(j)!.kept), countOk: false };
     const wrong = newSolid.filter((_, k) => said(got[k].node) !== wanted[k]);
-    return wrong.length ? wrong : null;
+    return { wrong: wrong.length ? wrong : null, countOk: true };
   };
 
   const unchangedRun = (a: ReturnType<typeof write>, b: ReturnType<typeof write>) =>
     a.tail === b.tail && a.blocks.every((x, i) => x.raw === b.blocks[i].raw && x.sepBefore === b.blocks[i].sepBefore);
 
   let chosen = write();
-  let wrong = misread(chosen);
+  let { wrong, countOk } = misread(chosen);
   // If any changed block fails read-back, try spelling letters beside emphasis markers in just those misread blocks
-  // (keeping single-newline separators such as `{#id}\nblock`), then try blank-line separation and unindenting kept
-  // blocks only if still wrong.
+  // (keeping single-newline separators such as `{#id}\nblock`), then try blank-line separation and rewriting kept
+  // colliding lists / indented blocks only if still wrong.
   if (wrong) {
     const spellTargets = new Set(wrong.filter((j) => !sources.get(j)!.kept));
     if (spellTargets.size) {
       const spelled = write({ spellTargets });
       if (!unchangedRun(spelled, chosen)) {
-        const stillWrong = misread(spelled);
-        if (!stillWrong || stillWrong.length < wrong.length) {
+        const res = misread(spelled);
+        if (!res.wrong || (res.countOk && (!countOk || res.wrong.length < wrong.length))) {
           chosen = spelled;
-          wrong = stillWrong;
+          ({ wrong, countOk } = res);
         }
       }
     }
@@ -479,15 +488,38 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
       const separated = write({ spellTargets, separate: true });
       if (!unchangedRun(separated, chosen)) {
         chosen = separated;
-        wrong = misread(separated);
+        ({ wrong, countOk } = misread(separated));
       }
       if (wrong) {
-        const unindented = write({ spellTargets, separate: true, unindent: true });
-        if (!unchangedRun(unindented, chosen) && !misread(unindented)) {
-          chosen = unindented;
-          wrong = null;
+        const rewrittenKept = write({ spellTargets, separate: true, rewriteKept: true });
+        if (!unchangedRun(rewrittenKept, chosen)) {
+          const res = misread(rewrittenKept);
+          if (!res.wrong || (!countOk && res.countOk)) {
+            chosen = rewrittenKept;
+            ({ wrong, countOk } = res);
+          }
         }
       }
+    }
+  }
+
+  // When a kept block had to be rewritten (colliding list marker or unindent), carry any inner link definitions it lost.
+  for (const j of newSolid) {
+    const source = sources.get(j)!;
+    if (!source.kept || source.from === undefined) continue;
+    const orig = state.blocks[source.from].raw;
+    if (chosen.blocks[j].raw === orig) continue;
+    const dropped = definitionsIn(orig).filter((d) => !chosen.blocks[j].raw.includes(d));
+    if (!dropped.length) continue;
+    let afterIdx = j + 1;
+    while (afterIdx < next.length && !solid(next[afterIdx])) afterIdx++;
+    if (afterIdx < next.length) {
+      const b = chosen.blocks[afterIdx];
+      const was = b.sepBefore.trim();
+      chosen.blocks[afterIdx] = { ...b, sepBefore: `\n\n${[...dropped, was].filter(Boolean).join('\n\n')}\n\n` };
+    } else {
+      const rest = chosen.tail.replace(/^\n+/, '');
+      chosen.tail = `${chosen.blocks.some((b) => b.raw) ? '\n\n' : ''}${dropped.join('\n\n')}${rest ? `\n\n${rest}` : '\n'}`;
     }
   }
 

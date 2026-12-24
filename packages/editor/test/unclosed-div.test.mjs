@@ -15,6 +15,8 @@ const sources = {
   'open comment': '::: a\nkeep   *this*\n\n<!--\n',
   quote: '> ::: a\n> keep   *this*\n',
   list: '- ::: a\n  keep   *this*\n',
+  'div ending in list div': '::: a\n- ::: b\n  keep\n',
+  'div ending in nested list div': '::: a\n- outer\n  - ::: b\n    keep\n',
 };
 
 const insert = (doc, at, node) => doc.copy(doc.content.cut(0, at).addToEnd(node).append(doc.content.cut(at)));
