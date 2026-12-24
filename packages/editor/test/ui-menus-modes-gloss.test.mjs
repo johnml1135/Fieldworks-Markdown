@@ -47,7 +47,7 @@ test('menu-search: opens from keyboard/Menus, filters, wraps arrows, executes ac
     'Alpha beta gamma.',
   ].join('\n');
   let sourceRequests = 0;
-  const h = mountTestEditor(src, { onRequestNativeSource: () => sourceRequests++ });
+  const h = mountTestEditor(src, { onRequestNativeSource: () => sourceRequests++, controls: 'more' });
   try {
     const pop = h.document.querySelector('.fwmd-menu-search-popover');
     const input = h.document.querySelector('.fwmd-menu-search-input');
@@ -86,7 +86,7 @@ test('menu-search: opens from keyboard/Menus, filters, wraps arrows, executes ac
       ['table', (titles) => titles.some((t) => t.includes('Insert 3×3 table'))],
       ['gloss', (titles) => titles.some((t) => t.includes('Insert interlinear gloss'))],
       ['bold', (titles) => titles.includes('Bold')],
-      ['source', (titles) => titles.some((t) => t === 'Source')],
+      ['source', (titles) => titles.some((t) => t === 'Edit Markdown')],
       ['link', (titles) => titles.includes('Link')],
       ['arabic', (titles) => titles.some((t) => /Arabic \(ar\)/i.test(t))],
     ];
@@ -158,10 +158,10 @@ test('menu-search: opens from keyboard/Menus, filters, wraps arrows, executes ac
     assert.equal(pop.hidden, true);
     h.editor.setEditable(true);
 
-    // Execute View: Source via Enter
+    // Execute View: Edit Markdown via Enter
     h.pressKey(h.pmEl(), '/', { altKey: true });
     h.typeIn(input, 'source');
-    h.pressKey(input, 'Enter');
+    h.pressKey(h.document.querySelector('.fwmd-menu-search-input'), 'Enter');
     assert.equal(sourceRequests, 1);
     h.assertValidMarkdown('menu-search');
     assert.deepEqual(h.uncaughtErrors, []);
@@ -187,6 +187,7 @@ test('slash-menu: triggers at empty start & after whitespace, ignores mid-word/c
       state: createFwmdEditorState(initialDoc, {
         withUiPlugins: true,
         toolbar: 'none',
+        controls: 'more',
         isEditable: () => editable,
       }),
       editable: () => editable,
@@ -340,7 +341,7 @@ test('Source button: only with the host callback and the full toolbar, and hidde
       h.pressKey(h.pmEl(), '/', { altKey: true });
       h.typeIn(h.document.querySelector('.fwmd-menu-search-input'), 'source');
       const titles = [...h.document.querySelectorAll('.fwmd-menu-search-title')].map((el) => el.textContent);
-      assert.equal(titles.includes('Source'), Boolean(options.onRequestNativeSource));
+      assert.equal(titles.includes('Edit Markdown'), Boolean(options.onRequestNativeSource));
     } finally {
       h.destroy();
     }
@@ -349,8 +350,8 @@ test('Source button: only with the host callback and the full toolbar, and hidde
   const texts = [];
   const h = mountTestEditor('Before.', { onRequestNativeSource: () => texts.push(h.editor.getText()) });
   try {
-    assert.equal(button(h).textContent, 'Source');
-    assert.equal(button(h).getAttribute('aria-label'), 'Source');
+    assert.equal(button(h).textContent, 'Edit Markdown');
+    assert.equal(button(h).getAttribute('aria-label'), 'Edit Markdown');
     h.setCursorAt('Before.', 7);
     h.pasteText(h.pmEl(), ' After.');
     h.clickButton(button(h));
@@ -998,7 +999,7 @@ test('meta-drawer: edits vernacular/analysis live with WS resolution update & in
 
   const h = mountTestEditor(srcWithFm);
   try {
-    h.clickToolbar('Document metadata');
+    h.clickToolbar('Document settings');
     const drawer = h.container.querySelector('.fwmd-toolbar-meta-drawer');
     const summary = h.container.querySelector('.fwmd-meta-summary');
     const metaTa = h.container.querySelector('.fwmd-meta-textarea');
@@ -1025,7 +1026,7 @@ test('meta-drawer: edits vernacular/analysis live with WS resolution update & in
 
   const hNoFm = mountTestEditor('Plain body without front matter.');
   try {
-    hNoFm.clickToolbar('Document metadata');
+    hNoFm.clickToolbar('Document settings');
     const metaTa = hNoFm.container.querySelector('.fwmd-meta-textarea');
     const summary = hNoFm.container.querySelector('.fwmd-meta-summary');
     hNoFm.typeIn(metaTa, '---\nfwmd: 1\nvernacular: ar\nanalysis: en\n---');
@@ -1113,7 +1114,7 @@ test('ws-picker: invalid BCP 47 tags show error & keep doc unchanged, valid tag 
   const h = mountTestEditor(src);
   try {
     h.selectText('hello');
-    h.clickToolbar('Language writing system');
+    h.clickToolbar('Writing system');
 
     const dropdown = h.document.querySelector('.fwmd-dropdown');
     assert.ok(dropdown);
@@ -1166,7 +1167,7 @@ test('ws-picker: invalid BCP 47 tags show error & keep doc unchanged, valid tag 
 
     // Also validate simple tag 'ta' via Enter after an invalid error
     h.selectText('world');
-    h.clickToolbar('Language writing system');
+    h.clickToolbar('Writing system');
     const input2 = dropdown.querySelector('.fwmd-ws-tag-input');
     const errorEl2 = dropdown.querySelector('.fwmd-ws-picker-error');
     h.typeIn(input2, '123');

@@ -137,7 +137,7 @@ function buildFencedDivAttrs(
 const LITERAL_CLASSES = /^(heading|table|code_block)$/;
 
 /** On a heading, table, or code block with a `{...}` line above, `.v` and `.a` are plain classes, not writing-system markers. */
-function blockLanguageOf(node: PmNode) {
+export function blockLanguageOf(node: PmNode) {
   const literal = node.attrs.lineAbove && LITERAL_CLASSES.test(node.type.name);
   return languageOf(literal ? { ...node.attrs, classes: [] } : node.attrs);
 }

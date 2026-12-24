@@ -15,8 +15,8 @@ const shown = (doc) => {
   return blocks;
 };
 
-function run(source, act, eol = '\n') {
-  const h = open(source.replaceAll('\n', eol));
+function run(source, act, eol = '\n', host = {}) {
+  const h = open(source.replaceAll('\n', eol), host);
   try {
     const { view } = h;
     /** Puts the caret after `word`. */
@@ -138,7 +138,7 @@ test('the slash menu offers Insert footnote, and one Undo takes the note back', 
     assert.equal(read().replace('[^1]: \n', '[^1]:\n'), 'Word [^1]\n\n[^1]:\n');
     assert.ok(undo(view.state, view.dispatch));
     assert.equal(view.state.doc.childCount, 1);
-  });
+  }, '\n', { controls: 'more' });
 });
 
 test('the command is not offered where a reference cannot stand', () => {

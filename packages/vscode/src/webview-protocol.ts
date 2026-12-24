@@ -1,6 +1,7 @@
 import type { CustomBlockRenderResult } from '@fwmd/editor/vscode-api';
 import type {
   ActiveSpanInfo,
+  ControlsMode,
   EditorCodeAction,
   EditorDiagnostic,
   EditorHover,
@@ -31,9 +32,11 @@ export type HostToWebview =
       /** The picker kinds with a registered provider. */
       pickerKinds?: PickerKind[];
       ignoreDiagnosticSourcesInVernacular?: string[];
+      controls?: ControlsMode;
     }
   | { type: 'setText'; text: string; editable?: boolean }
   | { type: 'setEditable'; editable: boolean }
+  | { type: 'setControls'; controls: ControlsMode }
   | { type: 'setWritingSystems'; writingSystems: Record<string, WritingSystemOverride> }
   | { type: 'setIgnoreDiagnosticSources'; sources: string[] }
   | { type: 'setDiagnostics'; diagnostics: EditorDiagnostic[]; version: number }

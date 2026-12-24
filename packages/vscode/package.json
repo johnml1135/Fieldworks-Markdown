@@ -140,6 +140,19 @@
     "configuration": {
       "title": "FieldWorks Markdown",
       "properties": {
+        "fwmd.controls": {
+          "type": "string",
+          "enum": [
+            "fewer",
+            "more"
+          ],
+          "default": "fewer",
+          "enumDescriptions": [
+            "Slim Google Docs-style toolbar with selection bubble and Alt+/ search; slash menu off.",
+            "Full toolbar with the Aa formatting row, V/A/Plain buttons, and the / slash menu."
+          ],
+          "description": "Which formatting controls to show in the Rich Text Editor."
+        },
         "fwmd.fontSizeScales": {
           "type": "object",
           "default": {},

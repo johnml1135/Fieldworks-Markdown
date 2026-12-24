@@ -78,7 +78,7 @@ function isBtnActive(btn) {
 }
 
 test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, State matrix)', async (t) => {
-  const h = mountTestEditor(`${RICH_FM}Hello world today.\n\nSee [vanakkam]{.v} next.`);
+  const h = mountTestEditor(`${RICH_FM}Hello world today.\n\nSee [vanakkam]{.v} next.`, { controls: 'more' });
   try {
     await t.test('1. Aa format-row buttons: inline marks, LinkPopover, lists, blockquote, hr, and Plain', () => {
       const aaBtn = h.findToolbarButton('Formatting options');
@@ -221,11 +221,16 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.deepEqual(h.uncaughtErrors, []);
     });
 
-    await t.test('3. Writing systems: V, A, and Lang dropdown (declared WS, switch WS, custom tag, Plain)', () => {
+    await t.test('3. Writing systems: V, A, and Writing system dropdown (declared WS, switch WS, custom tag, Plain)', () => {
       h.editor.setText(`${RICH_FM}Speak word here.`);
       const vBtn = h.findToolbarButton('Vernacular writing system');
       const aBtn = h.findToolbarButton('Analysis writing system');
-      const langBtn = h.findToolbarButton('Language writing system');
+      const langBtn = h.findToolbarButton('Writing system');
+
+      // Untagged text shows default/analysis tag fallback ('en' since RICH_FM does not name en)
+      h.setCursorAt('Speak', 1);
+      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'en');
+      assert.equal(isBtnActive(langBtn), false);
 
       h.selectText('word');
       h.clickButton(vBtn);
@@ -239,18 +244,18 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(isBtnActive(aBtn), true);
       assert.equal(isBtnActive(vBtn), false);
 
-      // Open Lang dropdown and select declared French (fr)
+      // Open Writing system dropdown and select declared French (fr)
       h.clickButton(langBtn);
       h.clickDropdownItem(/^French/);
       assert.match(h.editor.getText(), /\[word\]\{lang=fr\}/);
       assert.equal(isBtnActive(langBtn), true);
-      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'fr');
+      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'French');
 
       // Select another declared WS: Arabic (ar)
       h.clickButton(langBtn);
       h.clickDropdownItem(/^Arabic/);
       assert.match(h.editor.getText(), /\[word\]\{lang=ar\}/);
-      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'ar');
+      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'Arabic');
 
       // Enter custom BCP-47 tag (sw)
       h.clickButton(langBtn);
@@ -262,13 +267,13 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.match(h.editor.getText(), /\[word\]\{lang=sw\}/);
       assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'sw');
 
-      // Exit span via Plain (exit span) in Lang dropdown when caret has active stored mark
+      // Default language entry (en · Plain) clears explicit override span on caret/selection
       h.setCursorAt('word', 2);
       assert.equal(h.editor.getActiveWritingSystem()?.lang, 'sw');
       h.clickButton(langBtn);
-      h.clickDropdownItem('Plain (exit span)');
+      h.clickDropdownItem(/^en/);
       assert.equal(h.editor.getActiveWritingSystem(), null);
-      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'Lang');
+      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'en');
 
       h.assertValidMarkdown('after WS toolbar actions');
       assert.deepEqual(h.uncaughtErrors, []);
@@ -937,8 +942,8 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
         h.container.querySelector('.fwmd-frontmatter.ProseMirror-selectednode'),
         'nodesel-frontmatter should select front_matter node',
       );
-      h.clickToolbar('Language writing system');
-      h.clickDropdownItem(/^ta|^Vernacular|^French/);
+      h.clickToolbar('Writing system');
+      h.clickDropdownItem(/^ta|^Vernacular|^Tamil|^French/);
       assert.equal(h.editor.getText(), FM_BODY_MD);
       h.clickToolbar('Section');
       h.clickDropdownItem('Example group (:::)');
@@ -967,7 +972,7 @@ test('8a. Toolbar variant: compact', () => {
     assert.ok(compact.findToolbarButton('Formatting options'));
     assert.ok(compact.findToolbarButton('Vernacular writing system'));
     assert.ok(compact.findToolbarButton('Analysis writing system'));
-    assert.ok(compact.findToolbarButton('Language writing system'));
+    assert.ok(compact.findToolbarButton('Writing system'));
     assert.ok(compact.findToolbarButton('Insert interlinear gloss'));
     assert.ok(compact.findToolbarButton('Undo'));
     assert.ok(compact.findToolbarButton('Redo'));
@@ -975,7 +980,7 @@ test('8a. Toolbar variant: compact', () => {
     assert.equal(compact.findToolbarButton('Block type'), undefined);
     assert.equal(compact.findToolbarButton('Table'), undefined);
     assert.equal(compact.findToolbarButton('Section'), undefined);
-    assert.equal(compact.findToolbarButton('Document metadata'), undefined);
+    assert.equal(compact.findToolbarButton('Document settings'), undefined);
 
     openFormatRow(compact);
     assert.ok(compact.findToolbarButton('Bold'));
@@ -1042,7 +1047,7 @@ test('8c. Read-only guard: initial editable: false', () => {
 
 test('8d. Read-only guard: dynamic setEditable(false) -> setEditable(true)', () => {
   const dynText = `${RICH_FM}Dynamic words.`;
-  const dyn = mountTestEditor(dynText, { editable: true });
+  const dyn = mountTestEditor(dynText, { editable: true, controls: 'more' });
   try {
     const tb = dyn.container.querySelector('.fwmd-toolbar');
     assert.equal(tb.hidden, false);

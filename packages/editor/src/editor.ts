@@ -33,6 +33,7 @@ import { footnoteInputRules } from './footnotes.js';
 import { holdLinkClick, opensLink } from './link-click.js';
 import type {
   ActiveSpanInfo,
+  ControlsMode,
   EditorDiagnostic,
   FwmdEditor,
   FwmdEditorHost,
@@ -63,7 +64,7 @@ import { noteJoinsPlugin } from './plugins/note-joins.js';
 import { keepAttrsPlugin } from './plugins/keep-attrs.js';
 import { clipboardPlugin } from './plugins/clipboard.js';
 import { exampleNumbersPlugin } from './plugins/example-numbers.js';
-import { slashMenuPlugin } from './plugins/slash-menu.js';
+import { closeSlashMenuOnView, slashMenuPlugin } from './plugins/slash-menu.js';
 import {
   openMenuSearchOnView,
   setFormatRowOpenOnView,
@@ -299,6 +300,9 @@ export interface EditorStateOptions {
   getSerialized?: () => SerializePrev | null;
   isEditable?: () => boolean;
   subscribeEditable?: (cb: () => void) => () => void;
+  controls?: ControlsMode;
+  getControls?: () => ControlsMode;
+  subscribeControls?: (cb: () => void) => () => void;
   toolbar?: ToolbarMode;
   /** Shows the Source button, which calls this. */
   onRequestNativeSource?: () => void;
@@ -316,6 +320,7 @@ export function createFwmdEditorState(
   options: EditorStateOptions = {},
 ): EditorState {
   const editableFn = options.isEditable ?? (() => true);
+  const controlsFn = options.getControls ?? (() => options.controls ?? 'fewer');
   const plugins = [
     history(),
     loadCountPlugin(),
@@ -323,6 +328,7 @@ export function createFwmdEditorState(
       ? [
           slashMenuPlugin({
             isEditable: editableFn,
+            isEnabled: () => controlsFn() === 'more',
             subscribeEditable: options.subscribeEditable,
             getHostWs: options.getHostWs,
           }),
@@ -364,6 +370,8 @@ export function createFwmdEditorState(
           linkPopoverPlugin(),
           toolbarPlugin({
             mode: options.toolbar ?? 'full',
+            getControls: controlsFn,
+            subscribeControls: options.subscribeControls,
             onRequestNativeSource: options.onRequestNativeSource,
             isEditable: editableFn,
             subscribeEditable: options.subscribeEditable,
@@ -372,6 +380,8 @@ export function createFwmdEditorState(
           bubbleMenuPlugin({
             isEditable: editableFn,
             subscribeEditable: options.subscribeEditable,
+            getControls: controlsFn,
+            subscribeControls: options.subscribeControls,
             getHostWs: options.getHostWs,
           }),
         ]
@@ -395,6 +405,7 @@ export function createFwmdEditor(
   const doc = container.ownerDocument;
   let currentText = initialText;
   let isEditable = host.editable !== false;
+  let controls: ControlsMode = host.controls ?? 'fewer';
   let hostWs: Record<string, WritingSystemOverride> = { ...(host.writingSystems || {}) };
   let ignoreDiagSources: readonly string[] = [
     ...(host.ignoreDiagnosticSourcesInVernacular || []),
@@ -407,6 +418,7 @@ export function createFwmdEditor(
   let wrapperEl: HTMLElement | null = null;
   let errorBannerEl: HTMLElement | null = null;
   const editableListeners = new Set<() => void>();
+  const controlsListeners = new Set<() => void>();
   let pickerKinds = host.pickerKinds;
 
   const subscribeEditable = (cb: () => void): (() => void) => {
@@ -416,11 +428,20 @@ export function createFwmdEditor(
     };
   };
 
+  const subscribeControls = (cb: () => void): (() => void) => {
+    controlsListeners.add(cb);
+    return () => {
+      controlsListeners.delete(cb);
+    };
+  };
+
   const syncWrapperClasses = () => {
     if (!wrapperEl) return;
     const hasToolbar = (host.toolbar ?? 'full') !== 'none' && isEditable;
     wrapperEl.classList.toggle('fwmd-has-toolbar', hasToolbar);
     wrapperEl.classList.toggle('fwmd-readonly', !isEditable);
+    wrapperEl.classList.toggle('fwmd-controls-fewer', controls === 'fewer');
+    wrapperEl.classList.toggle('fwmd-controls-more', controls === 'more');
   };
 
   const clearErrorBanner = () => {
@@ -529,6 +550,9 @@ export function createFwmdEditor(
       getSourceMap: () => prevSerialize?.sourceMap ?? null,
       isEditable: () => isEditable,
       subscribeEditable,
+      controls,
+      getControls: () => controls,
+      subscribeControls,
       toolbar: host.toolbar ?? 'full',
       onRequestNativeSource: host.onRequestNativeSource,
       withUiPlugins: true,
@@ -691,6 +715,18 @@ export function createFwmdEditor(
         view.setProps({ editable: () => isEditable });
       }
       for (const cb of editableListeners) {
+        cb();
+      }
+    },
+
+    setControls(next: ControlsMode): void {
+      if (destroyed || controls === next) return;
+      controls = next;
+      syncWrapperClasses();
+      if (view && next === 'fewer') {
+        closeSlashMenuOnView(view);
+      }
+      for (const cb of controlsListeners) {
         cb();
       }
     },

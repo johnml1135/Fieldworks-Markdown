@@ -773,6 +773,7 @@ export function getAvailableWritingSystems(
       ...(resolved.name ? { name: resolved.name } : {}),
       ...(resolved.direction ? { direction: resolved.direction } : {}),
       ...(resolved.font ? { font: resolved.font } : {}),
+      ...(resolved.keyboard ? { keyboard: resolved.keyboard } : {}),
     });
   };
 

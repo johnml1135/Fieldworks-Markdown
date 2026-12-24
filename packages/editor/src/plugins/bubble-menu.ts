@@ -3,19 +3,20 @@ import { type Command, type EditorState, Plugin, PluginKey, TextSelection } from
 import type { EditorView } from 'prosemirror-view';
 import { ACTIONS, type EditorAction, tooltipOf } from '../actions.js';
 import { getActiveBlockType } from '../commands.js';
-import type { WritingSystemOverride } from '../host.js';
+import type { ControlsMode, WritingSystemOverride } from '../host.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 import { type LinkPopoverHandle, openLinkPopover } from './link-popover.js';
 import { formatShortcut } from './shortcut.js';
 import { isSlashMenuOpen } from './slash-menu.js';
-import { getActiveWritingSystemFromState } from './ws-decorations.js';
-import { buildWsPickerDropdownContent } from './ws-picker.js';
+import { buildWsPickerDropdownContent, createWsDropdownButton } from './ws-picker.js';
 
 export const bubbleMenuPluginKey = new PluginKey('fwmd-bubble-menu');
 
 export interface BubbleMenuPluginOptions {
   isEditable: () => boolean;
   subscribeEditable?: (cb: () => void) => () => void;
+  getControls?: () => ControlsMode;
+  subscribeControls?: (cb: () => void) => () => void;
   getHostWs?: () => Record<string, WritingSystemOverride>;
 }
 
@@ -126,20 +127,37 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
 
       const vBtn = actionBtn(vernacular, formatShortcut(tooltipOf(vernacular, 'Vernacular (.v)')), () => runCmd(vernacular.run));
       const aBtn = actionBtn(analysis, formatShortcut(tooltipOf(analysis, 'Analysis (.a)')), () => runCmd(analysis.run));
-      const langBtn = makeBtn({ label: 'Lang ▾', className: 'fwmd-tb-dropdown-btn' }, 'Choose writing system', (btn) => {
-        if (wsOverlay.isOpen()) {
-          closeWsDropdown();
-          return;
-        }
-        buildWsPickerDropdownContent({
-          doc,
-          view: editorView,
-          hostWs: options.getHostWs?.(),
-          container: wsDropdownEl,
-          onClose: closeWsDropdown,
-        });
-        wsOverlay.open(btn);
+      vBtn.classList.add('fwmd-tb-more-only');
+      aBtn.classList.add('fwmd-tb-more-only');
+
+      const wsControl = createWsDropdownButton({
+        doc,
+        className: 'fwmd-tb-dropdown-btn fwmd-tb-ws-btn',
+        compactShort: false,
+        onClick: (btn) => {
+          if (wsOverlay.isOpen()) {
+            closeWsDropdown();
+            return;
+          }
+          buildWsPickerDropdownContent({
+            doc,
+            view: editorView,
+            hostWs: options.getHostWs?.(),
+            container: wsDropdownEl,
+            onClose: closeWsDropdown,
+          });
+          wsOverlay.open(btn);
+        },
       });
+
+      const syncControls = () => {
+        const isFewer = (options.getControls?.() ?? 'fewer') === 'fewer';
+        menuEl.classList.toggle('fwmd-controls-fewer', isFewer);
+        menuEl.classList.toggle('fwmd-controls-more', !isFewer);
+        vBtn.hidden = isFewer;
+        aBtn.hidden = isFewer;
+      };
+      syncControls();
 
       menuEl.appendChild(boldBtn);
       menuEl.appendChild(italicBtn);
@@ -147,9 +165,9 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
       menuEl.appendChild(codeBtn);
       menuEl.appendChild(linkBtn);
       menuEl.appendChild(sep);
+      menuEl.appendChild(wsControl.button);
       menuEl.appendChild(vBtn);
       menuEl.appendChild(aBtn);
-      menuEl.appendChild(langBtn);
 
       const setPressed = (btn: HTMLButtonElement, active: boolean) => {
         btn.classList.toggle('is-active', active);
@@ -175,9 +193,7 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
 
         for (const [btn, isActive] of toggles) setPressed(btn, isActive(state));
 
-        const activeWs = getActiveWritingSystemFromState(state);
-        setPressed(langBtn, !!(activeWs && !activeWs.via));
-        langBtn.textContent = activeWs?.lang && !activeWs.via ? `${activeWs.lang} ▾` : 'Lang ▾';
+        wsControl.sync(state, options.getHostWs?.());
 
         const start = view.coordsAtPos(sel.from);
         const end = view.coordsAtPos(sel.to);
@@ -212,6 +228,10 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
       const unsubEditable = options.subscribeEditable?.(() => {
         if (!options.isEditable()) hide();
       });
+      const unsubControls = options.subscribeControls?.(() => {
+        syncControls();
+        if (menuOverlay.isOpen()) updateView(editorView);
+      });
 
       return {
         update(view, prevState) {
@@ -223,6 +243,7 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
         },
         destroy() {
           unsubEditable?.();
+          unsubControls?.();
           linkPopover?.destroy();
           editorView.dom.removeEventListener('blur', onBlur);
           editorView.dom.removeEventListener('dragstart', onDragStart);

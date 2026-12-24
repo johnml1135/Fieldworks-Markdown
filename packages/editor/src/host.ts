@@ -68,12 +68,15 @@ export interface EditorChangeEvent {
 
 export type ToolbarMode = 'full' | 'compact' | 'none';
 
+export type ControlsMode = 'fewer' | 'more';
+
 export interface AvailableWritingSystem {
   tag: string;
   name?: string;
   via?: 'v' | 'a';
   direction?: 'ltr' | 'rtl';
   font?: string;
+  keyboard?: string;
 }
 
 export interface ToggleWritingSystemOptions {
@@ -87,6 +90,8 @@ export interface FwmdEditorHost {
   editable?: boolean;
   spellcheck?: boolean;
   toolbar?: ToolbarMode;
+  /** Which formatting controls to show: Google Docs slim default (`'fewer'`) or full toolbar + `/` menu (`'more'`). */
+  controls?: ControlsMode;
   onChange?(event: EditorChangeEvent): void;
   onActiveWritingSystemChange?(info: ActiveSpanInfo | null): void;
   getHover?(mdOffset: number): Promise<EditorHover | null> | EditorHover | null;
@@ -123,6 +128,7 @@ export interface FwmdEditor {
   getText(): string;
   setText(text: string): void;
   setEditable(editable: boolean): void;
+  setControls(controls: ControlsMode): void;
   openMenuSearch(): void;
   setFormatRowOpen(open: boolean): void;
   setWritingSystems(ws: Record<string, WritingSystemOverride>): void;

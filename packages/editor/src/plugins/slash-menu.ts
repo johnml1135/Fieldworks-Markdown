@@ -50,13 +50,22 @@ export function isSlashMenuOpen(state: EditorState): boolean {
   return slashMenuPluginKey.getState(state)?.active ?? false;
 }
 
+export function closeSlashMenuOnView(view: EditorView): void {
+  if (isSlashMenuOpen(view.state)) {
+    view.dispatch(view.state.tr.setMeta(SLASH_META, { type: 'close' }));
+  }
+}
+
 export interface SlashMenuPluginOptions {
   isEditable: () => boolean;
+  /** When false, typing `/` does not open the menu (e.g. `controls: 'fewer'`). Defaults to true. */
+  isEnabled?: () => boolean;
   subscribeEditable?: (cb: () => void) => () => void;
   getHostWs?: () => Record<string, WritingSystemOverride>;
 }
 
 export function slashMenuPlugin(options: SlashMenuPluginOptions): Plugin<SlashMenuState> {
+  const isActiveAllowed = () => options.isEditable() && (options.isEnabled ? options.isEnabled() : true);
   const getItemsForState = (state: EditorState, query: string): SlashItem[] =>
     filterSlashItems(getSlashItems(state, options.getHostWs?.()), query);
 
@@ -74,7 +83,7 @@ export function slashMenuPlugin(options: SlashMenuPluginOptions): Plugin<SlashMe
     key: slashMenuPluginKey,
     state: {
       init(_config, instance) {
-        const m = detectSlashTrigger(instance, options.isEditable());
+        const m = detectSlashTrigger(instance, isActiveAllowed());
         return m
           ? {
               active: true,
@@ -127,7 +136,7 @@ export function slashMenuPlugin(options: SlashMenuPluginOptions): Plugin<SlashMe
           };
         }
 
-        const m = detectSlashTrigger(newState, options.isEditable());
+        const m = detectSlashTrigger(newState, isActiveAllowed());
         if (!m) {
           return {
             active: false,
@@ -157,7 +166,7 @@ export function slashMenuPlugin(options: SlashMenuPluginOptions): Plugin<SlashMe
     props: {
       handleKeyDown(view, event) {
         const ps = slashMenuPluginKey.getState(view.state);
-        if (!ps || !ps.active) return false;
+        if (!ps || !ps.active || !isActiveAllowed()) return false;
         const items = getItemsForState(view.state, ps.query);
 
         if (event.key === 'Escape') {
@@ -218,7 +227,7 @@ export function slashMenuPlugin(options: SlashMenuPluginOptions): Plugin<SlashMe
 
       const render = (view: EditorView) => {
         const ps = slashMenuPluginKey.getState(view.state);
-        if (!ps || !ps.active || !options.isEditable()) {
+        if (!ps || !ps.active || !isActiveAllowed()) {
           overlay.close('programmatic');
           return;
         }

@@ -4,20 +4,22 @@ import type { EditorView } from 'prosemirror-view';
 import { ACTIONS, type CommandAction, type EditorAction, tooltipOf } from '../actions.js';
 import { type ActiveBlockType, getActiveBlockType, isInTable } from '../commands.js';
 import { createFrontMatterPanel } from '../front-matter-panel.js';
-import type { ToolbarMode, WritingSystemOverride } from '../host.js';
+import type { ControlsMode, ToolbarMode, WritingSystemOverride } from '../host.js';
 import { getMetaDefaults } from '../ws-resolve.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 import { type LinkPopoverHandle, openLinkPopover } from './link-popover.js';
-import { getMenuGroupActions, type MenuGroup } from './menu-actions.js';
+import { buildMenuActions, getMenuGroupActions, type MenuGroup } from './menu-actions.js';
 import { createMenuSearchController, type MenuSearchController } from './menu-search.js';
 import { formatShortcut } from './shortcut.js';
-import { getActiveWritingSystemFromState, getMetaFromState } from './ws-decorations.js';
-import { buildWsPickerDropdownContent } from './ws-picker.js';
+import { getMetaFromState } from './ws-decorations.js';
+import { buildWsPickerDropdownContent, createWsDropdownButton } from './ws-picker.js';
 
 export const toolbarPluginKey = new PluginKey('fwmd-toolbar');
 
 export interface ToolbarPluginOptions {
   mode: ToolbarMode;
+  getControls?: () => ControlsMode;
+  subscribeControls?: (cb: () => void) => () => void;
   /** Opens the source in the host's text editor; absent, there is no Source button. */
   onRequestNativeSource?: () => void;
   isEditable: () => boolean;
@@ -86,6 +88,15 @@ function createSvgIcon(
   return svg;
 }
 
+const INSERT_DROPDOWN_ORDER = [
+  'ins-table',
+  'ins-gloss',
+  'ins-footnote',
+  'ins-example-group',
+  'ins-section-v',
+  'ins-section-a',
+] as const;
+
 const createSearchIconSvg = (doc: Document) =>
   createSvgIcon(
     doc,
@@ -95,21 +106,6 @@ const createSearchIconSvg = (doc: Document) =>
       { tag: 'line', attrs: { x1: '10.5', y1: '10.5', x2: '14', y2: '14', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round' } },
     ],
     '⌕',
-  );
-
-const createGlobeIconSvg = (doc: Document) =>
-  createSvgIcon(
-    doc,
-    {
-      width: '13', height: '13', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
-      'stroke-width': '1.3', 'aria-hidden': 'true', style: 'vertical-align:-2px',
-    },
-    [
-      { tag: 'circle', attrs: { cx: '8', cy: '8', r: '6.2' } },
-      { tag: 'ellipse', attrs: { cx: '8', cy: '8', rx: '2.9', ry: '6.2' } },
-      { tag: 'path', attrs: { d: 'M2 8h12M3 4.8h10M3 11.2h10' } },
-    ],
-    '🌐',
   );
 
 function appendAll(parent: HTMLElement, nodes: readonly (Node | null | undefined)[]): void {
@@ -132,6 +128,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       }
 
       const isCompact = options.mode === 'compact';
+      const isFewer = () => !isCompact && (options.getControls?.() ?? 'fewer') === 'fewer';
       const el = <K extends 'div' | 'span' | 'button' | 'kbd'>(tag: K, className?: string): HTMLElementTagNameMap[K] => {
         const node = doc.createElement(tag);
         if (className) node.className = className;
@@ -273,35 +270,57 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         dropdownOverlay.open(anchor);
       };
 
+      const renderMenuItems = (actions: ReturnType<typeof buildMenuActions>) => {
+        dropdownEl.textContent = '';
+        for (const action of actions) {
+          const item = el('button', action.active ? 'fwmd-dropdown-item is-active' : 'fwmd-dropdown-item');
+          item.type = 'button';
+          const lSpan = el('span');
+          lSpan.textContent = action.title;
+          item.appendChild(lSpan);
+          if (action.shortcut) {
+            const sSpan = el('span', 'fwmd-dropdown-meta');
+            sSpan.textContent = formatShortcut(action.shortcut);
+            item.appendChild(sSpan);
+          }
+          item.addEventListener('mousedown', (e) => e.preventDefault());
+          item.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            closeDropdown();
+            if (!options.isEditable()) return;
+            action.run();
+            editorView.focus();
+          });
+          dropdownEl.appendChild(item);
+        }
+      };
+
       const openGroupMenu = (group: MenuGroup, anchor: HTMLElement) =>
         openDropdown(group, anchor, () => {
-          dropdownEl.textContent = '';
           const actions = getMenuGroupActions(
             { ...getMenuActionContext(), state: editorView.state, dispatch: editorView.dispatch, view: editorView },
             group,
           );
-          for (const action of actions) {
-            const item = el('button', action.active ? 'fwmd-dropdown-item is-active' : 'fwmd-dropdown-item');
-            item.type = 'button';
-            const lSpan = el('span');
-            lSpan.textContent = action.title;
-            item.appendChild(lSpan);
-            if (action.shortcut) {
-              const sSpan = el('span', 'fwmd-dropdown-meta');
-              sSpan.textContent = formatShortcut(action.shortcut);
-              item.appendChild(sSpan);
-            }
-            item.addEventListener('mousedown', (e) => e.preventDefault());
-            item.addEventListener('click', (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              closeDropdown();
-              if (!options.isEditable()) return;
-              action.run();
-              editorView.focus();
-            });
-            dropdownEl.appendChild(item);
-          }
+          renderMenuItems(actions);
+        });
+
+      const openInsertMenu = (anchor: HTMLElement) =>
+        openDropdown('insert', anchor, () => {
+          const all = buildMenuActions({
+            ...getMenuActionContext(),
+            state: editorView.state,
+            dispatch: editorView.dispatch,
+            view: editorView,
+          }).filter((a) => (a.category === 'Insert' || a.menuGroup === 'table') && a.enabled !== false);
+          const rank = (id: string) => {
+            const idx = (INSERT_DROPDOWN_ORDER as readonly string[]).indexOf(id);
+            if (idx >= 0) return idx;
+            if (id.startsWith('tbl-')) return 0.5;
+            return INSERT_DROPDOWN_ORDER.length;
+          };
+          all.sort((a, b) => rank(a.id) - rank(b.id));
+          renderMenuItems(all);
         });
 
       const openWsMenu = (anchor: HTMLElement) =>
@@ -342,7 +361,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         label: 'Aa',
         title: 'Formatting options',
         ariaLabel: 'Formatting options',
-        className: 'fwmd-tb-aa',
+        className: isCompact ? 'fwmd-tb-aa' : 'fwmd-tb-aa fwmd-tb-more-only',
         onClick: () => {
           closeDropdown();
           formatRowOpen = !formatRowOpen;
@@ -351,37 +370,37 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       });
       aaBtn.setAttribute('aria-expanded', 'false');
 
-      const groupBtn = (group: MenuGroup) =>
+      const groupBtn = (group: MenuGroup, extraClass = '') =>
         isCompact
           ? null
           : makeBtn({
               ...GROUP_MENUS[group],
-              className: 'fwmd-tb-dropdown-btn fwmd-tb-desktop-only',
+              className: `fwmd-tb-dropdown-btn fwmd-tb-desktop-only${extraClass ? ` ${extraClass}` : ''}`,
               onClick: (btn) => openGroupMenu(group, btn),
             });
 
       const blockBtn = groupBtn('block');
-      const tableBtn = groupBtn('table');
-      const sectionBtn = groupBtn('section');
-      const vBtn = commandBtn(ACTIONS.vernacular);
-      const aBtn = commandBtn(ACTIONS.analysis);
-      const glossBtn = commandBtn(ACTIONS.gloss, isCompact ? undefined : 'fwmd-tb-desktop-only');
+      const tableBtn = groupBtn('table', 'fwmd-tb-more-only');
+      const sectionBtn = groupBtn('section', 'fwmd-tb-more-only');
+      const vBtn = commandBtn(ACTIONS.vernacular, isCompact ? undefined : 'fwmd-tb-more-only');
+      const aBtn = commandBtn(ACTIONS.analysis, isCompact ? undefined : 'fwmd-tb-more-only');
+      const glossBtn = commandBtn(ACTIONS.gloss, isCompact ? undefined : 'fwmd-tb-desktop-only fwmd-tb-more-only');
+      const insertBtn = isCompact
+        ? null
+        : makeBtn({
+            label: 'Insert ▾',
+            title: 'Insert table, gloss, footnote, or section',
+            ariaLabel: 'Insert',
+            className: 'fwmd-tb-dropdown-btn fwmd-tb-fewer-only',
+            onClick: (btn) => openInsertMenu(btn),
+          });
 
-      const langBtn = makeBtn({
-        title: 'Choose writing system language',
-        ariaLabel: 'Language writing system',
-        className: 'fwmd-tb-dropdown-btn',
+      const wsControl = createWsDropdownButton({
+        doc,
         onClick: (btn) => openWsMenu(btn),
       });
-      const langLongSpan = el('span', 'fwmd-label-full');
-      langLongSpan.textContent = 'Lang';
-      const langShortSpan = el('span', 'fwmd-label-short');
-      const globeIcon = createGlobeIconSvg(doc);
-      langShortSpan.appendChild(globeIcon);
-      let showingLangTag = false;
-      const langCaretSpan = el('span');
-      langCaretSpan.textContent = ' ▾';
-      appendAll(langBtn, [langLongSpan, langShortSpan, langCaretSpan]);
+      const langBtn = wsControl.button;
+      allButtons.push(langBtn);
 
       // Secondary formatting row buttons (projected from ACTIONS)
       const linkBtn = actionBtn(ACTIONS.link, (btn) => {
@@ -389,18 +408,20 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         linkPopover = openLinkPopover({ view: editorView, anchorEl: btn });
       });
       const inlineBtns = INLINE_FORMAT_ACTIONS.map((a) => commandBtn(a));
+      const [boldBtn, italicBtn] = inlineBtns;
       const bulletBtn = commandBtn(ACTIONS.bullet);
       const fullBlockBtns = isCompact ? [] : FULL_BLOCK_FORMAT_ACTIONS.map((a) => commandBtn(a));
+      const orderedBtn = isCompact ? null : fullBlockBtns[0];
       const plainBtn = isCompact ? null : commandBtn(ACTIONS.exitSpan);
 
-      // Source & Meta buttons (Full mode)
+      // Document settings & Edit Markdown buttons (Full mode)
       const openSource = options.onRequestNativeSource;
       const sourceBtn =
         !isCompact && openSource
           ? makeBtn({
-              label: 'Source',
-              title: 'Edit the Markdown source in the text editor',
-              ariaLabel: 'Source',
+              label: 'Edit Markdown',
+              title: 'Edit Markdown in the text editor',
+              ariaLabel: 'Edit Markdown',
               className: 'fwmd-tb-source',
               onClick: () => {
                 closeDropdown();
@@ -410,9 +431,9 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           : null;
       const metaBtn = !isCompact
         ? makeBtn({
-            label: 'Meta',
-            title: 'FWMD metadata',
-            ariaLabel: 'Document metadata',
+            label: 'Document settings',
+            title: 'Document settings',
+            ariaLabel: 'Document settings',
             className: 'fwmd-tb-meta',
             onClick: () => {
               closeDropdown();
@@ -432,23 +453,36 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         textareaClassName: 'fwmd-meta-textarea',
         placeholder: '---\nfwmd: 1\nvernacular: \nanalysis: \n---',
         onSummaryChange: ({ vernacular, analysis }) => {
-          if (metaBtn) metaBtn.title = `FWMD metadata · Vernacular: ${vernacular} · Analysis: ${analysis}`;
+          if (metaBtn) metaBtn.title = `Document settings · Vernacular: ${vernacular} · Analysis: ${analysis}`;
         },
       });
       appendAll(metaDrawer, [metaPanel.headerEl, metaPanel.textarea]);
 
-      // Desktop slots for responsive relocation (no duplicated button instances)
+      // Desktop slots for responsive & controls-mode relocation (no duplicated button instances)
       const desktopHistorySlot = el('span', 'fwmd-tb-slot');
       const desktopBlockSlot = el('span', 'fwmd-tb-slot');
       const desktopInsertSlot = el('span', 'fwmd-tb-slot');
+      const fewerFormatSlot = el('span', 'fwmd-tb-slot fwmd-tb-fewer-only');
+      const fewerFormatSep = makeSep(true);
+      fewerFormatSep.classList.add('fwmd-tb-fewer-only');
+      const fewerInsertSep = makeSep(true);
+      fewerInsertSep.classList.add('fwmd-tb-fewer-only');
+      const moreInsertSep = makeSep(true);
+      moreInsertSep.classList.add('fwmd-tb-more-only');
+      const formatSep1 = makeSep();
+      const formatSep2 = makeSep();
       const narrowSep1 = makeSep(false);
       const narrowSep2 = makeSep(false);
       let isNarrowLayout = false;
+      let appliedControls: ControlsMode | null = null;
 
-      const applyResponsivePlacement = (narrow: boolean) => {
-        if (isCompact || narrow === isNarrowLayout) return;
-        isNarrowLayout = narrow;
-        if (narrow) {
+      const fewerFormatBtns = [boldBtn, italicBtn, linkBtn, bulletBtn, orderedBtn].filter(
+        (b): b is HTMLButtonElement => Boolean(b),
+      );
+
+      const syncSlotPlacement = (narrow: boolean) => {
+        if (isCompact) return;
+        if (narrow && !isFewer()) {
           narrowToolsRow.textContent = '';
           appendAll(narrowToolsRow, [
             undoBtn, redoBtn,
@@ -464,10 +498,53 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         }
       };
 
+      const applyResponsivePlacement = (narrow: boolean) => {
+        if (isCompact || narrow === isNarrowLayout) return;
+        isNarrowLayout = narrow;
+        syncSlotPlacement(narrow);
+      };
+
+      const applyControlsPlacement = () => {
+        if (isCompact) return;
+        const mode: ControlsMode = isFewer() ? 'fewer' : 'more';
+        const fewer = mode === 'fewer';
+        toolbarEl.classList.toggle('fwmd-controls-fewer', fewer);
+        toolbarEl.classList.toggle('fwmd-controls-more', !fewer);
+
+        aaBtn.hidden = fewer;
+        vBtn.hidden = fewer;
+        aBtn.hidden = fewer;
+        if (tableBtn) tableBtn.hidden = fewer;
+        if (glossBtn) glossBtn.hidden = fewer;
+        if (sectionBtn) sectionBtn.hidden = fewer;
+        moreInsertSep.hidden = fewer;
+        if (insertBtn) insertBtn.hidden = !fewer;
+        fewerFormatSlot.hidden = !fewer;
+        fewerFormatSep.hidden = !fewer;
+        fewerInsertSep.hidden = !fewer;
+
+        syncSlotPlacement(isNarrowLayout);
+
+        if (appliedControls === mode) return;
+        appliedControls = mode;
+
+        if (fewer) {
+          formatRowOpen = false;
+          for (const b of fewerFormatBtns) b.classList.add('fwmd-tb-desktop-only');
+          appendAll(fewerFormatSlot, fewerFormatBtns);
+        } else {
+          for (const b of fewerFormatBtns) b.classList.remove('fwmd-tb-desktop-only');
+          appendAll(formatInlineGroup, [
+            ...inlineBtns, linkBtn, formatSep1, bulletBtn, ...fullBlockBtns,
+            ...(plainBtn ? [formatSep2, plainBtn] : []),
+          ]);
+        }
+      };
+
       // Assemble primary & secondary rows
       if (isCompact) {
         appendAll(leftGroup, [aaBtn, makeSep(), vBtn, aBtn, langBtn, makeSep(), glossBtn, makeSep(), undoBtn, redoBtn]);
-        appendAll(formatInlineGroup, [...inlineBtns, linkBtn, makeSep(), bulletBtn]);
+        appendAll(formatInlineGroup, [...inlineBtns, linkBtn, formatSep1, bulletBtn]);
       } else {
         if (searchBtn) appendAll(leftGroup, [searchBtn, makeSep(true)]);
         appendAll(desktopHistorySlot, [undoBtn, redoBtn]);
@@ -475,13 +552,13 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         appendAll(desktopInsertSlot, [tableBtn, glossBtn, sectionBtn]);
         appendAll(leftGroup, [
           desktopHistorySlot, makeSep(true), aaBtn, desktopBlockSlot,
-          vBtn, aBtn, langBtn, makeSep(true), desktopInsertSlot,
+          vBtn, aBtn, langBtn,
+          fewerFormatSep, fewerFormatSlot,
+          fewerInsertSep, insertBtn,
+          moreInsertSep, desktopInsertSlot,
         ]);
-        appendAll(rightGroup, [sourceBtn, metaBtn]);
-        appendAll(formatInlineGroup, [
-          ...inlineBtns, linkBtn, makeSep(), bulletBtn, ...fullBlockBtns,
-          ...(plainBtn ? [makeSep(), plainBtn] : []),
-        ]);
+        appendAll(rightGroup, [metaBtn, sourceBtn]);
+        applyControlsPlacement();
       }
 
       const parent = editorView.dom.parentNode as HTMLElement | null;
@@ -517,7 +594,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           return;
         }
 
-        formatRow.hidden = !formatRowOpen;
+        formatRow.hidden = isFewer() || !formatRowOpen;
         aaBtn.classList.toggle('is-active', formatRowOpen);
         aaBtn.setAttribute('aria-expanded', formatRowOpen ? 'true' : 'false');
         if (!isCompact) {
@@ -539,20 +616,10 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         vBtn.title = spanTip(ACTIONS.vernacular, 'v', defaults.vernacular);
         aBtn.title = spanTip(ACTIONS.analysis, 'a', defaults.analysis);
 
-        const activeWs = getActiveWritingSystemFromState(state);
-        setPressed(langBtn, !!(activeWs && !activeWs.via));
-        if (activeWs?.lang && !activeWs.via) {
-          langLongSpan.textContent = activeWs.lang;
-          langShortSpan.textContent = activeWs.lang;
-          showingLangTag = true;
-        } else if (showingLangTag) {
-          langLongSpan.textContent = 'Lang';
-          langShortSpan.textContent = '';
-          langShortSpan.appendChild(globeIcon);
-          showingLangTag = false;
-        }
+        wsControl.sync(state, options.getHostWs?.());
 
         setPressed(tableBtn, isInTable(state));
+        setPressed(insertBtn, isInTable(state));
         undoBtn.disabled = !ACTIONS.undo.run(state);
         redoBtn.disabled = !ACTIONS.redo.run(state);
       };
@@ -582,6 +649,11 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       });
 
       const unsubEditable = options.subscribeEditable?.(() => syncState(editorView));
+      const unsubControls = options.subscribeControls?.(() => {
+        closeDropdown();
+        applyControlsPlacement();
+        syncState(editorView);
+      });
       syncState(editorView);
 
       return {
@@ -597,6 +669,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           resizeObserver?.disconnect();
           toolbarControllers.delete(editorView);
           unsubEditable?.();
+          unsubControls?.();
           dropdownOverlay.destroy();
           linkPopover?.destroy();
           menuSearch?.destroy();
