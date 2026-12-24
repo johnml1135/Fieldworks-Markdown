@@ -4,6 +4,8 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+- A picture's text (`alt`) keeps escaped characters and character references: `![a \* &amp;](x.png)` was rendered as `a  `. (#178)
+
 ## 0.7.0 - 2026-12-24
 
 **Changes to how files are read**
