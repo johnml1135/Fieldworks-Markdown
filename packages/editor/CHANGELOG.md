@@ -38,6 +38,8 @@ All notable changes to this package. It is versioned with the repository release
 - Numbered lists stay as they look: a list that starts again, a second list right after another, or a list between two numbered lists is not joined to its neighbor. It may be saved with `)` instead of `.`, or `*` instead of `-`. (#169)
 - A paragraph that starts `a.`, `i)`, `(a)` or `(1)` is saved with a backslash, so that Pandoc shows a paragraph, not a list.
 - Editing a line keeps the style of a code span that another follows, and the class of a `::: .name` block.
+- A `:::` closing line no longer ends the wrong div after certain lists, so the text after it keeps its language. (#144, #155)
+- A paragraph with very many unclosed links no longer takes a very long time to check. (#188)
 
 ## 0.5.2 - 2026-12-24
 
