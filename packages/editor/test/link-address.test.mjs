@@ -5,7 +5,7 @@ import test, { describe } from 'node:test';
 import { TextSelection } from 'prosemirror-state';
 
 import { getActiveLinkAttrs, parseFwmd, serializeFwmd, setLink } from '../dist/index.js';
-import { getParser } from '../dist/parse.js';
+import { getPlainParser } from '../dist/parse.js';
 import { open } from './_operate.mjs';
 
 const ADDRESSES = [
@@ -120,7 +120,7 @@ describe('an address put in as its own text, which `<address>` cannot say', () =
 });
 
 describe('a text that reads back with another address', () => {
-  const md = getParser();
+  const md = getPlainParser();
   let swap = null;
   md.core.ruler.push('test_swap', (state) => {
     if (swap === null) return;

@@ -5,6 +5,7 @@ export {
   type BlockOrigin,
   type InitialBlockEntry,
   type MergeConflictError,
+  type ParseOptions,
   type ParsedDoc,
   type ParseResult,
 } from './parse.js';

@@ -41,6 +41,17 @@ export function getBlockRuns(node: PmNode, raw: string): OffsetRun[] {
   return runs;
 }
 
+function findRunByMdRel(runs: readonly OffsetRun[], mdRel: number): OffsetRun {
+  let lo = 0;
+  let hi = runs.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (runs[mid].mdRelFrom <= mdRel) lo = mid;
+    else hi = mid - 1;
+  }
+  return runs[lo];
+}
+
 export class SourceMap {
   private readonly pmStarts: number[];
   private readonly mdNormStarts: number[];
@@ -115,14 +126,7 @@ export class SourceMap {
     const runs = getBlockRuns(block.node, block.raw);
     if (runs.length === 0) return block.pmFrom;
 
-    let lo = 0;
-    let hi = runs.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (runs[mid].mdRelFrom <= mdRel) lo = mid;
-      else hi = mid - 1;
-    }
-    const r = runs[lo];
+    const r = findRunByMdRel(runs, mdRel);
     if (mdRel < r.mdRelFrom) {
       return block.pmFrom + r.pmRelFrom;
     }
@@ -156,8 +160,9 @@ export class SourceMap {
           return { from: block.pmFrom, to: block.pmTo };
         }
         const runs = getBlockRuns(block.node, block.raw);
-        const mdRel = mdNormFrom - block.mdNormFrom;
-        for (const r of runs) {
+        if (runs.length > 0) {
+          const mdRel = mdNormFrom - block.mdNormFrom;
+          const r = findRunByMdRel(runs, mdRel);
           if (
             r.atom &&
             mdRel >= r.mdRelFrom &&
