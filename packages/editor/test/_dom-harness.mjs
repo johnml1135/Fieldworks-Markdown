@@ -36,6 +36,7 @@ export const FLOATING_SELECTORS = [
   '.fwmd-slash-menu',
   '.fwmd-menu-search',
   '.fwmd-link-popover',
+  '.fwmd-link-preview',
   '.fwmd-bubble-menu',
   '.fwmd-dropdown',
 ];

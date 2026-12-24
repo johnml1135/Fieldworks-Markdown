@@ -304,6 +304,8 @@ export interface EditorStateOptions {
   getControls?: () => ControlsMode;
   subscribeControls?: (cb: () => void) => () => void;
   toolbar?: ToolbarMode;
+  /** Opens a link URL from the link preview bubble or `Alt+Enter`. */
+  onOpenLink?: FwmdEditorHost['onOpenLink'];
   /** Shows the Source button, which calls this. */
   onRequestNativeSource?: () => void;
   withUiPlugins?: boolean;
@@ -367,7 +369,11 @@ export function createFwmdEditorState(
     }),
     ...(options.withUiPlugins
       ? [
-          linkPopoverPlugin(),
+          linkPopoverPlugin({
+            isEditable: editableFn,
+            subscribeEditable: options.subscribeEditable,
+            onOpenLink: options.onOpenLink,
+          }),
           toolbarPlugin({
             mode: options.toolbar ?? 'full',
             getControls: controlsFn,
@@ -554,6 +560,7 @@ export function createFwmdEditor(
       getControls: () => controls,
       subscribeControls,
       toolbar: host.toolbar ?? 'full',
+      onOpenLink: host.onOpenLink,
       onRequestNativeSource: host.onRequestNativeSource,
       withUiPlugins: true,
       ignoreDiagnosticSourcesInVernacular: ignoreDiagSources,

@@ -47,6 +47,7 @@ test('controls: "fewer" default shows slim toolbar, plain labels, Insert menu, k
   let sourceClicks = 0;
   const h = mountTestEditor(WS_DOC, { onRequestNativeSource: () => sourceClicks++ });
   try {
+    h.triggerResize(1120, 40);
     assert.equal(h.container.querySelector('.fwmd-editor')?.classList.contains('fwmd-controls-fewer'), true);
     assert.equal(h.container.querySelector('.fwmd-editor')?.classList.contains('fwmd-controls-more'), false);
 
@@ -310,6 +311,135 @@ test('writing-system dropdown: active name + keyboard on toolbar & bubble, Verna
     assert.equal(bubbleWs.querySelector('.fwmd-ws-btn-name')?.textContent, 'English');
 
     h.assertValidMarkdown('ws dropdown');
+    assert.deepEqual(h.uncaughtErrors, []);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('PR #221 P2 #1: selectDefaultLanguage respects allowsMarkType in code_block and clears inline-mark language', () => {
+  const doc = [
+    '---',
+    'fwmd: 1',
+    'vernacular: seh',
+    'analysis: en',
+    'writing-systems:',
+    '  seh:',
+    '    name: Sena',
+    '  en:',
+    '    name: English',
+    '  ar:',
+    '    name: Arabic',
+    '    direction: rtl',
+    '  fr:',
+    '    name: French',
+    '---',
+    '',
+    'Say **bonjour**{lang=fr} now.',
+    '',
+    '::: {lang=ar dir=rtl}',
+    '```',
+    'code in ar div',
+    '```',
+    ':::',
+    '',
+  ].join('\n');
+
+  const h = mountTestEditor(doc);
+  try {
+    const wsBtn = h.findToolbarButton('Writing system');
+
+    // Code block inside ::: {lang=ar}: picking English must NOT set a stored ws mark or light aria-pressed
+    h.setCursorAt('code in ar div', 2);
+    const beforeWs = h.editor.getActiveWritingSystem();
+    const beforePressed = wsBtn.getAttribute('aria-pressed');
+    h.clickButton(wsBtn);
+    h.clickDropdownItem(/^English/);
+    assert.deepEqual(h.editor.getActiveWritingSystem(), beforeWs);
+    assert.equal(wsBtn.getAttribute('aria-pressed'), beforePressed);
+
+    // Selecting **bonjour**{lang=fr} and picking English clears lang=fr via clearLanguageWithin
+    h.selectText('bonjour');
+    h.clickButton(wsBtn);
+    h.clickDropdownItem(/^English/);
+    assert.ok(h.editor.getText().includes('Say **bonjour** now.'));
+    assert.ok(!h.editor.getText().includes('lang=fr'));
+
+    h.assertValidMarkdown('P2 #1 ws default guards');
+    assert.deepEqual(h.uncaughtErrors, []);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('PR #221 P2 #2: narrow viewport (<= 680px) in fewer mode exposes toggle for Undo/Redo/Block/format tools', () => {
+  const h = mountTestEditor(WS_DOC);
+  try {
+    const moreToolsBtn = h.findToolbarButton('More formatting tools');
+    const formatRow = h.container.querySelector('.fwmd-toolbar-format-row');
+    const narrowRow = h.container.querySelector('.fwmd-toolbar-narrow-tools');
+
+    // Wide desktop: toggle hidden, format buttons sit in main row
+    h.triggerResize(1120, 40);
+    assert.equal(isHidden(moreToolsBtn), true);
+    assert.ok(h.container.querySelector('.fwmd-toolbar-main')?.contains(h.findToolbarButton('Bold')));
+
+    // Narrow 640px in fewer mode: toggle visible, clicking it opens narrow tools row with all controls
+    h.triggerResize(640, 40);
+    assert.equal(isHidden(moreToolsBtn), false);
+    assert.equal(moreToolsBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(formatRow.hidden, true);
+    for (const label of ['Undo', 'Redo', 'Block type', 'Bold', 'Italic', 'Link', 'Bullet list', 'Numbered list']) {
+      assert.ok(narrowRow.contains(h.findToolbarButton(label)), `expected "${label}" in narrowToolsRow at 640px`);
+    }
+
+    h.clickButton(moreToolsBtn);
+    assert.equal(moreToolsBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(formatRow.hidden, false);
+    assert.equal(narrowRow.hidden, false);
+    assert.equal(h.container.querySelector('.fwmd-toolbar-format-inline').hidden, true);
+
+    // Widening back restores desktop placement and hides the narrow toggle
+    h.triggerResize(1120, 40);
+    assert.equal(isHidden(moreToolsBtn), true);
+    assert.equal(formatRow.hidden, true);
+    assert.ok(h.container.querySelector('.fwmd-toolbar-main')?.contains(h.findToolbarButton('Bold')));
+
+    assert.deepEqual(h.uncaughtErrors, []);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('PR #221 P2 #3: Toggle formatting row is hidden from Alt+/ and does not leak formatRowOpen in fewer mode', () => {
+  const h = mountTestEditor(WS_DOC);
+  try {
+    h.pressKey(h.pmEl(), '/', { altKey: true });
+    const searchPop = h.document.querySelector('.fwmd-menu-search-popover');
+    const searchInput = h.document.querySelector('.fwmd-menu-search-input');
+    h.typeIn(searchInput, 'Toggle formatting row');
+    assert.equal(searchPop.querySelectorAll('.fwmd-menu-search-item').length, 0);
+    h.pressKey(searchInput, 'Escape');
+
+    // Calling setFormatRowOpen(true) directly in fewer mode must not leak into more mode
+    h.editor.setFormatRowOpen(true);
+    const formatRow = h.container.querySelector('.fwmd-toolbar-format-row');
+    const aaBtn = h.findToolbarButton('Formatting options');
+    assert.equal(formatRow.hidden, true);
+    assert.equal(aaBtn.getAttribute('aria-expanded'), 'false');
+
+    h.editor.setControls('more');
+    assert.equal(formatRow.hidden, true);
+    assert.equal(aaBtn.getAttribute('aria-expanded'), 'false');
+
+    // In more mode, Toggle formatting row IS offered and works
+    h.pressKey(h.pmEl(), '/', { altKey: true });
+    h.typeIn(searchInput, 'Toggle formatting row');
+    assert.equal(searchPop.querySelectorAll('.fwmd-menu-search-item').length, 1);
+    h.pressKey(searchInput, 'Enter');
+    assert.equal(formatRow.hidden, false);
+    assert.equal(aaBtn.getAttribute('aria-expanded'), 'true');
+
     assert.deepEqual(h.uncaughtErrors, []);
   } finally {
     h.destroy();
