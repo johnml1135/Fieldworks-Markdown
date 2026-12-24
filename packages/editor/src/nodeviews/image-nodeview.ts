@@ -8,6 +8,7 @@ import { parseFwmd } from '../parse.js';
 import { keys, markKeyBindings } from '../actions.js';
 import { keepAttrsPlugin } from '../plugins/keep-attrs.js';
 import { fwmdSchema } from '../schema.js';
+import { opensLink } from '../link-click.js';
 import { serializeCaption } from '../write.js';
 
 const EMPTY_CAPTION = 'fwmd-caption-empty';
@@ -103,6 +104,7 @@ export class ImageNodeView implements NodeView {
         },
         dispatchTransaction: (tr) => this.onCaptionTransaction(tr),
         handleKeyDown: (_v, e) => this.onKeyDown(e),
+        handleClick: (_v, _pos, e) => opensLink(e),
         transformPasted: flattenSlice,
         clipboardTextParser: (text) =>
           new Slice(Fragment.from(text.replace(/[\r\n]+/g, ' ') ? fwmdSchema.text(text.replace(/[\r\n]+/g, ' ')) : []), 0, 0),
