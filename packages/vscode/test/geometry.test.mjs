@@ -1383,3 +1383,148 @@ test('a new footnote is written with the slash menu, and is not offered from a g
     assert.equal(await text(), source.replace('Word', 'Word [^1]') + '\n[^1]: note\n');
   });
 });
+
+// VS Code takes its keys from the window of the webview, so what reaches the window is what it can act on.
+const KEYS_DOC = [
+  '---',
+  'fwmd: 1',
+  'vernacular: swh',
+  '---',
+  '',
+  'hello world',
+  '',
+  '```',
+  'code here',
+  '```',
+  '',
+  '![a caption](missing.png)',
+  '',
+  '```{.gloss}',
+  '\\tx abcd ij',
+  '\\mb abcd ij',
+  '\\ge house dog',
+  '```',
+  '',
+  '| one | two |',
+  '| --- | --- |',
+  '| c | d |',
+  '',
+].join('\n');
+
+test('a key the editor uses stops before the window, and every other key reaches it', { skip: skipReason }, async () => {
+  const file = join(tmpDir, 'keys.html');
+  writeFileSync(file, buildHarnessHtml({ text: KEYS_DOC }));
+  const { page, close } = await openPage(browserWsUrl, pathToFileURL(file).href, 1120, 820);
+  const [ALT, CTRL, SHIFT] = [1, 2, 8];
+  const chord = async (key, code, vk, modifiers) => {
+    await page.eval('window.__keys = [];');
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await page.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers });
+    }
+    await new Promise((r) => setTimeout(r, 60));
+    return page.eval('return window.__keys;');
+  };
+  const letter = (k, modifiers = CTRL) => [modifiers & SHIFT ? k.toUpperCase() : k, `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0), modifiers];
+  const ESCAPE = (modifiers) => ['Escape', 'Escape', 27, modifiers];
+  const ENTER = (modifiers) => ['Enter', 'Enter', 13, modifiers];
+  const TAB = ['Tab', 'Tab', 9, 0];
+  const focus = (expression) =>
+    page.eval(`
+      const el = ${expression};
+      el.focus();
+      const range = document.createRange();
+      range.selectNodeContents(el.firstElementChild ?? el);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      await new Promise((r) => setTimeout(r, 50));
+    `);
+  const stopped = async (keys, where) => assert.deepEqual(await chord(...keys), [], `${where}: ${keys[0]} (${keys[3]}) must stop`);
+  const passed = async (keys, where) =>
+    assert.equal((await chord(...keys)).length, 1, `${where}: ${keys[0]} (${keys[3]}) must reach the window`);
+  // Ctrl+S, Ctrl+F, Ctrl+P and Ctrl+Shift+P are VS Code's, and so is a letter typed with AltGr (Ctrl+Alt on Windows).
+  const hosts = [letter('s'), letter('f'), letter('p'), letter('p', CTRL | SHIFT), letter('j'), ['ą', 'KeyA', 65, CTRL | ALT]];
+  try {
+    await page.send('Page.bringToFront');
+    await page.eval(`window.addEventListener('keydown', (e) => window.__keys.push({ key: e.key }));`);
+
+    await focus(`document.querySelector('.fwmd-pm > p')`);
+    for (const keys of [letter('b'), letter('v', CTRL | SHIFT), letter('z'), letter('y')]) await stopped(keys, 'text');
+    assert.match(await page.eval(`return window.__sent.filter((m) => m.type === 'change').map((m) => m.text).join();`), /\*\*hello world\*\*/);
+    for (const keys of hosts) await passed(keys, 'text');
+    // prosemirror-view prevents Enter and Escape whether or not anything uses them.
+    await page.eval(`getSelection().collapseToStart(); await new Promise((r) => setTimeout(r, 50));`);
+    for (const keys of [ESCAPE(0), ESCAPE(CTRL), ENTER(CTRL), ENTER(0), ENTER(SHIFT), TAB]) await passed(keys, 'text');
+
+    await focus(`document.querySelector('.fwmd-pm pre code').closest('.fwmd-pm')`);
+    await page.eval(`
+      getSelection().collapse(document.querySelector('.fwmd-pm pre code').firstChild, 2);
+      await new Promise((r) => setTimeout(r, 50));
+    `);
+    // Ctrl+Enter leaves the code block.
+    await stopped(ENTER(CTRL), 'code block');
+
+    await focus(`document.querySelector('.fwmd-caption')`);
+    for (const keys of [letter('b'), letter('v', CTRL | SHIFT), letter('z')]) await stopped(keys, 'caption');
+    for (const keys of hosts) await passed(keys, 'caption');
+
+    await focus(`document.querySelector('[data-fwmd-cell="ge"]')`);
+    await stopped(letter('z'), 'gloss cell');
+    for (const keys of [...hosts, ESCAPE(0)]) await passed(keys, 'gloss cell');
+
+    // Ctrl+Tab and Ctrl+Shift+Tab switch editors in VS Code, wherever the caret is.
+    const switches = [2, 10].map((modifiers) => ['Tab', 'Tab', 9, modifiers]);
+    const goes = async (where) => {
+      for (const keys of switches) await passed(keys, where);
+    };
+    const at = () =>
+      page.eval(`
+        const el = document.activeElement;
+        const node = getSelection().anchorNode;
+        const cell = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('td, th');
+        return el.getAttribute('data-fwmd-cell') ? [...document.querySelectorAll('[data-fwmd-cell]')].indexOf(el) : cell?.textContent;
+      `);
+    const caret = (expression) =>
+      page.eval(`
+        document.querySelector('.fwmd-pm').focus();
+        const el = ${expression};
+        getSelection().collapse(el.firstChild ?? el, el.textContent.length ? 1 : 0);
+        await new Promise((r) => setTimeout(r, 50));
+      `);
+    const moves = async (where) => {
+      const from = await at();
+      await chord('Tab', 'Tab', 9, 0);
+      const next = await at();
+      assert.notEqual(next, from, `${where}: Tab moves on`);
+      await chord('Tab', 'Tab', 9, 8);
+      assert.equal(await at(), from, `${where}: Shift+Tab moves back`);
+    };
+
+    await caret(`document.querySelector('.fwmd-pm > p')`);
+    await goes('text');
+    await caret(`[...document.querySelectorAll('.fwmd-pm td')][0]`);
+    await goes('table cell');
+    await moves('table cell');
+    await focus(`document.querySelector('.fwmd-caption')`);
+    await goes('caption');
+    await focus(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')][0]`);
+    await goes('gloss cell');
+    await moves('gloss cell');
+    await page.eval(`
+      if (!document.querySelector('.fwmd-toolbar-meta-drawer')?.querySelector('input, textarea')?.offsetParent) document.querySelector('.fwmd-tb-meta').click();
+      await new Promise((r) => setTimeout(r, 50));
+      document.querySelector('.fwmd-toolbar-meta-drawer').querySelector('input, textarea').focus();
+    `);
+    await goes('metadata box');
+    await caret(`document.querySelector('.fwmd-pm > p')`);
+    await chord('End', 'End', 35, 0);
+    await page.send('Input.insertText', { text: ' /' });
+    await new Promise((r) => setTimeout(r, 100));
+    const menu = `const m = document.querySelector('.fwmd-slash-menu'); return !!m && !m.hidden && getComputedStyle(m).display !== 'none';`;
+    assert.equal(await page.eval(menu), true, 'the slash menu is open');
+    const words = await page.eval(`return document.querySelector('.fwmd-pm').innerHTML;`);
+    await goes('slash menu');
+    assert.equal(await page.eval(`return document.querySelector('.fwmd-pm').innerHTML;`), words, 'slash menu: nothing is picked');
+  } finally {
+    await close();
+  }
+});

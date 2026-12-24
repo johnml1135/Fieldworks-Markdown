@@ -180,7 +180,7 @@ export function slashMenuPlugin(options: SlashMenuPluginOptions): Plugin<SlashMe
           view.dispatch(view.state.tr.setMeta(SLASH_META, { type: 'select', index: next }));
           return true;
         }
-        if (event.key === 'Enter' || event.key === 'Tab') {
+        if (event.key === 'Enter' || (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey)) {
           event.preventDefault();
           const chosen = items[ps.selectedIndex] ?? items[0];
           if (chosen) {
