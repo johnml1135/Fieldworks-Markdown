@@ -2,6 +2,10 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
+## Unreleased
+
+- A damaged file with many unclosed links, such as `[a](` written over and over in one paragraph, no longer makes the check take a very long time. (#188)
+
 ## 0.6.1 - 2026-12-23
 
 - Text with an escaped brace before a `{...}` block, such as `a \{.v}{.v}`, no longer hangs the reader or uses up its memory. (#172)

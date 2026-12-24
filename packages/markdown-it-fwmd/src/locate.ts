@@ -90,39 +90,40 @@ export function lineBlocks(text: string): AttrPair[] | undefined {
   return found && !text.slice(found.end).trim() ? found.pairs : undefined;
 }
 
-/** Index of the `)` that closes the `(` at text[open], or -1. */
-function closeParen(text: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
+/** For each `(` of the text that a `)` closes, the index of that `)`. */
+function parenPairs(text: string): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const open: number[] = [];
+  for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '\\') i++;
-    else if (c === '(') depth++;
-    else if (c === ')' && --depth === 0) return i;
+    else if (c === '(') open.push(i);
+    else if (c === ')' && open.length) pairs.set(open.pop()!, i);
   }
-  return -1;
+  return pairs;
 }
 
-/** Start and end of the destination inside the parentheses (open at `(`, close at `)`). */
-function destOf(text: string, open: number, close: number): [number, number] {
-  let s = open + 1;
-  while (s < close && /\s/.test(text[s])) s++;
-  if (text[s] === '<') {
-    const e = text.indexOf('>', s);
-    if (e > 0 && e < close) return [s + 1, e];
-  }
-  let e = s;
-  let depth = 0;
-  while (e < close) {
-    const c = text[e];
-    if (c === '\\') e += 2;
-    else if (/\s/.test(c)) break;
-    else {
-      if (c === '(') depth++;
-      else if (c === ')') depth--;
-      e++;
+/**
+ * A function giving the start and end of the destination inside the parentheses (open at `(`, close at `)`), to be
+ * asked in the order of `open`: the whitespace that ended one destination ends a later one that starts before it.
+ */
+function destReader(text: string): (open: number, close: number) => [number, number] {
+  const unbroken = /(?:\\[\s\S]|[^\\\s])*\\?/y; // up to whitespace that no backslash escapes
+  let stop = -1;
+  return (open, close) => {
+    let s = open + 1;
+    while (s < close && /\s/.test(text[s])) s++;
+    if (text[s] === '<') {
+      const e = text.indexOf('>', s);
+      if (e > 0 && e < close) return [s + 1, e];
     }
-  }
-  return [s, Math.min(e, close)];
+    if (s > stop) {
+      unbroken.lastIndex = s;
+      unbroken.exec(text);
+      stop = unbroken.lastIndex;
+    }
+    return [s, Math.min(stop, close)];
+  };
 }
 
 // Nothing but container markers before this on the first line: braces here are dropped, and mark nothing.
@@ -143,6 +144,8 @@ export function scanInline(text: string, isNote?: (raw: string) => boolean): { s
     for (let b = block; b; b = blockAt(text, b.close)) taken.add(b.open);
     return block;
   };
+  const parens = parenPairs(text);
+  const destOf = destReader(text);
   const stack: { at: number; image: boolean }[] = [];
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -167,9 +170,9 @@ export function scanInline(text: string, isNote?: (raw: string) => boolean): { s
       // before a block the `!` of a picture is text and the brackets are a span
       if (o.image && !(text[i + 1] === '{' && blockAt(text, i + 1))) {
         if (text[i + 1] === '(') {
-          const close = closeParen(text, i + 1);
-          if (close > 0) {
-            const [destStart, destEnd] = destOf(text, i + 1, close);
+          const close = parens.get(i + 1);
+          if (close !== undefined) {
+            const [destStart, destEnd] = destOf(i + 1, close);
             images.push({ open: o.at, destStart, destEnd, block: take(blockAt(text, close + 1)) });
           }
         }
@@ -179,9 +182,9 @@ export function scanInline(text: string, isNote?: (raw: string) => boolean): { s
         const block = take(blockAt(text, i + 1));
         if (block) spans.push({ open: o.at, block });
       } else if (text[i + 1] === '(') {
-        const close = closeParen(text, i + 1);
-        if (close > 0) {
-          const [destStart, destEnd] = destOf(text, i + 1, close);
+        const close = parens.get(i + 1);
+        if (close !== undefined) {
+          const [destStart, destEnd] = destOf(i + 1, close);
           links.push({ open: o.at, destStart, destEnd, block: take(blockAt(text, close + 1)) });
         }
       }
