@@ -9,6 +9,7 @@ import type {
   WritingSystemOverride,
 } from '../host.js';
 import { renderHoverContent } from '../hover-sanitize.js';
+import { upperBound } from '../lines.js';
 import type { TextChange } from '../serialize.js';
 import type { SourceMap } from '../source-map.js';
 import { createWsResolver, type WsResolver } from '../ws-resolve.js';
@@ -39,13 +40,164 @@ function diagClass(severity: EditorDiagnostic['severity']): string {
   return 'fwmd-diag-info';
 }
 
+interface TopBlockIndex {
+  doc: PmNode;
+  children: readonly PmNode[];
+  starts: number[];
+}
+
+function buildTopBlockIndex(doc: PmNode): TopBlockIndex {
+  const children = doc.content.content;
+  const starts = new Array<number>(children.length);
+  let pos = 0;
+  for (let i = 0; i < children.length; i++) {
+    starts[i] = pos;
+    pos += children[i].nodeSize;
+  }
+  return { doc, children, starts };
+}
+
+function nodeAtInIndex(index: TopBlockIndex, pos: number): PmNode | null {
+  const { children, starts, doc } = index;
+  if (children.length === 0 || pos < 0 || pos >= doc.content.size) return null;
+  const idx = upperBound(starts, pos);
+  const topNode = children[idx];
+  const localPos = pos - starts[idx];
+  if (localPos === 0) return topNode;
+  if (topNode.isLeaf || localPos >= topNode.nodeSize - 1) return null;
+  return topNode.nodeAt(localPos - 1);
+}
+
+interface IndexedPos {
+  topNode: PmNode;
+  topStart: number;
+  local: ReturnType<PmNode['resolve']> | null;
+  baseOffset: number;
+  nodeAfter: PmNode | null;
+  isInsideAtom: boolean;
+}
+
+function resolvePosInIndex(index: TopBlockIndex, pos: number): IndexedPos {
+  const { children, starts } = index;
+  const idx = upperBound(starts, pos);
+  const topNode = children[idx];
+  const topStart = starts[idx];
+  const localPos = pos - topStart;
+  if (localPos === 0) {
+    return { topNode, topStart, local: null, baseOffset: 0, nodeAfter: topNode, isInsideAtom: false };
+  }
+  if (localPos === topNode.nodeSize) {
+    return {
+      topNode,
+      topStart,
+      local: null,
+      baseOffset: 0,
+      nodeAfter: children[idx + 1] ?? null,
+      isInsideAtom: false,
+    };
+  }
+  if (topNode.isLeaf) {
+    return {
+      topNode,
+      topStart,
+      local: null,
+      baseOffset: 0,
+      nodeAfter: null,
+      isInsideAtom: topNode.isAtom && !topNode.isInline,
+    };
+  }
+  const local = topNode.resolve(localPos - 1);
+  return {
+    topNode,
+    topStart,
+    local,
+    baseOffset: topStart + 1,
+    nodeAfter: local.nodeAfter,
+    isInsideAtom: false,
+  };
+}
+
+function beforeParent(r: IndexedPos): number {
+  const local = r.local!;
+  return local.depth === 0 ? r.topStart : r.baseOffset + local.before(local.depth);
+}
+
+function endParent(r: IndexedPos): number {
+  const local = r.local!;
+  return local.depth === 0 ? r.topStart + r.topNode.nodeSize - 1 : r.baseOffset + local.end(local.depth);
+}
+
+type InternalDecoration = Decoration & { copy(from: number, to: number): Decoration };
+type InternalDecorationSetCtor = new (
+  local: Decoration[],
+  children: (number | DecorationSet)[],
+) => DecorationSet;
+
+const DecorationSetCtor = DecorationSet as unknown as InternalDecorationSetCtor;
+
+/**
+ * Builds a `DecorationSet` in O((M + B) log M) instead of `DecorationSet.create`'s O(M × B)
+ * `takeSpansForNode` scan across every sibling block. Keeps `DiagnosticsState`'s `DecorationSet`
+ * public contract intact.
+ */
+function createDecorationSetByBlock(index: TopBlockIndex, decos: Decoration[]): DecorationSet {
+  const { children, starts, doc } = index;
+  if (decos.length === 0) return DecorationSet.empty;
+  if (children.length === 0 || (children.length <= 64 && decos.length <= 16)) {
+    return DecorationSet.create(doc, decos);
+  }
+
+  const locals: Decoration[] = [];
+  const perBlock = new Map<number, Decoration[]>();
+  for (let i = 0; i < decos.length; i++) {
+    const d = decos[i];
+    const idx = upperBound(starts, d.from);
+    const topStart = starts[idx];
+    const topNode = children[idx];
+    const topEnd = topStart + topNode.nodeSize;
+    if (!topNode.isLeaf && d.from > topStart && d.to < topEnd) {
+      const shift = topStart + 1;
+      const rel = (d as InternalDecoration).copy(d.from - shift, d.to - shift);
+      let bucket = perBlock.get(idx);
+      if (!bucket) {
+        bucket = [];
+        perBlock.set(idx, bucket);
+      }
+      bucket.push(rel);
+    } else {
+      locals.push(d);
+    }
+  }
+
+  const treeChildren: (number | DecorationSet)[] = [];
+  if (perBlock.size > 0) {
+    const sortedIndices = Array.from(perBlock.keys()).sort((a, b) => a - b);
+    for (let i = 0; i < sortedIndices.length; i++) {
+      const idx = sortedIndices[i];
+      const topNode = children[idx];
+      const blockDecos = perBlock.get(idx)!;
+      const subtree =
+        topNode.childCount > 64 && blockDecos.length > 16
+          ? createDecorationSetByBlock(buildTopBlockIndex(topNode), blockDecos)
+          : DecorationSet.create(topNode, blockDecos);
+      if (subtree !== DecorationSet.empty) {
+        treeChildren.push(starts[idx], starts[idx] + topNode.nodeSize, subtree);
+      }
+    }
+  }
+
+  if (locals.length === 0 && treeChildren.length === 0) return DecorationSet.empty;
+  locals.sort((a, b) => a.from - b.from || a.to - b.to);
+  return new DecorationSetCtor(locals, treeChildren);
+}
+
 function makeDiagnosticDecoration(
-  doc: PmNode,
+  index: TopBlockIndex,
   rawFrom: number,
   rawTo: number,
   diag: EditorDiagnostic,
 ): Decoration | null {
-  const max = doc.content.size;
+  const max = index.doc.content.size;
   if (max === 0) return null;
 
   let from = Math.max(0, Math.min(max, Math.min(rawFrom, rawTo)));
@@ -54,52 +206,54 @@ function makeDiagnosticDecoration(
   const spec = { diagnostic: diag };
 
   // Check if from lies on or inside an atom/leaf block node (e.g., front_matter, gloss_block)
-  const nodeAtFrom = doc.nodeAt(from);
+  const nodeAtFrom = nodeAtInIndex(index, from);
   if (nodeAtFrom && nodeAtFrom.isAtom && !nodeAtFrom.isInline) {
     return Decoration.node(from, from + nodeAtFrom.nodeSize, { class: cls }, spec);
   }
-  const $from = doc.resolve(from);
-  if ($from.depth >= 1) {
-    const ancestor = $from.node($from.depth);
+  const $from = resolvePosInIndex(index, from);
+  if ($from.isInsideAtom) {
+    return Decoration.node($from.topStart, $from.topStart + $from.topNode.nodeSize, { class: cls }, spec);
+  }
+  if ($from.local) {
+    const ancestor = $from.local.parent;
     if (ancestor.isAtom && !ancestor.isInline) {
-      const bFrom = $from.before($from.depth);
+      const bFrom = beforeParent($from);
       return Decoration.node(bFrom, bFrom + ancestor.nodeSize, { class: cls }, spec);
     }
   }
 
   if (from === to) {
-    const $pos = doc.resolve(from);
-    if ($pos.parent.isTextblock) {
-      if ($pos.parentOffset < $pos.parent.content.size) {
-        to = Math.min(max, from + 1);
-      } else if ($pos.parentOffset > 0) {
-        from = Math.max(0, from - 1);
-      } else {
-        const bFrom = $pos.before($pos.depth);
-        return Decoration.node(bFrom, bFrom + $pos.parent.nodeSize, { class: cls }, spec);
+    if ($from.local && $from.local.parent.isTextblock) {
+      if ($from.local.parentOffset < $from.local.parent.content.size) {
+        return Decoration.inline(from, Math.min(max, from + 1), { class: cls }, spec);
       }
-    } else {
-      const after = $pos.nodeAfter;
-      if (after && !after.isInline) {
-        return Decoration.node(from, from + after.nodeSize, { class: cls }, spec);
+      if ($from.local.parentOffset > 0) {
+        return Decoration.inline(Math.max(0, from - 1), to, { class: cls }, spec);
       }
-      return null;
+      const bFrom = beforeParent($from);
+      return Decoration.node(bFrom, bFrom + $from.local.parent.nodeSize, { class: cls }, spec);
     }
+    const after = $from.nodeAfter;
+    if (after && !after.isInline) {
+      return Decoration.node(from, from + after.nodeSize, { class: cls }, spec);
+    }
+    return null;
   }
 
   if (from < to) {
-    const $f = doc.resolve(from);
-    const $t = doc.resolve(to);
-    if ($f.parent.isTextblock && $t.parent.isTextblock) {
+    const $t = resolvePosInIndex(index, to);
+    const fIsTextblock = $from.local !== null && $from.local.parent.isTextblock;
+    const tIsTextblock = $t.local !== null && $t.local.parent.isTextblock;
+    if (fIsTextblock && tIsTextblock) {
       return Decoration.inline(from, to, { class: cls }, spec);
     }
-    if ($f.parent.isTextblock) {
-      const endOfBlock = $f.end($f.depth);
+    if (fIsTextblock) {
+      const endOfBlock = endParent($from);
       if (from < endOfBlock) {
         return Decoration.inline(from, Math.min(to, endOfBlock), { class: cls }, spec);
       }
     }
-    const block = $f.nodeAfter;
+    const block = $from.nodeAfter;
     if (block && !block.isInline) {
       return Decoration.node(from, from + block.nodeSize, { class: cls }, spec);
     }
@@ -181,7 +335,7 @@ function readResolverFromDoc(
 }
 
 function shouldSuppressDiagnostic(
-  doc: PmNode,
+  index: TopBlockIndex,
   rawFrom: number,
   rawTo: number,
   diag: EditorDiagnostic,
@@ -191,14 +345,14 @@ function shouldSuppressDiagnostic(
   const src = diag.source?.trim().toLowerCase();
   if (!src || ignoreSet.size === 0 || !ignoreSet.has(src)) return false;
 
-  const max = doc.content.size;
+  const max = index.doc.content.size;
   if (max === 0) return false;
 
   const from = Math.max(0, Math.min(max, Math.min(rawFrom, rawTo)));
   const to = Math.max(0, Math.min(max, Math.max(rawFrom, rawTo)));
   const analysisTag = resolver?.defaults.analysis?.trim().toLowerCase() || null;
 
-  const nodeAtFrom = doc.nodeAt(from);
+  const nodeAtFrom = nodeAtInIndex(index, from);
   if (
     nodeAtFrom &&
     (nodeAtFrom.type.name === 'front_matter' || nodeAtFrom.type.name === 'gloss_block')
@@ -206,10 +360,10 @@ function shouldSuppressDiagnostic(
     return true;
   }
 
-  const checkResolvedAncestors = (pos: number): boolean => {
-    const $p = doc.resolve(pos);
-    for (let d = $p.depth; d >= 1; d--) {
-      const anc = $p.node(d);
+  const checkResolvedAncestors = (r: IndexedPos): boolean => {
+    if (!r.local) return false;
+    for (let d = r.local.depth; d >= 0; d--) {
+      const anc = r.local.node(d);
       if (anc.type.name === 'front_matter' || anc.type.name === 'gloss_block') {
         return true;
       }
@@ -223,47 +377,99 @@ function shouldSuppressDiagnostic(
     return false;
   };
 
-  if (checkResolvedAncestors(from) || (to !== from && checkResolvedAncestors(to))) {
+  const $from = resolvePosInIndex(index, from);
+  if (checkResolvedAncestors($from) || (to !== from && checkResolvedAncestors(resolvePosInIndex(index, to)))) {
     return true;
   }
 
   if (from === to) {
-    const $p = doc.resolve(from);
-    if (hasNonAnalysisWsMark($p.marks(), analysisTag)) return true;
-    if ($p.parent.isTextblock && $p.parentOffset < $p.parent.content.size) {
-      const $after = doc.resolve(Math.min(max, from + 1));
-      if (hasNonAnalysisWsMark($after.marks(), analysisTag)) return true;
+    if ($from.local) {
+      if (hasNonAnalysisWsMark($from.local.marks(), analysisTag)) return true;
+      if ($from.local.parent.isTextblock && $from.local.parentOffset < $from.local.parent.content.size) {
+        const $after = resolvePosInIndex(index, Math.min(max, from + 1));
+        if ($after.local && hasNonAnalysisWsMark($after.local.marks(), analysisTag)) return true;
+      }
     }
   } else {
+    const { children, starts } = index;
+    const startIdx = upperBound(starts, from);
+    const endIdx = upperBound(starts, to - 1);
     let suppressedByRange = false;
-    doc.nodesBetween(from, to, (node) => {
-      if (suppressedByRange) return false;
-      if (node.type.name === 'front_matter' || node.type.name === 'gloss_block') {
+    for (let i = startIdx; i <= endIdx && !suppressedByRange; i++) {
+      const topNode = children[i];
+      if (topNode.type.name === 'front_matter' || topNode.type.name === 'gloss_block') {
         suppressedByRange = true;
-        return false;
+        break;
       }
       if (
-        node.type.name === 'fenced_div' &&
-        isNonAnalysisWsAttrs(node.attrs.via, node.attrs.lang, analysisTag)
+        topNode.type.name === 'fenced_div' &&
+        isNonAnalysisWsAttrs(topNode.attrs.via, topNode.attrs.lang, analysisTag)
       ) {
         suppressedByRange = true;
-        return false;
+        break;
       }
-      if (node.isInline && hasNonAnalysisWsMark(node.marks, analysisTag)) {
-        suppressedByRange = true;
-        return false;
+      if (topNode.isLeaf) continue;
+      const topStart = starts[i];
+      const innerFrom = Math.max(0, from - topStart - 1);
+      const innerTo = Math.min(topNode.content.size, to - topStart - 1);
+      if (innerFrom < innerTo) {
+        topNode.nodesBetween(innerFrom, innerTo, (node) => {
+          if (suppressedByRange) return false;
+          if (node.type.name === 'front_matter' || node.type.name === 'gloss_block') {
+            suppressedByRange = true;
+            return false;
+          }
+          if (
+            node.type.name === 'fenced_div' &&
+            isNonAnalysisWsAttrs(node.attrs.via, node.attrs.lang, analysisTag)
+          ) {
+            suppressedByRange = true;
+            return false;
+          }
+          if (node.isInline && hasNonAnalysisWsMark(node.marks, analysisTag)) {
+            suppressedByRange = true;
+            return false;
+          }
+        });
       }
-    });
+    }
     if (suppressedByRange) return true;
   }
 
   if (isAnalysisLatin(analysisTag, resolver)) {
-    const spannedText =
-      from < to
-        ? doc.textBetween(from, to, ' ', ' ')
-        : doc.resolve(from).parent.isTextblock
-          ? doc.resolve(from).parent.textContent
-          : '';
+    let spannedText = '';
+    if (from < to) {
+      const { children, starts } = index;
+      const startIdx = upperBound(starts, from);
+      const endIdx = upperBound(starts, to - 1);
+      if (startIdx === endIdx) {
+        const topNode = children[startIdx];
+        if (!topNode.isLeaf) {
+          const topStart = starts[startIdx];
+          const innerFrom = Math.max(0, from - topStart - 1);
+          const innerTo = Math.min(topNode.content.size, to - topStart - 1);
+          if (innerFrom < innerTo) {
+            spannedText = topNode.textBetween(innerFrom, innerTo, ' ', ' ');
+          }
+        }
+      } else {
+        const parts: string[] = [];
+        for (let i = startIdx; i <= endIdx; i++) {
+          const topNode = children[i];
+          if (topNode.isLeaf) continue;
+          const topStart = starts[i];
+          const innerFrom = Math.max(0, from - topStart - 1);
+          const innerTo = Math.min(topNode.content.size, to - topStart - 1);
+          if (innerFrom < innerTo) {
+            const chunk = topNode.textBetween(innerFrom, innerTo, ' ', ' ');
+            if (chunk) parts.push(chunk);
+          }
+        }
+        spannedText = parts.join(' ');
+      }
+    } else if ($from.local && $from.local.parent.isTextblock) {
+      spannedText = $from.local.parent.textContent;
+    }
     if (spannedText && hasNonLatinLetters(spannedText)) {
       return true;
     }
@@ -276,27 +482,27 @@ function shouldSuppressDiagnostic(
 const WHOLE_BLOCK = '.fwmd-raw-html, .fwmd-fm-card';
 
 /** Whether `deco` would mark such a block whole. Only FWMD's own findings, about the block itself, may. */
-function marksWholeBlock(doc: PmNode, deco: Decoration, diag: EditorDiagnostic): boolean {
-  const node = doc.nodeAt(deco.from);
+function marksWholeBlock(index: TopBlockIndex, deco: Decoration, diag: EditorDiagnostic): boolean {
+  const node = nodeAtInIndex(index, deco.from);
   if (!node || deco.to !== deco.from + node.nodeSize || diag.source === 'fwmd') return false;
   return node.type.name === 'raw_html_block' || node.type.name === 'front_matter';
 }
 
 function buildRawDiagnosticsDecorations(
-  doc: PmNode,
+  index: TopBlockIndex,
   payload: SetDiagnosticsPayload,
 ): DecorationSet {
   const decos: Decoration[] = [];
   for (const diag of payload.diagnostics) {
     const range = payload.sourceMap.mdRangeToPm(diag.from, diag.to);
-    const deco = makeDiagnosticDecoration(doc, range.from, range.to, diag);
-    if (deco && !marksWholeBlock(doc, deco, diag)) decos.push(deco);
+    const deco = makeDiagnosticDecoration(index, range.from, range.to, diag);
+    if (deco && !marksWholeBlock(index, deco, diag)) decos.push(deco);
   }
-  return DecorationSet.create(doc, decos);
+  return createDecorationSetByBlock(index, decos);
 }
 
 function filterDiagnosticDecorations(
-  doc: PmNode,
+  index: TopBlockIndex,
   rawDecorations: DecorationSet,
   ignoreSources: readonly string[],
   resolver: WsResolver | null,
@@ -311,12 +517,12 @@ function filterDiagnosticDecorations(
   const kept: Decoration[] = [];
   for (const d of all) {
     const diag = (d.spec as { diagnostic?: EditorDiagnostic } | undefined)?.diagnostic;
-    if (!diag || !shouldSuppressDiagnostic(doc, d.from, d.to, diag, ignoreSet, resolver)) {
+    if (!diag || !shouldSuppressDiagnostic(index, d.from, d.to, diag, ignoreSet, resolver)) {
       kept.push(d);
     }
   }
   if (kept.length === all.length) return rawDecorations;
-  return DecorationSet.create(doc, kept);
+  return createDecorationSetByBlock(index, kept);
 }
 
 export function getDiagnosticsAtPos(
@@ -387,6 +593,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
 
         const payload = tr.getMeta(setDiagnosticsMeta) as SetDiagnosticsPayload | undefined;
         if (payload) {
+          const index = buildTopBlockIndex(tr.doc);
           if (payload.version < prev.version) {
             const rawDecorations = tr.docChanged
               ? prev.rawDecorations.map(tr.mapping, tr.doc)
@@ -394,15 +601,15 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             return {
               version: prev.version,
               rawDecorations,
-              decorations: filterDiagnosticDecorations(tr.doc, rawDecorations, ignoreSources, resolver),
+              decorations: filterDiagnosticDecorations(index, rawDecorations, ignoreSources, resolver),
               ignoreSources,
             };
           }
-          const rawDecorations = buildRawDiagnosticsDecorations(tr.doc, payload);
+          const rawDecorations = buildRawDiagnosticsDecorations(index, payload);
           return {
             version: payload.version,
             rawDecorations,
-            decorations: filterDiagnosticDecorations(tr.doc, rawDecorations, ignoreSources, resolver),
+            decorations: filterDiagnosticDecorations(index, rawDecorations, ignoreSources, resolver),
             ignoreSources,
           };
         }
@@ -412,10 +619,16 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             tr.docChanged && prev.rawDecorations !== DecorationSet.empty
               ? prev.rawDecorations.map(tr.mapping, tr.doc)
               : prev.rawDecorations;
+          const index =
+            rawDecorations !== DecorationSet.empty && ignoreSources.length > 0
+              ? buildTopBlockIndex(tr.doc)
+              : null;
           return {
             version: prev.version,
             rawDecorations,
-            decorations: filterDiagnosticDecorations(tr.doc, rawDecorations, ignoreSources, resolver),
+            decorations: index
+              ? filterDiagnosticDecorations(index, rawDecorations, ignoreSources, resolver)
+              : rawDecorations,
             ignoreSources,
           };
         }

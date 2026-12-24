@@ -86,6 +86,11 @@ export interface MergeConflictError {
   message: string;
 }
 
+export interface ParseOptions {
+  /** Whether to run `trackPositions` and record per-block `OffsetRun[]` for `sourceMap`. Defaults to `true`. */
+  positions?: boolean;
+}
+
 export type ParseResult = ParsedDoc | MergeConflictError;
 
 export const FM_RE = /^---[ \t]*\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/;
@@ -96,6 +101,7 @@ const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const FENCE_CLOSE_RE = /^ {0,3}(`+|~+)[ \t]*$/;
 
 let sharedParser: MarkdownIt | undefined;
+let sharedPlainParser: MarkdownIt | undefined;
 export function getParser(): MarkdownIt {
   if (!sharedParser) {
     sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax).use(keepNotes).use(keepLiterals);
@@ -103,6 +109,14 @@ export function getParser(): MarkdownIt {
     trackPositions(sharedParser);
   }
   return sharedParser;
+}
+
+/** Parser without `trackPositions` (and with `text_join` enabled) for callers that never read `sourceMap`. */
+export function getPlainParser(): MarkdownIt {
+  if (!sharedPlainParser) {
+    sharedPlainParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax).use(keepNotes).use(keepLiterals);
+  }
+  return sharedPlainParser;
 }
 
 /**
@@ -156,8 +170,12 @@ export function detectMergeConflict(src: string): number | null {
   return null;
 }
 
+const EMPTY_MARKS: readonly Mark[] = [];
+const EMPTY_RUNS: OffsetRun[] = [];
+
 function buildMarkSet(stack: readonly Mark[]): readonly Mark[] {
-  let set: readonly Mark[] = [];
+  if (stack.length === 0) return EMPTY_MARKS;
+  let set: readonly Mark[] = EMPTY_MARKS;
   for (const m of stack) {
     set = m.addToSet(set);
   }
@@ -187,22 +205,24 @@ const EMPHASIS = new Set(['em_open', 'strong_open', 's_open']);
  * The attributes after emphasis come as a span around it, as in Pandoc. The editor keeps them on the
  * emphasis itself, which is written the same way.
  */
-function onEmphasis(children: readonly Token[]): Token[] {
-  const out = [...children];
-  for (let i = 0; i < out.length; i++) {
-    const open = out[i];
+function onEmphasis(children: readonly Token[]): readonly Token[] {
+  let out: Token[] | null = null;
+  for (let i = 0; i < (out ?? children).length; i++) {
+    const arr = out ?? children;
+    const open = arr[i];
     if (open.type !== 'span_open' || !open.meta?.fwmdBlock) continue;
-    const first = out[i + 1];
+    const first = arr[i + 1];
     if (!first || !EMPHASIS.has(first.type)) continue;
-    const closes = (type: string, level: number, from: number) => out.findIndex((t, j) => j > from && t.type === type && t.level === level);
+    const closes = (type: string, level: number, from: number) => arr.findIndex((t, j) => j > from && t.type === type && t.level === level);
     const end = closes('span_close', open.level, i);
     const last = closes(first.type.replace('open', 'close'), first.level, i + 1);
     if (last !== end - 1) continue;
+    if (!out) out = [...children];
     out[i + 1] = Object.assign(Object.create(Object.getPrototypeOf(first)) as Token, first, { attrs: open.attrs });
     out.splice(end, 1);
     out.splice(i, 1);
   }
-  return out;
+  return out ?? children;
 }
 
 /** The text of `tokens` when it is all white space, else null. */
@@ -727,7 +747,7 @@ const attrLineCache = new Map<string, ElementAttrs | null>();
 export function parseAttrLine(raw: string): ElementAttrs | null {
   let found = attrLineCache.get(raw);
   if (found === undefined) {
-    const pairs: AttrPair[] = getParser().parse(raw, {}).find((t) => t.type === 'fwmd_attr_line')?.meta.pairs ?? [];
+    const pairs: AttrPair[] = getPlainParser().parse(raw, {}).find((t) => t.type === 'fwmd_attr_line')?.meta.pairs ?? [];
     found = pairs.length ? attrsFromLinePairs(pairs) : null;
     if (attrLineCache.size > 500) attrLineCache.clear();
     attrLineCache.set(raw, found);
@@ -1151,7 +1171,8 @@ function parseBlockToken(cur: TokenCursor, pmBase: number): PmNode | null {
 export const fwmdParser = () => getParser();
 
 /** `references` are definitions found elsewhere in the document that `src` is a piece of. */
-export function parseFwmd(src: string, references?: References): ParseResult {
+export function parseFwmd(src: string, references?: References, options?: ParseOptions): ParseResult {
+  const track = options?.positions !== false;
   const conflictLine = detectMergeConflict(src);
   if (conflictLine !== null) {
     return {
@@ -1182,12 +1203,14 @@ export function parseFwmd(src: string, references?: References): ParseResult {
 
   const body = norm.slice(bodyOffsetInNorm);
   const bodyLineStarts = computeLfLineStarts(body);
-  const bodyLines: LineEntry[] = bodyLineStarts.map((start, i) => {
-    const end = i + 1 < bodyLineStarts.length ? bodyLineStarts[i + 1] - 1 : body.length;
-    return { text: body.slice(start, end), start: bodyOffsetInNorm + start };
-  });
+  const bodyLines: LineEntry[] = track
+    ? bodyLineStarts.map((start, i) => {
+        const end = i + 1 < bodyLineStarts.length ? bodyLineStarts[i + 1] - 1 : body.length;
+        return { text: body.slice(start, end), start: bodyOffsetInNorm + start };
+      })
+    : [];
   const env: { references?: References } = { references: { ...references } };
-  const tokens = getParser().parse(norm, env);
+  const tokens = (track ? getParser() : getPlainParser()).parse(norm, env);
 
   const origins = new WeakMap<PmNode, BlockOrigin>();
   const blockEntries: InitialBlockEntry[] = [];
@@ -1196,9 +1219,11 @@ export function parseFwmd(src: string, references?: References): ParseResult {
 
   if (frontMatterNode) {
     origins.set(frontMatterNode, { raw: fmRaw, sepBefore: '' });
-    recordBlockRuns(frontMatterNode, fmRaw, [
-      { pmRelFrom: 0, pmRelTo: frontMatterNode.nodeSize, mdRelFrom: 0, mdRelTo: fmEndInNorm, atom: true },
-    ]);
+    if (track) {
+      recordBlockRuns(frontMatterNode, fmRaw, [
+        { pmRelFrom: 0, pmRelTo: frontMatterNode.nodeSize, mdRelFrom: 0, mdRelTo: fmEndInNorm, atom: true },
+      ]);
+    }
     docChildren.push(frontMatterNode);
     blockEntries.push({
       node: frontMatterNode,
@@ -1233,7 +1258,7 @@ export function parseFwmd(src: string, references?: References): ParseResult {
     const raw = norm.slice(rawStart, rawEnd);
     normCursor = rawEnd;
     origins.set(node, { raw, sepBefore });
-    recordBlockRuns(node, raw, runs);
+    if (track) recordBlockRuns(node, raw, runs);
     docChildren.push(node);
     blockEntries.push({
       node,
@@ -1253,9 +1278,12 @@ export function parseFwmd(src: string, references?: References): ParseResult {
     const { tok, rawStart, rawEnd } = pendingAttr;
     pendingAttr = null;
     const attrNode = fwmdSchema.nodes.attr_line.create({ raw: tok.content, lost: true });
-    pushTopNode(attrNode, rawStart, rawEnd, [
-      { pmRelFrom: 0, pmRelTo: attrNode.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - rawStart, atom: true },
-    ]);
+    pushTopNode(
+      attrNode,
+      rawStart,
+      rawEnd,
+      track ? [{ pmRelFrom: 0, pmRelTo: attrNode.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - rawStart, atom: true }] : EMPTY_RUNS,
+    );
   };
 
   while (cur.idx < tokens.length) {
@@ -1270,9 +1298,12 @@ export function parseFwmd(src: string, references?: References): ParseResult {
       cur.idx++;
       if (isLostAttrLine(startTok)) {
         const attrNode = fwmdSchema.nodes.attr_line.create({ raw: startTok.content, lost: true });
-        pushTopNode(attrNode, rawStart, rawEnd, [
-          { pmRelFrom: 0, pmRelTo: attrNode.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - rawStart, atom: true },
-        ]);
+        pushTopNode(
+          attrNode,
+          rawStart,
+          rawEnd,
+          track ? [{ pmRelFrom: 0, pmRelTo: attrNode.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - rawStart, atom: true }] : EMPTY_RUNS,
+        );
       } else {
         pendingAttr = { tok: startTok, rawStart, rawEnd };
       }
@@ -1285,8 +1316,8 @@ export function parseFwmd(src: string, references?: References): ParseResult {
     const savedPending = pendingAttr;
     const rawStart = savedPending ? savedPending.rawStart : ownStart;
 
-    const runs: OffsetRun[] = [];
-    cur.runCtx = { runs, lines: bodyLines, baseOffset: rawStart, rawLen: rawEnd - rawStart, norm };
+    const runs: OffsetRun[] = track ? [] : EMPTY_RUNS;
+    cur.runCtx = track ? { runs, lines: bodyLines, baseOffset: rawStart, rawLen: rawEnd - rawStart, norm } : null;
     let node = parseBlockToken(cur, 0);
     cur.runCtx = null;
     if (!node) continue;
@@ -1302,8 +1333,12 @@ export function parseFwmd(src: string, references?: References): ParseResult {
       const shift = ownStart - rawStart;
       nodeRuns =
         node.type.name === 'attr_line'
-          ? [{ pmRelFrom: 0, pmRelTo: node.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - ownStart, atom: true }]
-          : runs.map((r) => ({ ...r, mdRelFrom: r.mdRelFrom - shift, mdRelTo: r.mdRelTo - shift }));
+          ? track
+            ? [{ pmRelFrom: 0, pmRelTo: node.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - ownStart, atom: true }]
+            : EMPTY_RUNS
+          : track
+            ? runs.map((r) => ({ ...r, mdRelFrom: r.mdRelFrom - shift, mdRelTo: r.mdRelTo - shift }))
+            : EMPTY_RUNS;
     }
     pushTopNode(node, actualStart, rawEnd, nodeRuns);
   }
@@ -1312,7 +1347,7 @@ export function parseFwmd(src: string, references?: References): ParseResult {
   if (bodyCount === 0) {
     const emptyPara = fwmdSchema.nodes.paragraph.create();
     origins.set(emptyPara, { raw: '', sepBefore: '', syntheticEmpty: true });
-    recordBlockRuns(emptyPara, '', []);
+    if (track) recordBlockRuns(emptyPara, '', []);
     docChildren.push(emptyPara);
     blockEntries.push({
       node: emptyPara,

@@ -22,7 +22,7 @@ const isList = (node: PmNode | null | undefined): node is PmNode => !!node && /_
 /** Whether the second list, written after the first with a blank line, is read as part of it. */
 function readAsOne(first: PmNode, second: PmNode): boolean {
   if (first.type !== second.type) return false;
-  const parsed = parseFwmd(`\n${serializeBlock(first)}\n\n${serializeBlock(second)}`);
+  const parsed = parseFwmd(`\n${serializeBlock(first)}\n\n${serializeBlock(second)}`, undefined, { positions: false });
   return parsed.ok && parsed.blockEntries.filter((e) => !parsed.origins.get(e.node)?.syntheticEmpty).length === 1;
 }
 

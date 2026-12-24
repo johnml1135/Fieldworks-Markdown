@@ -1,7 +1,7 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import { hasElementAttrs, pickElementAttrs } from './attrs.js';
 import { LineIndex } from './lines.js';
-import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
+import { type BlockOrigin, FM_RE, getPlainParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
 import { computeMinimalChanges } from './text-change.js';
 import { isBlank, prepare, serializeBlock, serializeCaption, type Spell } from './write.js';
@@ -157,7 +157,7 @@ export function assembleDoc(doc: PmNode, state: TextState, prev: SerializePrev):
 function closeDivs(raw: string): string {
   if (!raw.includes(':::')) return raw;
   const lineCount = raw.split('\n').length;
-  const tokens = getParser().parse(raw, {});
+  const tokens = getPlainParser().parse(raw, {});
   const unclosed: number[] = [];
   let depth = 0;
   let needsBlank = false;
@@ -235,7 +235,7 @@ function said(node: PmNode): string {
     if (key === 'bullet') return undefined;
     // nor whether attributes came from a `{...}` line above the block
     if (key === 'lineAbove') return undefined;
-    if (key === 'href' || key === 'src') return getParser().normalizeLink(value as string);
+    if (key === 'href' || key === 'src') return getPlainParser().normalizeLink(value as string);
     return key === 'content' ? saidInline(value as Inline[]) : value;
   });
 }
@@ -246,7 +246,7 @@ function said(node: PmNode): string {
  */
 function asShown(node: PmNode, references: References, text: string, anew: (how: Spell) => string): string {
   const reads = (written: string) => {
-    const read = parseFwmd(`\n${written}`, references);
+    const read = parseFwmd(`\n${written}`, references, { positions: false });
     return read.ok && !!read.blockEntries[0] && said(read.blockEntries[0].node) === said(node);
   };
   // Only where it makes the text read as shown: elsewhere the references would be there for nothing.
@@ -275,7 +275,7 @@ const markerIn = (raw: string): string => /^(?:\{.*\n)?[ \t]*(?:\d+([.)])|([-+*]
 function definitionsIn(raw: string): string[] {
   if (!raw.includes(']:')) return [];
   const lines = raw.split('\n');
-  return getParser()
+  return getPlainParser()
     .parse(raw, {})
     .filter((t) => t.type === 'fwmd_refdef' && t.level >= 0 && !t.meta.footnote)
     .map((t) => lines.slice(t.map![0], t.map![1]).join('\n').replace(/^[ \t>]*(?:(?:[-+*]|\d+[.)])[ \t]+)?/gm, ''));
@@ -459,7 +459,7 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
   const parseRun = ({ blocks, tail }: ReturnType<typeof write>) => {
     // The leading line keeps a rule at the start from being read as front matter.
     const text = blocks.slice(first, last).map((b) => b.sepBefore + b.raw).join('') + (end ? '' : tail);
-    const read = parseFwmd(`\n${text}`, state.references);
+    const read = parseFwmd(`\n${text}`, state.references, { positions: false });
     return read.ok ? read.blockEntries.filter((e) => !read.origins.get(e.node)?.syntheticEmpty) : [];
   };
   /** The blocks of the run that do not read back as shown; null when all do. */
