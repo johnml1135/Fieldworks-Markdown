@@ -5,7 +5,8 @@ import MarkdownIt from 'markdown-it';
 import { Ctx, DivMeta, fwmdSyntax, isGloss, readMeta, resolvable, resolveToken, tierTag } from './plugin.js';
 import { applyAttrLines, markLostLines } from './attrs.js';
 import { NoteEnv, noteKey, noteSyntax } from './notes.js';
-export { canCutBefore, type CutAnswer, type LineAt } from './cut.js';
+import { canSkipFindCuts } from './cut.js';
+export { canCutBefore, canSkipFindCuts, type CutAnswer, type LineAt } from './cut.js';
 import type { Diagnostic } from './check.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
 import { readGlossTiers } from './gloss-tiers.js';
@@ -424,6 +425,26 @@ export function findCuts(block: string, at: PieceStart & { line?: number }): Cut
     }
   }
   return held ? found : null;
+}
+
+/**
+ * The cuts of `nextText` at `at`, reusing `prevCuts` when it is empty and the edit from `prevText` to `nextText`
+ * cannot introduce a cut under markdown-it-fwmd's block rules (see `canSkipFindCuts()`). Otherwise delegates to
+ * `findCuts(nextText, at)`.
+ *
+ * `prevText` and `prevCuts` must come from the same `at` (same `context`, `offset`, `line`, `divs`, and `inside`).
+ */
+export function updateCuts(
+  prevText: string,
+  prevCuts: readonly Cut[],
+  nextText: string,
+  at: PieceStart & { line?: number },
+): Cut[] | null {
+  if (prevCuts.length === 0) {
+    if (prevText === nextText) return [];
+    if (canSkipFindCuts(prevText, nextText, { offset: at.offset, bodyStart: at.context.bodyStart })) return [];
+  }
+  return findCuts(nextText, at);
 }
 
 // ---- runs ----------------------------------------------------------------------------------
