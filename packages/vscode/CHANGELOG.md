@@ -23,6 +23,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - The private-use character U+E000, which some fonts give a letter of their own, is no longer shown and saved as `{` (#173).
 - Editing a line no longer drops the backslash before a `{`, which hid the text in the braces (#174).
 - No space is added between an emoji and bold, italic or struck text that starts or ends with punctuation, and a list made between two numbered lists no longer joins the one above (#169).
+- Editing a line keeps the style of a code span that another follows, and the class of a `::: .name` block.
 
 ## 0.5.0 - 2026-12-23
 

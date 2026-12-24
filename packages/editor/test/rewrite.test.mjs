@@ -476,3 +476,19 @@ test('bold or struck text that starts or ends with punctuation takes no space fr
   const { markdown } = serializeFwmd(new Transform(prev.doc).addMark(1, 3, fwmdSchema.mark('strong')).doc, prev);
   assert.equal(markdown, '**y-**\u{1F600}ok\n');
 });
+
+test('a rewritten block keeps the attributes of a code span before another, and a class that starts with a dot', () => {
+  for (const [source, written] of [
+    ['`c`{.v}`d` end\n', '`c`{.v}`d` endZ\n'],
+    ['`c`{.v}`d`{.a} end\n', '`c`{.v}`d`{.a} endZ\n'],
+    ['::: .x\na end\n:::\n', '::: {class=".x"}\n\na endZ\n\n:::\n'],
+  ]) {
+    const prev = parseFwmd(source);
+    let end;
+    prev.doc.descendants((node, pos) => {
+      if (node.isText) end = pos + node.nodeSize;
+    });
+    const { markdown } = serializeFwmd(new Transform(prev.doc).insert(end, fwmdSchema.text('Z')).doc, prev);
+    assert.equal(markdown, written);
+  }
+});

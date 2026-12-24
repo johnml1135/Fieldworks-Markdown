@@ -318,10 +318,13 @@ function codeFence(node: PmNode): [string, string] {
   return [fence + pad, pad + fence];
 }
 
-/** Against another code span the backticks of this one would run into its own: brackets keep its attributes apart. */
+/**
+ * Right after a code span with no attributes, the backticks of this one would run into its closing ones: brackets keep
+ * them apart. Elsewhere they would move this one's attributes to a span around it.
+ */
 function bracketed(mark: Mark, parent: PmNode, index: number): boolean {
-  const code = (at: number) => !!parent.maybeChild(at)?.marks.some((m) => m.type === mark.type);
-  return !!attrsOf(mark.attrs) && (code(index - 1) || code(index + 1));
+  const before = parent.maybeChild(index - 1)?.marks.find((m) => m.type === mark.type);
+  return !!attrsOf(mark.attrs) && !!before && !attrsOf(before.attrs);
 }
 
 const marks: ConstructorParameters<typeof MarkdownSerializer>[1] = {
@@ -414,9 +417,9 @@ function fenceAttrs(attrs: ElementAttrs): string {
 const fencedDiv: Write = (state, node) => {
   const fence = divFence(node, String(node.attrs.fence || ':::'));
   let attrs = formatAttrBlock(node.attrs);
-  // On this line Pandoc and markdown-it-fwmd do not read `.name:::`, but do read the same as `class="..."`.
+  // On this line Pandoc and markdown-it-fwmd do not read `.name:::` or `..name`, but do read the same as `class="..."`.
   const classes = pickElementAttrs(node.attrs).classes;
-  if (classes.some((c) => c.endsWith(':::'))) {
+  if (classes.some((c) => c.endsWith(':::') || c.startsWith('.'))) {
     const rest = formatAttrBlock({ ...node.attrs, classes: [], via: null }).slice(1, -1);
     attrs = `{${[`class="${classes.join(' ')}"`, rest].filter(Boolean).join(' ')}}`;
   }
