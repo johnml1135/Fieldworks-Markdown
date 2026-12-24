@@ -1546,7 +1546,9 @@ test('a shortcut of the editor stops before the window, in the text, a caption, 
       for (const keys of [Z, CTRL_SHIFT_V]) await stopped(keys, where);
       // Every other key is the host's. Cut, paste and select all come last, since they act on the field.
       const others = ['s', 'p', 'f', 'j', 'c', 'x', 'v', 'a'].map((k) => [k, `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0), 2]);
-      for (const keys of [['P', 'KeyP', 80, 10], ['F1', 'F1', 112, 0], ...others]) await passed(keys, where);
+      // German ö and ß are on the keys where a US keyboard has ` and [.
+      const german = [['ö', 'Semicolon', 192, 2], ['ß', 'Minus', 219, 2]];
+      for (const keys of [['P', 'KeyP', 80, 10], ['F1', 'F1', 112, 0], ...german, ...others]) await passed(keys, where);
     }
     await chord(...ESCAPE(0));
     assert.equal(await page.eval(`return document.querySelector('.fwmd-link-input');`), null, 'Escape closes the link box');

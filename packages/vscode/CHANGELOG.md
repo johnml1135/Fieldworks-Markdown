@@ -7,6 +7,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 **Fixed**
 
 - In a code block, a formatting key that does nothing there, such as Ctrl+Alt+V, Ctrl+B or Ctrl+K, no longer reaches VS Code, lights up a toolbar button or underlines the line. Ctrl+] and Ctrl+[ outside a list, and every key that is not the editor's, still reach VS Code. (#177)
+- On a German keyboard, Ctrl+ö and Ctrl+ß are no longer taken for Ctrl+` (inline code) and Ctrl+[ (outdent). (#177)
 
 ## 0.6.0 - 2026-12-24
 

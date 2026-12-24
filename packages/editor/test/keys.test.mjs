@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACTIONS } from '../dist/actions.js';
+import { ACTIONS, isShortcut } from '../dist/actions.js';
 import { mountTestEditor } from './_dom-harness.mjs';
 
 const SOURCE = '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\nhello world\n';
@@ -114,6 +114,8 @@ test('a character typed with AltGr is never taken', () => {
   const typed = [
     ['ą', 65], ['á', 65], ['@', 86], ['€', 69], ['ś', 83], ['ć', 67], ['ż', 90], ['ź', 88], ['@', 50], ['{', 55], ['}', 48], ['[', 56],
     ['\\', 220], [']', 57], ['ę', 69], ['å', 65],
+    // German: AltGr+m, +ß and ++.
+    ['µ', 77], ['\\', 219], ['~', 187],
   ];
   for (const [key, keyCode] of typed) {
     // As Chromium sends it, with AltGraph and without Ctrl or Alt, and the worse case with them.
@@ -167,4 +169,17 @@ test('in a code block Ctrl+] and Ctrl+[ and every key the editor does not own st
     assert.deepEqual([sent.fwmdUnused, sent.defaultPrevented], [undefined, false], event.key);
   }
   h.destroy();
+});
+
+test('German Ctrl+ö and Ctrl+ß are not taken for the signs a US keyboard has on those keys', () => {
+  for (const [key, keyCode] of [['ö', 192], ['ß', 219]]) {
+    const h = open('- one\n- two\n', 'two');
+    h.editor.revealRange(8, 11);
+    const before = h.editor.getText();
+    const event = press(h, { key, keyCode, ...ctrl });
+    assert.equal(event.defaultPrevented, false, key);
+    assert.equal(isShortcut(event), false, key);
+    assert.equal(h.editor.getText(), before, key);
+    h.destroy();
+  }
 });
