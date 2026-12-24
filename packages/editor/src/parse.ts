@@ -800,13 +800,22 @@ function parseContainerChildren(
     if (pending && (isUnmarkableBlock(t) || (t.type === 'paragraph_open' && t.hidden))) {
       flushLost();
     }
+    const savedRuns = cur.runCtx ? cur.runCtx.runs.length : 0;
     let node = parseBlockToken(cur, pmChild);
     if (node) {
       if (pending && 'lineAbove' in node.type.spec.attrs!) {
         node = applyLineAttrsToNode(node, pending.meta.pairs);
         pending = null;
       } else if (pending) {
+        const addedRuns = cur.runCtx ? cur.runCtx.runs.splice(savedRuns) : [];
+        const prevChild = pmChild;
         flushLost();
+        if (cur.runCtx) {
+          const shift = pmChild - prevChild;
+          for (const r of addedRuns) {
+            cur.runCtx.runs.push({ ...r, pmRelFrom: r.pmRelFrom + shift, pmRelTo: r.pmRelTo + shift });
+          }
+        }
       }
       children.push(node);
       pmChild += node.nodeSize;
@@ -1283,14 +1292,20 @@ export function parseFwmd(src: string, references?: References): ParseResult {
     if (!node) continue;
 
     let actualStart = rawStart;
+    let nodeRuns = runs;
     if (savedPending && 'lineAbove' in node.type.spec.attrs!) {
       node = applyLineAttrsToNode(node, savedPending.tok.meta.pairs);
       pendingAttr = null;
     } else if (savedPending) {
       flushPendingTop();
       actualStart = ownStart;
+      const shift = ownStart - rawStart;
+      nodeRuns =
+        node.type.name === 'attr_line'
+          ? [{ pmRelFrom: 0, pmRelTo: node.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - ownStart, atom: true }]
+          : runs.map((r) => ({ ...r, mdRelFrom: r.mdRelFrom - shift, mdRelTo: r.mdRelTo - shift }));
     }
-    pushTopNode(node, actualStart, rawEnd, runs);
+    pushTopNode(node, actualStart, rawEnd, nodeRuns);
   }
   flushPendingTop();
 

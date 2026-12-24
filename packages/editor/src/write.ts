@@ -4,7 +4,7 @@
  */
 import { defaultMarkdownSerializer, MarkdownSerializer, type MarkdownSerializerState } from 'prosemirror-markdown';
 import { Fragment, type Mark, type Node as PmNode } from 'prosemirror-model';
-import { type ElementAttrs, formatAttrBlock, hasElementAttrs, mergeElementAttrs, pickElementAttrs } from './attrs.js';
+import { type ElementAttrs, formatAttrBlock, hasElementAttrs, mergeElementAttrs, mergeLineAttrs, pickElementAttrs } from './attrs.js';
 import { keyOf } from './notes.js';
 import { getParser, type References } from './parse.js';
 
@@ -486,14 +486,26 @@ function joins(before: PmNode, block: PmNode): boolean {
 
 const listItem: Write = (state, node, parent, index) => {
   const tight = state.inTightList;
-  const own = index === 0 && node.attrs.lineAbove ? attrsOf(node.attrs) : '';
-  if (own) {
-    state.write(`${own}\n`);
+  const own = index === 0 && node.attrs.lineAbove ? pickElementAttrs(node.attrs) : null;
+  const itemAttrs = own && hasElementAttrs(own) ? own : null;
+  const markChildren = !!itemAttrs && node.childCount > 1;
+  if (itemAttrs && !markChildren) {
+    state.inTightList = false;
+    state.write(formatAttrBlock(itemAttrs));
+    state.closeBlock(node);
   }
+  let placedId = false;
   node.forEach((child, _offset, i) => {
-    state.inTightList = tight && i > 0 && joins(node.child(i - 1), child);
+    state.inTightList = itemAttrs ? false : tight && i > 0 && joins(node.child(i - 1), child);
     if (state.inTightList) state.flushClose(1);
-    state.render(child, node, i);
+    let rendered = child;
+    if (markChildren && 'lineAbove' in child.type.spec.attrs!) {
+      const share = placedId ? { ...itemAttrs, id: null } : itemAttrs;
+      const merged = mergeLineAttrs(share, pickElementAttrs(child.attrs));
+      placedId = true;
+      rendered = child.type.create({ ...child.attrs, ...merged, lineAbove: true }, child.content, child.marks);
+    }
+    state.render(rendered, node, i);
   });
   const next = parent.maybeChild(index + 1);
   const nextAttrs = next?.type.name === 'list_item' && next.attrs.lineAbove ? attrsOf(next.attrs) : '';

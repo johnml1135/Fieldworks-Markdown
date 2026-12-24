@@ -6,7 +6,7 @@ import test from 'node:test';
 import { decodeHTMLStrict } from 'entities';
 import { EditorState } from 'prosemirror-state';
 
-import { serializeFwmd } from '../dist/core.js';
+import { getBlockRuns, serializeFwmd } from '../dist/core.js';
 import { parse } from './_fwmd-html.mjs';
 
 const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
@@ -237,5 +237,27 @@ test('literal brackets matching inline link or image text map accurately after e
     });
     assert.equal(ser.markdown, src.replace('after', 'later'), src);
     assert.equal(ser.sourceMap.pmToMd(laterPos), ser.markdown.indexOf('later'), src);
+  }
+});
+
+// PR #217 P2 regression: a pending `{...}` line before an `attr_space`-only paragraph (which collapses to a lost `attr_line`)
+// must keep every block's OffsetRuns in bounds and strictly monotonic.
+test('pending {...} line before attr_space-only paragraph keeps OffsetRuns in bounds and ordered (#217)', () => {
+  for (const src of [
+    '{lang=fr}\n\n{.g} {lang=it}\n',
+    '> {lang=fr}\n>\n> {.g} {lang=it}\n',
+    '::: note\n{lang=fr}\n\n{.g} {lang=it}\n:::\n',
+  ]) {
+    const parsed = parse(src);
+    for (const block of parsed.blockEntries) {
+      const runs = getBlockRuns(block.node, block.raw);
+      let prevEnd = -1;
+      for (const r of runs) {
+        assert.ok(r.mdRelFrom >= 0 && r.mdRelTo >= r.mdRelFrom && r.mdRelTo <= block.raw.length,
+          `${JSON.stringify(src)} run out of bounds: ${JSON.stringify(r)} rawLen=${block.raw.length}`);
+        assert.ok(r.pmRelFrom >= prevEnd, `${JSON.stringify(src)} runs not monotonic: ${JSON.stringify(runs)}`);
+        prevEnd = r.pmRelTo;
+      }
+    }
   }
 });

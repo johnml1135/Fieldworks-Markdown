@@ -718,3 +718,68 @@ test('a value that may not be bare is written in double quotes', () => {
   for (const block of ['custom-style="a}b *x* [e](f)"', 'custom-style="Code In Text"', 'width="50%"',
     'custom-style="Head *One* _two_"', 'k="a\\|b"', 'k="50%" m="R&D"']) assert.ok(out.includes(block), `${block} in ${out}`);
 });
+
+describe('deleting item 0 preserves list_item lineAbove attributes on reopen (#217 P1)', () => {
+  const cases = [
+    ['bullet list, 1 paragraph', '- a\n\n  {#x lang=fr}\n- b\n', 'id="x"', 'lang="fr"'],
+    ['ordered list, 1 paragraph', '1. a\n\n   {#x lang=fr}\n2. b\n', 'id="x"', 'lang="fr"'],
+    ['blockquote-nested list', '> - a\n>\n>   {lang=fr}\n> - b\n', 'lang="fr"'],
+    ['multi-block item (two paragraphs)', '- a\n\n  {lang=fr}\n- b\n\n  c\n', 'lang="fr"', 'b', 'c'],
+    ['multi-block item (paragraph + nested list)', '- a\n\n  {lang=fr}\n- b\n\n  - c\n', 'lang="fr"', 'b', 'c'],
+    ['multi-block item keeps id once', '- a\n\n  {#x lang=fr}\n- b\n\n  c\n', 'id="x"', 'lang="fr"'],
+  ];
+  for (const [name, source, ...needles] of cases) {
+    test(name, () => {
+      const h = open(source);
+      try {
+        let itemPos = -1;
+        let itemSize = 0;
+        h.view.state.doc.descendants((node, pos) => {
+          if (itemPos < 0 && node.type.name === 'list_item') {
+            itemPos = pos;
+            itemSize = node.nodeSize;
+            return false;
+          }
+          return true;
+        });
+        assert.ok(itemPos >= 0);
+        h.view.dispatch(h.view.state.tr.delete(itemPos, itemPos + itemSize));
+        const written = h.text();
+        const md = new MarkdownIt({ html: true }).use(fwmd);
+        const html = md.render(written);
+        for (const needle of needles) assert.ok(html.includes(needle), `${needle} missing in ${html}\nfrom:\n${written}`);
+        if (name.startsWith('multi-block item (')) {
+          assert.equal((html.match(/lang="fr"/g) ?? []).length, 2, `expected both blocks marked in ${html}\nfrom:\n${written}`);
+        }
+        if (name === 'multi-block item keeps id once') {
+          assert.equal((html.match(/id="x"/g) ?? []).length, 1, `expected single id in ${html}\nfrom:\n${written}`);
+          assert.equal((html.match(/lang="fr"/g) ?? []).length, 2, `expected both blocks marked in ${html}\nfrom:\n${written}`);
+        }
+      } finally {
+        h.destroy();
+      }
+    });
+  }
+});
+
+describe('.v and .a on heading, table, and code_block stay plain classes in ws-decorations (#217 P2)', () => {
+  const FM = '---\nfwmd: 1\nvernacular: ar\nanalysis: fr\nwriting-systems:\n  ar: {direction: rtl, font: Amiri}\n  fr: {direction: ltr}\n---\n\n';
+  for (const [name, block] of [
+    ['heading', '# Heading'],
+    ['table', '| a |\n| --- |\n| b |'],
+    ['code_block', '```\ncode\n```'],
+  ]) {
+    for (const role of ['v', 'a']) {
+      test(`${name} with {.${role}}`, () => {
+        const h = open(`${FM}{.${role}}\n${block}\n`);
+        try {
+          const dom = h.view.dom;
+          assert.equal(dom.querySelectorAll('[lang="ar"], [lang="fr"]').length, 0, dom.innerHTML);
+          assert.equal(h.editor.getViewState()?.activeWritingSystem ?? null, null);
+        } finally {
+          h.destroy();
+        }
+      });
+    }
+  }
+});

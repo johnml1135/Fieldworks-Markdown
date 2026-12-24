@@ -134,6 +134,14 @@ function buildFencedDivAttrs(
   };
 }
 
+const LITERAL_CLASSES = /^(heading|table|code_block)$/;
+
+/** On a heading, table, or code block with a `{...}` line above, `.v` and `.a` are plain classes, not writing-system markers. */
+function blockLanguageOf(node: PmNode) {
+  const literal = node.attrs.lineAbove && LITERAL_CLASSES.test(node.type.name);
+  return languageOf(literal ? { ...node.attrs, classes: [] } : node.attrs);
+}
+
 /** The mark whose language applies to the text: the innermost of those that set one. */
 function languageMark(marks: readonly Mark[]): Mark | null {
   let found: Mark | null = null;
@@ -162,7 +170,7 @@ function collectWsDecorations(
       return true;
     }
     // A picture's own language is inside any around it.
-    const own = languageOf(node.attrs);
+    const own = blockLanguageOf(node);
     if (own) {
       const attrs = buildWsAttrs(own, resolver, node.isInline ? 'fwmd-ws-span' : 'fwmd-ws-block');
       if (attrs) {
@@ -310,7 +318,7 @@ function computeActiveWs(
   }
 
   for (let d = $from.depth; d >= 1; d--) {
-    const own = languageOf($from.node(d).attrs);
+    const own = blockLanguageOf($from.node(d));
     if (own) {
       const { active } = resolver.resolveElement(own);
       return { activeInfo: active, activeDecorations: [] };
