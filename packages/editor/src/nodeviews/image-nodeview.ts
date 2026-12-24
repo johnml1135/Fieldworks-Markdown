@@ -9,7 +9,7 @@ import { keys, markKeyBindings } from '../actions.js';
 import { keepAttrsPlugin } from '../plugins/keep-attrs.js';
 import { fwmdSchema } from '../schema.js';
 import { opensLink } from '../link-click.js';
-import { serializeCaption } from '../write.js';
+import { captionText } from '../serialize.js';
 
 const EMPTY_CAPTION = 'fwmd-caption-empty';
 
@@ -30,7 +30,7 @@ function captionDoc(alt: string): PmNode {
 
 /** What the caption stores for an editor document: the paragraph's Markdown, on one line. */
 export function docToAlt(doc: PmNode): string {
-  return serializeCaption(doc.firstChild as PmNode).replace(/\s*[\r\n]+\s*/g, ' ');
+  return captionText(doc.firstChild as PmNode).replace(/\s*[\r\n]+\s*/g, ' ');
 }
 
 /** Pasted content becomes inline content only, joined with spaces, so the caption stays one paragraph. */

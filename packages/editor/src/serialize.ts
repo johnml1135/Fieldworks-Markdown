@@ -3,7 +3,7 @@ import { LineIndex } from './lines.js';
 import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
 import { computeMinimalChanges } from './text-change.js';
-import { isBlank, prepare, serializeBlock, type Spell } from './write.js';
+import { isBlank, prepare, serializeBlock, serializeCaption, type Spell } from './write.js';
 
 export interface TextChange {
   from: number;
@@ -226,6 +226,24 @@ function said(node: PmNode): string {
   });
 }
 
+/**
+ * `text`, written for `node`; or, should that not read back as shown, the same with letters beside emphasis as
+ * character references, where that does.
+ */
+function asShown(node: PmNode, references: References, text: string, anew: (how: Spell) => string): string {
+  const reads = (written: string) => {
+    const read = parseFwmd(`\n${written}`, references);
+    return read.ok && !!read.blockEntries[0] && said(read.blockEntries[0].node) === said(node);
+  };
+  // Only where it makes the text read as shown: elsewhere the references would be there for nothing.
+  return reads(text) ? text : ([anew('needed'), anew('all')].find(reads) ?? text);
+}
+
+/** A picture's caption, a paragraph, as Markdown that reads back as shown. */
+export function captionText(paragraph: PmNode): string {
+  return asShown(paragraph, {}, serializeCaption(paragraph), (how) => serializeCaption(paragraph, how));
+}
+
 const isList = (node: PmNode): boolean => /_list$/.test(node.type.name);
 
 /** The `.`, `)` or bullet that the text of a list was written with, below any line of its attributes. */
@@ -383,14 +401,7 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
       if (plain && j !== newFirst && (moved(j) || moved(above)) && !/^\n[ \t>]*\n/.test(sepBefore)) {
         sepBefore = `\n\n${sepBefore.replace(/^\s+/, '')}`;
       }
-      if (spell && !source.kept) {
-        // Only where it makes the block read as shown: elsewhere the references would be there for nothing.
-        const reads = (text: string) => {
-          const read = parseFwmd(`\n${text}`, state.references);
-          return read.ok && !!read.blockEntries[0] && said(read.blockEntries[0].node) === said(node);
-        };
-        if (!reads(raw)) raw = [anew('needed'), anew('all')].find(reads) ?? raw;
-      }
+      if (spell && !source.kept) raw = asShown(node, state.references, raw, anew);
       if (plain === 2) {
         if (node.type.name === 'fenced_div') raw = closeDivs(raw);
         else if (source.kept && (/^[ \t]/.test(raw) || (isList(node) && taken.includes(markerIn(raw))))) raw = anew();
