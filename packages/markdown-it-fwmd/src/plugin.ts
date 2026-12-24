@@ -501,11 +501,23 @@ function fwmdCore(state: StateCore): void {
             text.content = `(${numbers[href.slice(1)]})`;
             ch.splice(i + 1, j - i - 1, text);
           }
-        } else if (c.type === 'image' || c.type === 'code_inline') dataPrefix(c);
+        } else if (c.type === 'image' || c.type === 'code_inline') {
+          dataPrefix(c);
+          if (c.children) plainText(c.children);
+        }
       }
     }
   }
   state.tokens = out;
+}
+
+// markdown-it's `text_join` does not reach into a picture's text, and `alt` leaves out what is still `text_special`:
+// escaped characters and character references.
+function plainText(children: Token[]): void {
+  for (const c of children) {
+    if (c.type === 'text_special') c.type = 'text';
+    if (c.children) plainText(c.children);
+  }
 }
 
 function frontMatterRule(state: StateCore): void {

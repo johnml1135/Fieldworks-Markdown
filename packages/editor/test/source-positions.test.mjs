@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import test from 'node:test';
 
 import { decodeHTMLStrict } from 'entities';
@@ -11,8 +13,10 @@ const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
 function writes(source, char) {
   if (source === char || source === `\\${char}`) return true;
   if (source.startsWith('&')) return decodeHTMLStrict(source).includes(char);
-  // A line ending, with the next line's markers and indentation, reads as a space.
-  return char === ' ' && /^ *(?:\\|)?\n[ \t>]*$/.test(source);
+  if (char === '\n') return source === '\r\n';
+  // A line ending, with the next line's markers and indentation, reads as a space. What a list or footnote leaves of a tab
+  // it uses in part reads as spaces too.
+  return char === ' ' && (source === '\t' || /^ *(?:\\|)?\r?\n[ \t>]*$/.test(source));
 }
 
 /** Every character of every textblock maps to source that writes it, in order. */
@@ -83,6 +87,41 @@ test('a span in a link, with a picture or the braces of bold after it, leaves la
   check('~~[[one]{.a}](u){.k}~~ **![pic](p){dir=rtl} two**{.b} three');
   check('one [[[two]{.a}](u){.k}]{lang=ar} three {.a}');
   check('[one][r]{.a} <http://x.y>{.b} two\n\n[r]: /u');
+});
+
+test('lines behind the prefixes of containers, and braces after a picture that are text', () => {
+  check('- ```\n  one\n\n  two\n  ```\n\n  after\n');
+  check('1. > ~~~\n   > one\n   > ~~~\n   > after\n');
+  check('- ```\n  ```\n\n  after\n\n- ```\n\n  ```\n  then\n');
+  check('> ```\n> nothing closes\n\n```\nnext\n```\n');
+  check('::: note\n> ```\n> nothing closes\n\n```\nnext\n```\n:::\n');
+  check('- > ```\n  > nothing closes\n\n  ```\n  next\n  ```\n');
+  check('::: note\n> ```\n\n```\nnext\n```\n:::\n');
+  check('::: note\n> ```\n\n> ```\n> next\n> ```\n:::\n');
+  check('::: note\n- ```\n\n```\nnext\n```\n:::\n');
+  check('> ```\n>\n> ```\n> then\n');
+  check('-     indented\n      code\n\n  after\n');
+  check('- item\n\n\t\tcode after tabs\n\nafter\n');
+  check('- item[^a]\n\n\t[^a]: in a list,  \n\tand on   \n\nafter\n');
+  check('- ```\r\n  one\r\n  two\r\n  ```\r\n');
+  check("![i](i.png){field=''} {p6=x} after\n\n![i](i.png){.a} {not one} after\n");
+});
+
+const root = join(import.meta.dirname, '../../..');
+
+/** Every Markdown file of the repository. */
+function documents(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return /^(node_modules|dist|\..*)$/.test(entry.name) ? [] : documents(path);
+    return entry.name.endsWith('.md') ? [path] : [];
+  });
+}
+
+test("every character of the repository's documents maps to where it is written", () => {
+  let characters = 0;
+  for (const file of documents(root)) characters += check(readFileSync(file, 'utf8'), `${relative(root, file)}: `);
+  assert.ok(characters > 100_000, `${characters} characters`);
 });
 
 // mulberry32: a run is repeated by its seed.

@@ -26,7 +26,7 @@ const rawShape = (html) => shape(html.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g,
 
 for (const id of fs.readdirSync(fixtures).filter((n) => /^l1-(div|bom|check-bom|check-columns-fence|yaml|check-yaml)/.test(n))) {
   test(`fixture ${id}`, () => {
-    const form = id === 'l1-div-html-blocks' ? rawShape : shape;
+    const form = id === 'l1-div-html-blocks' || id === 'l1-div-note-in-note' ? rawShape : shape;
     assert.strictEqual(form(render(read(id, 'input.md'))), form(read(id, 'expected.html')));
     if (!id.includes('-check-')) return assert.deepStrictEqual(check(read(id, 'input.md')), []);
     const expected = JSON.parse(read(id, 'expected-errors.json'));

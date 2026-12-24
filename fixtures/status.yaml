@@ -700,3 +700,11 @@ l0-footnote-colon:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l1-div-note-in-note:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
+l1-image-alt-escapes:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: untested
