@@ -9,6 +9,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - In a code block, a formatting key that does nothing there, such as Ctrl+Alt+V, Ctrl+B or Ctrl+K, no longer reaches VS Code, lights up a toolbar button or underlines the line. Ctrl+] and Ctrl+[ outside a list, and every key that is not the editor's, still reach VS Code. (#177)
 - On a German keyboard, Ctrl+ö and Ctrl+ß are no longer taken for Ctrl+` (inline code) and Ctrl+[ (outdent). (#177)
 - The preview keeps escaped characters and character references, such as `\*` and `&amp;`, in a picture's text. (#178)
+- Typing, replacing or deleting plain text in a paragraph, heading, list item, quote, note or table cell now changes only that text in your file. Link addresses, escaped characters, `&amp;`, autolinks, empty links and spans, and table alignment stay as you wrote them. Other edits still rewrite the block as before. (#192, #178)
 
 ## 0.6.0 - 2026-12-24
 

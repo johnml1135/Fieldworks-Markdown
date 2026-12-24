@@ -2,6 +2,7 @@ import type { Node as PmNode } from 'prosemirror-model';
 import { LineIndex } from './lines.js';
 import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
+import { splices } from './splice.js';
 import { computeMinimalChanges } from './text-change.js';
 import { isBlank, prepare, serializeBlock, serializeCaption, type Spell } from './write.js';
 
@@ -318,6 +319,34 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
   const replaced = [...free];
   for (const source of sources.values()) if (!source.kept) source.from = replaced.shift();
 
+  const wanted = newSolid.map((j) => said(next[j]));
+  /** The blocks of the run that do not read back as shown; null when all do. */
+  const misread = ({ blocks, tail }: { blocks: BlockOrigin[]; tail: string }): number[] | null => {
+    // The leading line keeps a rule at the start from being read as front matter.
+    const text = blocks.slice(first, last).map((b) => b.sepBefore + b.raw).join('') + (end ? '' : tail);
+    const read = parseFwmd(`\n${text}`, state.references);
+    const got = read.ok ? read.blockEntries.filter((e) => !read.origins.get(e.node)?.syntheticEmpty) : [];
+    if (got.length !== wanted.length) return newSolid.filter((j) => !sources.get(j)!.kept);
+    const wrong = newSolid.filter((_, k) => said(got[k].node) !== wanted[k]);
+    return wrong.length ? wrong : null;
+  };
+
+  // Text typed or deleted in one block goes straight into its source, where that reads back as shown. The source is
+  // that of `prev`, the text as last saved, loaded or restored by undo, so the offsets are those of this edit.
+  const changed = next.flatMap((node, i) => (node === old[i] ? [] : [i]));
+  if (old.length === next.length && changed.length === 1 && solid(old[changed[0]]) && solid(next[changed[0]])) {
+    const [i] = changed;
+    const { raw } = state.blocks[i];
+    for (const text of splices(old[i], next[i], raw)) {
+      // Nothing may change a definition written inside the block: its node does not hold it.
+      if (definitionsIn(text).join('\n') !== definitionsIn(raw).join('\n')) continue;
+      const blocks = state.blocks.slice();
+      blocks[i] = { ...state.blocks[i], raw: text };
+      if (misread({ blocks, tail: state.trailingSep })) continue;
+      return Object.assign(assembleDoc(doc, { ...state, blocks, text: undefined }, prev), { rewritten: [] });
+    }
+  }
+
   const texts = new Map<number, string>();
   for (const [j, { node, from, kept }] of sources) {
     texts.set(j, kept ? state.blocks[from!].raw : serializeBlock(node, state.references));
@@ -422,18 +451,6 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
       }
     }
     return { blocks, tail };
-  };
-
-  const wanted = newSolid.map((j) => said(next[j]));
-  /** The blocks of the run that do not read back as shown; null when all do. */
-  const misread = ({ blocks, tail }: ReturnType<typeof write>): number[] | null => {
-    // The leading line keeps a rule at the start from being read as front matter.
-    const text = blocks.slice(first, last).map((b) => b.sepBefore + b.raw).join('') + (end ? '' : tail);
-    const read = parseFwmd(`\n${text}`, state.references);
-    const got = read.ok ? read.blockEntries.filter((e) => !read.origins.get(e.node)?.syntheticEmpty) : [];
-    if (got.length !== wanted.length) return newSolid.filter((j) => !sources.get(j)!.kept);
-    const wrong = newSolid.filter((_, k) => said(got[k].node) !== wanted[k]);
-    return wrong.length ? wrong : null;
   };
 
   let chosen = write(WAYS[0]);

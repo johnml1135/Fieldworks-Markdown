@@ -169,6 +169,9 @@ const FANCY_STARTS = [
 ];
 const ALERT = /^(\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\])(?: |$)/;
 
+/** Whether `text` starts a block in a way that is escaped or laid out for readers other than markdown-it. */
+export const writesMore = (text: string): boolean => ALERT.test(text) || FANCY_STARTS.some((start) => start.test(text));
+
 /** Whether `label` is a link definition's, or with a `^` a footnote's. */
 function isDefined(label: string, references: References): boolean {
   const md = getParser();

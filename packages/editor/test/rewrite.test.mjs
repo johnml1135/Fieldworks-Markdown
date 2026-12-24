@@ -33,15 +33,18 @@ const UNSAYABLE = '- - {k=""}\n    a\n\n- b\n';
 
 test('a block whose text cannot say what is shown is reported, and one undo gives its bytes back', () => {
   for (const source of [UNSAYABLE, `\uFEFF${UNSAYABLE.replace(/\n/g, '\r\n')}`, `top\n\n\n${UNSAYABLE}\n\n[d]: /u\n`]) {
-    const h = type(source, 'a', 1, 'x');
+    const h = open(source);
+    const pos = at(h.view, 'a', 0);
+    // Bold forces a rewrite (plain typing now splices into the old source and keeps it valid).
+    h.view.dispatch(h.view.state.tr.addMark(pos, pos + 1, h.view.state.schema.marks.strong.create()));
     assert.equal(h.rewrites.length, 1);
     const [block] = h.rewrites;
     assert.equal(block.type, 'bullet_list');
-    assert.ok(h.text().slice(block.from, block.to).includes('ax'), h.text());
+    assert.ok(h.text().slice(block.from, block.to).includes('**a**'), h.text());
     assert.match(describeRewrite(block), /^The bullet list at line \d+ could not be written exactly as shown: .* Undo brings the earlier text back\.$/);
     assert.equal(undone(h), source);
     redo(h.view.state, h.view.dispatch);
-    assert.ok(h.text().includes('ax'));
+    assert.ok(h.text().includes('**a**'));
     h.destroy();
   }
 });
@@ -481,7 +484,7 @@ test('a rewritten block keeps the attributes of a code span before another, and 
   for (const [source, written] of [
     ['`c`{.v}`d` end\n', '`c`{.v}`d` endZ\n'],
     ['`c`{.v}`d`{.a} end\n', '`c`{.v}`d`{.a} endZ\n'],
-    ['::: .x\na end\n:::\n', '::: {class=".x"}\n\na endZ\n\n:::\n'],
+    ['::: .x\na end\n:::\n', '::: .x\na endZ\n:::\n'],
   ]) {
     const prev = parseFwmd(source);
     let end;
@@ -491,4 +494,12 @@ test('a rewritten block keeps the attributes of a code span before another, and 
     const { markdown } = serializeFwmd(new Transform(prev.doc).insert(end, fwmdSchema.text('Z')).doc, prev);
     assert.equal(markdown, written);
   }
+  // When rewritten (e.g. bolding), the class that starts with a dot is still kept.
+  const prev = parseFwmd('::: .x\na end\n:::\n');
+  let start;
+  prev.doc.descendants((node, pos) => {
+    if (start === undefined && node.isText) start = pos;
+  });
+  const { markdown } = serializeFwmd(new Transform(prev.doc).addMark(start, start + 1, fwmdSchema.marks.strong.create()).doc, prev);
+  assert.equal(markdown, '::: {class=".x"}\n\n**a** end\n\n:::\n');
 });

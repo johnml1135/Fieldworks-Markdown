@@ -83,7 +83,7 @@ describe('dragged text keeps its language', () => {
     check(div, drag('nyunga', 'end', { off: 1, copy: true }), `${div.slice(0, -3)}e[nyunga]{lang=seh}nd`);
   });
   test('within its div, which does not nest and needs no span', () => {
-    check(div, drag('nyunga', 'mbira'), '::: {lang=seh}\n\nnyungambira\n\n:::\n\nend');
+    check(div, drag('nyunga', 'mbira'), '::: {lang=seh}\n\nnyungambira \n\n:::\n\nend');
   });
   test('out of a heading', () => {
     check('# mbira nyunga {lang=seh}\n\nend', drag('nyunga', 'end', { off: 1 }), '# mbira {lang=seh}\n\ne[nyunga]{lang=seh}nd');

@@ -9,6 +9,7 @@ All notable changes to this package. It is versioned with the repository release
 - In a code block, a formatting key that does nothing there, such as Ctrl+Alt+V, Ctrl+B or Ctrl+K, no longer lights up a toolbar button or underlines the line, and is marked for the host so that it does not act on it. Ctrl+] and Ctrl+[ outside a list, and every key that is not the editor's, still reach the host. (#177)
 - On a German keyboard, Ctrl+ö and Ctrl+ß are no longer taken for Ctrl+` (inline code) and Ctrl+[ (outdent). (#177)
 - `isShortcut` takes an optional list of actions to match.
+- Typing, replacing or deleting plain text in a block now changes only that text in the file. Link addresses, `\_`, `&amp;`, autolinks, empty links and spans, and table alignment stay as written. If the edit cannot be put straight into the old text safely, the block is rewritten as before. (#192, #178)
 
 ## 0.6.0 - 2026-12-24
 

@@ -55,8 +55,9 @@ test('emphasis beside a word that ends in a combining mark or joiner adds no spa
 
 test('an edited setext heading with a break tells the host that the break is gone', () => {
   const source = 'Title\\\ntwo\n---\n';
-  // headless, and in the editor, which takes the break out as soon as the heading is typed in
-  assert.deepEqual(typed(source).rewritten.map((r) => r.type), ['heading']);
+  // a plain edit spliced into the source keeps the break; in the editor, typing takes the break out
+  assert.deepEqual(typed(source).rewritten, []);
+  assert.equal(typed(source).markdown, 'Title\\\ntwZo\n---\n');
   const told = [];
   const h = open(source, { onRewrite: (block) => told.push(block) });
   try {
