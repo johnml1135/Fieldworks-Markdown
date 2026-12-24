@@ -509,9 +509,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
           tooltipOverlay = createFloatingOverlay({
             doc,
             el: tooltipEl,
-            estimatedSize: { width: 280, height: 80 },
             gap: 8,
-            measureElement: true,
             blurTargets: [editorView.dom],
             onClose: (reason) => {
               clearHoverState();
@@ -532,7 +530,6 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
           popoverOverlay = createFloatingOverlay({
             doc,
             el: popoverEl,
-            estimatedSize: { width: 272, height: 152 },
             gap: 16,
             blurTargets: [editorView.dom],
             onClose: () => {

@@ -77,7 +77,6 @@ export function openLinkPopover(options: {
   const overlay = createFloatingOverlay({
     doc,
     el: pop,
-    estimatedSize: { width: 340, height: 90 },
     gap: 6,
     removeOnClose: true,
     onClose: (reason) => {

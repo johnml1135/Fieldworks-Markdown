@@ -204,7 +204,6 @@ export function slashMenuPlugin(options: SlashMenuPluginOptions): Plugin<SlashMe
       const overlay = createFloatingOverlay({
         doc,
         el: menuEl,
-        estimatedSize: { width: 290, height: 260 },
         gap: 6,
         blurTargets: [editorView.dom],
         dismissOnEscape: false,

@@ -1517,3 +1517,84 @@ test('FloatingOverlay: scroll inside overlay and blur onto child link do not dis
     h.destroy();
   }
 });
+
+test('FloatingOverlay (@floating-ui/dom): below/above flip, viewport shift clamping, resize/scroll reposition, and safe toolbar globe SVG', async () => {
+  const h = mountTestEditor('Hello world');
+  try {
+    const doc = h.document;
+    const win = h.window;
+    Object.defineProperty(win, 'innerWidth', { value: 800, configurable: true });
+    Object.defineProperty(win, 'innerHeight', { value: 600, configurable: true });
+    Object.defineProperty(doc.documentElement, 'clientWidth', { value: 800, configurable: true });
+    Object.defineProperty(doc.documentElement, 'clientHeight', { value: 600, configurable: true });
+    doc.documentElement.getBoundingClientRect = () => ({
+      x: 0, y: 0, left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, toJSON: () => ({}),
+    });
+
+    const el = doc.createElement('div');
+    el.style.position = 'fixed';
+    Object.defineProperty(el, 'offsetWidth', { value: 200, configurable: true });
+    Object.defineProperty(el, 'offsetHeight', { value: 120, configurable: true });
+    el.getBoundingClientRect = () => ({
+      x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 120, width: 200, height: 120, toJSON: () => ({}),
+    });
+    doc.body.appendChild(el);
+
+    const flush = async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 0));
+    };
+
+    const overlay = createFloatingOverlay({ doc, el, dismissOnScroll: false });
+
+    // 1. Default below placement
+    overlay.open({ left: 100, top: 50, width: 80, height: 20 });
+    await flush();
+    assert.equal(el.style.left, '100px');
+    assert.equal(el.style.top, '74px');
+
+    // 2. Auto-flip above when overflowing bottom
+    overlay.reposition({ left: 100, top: 500, bottom: 520, width: 80, height: 20 });
+    await flush();
+    assert.equal(el.style.left, '100px');
+    assert.equal(el.style.top, '376px');
+
+    // 3. Respects autoFlip: false (stays below, shifted up inside viewport padding)
+    overlay.reposition({ left: 100, top: 500, bottom: 520, width: 80, height: 20 }, { autoFlip: false });
+    await flush();
+    assert.equal(el.style.left, '100px');
+    assert.equal(el.style.top, '472px');
+
+    // 4. Right edge flips bottom-start -> bottom-end (750 + 40 - 200 = 590px); left edge shifts to padding
+    overlay.reposition({ left: 750, top: 50, width: 40, height: 20 });
+    await flush();
+    assert.equal(el.style.left, '590px');
+    overlay.reposition({ left: -20, top: 50, width: 30, height: 20 });
+    await flush();
+    assert.equal(el.style.left, '8px');
+
+    // 5. Center align + zero-size / omitted-dimension rect
+    overlay.reposition({ left: 300, top: 100, width: 0, height: 0 }, { align: 'center' });
+    await flush();
+    assert.equal(el.style.left, '200px');
+    assert.equal(el.style.top, '104px');
+
+    // 6. Repositions on resize when viewport shrinks
+    Object.defineProperty(win, 'innerWidth', { value: 300, configurable: true });
+    Object.defineProperty(doc.documentElement, 'clientWidth', { value: 300, configurable: true });
+    win.dispatchEvent(new win.Event('resize'));
+    await flush();
+    assert.equal(el.style.left, '92px');
+
+    // 7. Toolbar globe icon is a real SVG element created without innerHTML
+    const globe = doc.querySelector('.fwmd-label-short svg');
+    assert.ok(globe, 'toolbar language button should render a safe DOM SVG globe icon');
+    assert.equal(globe.getAttribute('viewBox'), '0 0 16 16');
+    assert.equal(globe.querySelectorAll('circle, ellipse, path').length, 3);
+
+    overlay.destroy();
+  } finally {
+    h.destroy();
+  }
+});

@@ -1,3 +1,13 @@
+import {
+  autoUpdate,
+  computePosition,
+  flip,
+  offset,
+  type Placement,
+  type ReferenceElement,
+  shift,
+} from '@floating-ui/dom';
+
 export interface OverlayRect {
   left: number;
   top: number;
@@ -7,95 +17,12 @@ export interface OverlayRect {
   height?: number;
 }
 
-export interface OverlaySize {
-  width: number;
-  height: number;
-}
-
-export interface ViewportSize {
-  width: number;
-  height: number;
-}
-
-export interface ComputeOverlayPositionOptions {
+export interface OverlayPositionOptions {
   placement?: 'below' | 'above';
   align?: 'start' | 'center';
   gap?: number;
   padding?: number;
   autoFlip?: boolean;
-}
-
-export interface OverlayCoordinates {
-  left: number;
-  top: number;
-  placement: 'below' | 'above';
-}
-
-export function computeOverlayPosition(
-  anchorRect: OverlayRect,
-  overlaySize: OverlaySize,
-  viewport: ViewportSize,
-  options?: ComputeOverlayPositionOptions,
-): OverlayCoordinates {
-  const placement = options?.placement ?? 'below';
-  const align = options?.align ?? 'start';
-  const gap = options?.gap ?? 4;
-  const padding = options?.padding ?? 8;
-  const autoFlip = options?.autoFlip ?? true;
-
-  const anchorLeft = anchorRect.left;
-  const anchorRight =
-    anchorRect.right ??
-    (anchorRect.width !== undefined ? anchorRect.left + anchorRect.width : anchorRect.left);
-  const anchorTop = anchorRect.top;
-  const anchorBottom =
-    anchorRect.bottom ??
-    (anchorRect.height !== undefined ? anchorRect.top + anchorRect.height : anchorRect.top);
-
-  const rawLeft =
-    align === 'center' ? (anchorLeft + anchorRight) / 2 - overlaySize.width / 2 : anchorLeft;
-  const maxLeft = Math.max(padding, viewport.width - overlaySize.width - padding);
-  const left = Math.max(padding, Math.min(rawLeft, maxLeft));
-
-  const belowTop = anchorBottom + gap;
-  const aboveTop = anchorTop - overlaySize.height - gap;
-  const maxTop = Math.max(padding, viewport.height - overlaySize.height - padding);
-
-  let resolvedPlacement: 'below' | 'above' = placement;
-  let rawTop: number;
-
-  if (placement === 'below') {
-    const overflowsBottom = belowTop + overlaySize.height > viewport.height - padding;
-    if (autoFlip && overflowsBottom) {
-      const spaceAbove = anchorTop - padding;
-      const spaceBelow = viewport.height - padding - anchorBottom;
-      if (aboveTop >= padding || spaceAbove > spaceBelow) {
-        resolvedPlacement = 'above';
-        rawTop = aboveTop;
-      } else {
-        rawTop = belowTop;
-      }
-    } else {
-      rawTop = belowTop;
-    }
-  } else {
-    const overflowsTop = aboveTop < padding;
-    if (autoFlip && overflowsTop) {
-      const spaceAbove = anchorTop - padding;
-      const spaceBelow = viewport.height - padding - anchorBottom;
-      if (belowTop + overlaySize.height <= viewport.height - padding || spaceBelow > spaceAbove) {
-        resolvedPlacement = 'below';
-        rawTop = belowTop;
-      } else {
-        rawTop = aboveTop;
-      }
-    } else {
-      rawTop = aboveTop;
-    }
-  }
-
-  const top = Math.max(padding, Math.min(rawTop, maxTop));
-  return { left, top, placement: resolvedPlacement };
 }
 
 export type OverlayAnchor =
@@ -110,11 +37,9 @@ export type OverlayDismissReason =
   | 'blur'
   | 'programmatic';
 
-export interface FloatingOverlayOptions extends ComputeOverlayPositionOptions {
+export interface FloatingOverlayOptions extends OverlayPositionOptions {
   doc: Document;
   el: HTMLElement;
-  estimatedSize?: OverlaySize;
-  measureElement?: boolean;
   ignoredOutsideEls?: () => readonly (HTMLElement | null | undefined)[];
   blurTargets?: readonly (EventTarget | null | undefined)[];
   dismissOnOutsideClick?: boolean;
@@ -125,36 +50,52 @@ export interface FloatingOverlayOptions extends ComputeOverlayPositionOptions {
   onClose?: (reason: OverlayDismissReason) => void;
 }
 
-export interface OverlayOpenOptions extends ComputeOverlayPositionOptions {
-  estimatedSize?: OverlaySize;
-}
-
 export interface FloatingOverlayHandle {
   readonly el: HTMLElement;
-  open(anchor: OverlayAnchor, overrideOptions?: OverlayOpenOptions): void;
-  reposition(anchor: OverlayAnchor, overrideOptions?: OverlayOpenOptions): void;
+  open(anchor: OverlayAnchor, overrideOptions?: OverlayPositionOptions): void;
+  reposition(anchor: OverlayAnchor, overrideOptions?: OverlayPositionOptions): void;
   close(reason?: OverlayDismissReason): void;
   isOpen(): boolean;
   destroy(): void;
 }
 
-const DEFAULT_SIZE: OverlaySize = { width: 240, height: 240 };
-
-function resolveAnchorRect(anchor: OverlayAnchor): OverlayRect | null {
+function toReferenceElement(anchor: OverlayAnchor, doc: Document): ReferenceElement | null {
   const resolved = typeof anchor === 'function' ? anchor() : anchor;
   if (!resolved) return null;
   if (typeof (resolved as HTMLElement).getBoundingClientRect === 'function') {
-    return (resolved as HTMLElement).getBoundingClientRect();
+    return resolved as HTMLElement;
   }
-  return resolved as OverlayRect;
+  const r = resolved as OverlayRect;
+  return {
+    contextElement: doc.documentElement,
+    getBoundingClientRect() {
+      const left = r.right !== undefined ? Math.min(r.left, r.right) : r.left;
+      const right =
+        r.right !== undefined
+          ? Math.max(r.left, r.right)
+          : r.left + (r.width ?? 0);
+      const width = r.width !== undefined ? Math.max(0, r.width) : right - left;
+      const height =
+        r.height !== undefined
+          ? Math.max(0, r.height)
+          : r.bottom !== undefined
+            ? Math.max(0, r.bottom - r.top)
+            : 0;
+      const bottom = r.bottom ?? r.top + height;
+      return { x: left, y: r.top, left, top: r.top, right: left + width, bottom, width, height, toJSON: () => ({}) };
+    },
+  };
+}
+
+function toPlacement(opts: OverlayPositionOptions): Placement {
+  const side = opts.placement === 'above' ? 'top' : 'bottom';
+  return opts.align === 'center' ? side : `${side}-start`;
 }
 
 export function createFloatingOverlay(options: FloatingOverlayOptions): FloatingOverlayHandle {
   const {
     doc,
     el,
-    estimatedSize = DEFAULT_SIZE,
-    measureElement = false,
     ignoredOutsideEls,
     blurTargets,
     dismissOnOutsideClick = true,
@@ -170,43 +111,32 @@ export function createFloatingOverlay(options: FloatingOverlayOptions): Floating
   let openState = false;
   let listenersAttached = false;
   let destroyed = false;
+  let positionSeq = 0;
+  let cleanupAutoUpdate: (() => void) | null = null;
 
-  if (!removeOnClose) {
-    el.hidden = true;
-  }
+  if (!removeOnClose) el.hidden = true;
 
-  const isIgnoredTarget = (target: Node | null): boolean => {
-    if (!target) return false;
-    if (el.contains(target)) return true;
-    const ignored = ignoredOutsideEls?.();
-    if (ignored) {
-      for (const ig of ignored) {
-        if (ig && ig.contains(target)) return true;
-      }
-    }
-    return false;
+  const stopAutoUpdate = () => {
+    cleanupAutoUpdate?.();
+    cleanupAutoUpdate = null;
   };
 
-  const onDocMouseDown = (e: MouseEvent) => {
-    if (!openState || !dismissOnOutsideClick) return;
-    const target = e.target as Node | null;
-    if (!target || isIgnoredTarget(target)) return;
-    close('outside-click');
-  };
+  const isIgnoredTarget = (target: Node | null): boolean =>
+    Boolean(target && (el.contains(target) || ignoredOutsideEls?.().some((ig) => ig?.contains(target))));
 
-  const onDocKeyDown = (e: KeyboardEvent) => {
-    if (openState && dismissOnEscape && e.key === 'Escape') {
-      close('escape');
+  const onDocMouseDown = (e: Event) => {
+    if (openState && dismissOnOutsideClick && e.target instanceof Node && !isIgnoredTarget(e.target)) {
+      close('outside-click');
     }
   };
-
+  const onDocKeyDown = (e: Event) => {
+    if (openState && dismissOnEscape && (e as KeyboardEvent).key === 'Escape') close('escape');
+  };
   const onScroll = (e: Event) => {
-    if (!openState || !dismissOnScroll) return;
-    const target = e.target as Node | null;
-    if (target && target instanceof Node && el.contains(target)) return;
-    close('scroll');
+    if (openState && dismissOnScroll && !(e.target instanceof Node && el.contains(e.target))) {
+      close('scroll');
+    }
   };
-
   const onBlur = (e: Event) => {
     if (!openState || !dismissOnBlur) return;
     const next = (e as FocusEvent).relatedTarget as Node | null | undefined;
@@ -214,106 +144,97 @@ export function createFloatingOverlay(options: FloatingOverlayOptions): Floating
     close('blur');
   };
 
-  const attachListeners = () => {
-    if (listenersAttached) return;
-    listenersAttached = true;
-    doc.addEventListener('mousedown', onDocMouseDown);
-    doc.addEventListener('keydown', onDocKeyDown);
-    win?.addEventListener('scroll', onScroll, true);
-    win?.addEventListener('blur', onBlur);
-    if (blurTargets) {
-      for (const t of blurTargets) {
-        t?.addEventListener('blur', onBlur);
-      }
-    }
+  const setListeners = (on: boolean) => {
+    if (listenersAttached === on) return;
+    listenersAttached = on;
+    const method = on ? 'addEventListener' : 'removeEventListener';
+    doc[method]('mousedown', onDocMouseDown);
+    doc[method]('keydown', onDocKeyDown);
+    win?.[method]('scroll', onScroll, true);
+    win?.[method]('blur', onBlur);
+    blurTargets?.forEach((t) => t?.[method]('blur', onBlur));
   };
 
-  const detachListeners = () => {
-    if (!listenersAttached) return;
-    listenersAttached = false;
-    doc.removeEventListener('mousedown', onDocMouseDown);
-    doc.removeEventListener('keydown', onDocKeyDown);
-    win?.removeEventListener('scroll', onScroll, true);
-    win?.removeEventListener('blur', onBlur);
-    if (blurTargets) {
-      for (const t of blurTargets) {
-        t?.removeEventListener('blur', onBlur);
-      }
-    }
+  const hideEl = () => {
+    if (removeOnClose) el.remove();
+    else el.hidden = true;
   };
 
-  const reposition = (anchor: OverlayAnchor, overrideOptions?: OverlayOpenOptions) => {
+  const reposition = (anchor: OverlayAnchor, overrideOptions?: OverlayPositionOptions) => {
     if (destroyed) return;
-    const rect = resolveAnchorRect(anchor);
-    if (!rect) return;
+    stopAutoUpdate();
+    const reference = toReferenceElement(anchor, doc);
+    if (!reference) return;
 
-    const fallbackSize = overrideOptions?.estimatedSize ?? estimatedSize;
-    const overlaySize: OverlaySize = measureElement
-      ? {
-          width: el.offsetWidth > 0 ? el.offsetWidth : fallbackSize.width,
-          height: el.offsetHeight > 0 ? el.offsetHeight : fallbackSize.height,
-        }
-      : fallbackSize;
+    const opts = { ...defaultPosOpts, ...overrideOptions };
+    const gap = opts.gap ?? 4;
+    const padding = opts.padding ?? 8;
+    const middleware = [
+      offset(gap),
+      ...(opts.autoFlip === false ? [] : [flip({ padding })]),
+      shift({ padding, crossAxis: true }),
+    ];
 
-    const viewport: ViewportSize = {
-      width: win?.innerWidth ?? 1024,
-      height: win?.innerHeight ?? 768,
+    const run = () => {
+      if (destroyed || !openState || !el.isConnected) return;
+      const seq = ++positionSeq;
+      void computePosition(reference, el, {
+        strategy: 'fixed',
+        placement: toPlacement(opts),
+        middleware,
+      }).then(
+        ({ x, y }) => {
+          if (destroyed || !openState || seq !== positionSeq) return;
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+        },
+        (err) => {
+          if (!destroyed && openState && seq === positionSeq) throw err;
+        },
+      );
     };
 
-    const { left, top } = computeOverlayPosition(rect, overlaySize, viewport, {
-      ...defaultPosOpts,
-      ...overrideOptions,
+    cleanupAutoUpdate = autoUpdate(reference, el, run, {
+      ancestorScroll: !dismissOnScroll,
+      ancestorResize: true,
+      elementResize: typeof ResizeObserver === 'function',
+      layoutShift: false,
     });
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
   };
 
-  const open = (anchor: OverlayAnchor, overrideOptions?: OverlayOpenOptions) => {
+  const open = (anchor: OverlayAnchor, overrideOptions?: OverlayPositionOptions) => {
     if (destroyed) return;
-    if (!el.isConnected) {
-      doc.body.appendChild(el);
-    }
+    if (!el.isConnected) doc.body.appendChild(el);
     el.hidden = false;
-    reposition(anchor, overrideOptions);
     if (!openState) {
       openState = true;
-      attachListeners();
+      setListeners(true);
     }
+    reposition(anchor, overrideOptions);
   };
 
   const close = (reason: OverlayDismissReason = 'programmatic') => {
+    positionSeq++;
+    stopAutoUpdate();
     if (!openState) {
-      if (removeOnClose) {
-        el.remove();
-      } else {
-        el.hidden = true;
-      }
+      hideEl();
       return;
     }
     openState = false;
-    detachListeners();
-    if (removeOnClose) {
-      el.remove();
-    } else {
-      el.hidden = true;
-    }
+    setListeners(false);
+    hideEl();
     onClose?.(reason);
   };
 
   const destroy = () => {
     if (destroyed) return;
     destroyed = true;
+    positionSeq++;
+    stopAutoUpdate();
     openState = false;
-    detachListeners();
+    setListeners(false);
     el.remove();
   };
 
-  return {
-    el,
-    open,
-    reposition,
-    close,
-    isOpen: () => openState,
-    destroy,
-  };
+  return { el, open, reposition, close, isOpen: () => openState, destroy };
 }

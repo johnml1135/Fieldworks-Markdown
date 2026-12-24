@@ -49,7 +49,6 @@ export function createMenuSearchController(options: {
   const overlay = createFloatingOverlay({
     doc,
     el: pop,
-    estimatedSize: { width: 340, height: 320 },
     gap: 4,
     ignoredOutsideEls: () => [getDefaultAnchor?.()],
     onClose: (reason) => {

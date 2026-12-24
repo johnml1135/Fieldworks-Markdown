@@ -47,7 +47,6 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
       const wsOverlay = createFloatingOverlay({
         doc,
         el: wsDropdownEl,
-        estimatedSize: { width: 250, height: 280 },
         ignoredOutsideEls: () => [menuEl],
         onClose: (reason) => {
           if (reason === 'escape') suppressed = true;
@@ -57,7 +56,6 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
       const menuOverlay = createFloatingOverlay({
         doc,
         el: menuEl,
-        estimatedSize: { width: 330, height: 36 },
         placement: 'above',
         align: 'center',
         gap: 6,
