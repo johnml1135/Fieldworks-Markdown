@@ -1,3 +1,4 @@
+import { decodeHTML } from 'entities';
 import MarkdownIt from 'markdown-it';
 import type { Mark, MarkType, Node as PmNode } from 'prosemirror-model';
 import {
@@ -100,11 +101,28 @@ const CONFLICT_CLOSE_RE = /^>{7}(?:[ \t]|$)/;
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const FENCE_CLOSE_RE = /^ {0,3}(`+|~+)[ \t]*$/;
 
+const STRIP_FOR_SCHEME_RE = /[\u0000-\u001F\u007F-\u009F\s]+/g;
+
+function createBaseParser(): MarkdownIt {
+  const md = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax).use(keepNotes).use(keepLiterals);
+  const defaultValidateLink = md.validateLink.bind(md);
+  // Keep link and image destinations as written in source (#192) while still rejecting dangerous
+  // schemes even when obfuscated with control chars, whitespace, or HTML entities.
+  md.normalizeLink = (url) => url;
+  md.normalizeLinkText = (url) => url;
+  md.validateLink = (url) => {
+    const compact = url.replace(STRIP_FOR_SCHEME_RE, '');
+    const decoded = decodeHTML(url).replace(STRIP_FOR_SCHEME_RE, '');
+    return defaultValidateLink(url) && defaultValidateLink(compact) && defaultValidateLink(decoded);
+  };
+  return md;
+}
+
 let sharedParser: MarkdownIt | undefined;
 let sharedPlainParser: MarkdownIt | undefined;
 export function getParser(): MarkdownIt {
   if (!sharedParser) {
-    sharedParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax).use(keepNotes).use(keepLiterals);
+    sharedParser = createBaseParser();
     sharedParser.core.ruler.disable('text_join');
     trackPositions(sharedParser);
   }
@@ -114,7 +132,7 @@ export function getParser(): MarkdownIt {
 /** Parser without `trackPositions` (and with `text_join` enabled) for callers that never read `sourceMap`. */
 export function getPlainParser(): MarkdownIt {
   if (!sharedPlainParser) {
-    sharedPlainParser = new MarkdownIt({ html: true, linkify: false }).use(fwmdSyntax).use(keepNotes).use(keepLiterals);
+    sharedPlainParser = createBaseParser();
   }
   return sharedPlainParser;
 }
@@ -1378,6 +1396,13 @@ export function parseFwmd(src: string, references?: References, options?: ParseO
     text: src,
     get sourceMap(): SourceMap {
       if (!cachedSourceMap) {
+        if (!track) {
+          const reparsed = parseFwmd(src, references, { positions: true });
+          if (reparsed.ok) {
+            cachedSourceMap = reparsed.sourceMap;
+            return cachedSourceMap;
+          }
+        }
         cachedSourceMap = new SourceMap(blockEntries, lineIndex);
       }
       return cachedSourceMap;
@@ -1402,7 +1427,10 @@ function buildStandaloneBlockRuns(node: PmNode, raw: string): OffsetRun[] {
   const parsed = parseFwmd(raw, references);
   if (!parsed.ok) return [];
   const entry = parsed.blockEntries[0];
-  return entry ? getBlockRuns(entry.node, entry.raw) : [];
+  if (!entry) return [];
+  // Re-parsing without external link definitions can turn `[text][ref]` into plain text with OOB offsets.
+  if (entry.node.nodeSize !== node.nodeSize) return [];
+  return getBlockRuns(entry.node, entry.raw);
 }
 
 setBlockRunFallback(buildStandaloneBlockRuns);

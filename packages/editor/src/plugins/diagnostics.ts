@@ -135,15 +135,49 @@ type InternalDecorationSetCtor = new (
 
 const DecorationSetCtor = DecorationSet as unknown as InternalDecorationSetCtor;
 
+let internalDecorationSetSupported: boolean | undefined;
+
+/**
+ * Verifies once at runtime that `prosemirror-view`'s `@internal` `Decoration.copy(from, to)` and
+ * `new DecorationSet(local, children)` `[start, end, subtree]` triple layout still behave as
+ * expected. Falls back to `DecorationSet.create(doc, decos)` if a future upgrade changes them.
+ */
+function supportsDecorationSetByBlock(): boolean {
+  if (internalDecorationSetSupported !== undefined) return internalDecorationSetSupported;
+  try {
+    const probe = Decoration.inline(1, 2, { class: 'fwmd-probe' }) as Partial<InternalDecoration>;
+    if (typeof DecorationSetCtor !== 'function' || typeof probe.copy !== 'function') {
+      return (internalDecorationSetSupported = false);
+    }
+    const sub = new DecorationSetCtor([probe.copy(0, 1)], []);
+    const built = new DecorationSetCtor([], [0, 3, sub]);
+    const found = built.find(0, 3);
+    internalDecorationSetSupported =
+      built instanceof DecorationSet &&
+      found.length === 1 &&
+      found[0].from === 1 &&
+      found[0].to === 2;
+  } catch {
+    internalDecorationSetSupported = false;
+  }
+  return internalDecorationSetSupported;
+}
+
 /**
  * Builds a `DecorationSet` in O((M + B) log M) instead of `DecorationSet.create`'s O(M × B)
  * `takeSpansForNode` scan across every sibling block. Keeps `DiagnosticsState`'s `DecorationSet`
- * public contract intact.
+ * public contract intact. Skips `buildTree`'s `locals[i].type.valid(...)` check — safe for callers
+ * here, which only pass `Decoration.inline`/`Decoration.node` from `makeDiagnosticDecoration` and
+ * filtered `rawDecorations`. Falls back to `DecorationSet.create` if the runtime layout check fails.
  */
 function createDecorationSetByBlock(index: TopBlockIndex, decos: Decoration[]): DecorationSet {
   const { children, starts, doc } = index;
   if (decos.length === 0) return DecorationSet.empty;
-  if (children.length === 0 || (children.length <= 64 && decos.length <= 16)) {
+  if (
+    children.length === 0 ||
+    (children.length <= 64 && decos.length <= 16) ||
+    !supportsDecorationSetByBlock()
+  ) {
     return DecorationSet.create(doc, decos);
   }
 

@@ -276,20 +276,10 @@ const writeText: Write = (state, node, parent, index) => {
 
 // ---------------------------------------------------------------- marks
 
-/** Letters of other scripts are written as letters: reading encodes them again. */
-const readable = (url: string): string =>
-  url.replace(/(?:%[89A-F][0-9A-F])+/g, (run) => {
-    try {
-      const text = decodeURIComponent(run);
-      return /^[\p{L}\p{M}\p{N}]+$/u.test(text) && encodeURIComponent(text) === run ? text : run;
-    } catch {
-      return run;
-    }
-  });
-
 /**
- * An address, then its title. Spaces, angle brackets and unbalanced parentheses would end it early. An `&` that would
- * make an entity is written `&amp;`: in a title Pandoc still reads an entity after `\&`.
+ * An address, then its title. Uses `<...>` when the destination contains spaces, control chars, or
+ * unbalanced parentheses so addresses are kept as written without percent-encoding (#192). An `&`
+ * that would make an entity is written `&amp;`: in a title Pandoc still reads an entity after `\&`.
  */
 function destination(href: string, title: string | null): string {
   let depth = 0;
@@ -297,10 +287,14 @@ function destination(href: string, title: string | null): string {
     if (c === '(') depth++;
     else if (c === ')' && --depth < 0) break;
   }
-  const url = readable(href)
-    .replace(depth === 0 ? /[<>\\]/g : /[()<>\\]/g, '\\$&')
-    .replace(ENTITY, '&amp;')
-    .replace(/ /g, '%20');
+  const hasNewline = /[\r\n]/.test(href);
+  const angle = !hasNewline && (/[ \u0000-\u001f\u007f]/.test(href) || depth !== 0);
+  let url = href.replace(/[<>\\]/g, '\\$&').replace(ENTITY, '&amp;');
+  if (angle) {
+    url = `<${url}>`;
+  } else if (hasNewline) {
+    url = url.replace(/[()]/g, '\\$&').replace(/ /g, '%20').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  }
   return title ? `${url} "${title.replace(/["\\]/g, '\\$&').replace(ENTITY, '&amp;')}"` : url;
 }
 
@@ -345,12 +339,11 @@ const marks: ConstructorParameters<typeof MarkdownSerializer>[1] = {
   },
   link: {
     ...defaults.marks.link,
-    // `<address>` only where it reads back with the address as its text: not with a space or an angle bracket, nor
-    // where the reader would show it decoded.
+    // `<address>` only where it reads back as an autolink (no spaces, control chars, or angle brackets).
     open(state, mark, parent, index) {
       const start = (defaults.marks.link.open as (...args: unknown[]) => string)(state, mark, parent, index);
       const { href } = mark.attrs;
-      if (!(state as State).inAutolink || (!/[\s<>]/.test(href) && getParser().normalizeLinkText(href) === href)) return start;
+      if (!(state as State).inAutolink || !/[\u0000-\u0020\u007f<>]/.test(href)) return start;
       (state as State).inAutolink = false;
       return '[';
     },
