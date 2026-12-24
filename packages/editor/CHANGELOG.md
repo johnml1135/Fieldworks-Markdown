@@ -2,10 +2,11 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
-## Unreleased
+## 0.5.1 - 2026-12-23
 
-- The private-use character U+E000, which some fonts give a letter of their own, is no longer shown and saved as `{` (#173).
-- Editing a line no longer drops the backslash before a `{`, which hid the text in the braces (#174).
+- Text with an escaped brace before a `{...}` block, such as `a \{.v}{.v}`, no longer hangs the editor or uses up its memory. (#172)
+- A letter that your font keeps at the Private Use Area code U+E000 stays that letter. It was shown and saved as `{`. (#173)
+- When you edit a line, a `{` that you wrote as `\{` keeps its backslash where it is needed. Before, the backslash could be dropped and the text in the braces disappeared from view. (#174)
 
 ## 0.5.0 - 2026-12-23
 

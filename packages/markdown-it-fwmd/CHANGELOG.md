@@ -2,11 +2,11 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
-## Unreleased
+## 0.6.1 - 2026-12-23
 
-- Text such as `a \{.v}{.v}`, a block after an escaped brace, no longer runs out of memory. Text right after a block, as in `[w]{.a}x.b}`, is no longer read as a second block and lost.
-- The private-use character U+E000, which some fonts give a letter of their own, is no longer shown and saved as `{` (#173).
-- A div whose class word has `]{` or `){` in it, such as `::: a]{b`, stays a div (#179).
+- Text with an escaped brace before a `{...}` block, such as `a \{.v}{.v}`, no longer hangs the reader or uses up its memory. (#172)
+- Text right after a `{...}` block, as in `[w]{.a}x.b}`, is no longer missing from what is rendered. (#172)
+- A letter that your font keeps at the Private Use Area code U+E000 stays that letter. It was shown as `{`. (#173)
 
 ## 0.6.0 - 2026-12-23
 
