@@ -5,7 +5,8 @@ import { Ctx, hasClass, isGloss, letter, resolvable } from './plugin.js';
 import type { LineMarks } from './attrs.js';
 import { Where, parseGloss, validTag } from './gloss.js';
 import { matchWritingSystem, parseKeyboard, scanKeyboards } from './ws.js';
-import { Block, Region, blockAt, scanInline } from './locate.js';
+import { Block, Region, blockAt } from './locate.js';
+import { type LineEntry, type TableCellMeta, type Tracked, cellsOf, placeLines, same as sameChar } from './positions.js';
 import { badValues } from './attr-values.js';
 
 // not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
@@ -240,38 +241,66 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
     return open < 0 ? {} : { region: new Region(srcLines, lineOf(t) - 1, lineOf(t)), block: blockAt(text, open) };
   };
 
-  // Spans and links of a paragraph are matched to its source text by order. A table row is one region for
-  // all its cells, so the counters live with the region.
-  const scans = new Map<string, ReturnType<typeof scanInline> & { region: Region; s: number; l: number; im: number }>();
-  // `[^a]` of a footnote reference is no span, link or picture
-  // Within its own footnote a label is not one (notes.ts).
-  const noteMarks = new Map<string, string>(); // as written -> label
-  for (const t of tokens) for (const c of t.children || []) if (c.type === 'fwmd_note_ref') noteMarks.set(c.meta.raw, c.meta.label);
-  let note: string | undefined; // the footnote being read
-  const isMark = (raw: string): boolean => noteMarks.has(raw) && noteMarks.get(raw) !== note;
-  const scanOf = (first: number, end: number, copy: number | undefined) => {
-    const key = first + ':' + end + ':' + copy;
-    let sc = scans.get(key);
-    if (!sc) {
-      const region = new Region(srcLines, first, end);
-      sc = { region, ...scanInline(region.text, isMark), s: 0, l: 0, im: 0 };
-      scans.set(key, sc);
+  // Locate inline attribute blocks and link/image destinations directly from trackPositions() offsets.
+  const attrBlockOf = (c: Tracked, region: Region, where: Int32Array): Block | undefined => {
+    const segs = (c.meta as { fwmdRawSegs?: number[][] } | null)?.fwmdRawSegs;
+    if (!segs?.length) return undefined;
+    const blocks: Block[] = [];
+    for (const seg of segs) {
+      const s = seg[0];
+      if (s === undefined || s < 0 || s >= where.length || where[s] < 0) continue;
+      const b = blockAt(region.text, where[s]);
+      if (b) blocks.push(b);
     }
-    return sc;
+    if (!blocks.length) return undefined;
+    return blocks.length === 1 ? blocks[0] : { open: blocks[0].open, close: blocks[0].close, toks: blocks.flatMap((b) => b.toks) };
+  };
+
+  const destOf = (c: Tracked, region: Region, where: Int32Array): { start: number; end: number; text: string } | undefined => {
+    const d = c.dest;
+    if (!d) return undefined;
+    const [a, b] = d;
+    if (a < 0 || a >= where.length || where[a] < 0) return undefined;
+    const start = where[a];
+    if (b <= a) return { start, end: start, text: '' };
+    if (b - 1 >= where.length || where[b - 1] < 0) return undefined;
+    const end = where[b - 1] + 1;
+    return { start, end, text: region.text.slice(start, end) };
+  };
+
+  const regionCache = new Map<string, { region: Region; lines: LineEntry[] }>();
+  const regionOf = (first: number, end: number) => {
+    const key = first + ':' + end;
+    let entry = regionCache.get(key);
+    if (!entry) {
+      const region = new Region(srcLines, first, end);
+      const lines: LineEntry[] = [];
+      let pos = 0;
+      for (let i = first; i < end && i < srcLines.length; i++) {
+        lines.push({ text: srcLines[i], start: pos });
+        pos += srcLines[i].length + 1;
+      }
+      entry = { region, lines };
+      regionCache.set(key, entry);
+    }
+    return entry;
   };
 
   let blockMap: [number, number] = [ctx.offset, ctx.offset + 1]; // table cells have no map of their own: use the row's
   let blockStart = 1;
+  let atx = false;
   let outside: [number, [number, number]] = [blockStart, blockMap];
+  let cachedRowKey = '';
+  let cachedCells: { text: string; at: number[] }[] = [];
   for (const t of tokens) {
     // a footnote read at its reference: the blocks after it are still those of the reference
     if (t.type === 'fwmd_note_use_open') {
       outside = [blockStart, blockMap];
-      note = (t.meta as { label: string }).label;
     } else if (t.type === 'fwmd_note_use_close') {
       [blockStart, blockMap] = outside;
-      note = undefined;
     }
+    if (t.type === 'heading_open') atx = t.markup[0] === '#';
+    else if (t.type === 'heading_close') atx = false;
     if (t.map && t.type !== 'inline') {
       blockStart = lineOf(t);
       blockMap = [ctx.offset + t.map[0], ctx.offset + t.map[1]];
@@ -279,41 +308,54 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
     if (resolvable(t)) resolve(t, lineOf(t), marked(t, lineOf(t), t.type === 'div_open' ? divLoc(t) : {}));
     else if (isGloss(t)) resolve(t, lineOf(t), marked(t, lineOf(t), fenceLoc(t)));
     if (t.type !== 'inline' || !t.children) continue;
-    const ch = t.children;
+    const ch = t.children as Tracked[];
     let line = t.map ? lineOf(t) : blockStart;
     const [first, end] = t.map ? [ctx.offset + t.map[0], ctx.offset + t.map[1]] : blockMap;
-    const sc = scanOf(first, end, (t.meta as { copy?: number } | null)?.copy);
+    const { region, lines } = regionOf(first, end);
+    const meta = t.meta as (Partial<TableCellMeta> & { copy?: number }) | null;
+    let where: Int32Array;
+    if (meta && meta.row !== undefined && meta.from !== undefined && meta.cell !== undefined) {
+      const rowIdx = ctx.offset + meta.row - first;
+      const rowLine = lines[rowIdx];
+      const rowKey = `${first}:${end}:${rowIdx}:${meta.from}`;
+      if (rowKey !== cachedRowKey) {
+        cachedRowKey = rowKey;
+        cachedCells = rowLine ? cellsOf(rowLine.text, meta.from) : [];
+      }
+      const cell = cachedCells[meta.cell];
+      where = new Int32Array(t.content.length).fill(-1);
+      if (rowLine && cell) {
+        for (let i = 0; i < t.content.length; i++) {
+          if (sameChar(t.content[i], rowLine.text[cell.at[i]])) where[i] = rowLine.start + cell.at[i];
+        }
+      }
+    } else {
+      where = placeLines(t.content, lines, 0, atx);
+    }
     for (let i = 0; i < ch.length; i++) {
       const c = ch[i];
       if (c.type === 'softbreak' || c.type === 'hardbreak') line++;
       else if (c.type === 'span_open') {
-        // Bracketed spans are matched in order of their `[`, which is the order of their span_open tokens; a span
-        // around a word, a space or emphasis by the text of its block.
-        const raw: string | undefined = c.meta?.fwmdBlock;
-        let e: { block: Block } | undefined;
-        if (raw === undefined) e = sc.spans[sc.s++];
-        else {
-          const k = sc.loose.findIndex((b) => raw === sc.region.text.slice(b.open, b.open + raw.length));
-          if (k >= 0) e = { block: sc.loose.splice(k, 1)[0] };
-        }
-        const loc: Located = e ? { block: e.block, region: sc.region } : {};
+        const block = attrBlockOf(c, region, where);
+        const loc: Located = block ? { block, region } : {};
         resolve(c, line, loc);
       } else if (c.type === 'image') {
-        const e = sc.images[sc.im++];
-        const f = mk({ region: sc.region });
+        const block = attrBlockOf(c, region, where);
+        const f = mk({ region });
         const guid = c.attrGet('guid');
         if (guid !== null && !GUID.test(guid)) {
-          const k = e?.block?.toks.find((x) => x.kind === 'kv' && x.name === 'guid' && x.value === guid);
+          const k = block?.toks.find((x) => x.kind === 'kv' && x.name === 'guid' && x.value === guid);
           report('error', 'fwmd.link.bad-guid', line, `guid= is not a GUID: ${guid}`, undefined,
             k && k.vStart !== undefined ? f.at(k.vStart, k.vEnd!) : undefined);
         }
       } else if (c.type === 'link_open') {
-        const e = sc.links[sc.l++];
-        const f = mk({ region: sc.region });
-        const dest = e ? sc.region.text.slice(e.destStart, e.destEnd) : '';
+        const block = attrBlockOf(c, region, where);
+        const f = mk({ region });
+        const d = destOf(c, region, where);
+        const dest = d ? d.text : '';
         const guid = c.attrGet('guid');
         if (guid !== null && !GUID.test(guid)) {
-          const k = e?.block?.toks.find((x) => x.kind === 'kv' && x.name === 'guid' && x.value === guid);
+          const k = block?.toks.find((x) => x.kind === 'kv' && x.name === 'guid' && x.value === guid);
           report('error', 'fwmd.link.bad-guid', line, `guid= is not a GUID: ${guid}`, undefined,
             k && k.vStart !== undefined ? f.at(k.vStart, k.vEnd!) : undefined);
         }
@@ -322,14 +364,14 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
         if (oid && !GUID.test(oid[1])) {
           const j = dest.indexOf('/objects/');
           report('error', 'fwmd.link.bad-guid', line, `/objects/ path is not a GUID: ${oid[1]}`, undefined,
-            e && j >= 0 ? f.at(e.destStart + j + 9, e.destEnd) : undefined);
+            d && j >= 0 ? f.at(d.start + j + 9, d.end) : undefined);
         }
         if (whole && href.length > 1 && href.startsWith('#') && numbers[href.slice(1)] === undefined) {
           let text = '';
           for (let j = i + 1; j < ch.length && ch[j].type !== 'link_close'; j++) text += ch[j].content;
           if (/^\(\d+[a-z]*\)$/.test(text)) {
             report('error', 'fwmd.ref.unknown', line, `no gloss example has id ${href.slice(1)}`, undefined,
-              e && dest.startsWith('#') ? f.at(e.destStart, e.destEnd) : undefined);
+              d && dest.startsWith('#') ? f.at(d.start, d.end) : undefined);
           }
         }
       }

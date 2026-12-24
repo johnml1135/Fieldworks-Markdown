@@ -8,6 +8,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 - With `html: false`, a `:::` opener inside a commented-out quote or list line after an earlier HTML block no longer opens a div. (part of #200)
 - Deeply nested divs with many indented `:::` lines inside code fences parse about 4× faster than in 0.7.0. (part of #200)
 - A picture's text (`alt`) keeps escaped characters and character references: `![a \* &amp;](x.png)` was rendered as `a  `. (#178)
+- Exported `trackPositions`, `checkSegments`, `placeLines`, `alignLine`, `cellsOf`, and `same` (plus types `Tracked`, `LineEntry`, `OpenItem`, `TableCellMeta`, `SpanRange`) from the root entry, and extended `trackPositions` to record exact source bounds for links, images, autolinks, inline code, raw HTML, bracketed spans, line breaks, footnote references, and attached `{...}` attribute blocks (plus list-item columns and table-cell row metadata). `check()` now reads link, image, and span columns directly from those parser positions instead of order-based inline scanning in `locate.ts`. Vern's existing imports from `./runs` (`readBlock`, `readBlockSteps`, `findCuts`, `Run.map`, `OpenItem`), `./check`, and `./gloss` are completely unchanged. (part of #208)
 
 ## 0.7.0 - 2026-12-24
 

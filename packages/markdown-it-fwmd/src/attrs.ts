@@ -2,6 +2,7 @@
 // marks the block below; a block in text belongs to the element, word or space just before it.
 import type MarkdownIt from 'markdown-it';
 import { AttrPair, attrBlocks, blockAt, lineBlocks } from './locate.js';
+import { sliceSegments } from './positions.js';
 
 type StateBlock = MarkdownIt.StateBlock;
 type StateCore = MarkdownIt.StateCore;
@@ -9,8 +10,10 @@ type StateCore = MarkdownIt.StateCore;
 type Token = ReturnType<MarkdownIt['parse']>[number];
 
 /** `token.meta.fwmdRaw`: the blocks written in the text that gave a token attributes, as written. */
-function noteRaw(t: Token, raw: string): void {
-  t.meta = { ...t.meta, fwmdRaw: [...(t.meta?.fwmdRaw || []), raw] };
+function noteRaw(t: Token, raw: string, seg?: number[]): void {
+  const meta = { ...t.meta, fwmdRaw: [...(t.meta?.fwmdRaw || []), raw] };
+  if (seg && seg.length) meta.fwmdRawSegs = [...(t.meta?.fwmdRawSegs || []), seg];
+  t.meta = meta;
 }
 
 /** `token.meta` of a block that lines above give attributes: the body line ranges of those lines, nearest last. */
@@ -177,24 +180,6 @@ export function applyAttrLines(tokens: Token[]): void {
 /** What an inline text token knows of its place, for runs.ts (positions.ts). */
 interface Placed extends Token { seg?: number[] }
 
-// The segments of content[from, to), from those of the whole content.
-function sliceSegments(seg: number[], from: number, to: number): number[] {
-  const out: number[] = [];
-  let at = 0;
-  for (let i = 0; i < seg.length; i += 3) {
-    const [start, size, length] = [seg[i], seg[i + 1], seg[i + 2]];
-    const a = Math.max(from, at);
-    const b = Math.min(to, at + length);
-    if (a < b) {
-      if (a === at && b === at + length) out.push(start, size, length);
-      else if (size === length) out.push(start < 0 ? -1 : start + a - at, b - a, b - a);
-      else out.push(-1, 0, b - a);
-    }
-    at += length;
-  }
-  return out;
-}
-
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 // Where the word that ends `text` starts; its last character, or run of backticks, when no word does. Read from the end: a `$` pattern
 // takes quadratic time on a long word followed by punctuation.
@@ -233,28 +218,29 @@ function wrap(state: StateCore, out: Token[], from: number, pairs: AttrPair[], r
 }
 
 // Gives the attribute blocks to what ends `out`. False when it takes none and they stay as text.
-function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string): boolean {
+function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string, seg?: number[]): boolean {
   let i = out.length - 1;
   while (i >= 0 && out[i].type === 'text' && !out[i].content) i--;
   const last = out[i];
   if (!last || last.nesting === 1) {
     // nothing before them: the braces render as nothing, and the token keeps them for a reader that writes the text back
-    const dropped = new state.Token('fwmd_dropped', '', 0);
+    const dropped = new state.Token('fwmd_dropped', '', 0) as Placed;
     dropped.hidden = true;
     dropped.level = last ? last.level + 1 : 0;
     dropped.meta = { raw };
+    if (seg && seg.length) dropped.seg = seg;
     out.push(dropped);
     return true;
   }
   if (last.type === 'html_inline') return false;
   if (last.type === 'image' || last.type === 'code_inline') {
     addAttrs(last, pairs);
-    noteRaw(last, raw);
+    noteRaw(last, raw, seg);
     return true;
   }
   if (last.type === 'softbreak' || last.type === 'hardbreak' || last.type === 'fwmd_note_ref') {
     wrap(state, out, i, pairs, raw);
-    noteRaw(out[i], raw);
+    noteRaw(out[i], raw, seg);
     return true;
   }
   if (last.type === 'text' || last.type === 'text_special') {
@@ -267,7 +253,7 @@ function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string):
     out.push(tail, ...after.slice(1));
     const at = out.indexOf(tail);
     wrap(state, out, at, pairs, raw);
-    noteRaw(out[at], raw);
+    noteRaw(out[at], raw, seg);
     return true;
   }
   // a closing token: find the one that opened it
@@ -276,12 +262,12 @@ function attach(state: StateCore, out: Token[], pairs: AttrPair[], raw: string):
   if (open < 0) return false;
   if (WRAPPED.has(last.type)) {
     wrap(state, out, open, pairs, raw);
-    noteRaw(out[open], raw);
+    noteRaw(out[open], raw, seg);
   } else {
     addAttrs(out[open], pairs); // a span or a link
     // a wrapper span keeps every block written after it
     if (out[open].meta?.fwmdBlock) out[open].meta = { ...out[open].meta, fwmdBlock: out[open].meta.fwmdBlock + raw };
-    noteRaw(out[open], raw);
+    noteRaw(out[open], raw, seg);
   }
   return true;
 }
@@ -299,7 +285,8 @@ function inlineAttrs(state: StateCore, children: Token[]): Token[] {
       const found = attrBlocks(content, at);
       if (!found) continue;
       if (at > from) out.push(textPiece(state, child, from, at));
-      from = attach(state, out, found.pairs, content.slice(at, found.end)) ? found.end : at;
+      const rawSeg = child.seg ? sliceSegments(child.seg, at, found.end) : undefined;
+      from = attach(state, out, found.pairs, content.slice(at, found.end), rawSeg) ? found.end : at;
       at = found.end - 1;
     }
     if (!from) out.push(child);

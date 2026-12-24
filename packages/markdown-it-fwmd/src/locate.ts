@@ -1,7 +1,5 @@
-// Finds attribute blocks and link destinations in the source text, so check() can give columns.
-// markdown-it inline tokens carry no offsets: tokens are matched to source text by order. The k-th span
-// in a paragraph is the k-th `[...]{...}` in it (bracket nesting and code spans are respected), the k-th
-// link is the k-th `[...](...)`. Documented in the spec ("Check mode", Columns).
+// Parses `{...}` attribute blocks and maps source offsets to file lines/columns for check().
+// Span, link, and image positions come from trackPositions() (positions.ts); no order-based inline scanning.
 import MarkdownIt from 'markdown-it';
 
 export interface AttrTok {
@@ -14,8 +12,6 @@ export interface AttrTok {
   vEnd?: number;
 }
 export interface Block { open: number; close: number; toks: AttrTok[] } // open at `{`, close just after `}`
-export interface SpanEntry { open: number; block: Block }
-export interface LinkEntry { open: number; destStart: number; destEnd: number; block?: Block }
 
 // Pandoc reads `{...}` as attributes only when the body is well formed: `#id`, `.class` or `key=value` tokens with
 // space between them. These are the names Pandoc 3.14 takes in commonmark_x: letters, marks and digits of any script
@@ -88,115 +84,6 @@ export function lineBlocks(text: string): AttrPair[] | undefined {
   if (text.charCodeAt(0) !== 0x7b) return undefined;
   const found = attrBlocks(text, 0);
   return found && !text.slice(found.end).trim() ? found.pairs : undefined;
-}
-
-/** For each `(` of the text that a `)` closes, the index of that `)`. */
-function parenPairs(text: string): Map<number, number> {
-  const pairs = new Map<number, number>();
-  const open: number[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '\\') i++;
-    else if (c === '(') open.push(i);
-    else if (c === ')' && open.length) pairs.set(open.pop()!, i);
-  }
-  return pairs;
-}
-
-/**
- * A function giving the start and end of the destination inside the parentheses (open at `(`, close at `)`), to be
- * asked in the order of `open`: the whitespace that ended one destination ends a later one that starts before it.
- */
-function destReader(text: string): (open: number, close: number) => [number, number] {
-  const unbroken = /(?:\\[\s\S]|[^\\\s])*\\?/y; // up to whitespace that no backslash escapes
-  let stop = -1;
-  return (open, close) => {
-    let s = open + 1;
-    while (s < close && /\s/.test(text[s])) s++;
-    if (text[s] === '<') {
-      const e = text.indexOf('>', s);
-      if (e > 0 && e < close) return [s + 1, e];
-    }
-    if (s > stop) {
-      unbroken.lastIndex = s;
-      unbroken.exec(text);
-      stop = unbroken.lastIndex;
-    }
-    return [s, Math.min(stop, close)];
-  };
-}
-
-// Nothing but container markers before this on the first line: braces here are dropped, and mark nothing.
-// One character at a time: repeated groups that can split a run of `#` many ways take exponential time.
-const LINE_START = /^(?:[ \t>#*+-]|\d{1,9}[.)])*$/;
-
-/**
- * Spans (`[..]{..}`) and inline links (`[..](..)`, with an optional block) of a text, each in order of its `[`, and
- * the blocks that follow none of these (`loose`), in order.
- */
-export function scanInline(text: string, isNote?: (raw: string) => boolean): { spans: SpanEntry[]; links: LinkEntry[]; images: LinkEntry[]; loose: Block[] } {
-  const spans: SpanEntry[] = [];
-  const links: LinkEntry[] = [];
-  const images: LinkEntry[] = [];
-  const loose: Block[] = [];
-  const taken = new Set<number>(); // where the blocks of spans, links, pictures and code spans open
-  const take = (block: Block | undefined) => {
-    for (let b = block; b; b = blockAt(text, b.close)) taken.add(b.open);
-    return block;
-  };
-  const parens = parenPairs(text);
-  const destOf = destReader(text);
-  const stack: { at: number; image: boolean }[] = [];
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '\\') { i++; continue; }
-    if (c === '`') {
-      let n = 1;
-      while (text[i + n] === '`') n++;
-      const close = new RegExp('(?<!`)`{' + n + '}(?!`)').exec(text.slice(i + n));
-      i = close ? i + n + close.index + n - 1 : i + n - 1;
-      if (close) take(blockAt(text, i + 1));
-    } else if (c === '{') {
-      const block = taken.has(i) ? undefined : blockAt(text, i);
-      if (!block) continue;
-      if (!LINE_START.test(text.slice(0, i))) loose.push(block);
-      take(block);
-      i = block.close - 1;
-    } else if (c === '[') {
-      stack.push({ at: i, image: i > 0 && text[i - 1] === '!' });
-    } else if (c === ']') {
-      const o = stack.pop();
-      if (!o || isNote?.(text.slice(o.at, i + 1))) continue;
-      // before a block the `!` of a picture is text and the brackets are a span
-      if (o.image && !(text[i + 1] === '{' && blockAt(text, i + 1))) {
-        if (text[i + 1] === '(') {
-          const close = parens.get(i + 1);
-          if (close !== undefined) {
-            const [destStart, destEnd] = destOf(i + 1, close);
-            images.push({ open: o.at, destStart, destEnd, block: take(blockAt(text, close + 1)) });
-          }
-        }
-        continue;
-      }
-      if (text[i + 1] === '{') {
-        const block = take(blockAt(text, i + 1));
-        if (block) spans.push({ open: o.at, block });
-      } else if (text[i + 1] === '(') {
-        const close = parens.get(i + 1);
-        if (close !== undefined) {
-          const [destStart, destEnd] = destOf(i + 1, close);
-          links.push({ open: o.at, destStart, destEnd, block: take(blockAt(text, close + 1)) });
-        }
-      }
-    } else if (c === '<') {
-      const m = /^<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+)>/.exec(text.slice(i));
-      if (m) links.push({ open: i, destStart: i + 1, destEnd: i + m[0].length - 1 });
-    }
-  }
-  spans.sort((a, b) => a.open - b.open);
-  links.sort((a, b) => a.open - b.open);
-  images.sort((a, b) => a.open - b.open);
-  return { spans, links, images, loose };
 }
 
 /** A run of source lines as one text, with a map from an index in it back to a file line and column. */

@@ -6,6 +6,7 @@ import { applyAttrLines } from './attrs.js';
 import { inlineNotes, noteSyntax } from './notes.js';
 import { stripBom } from './yaml.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
+import { trackPositions } from './positions.js';
 
 export interface Diagnostic {
   code: string;
@@ -33,7 +34,10 @@ export interface CheckOptions {
 let parser: MarkdownIt | undefined;
 
 export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
-  parser = parser || new MarkdownIt({ html: true }).use(fwmdSyntax).use(noteSyntax);
+  if (!parser) {
+    parser = new MarkdownIt({ html: true }).use(fwmdSyntax).use(noteSyntax);
+    trackPositions(parser);
+  }
   src = stripBom(src);
   const env: { fwmd?: Ctx } = {};
   const parsed = parser.parse(src, env);

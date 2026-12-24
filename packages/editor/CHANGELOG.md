@@ -11,6 +11,10 @@ All notable changes to this package. It is versioned with the repository release
 - Copying a footnote from one editor window and pasting it into another keeps it as a footnote instead of plain text and a code block. If the pasted definition uses a label already in the document, both the definition and its matching reference in the paste are renamed to the next free label (such as `2` or `a-2`), so existing notes are never overwritten. (#165)
 - `isShortcut` takes an optional list of actions to match.
 
+**Changed**
+
+- Replaced the duplicate `BlockAligner` lexer and entity decoder in `source-map.ts` with `OffsetRun[]` built directly from `markdown-it-fwmd`'s `trackPositions()` segments during `parseFwmd()`. The public `SourceMap` and `getBlockRuns` interfaces are unchanged. (part of #208)
+
 ## 0.6.0 - 2026-12-24
 
 **Changed keys**
