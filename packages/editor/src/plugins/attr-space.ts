@@ -3,42 +3,11 @@
  * once. Editing the text beside them keeps them: typed text does not join them or get behind them, Enter leaves
  * them with their text, and they go when the whole text goes.
  */
-import { isHistoryTransaction } from 'prosemirror-history';
 import type { Node as PmNode } from 'prosemirror-model';
 import { type EditorState, Plugin, TextSelection, type Transaction } from 'prosemirror-state';
-import { ReplaceStep } from 'prosemirror-transform';
 import { mergeElementAttrs, pickElementAttrs } from '../attrs.js';
-import { SourceStep } from '../history-source.js';
 import { lineAttrs } from '../line-attrs.js';
-import { APPLY_EDITS_META } from '../meta.js';
-
-interface Change {
-  from: number;
-  to: number;
-  /** Nothing was replaced: typed or pasted text. */
-  added: boolean;
-  removed: boolean;
-}
-
-/** What `trs` changed, as ranges of the document after all of them. */
-function changes(trs: readonly Transaction[]): Change[] {
-  const out: Change[] = [];
-  trs.forEach((tr, t) => {
-    tr.steps.forEach((step, s) => {
-      step.getMap().forEach((oldStart, oldEnd, newStart, newEnd) => {
-        let from = newStart;
-        let to = newEnd;
-        for (const [later, start] of [[tr, s + 1] as const, ...trs.slice(t + 1).map((x) => [x, 0] as const)]) {
-          const mapping = later.mapping.slice(start);
-          from = mapping.map(from, -1);
-          to = mapping.map(to, 1);
-        }
-        out.push({ from, to, added: oldStart === oldEnd && newEnd > newStart, removed: oldEnd > oldStart });
-      });
-    });
-  });
-  return out;
-}
+import { type ChangedRange, changedStepRanges, isFullReload, skipInvariantTransactions } from './changed-ranges.js';
 
 const isMarked = (node: PmNode): boolean => node.type.name === 'attr_space' || node.marks.some((m) => m.type.name === 'ws');
 
@@ -54,7 +23,7 @@ function onlyMarkedSpace(block: PmNode): boolean {
 }
 
 /** Text typed or pasted after a `{...}` at the end of its block goes before it, and joins no stuck attributes. */
-function keepApart(tr: Transaction, change: Change): void {
+function keepApart(tr: Transaction, change: ChangedRange): void {
   const from = tr.mapping.map(change.from, -1);
   const to = tr.mapping.map(change.to, 1);
   const $from = tr.doc.resolve(from);
@@ -76,7 +45,7 @@ function keepApart(tr: Transaction, change: Change): void {
 }
 
 /** A split that left nothing but the `{...}` for the new block: it stays with the text before. */
-function keepWithText(tr: Transaction, change: Change): void {
+function keepWithText(tr: Transaction, change: ChangedRange): void {
   const $from = tr.doc.resolve(tr.mapping.map(change.from, -1));
   const $to = tr.doc.resolve(tr.mapping.map(change.to, 1));
   const first = $from.parent;
@@ -107,7 +76,7 @@ function toHeading(tr: Transaction, pos: number, heading: PmNode): void {
 }
 
 function tidy(trs: readonly Transaction[], state: EditorState): Transaction | null {
-  const changed = changes(trs);
+  const changed = changedStepRanges(trs, state);
   const tr = state.tr;
   for (const change of changed) {
     if (!change.added) continue;
@@ -171,12 +140,8 @@ function beforeComposing(state: EditorState): Transaction | null {
 export function attrSpacePlugin(): Plugin {
   return new Plugin({
     appendTransaction(trs, _before, after) {
-      if (!trs.some((t) => t.docChanged) || trs.some((t) => isHistoryTransaction(t))) return null;
-      if (trs.some((t) => t.getMeta(APPLY_EDITS_META) || t.steps.every((s) => s instanceof SourceStep))) return null;
-      const reload = trs.some((t) =>
-        t.steps.some((s, i) => s instanceof ReplaceStep && s.from === 0 && s.to === t.docs[i].content.size),
-      );
-      return reload ? null : tidy(trs, after);
+      if (skipInvariantTransactions(trs, { ignoreSourceOnly: true }) || isFullReload(trs)) return null;
+      return tidy(trs, after);
     },
     props: {
       // ahead of the keymaps, which then act on the moved caret

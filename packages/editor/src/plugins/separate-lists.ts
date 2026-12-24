@@ -5,14 +5,12 @@
  * file says too. When something is typed or put into such an empty paragraph, it keeps the lists apart itself,
  * and the comment goes.
  */
-import { isHistoryTransaction } from 'prosemirror-history';
 import type { Node as PmNode } from 'prosemirror-model';
 import { Plugin, type Transaction } from 'prosemirror-state';
 import { canJoin, Mapping } from 'prosemirror-transform';
-import { APPLY_EDITS_META } from '../meta.js';
 import { parseFwmd } from '../parse.js';
-import { serializeBlock } from '../write.js';
-import { says } from './edge-breaks.js';
+import { isBlank, serializeBlock } from '../write.js';
+import { skipInvariantTransactions } from './changed-ranges.js';
 
 const EMPTY_COMMENT = '<!-- -->';
 
@@ -25,13 +23,6 @@ function readAsOne(first: PmNode, second: PmNode): boolean {
   if (first.type !== second.type) return false;
   const parsed = parseFwmd(`\n${serializeBlock(first)}\n\n${serializeBlock(second)}`);
   return parsed.ok && parsed.blockEntries.filter((e) => !parsed.origins.get(e.node)?.syntheticEmpty).length === 1;
-}
-
-/** A paragraph that is not written to the file. */
-function isBlank(node: PmNode): boolean {
-  if (node.type.name !== 'paragraph') return false;
-  for (let i = 0; i < node.childCount; i++) if (says(node.child(i))) return false;
-  return true;
 }
 
 /** Nothing that the file holds, or only the comment that kept the lists apart. */
@@ -92,7 +83,7 @@ function noLongerNeeded(oldDoc: PmNode, forward: Mapping, doc: PmNode): number[]
 export function separateLists(): Plugin {
   return new Plugin({
     appendTransaction(trs: readonly Transaction[], oldState, state) {
-      if (!trs.some((t) => t.docChanged) || trs.some((t) => isHistoryTransaction(t) || t.getMeta(APPLY_EDITS_META))) return null;
+      if (skipInvariantTransactions(trs)) return null;
       const meeting: Meeting[] = [];
       const look = (node: PmNode, contentStart: number): void => {
         let pos = contentStart;

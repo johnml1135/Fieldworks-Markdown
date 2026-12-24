@@ -1,8 +1,7 @@
 /** Keeps a `{...}`, whether a line or one that marks only a space, from being deleted by a key aimed at the text beside it. */
 import { keymap } from 'prosemirror-keymap';
-import { isHistoryTransaction } from 'prosemirror-history';
 import { type Command, NodeSelection, Plugin, TextSelection } from 'prosemirror-state';
-import { APPLY_EDITS_META } from '../meta.js';
+import { changedRanges, skipInvariantTransactions } from './changed-ranges.js';
 
 /**
  * At the edge of a block with text, Backspace and Delete would remove the line beside it, which the
@@ -49,26 +48,19 @@ export function keepLines() {
 export function headingsOnOneLine(): Plugin {
   return new Plugin({
     appendTransaction(trs, _before, state) {
-      if (!trs.some((t) => t.docChanged) || trs.some((t) => isHistoryTransaction(t) || t.getMeta(APPLY_EDITS_META))) return null;
+      if (skipInvariantTransactions(trs)) return null;
       // only where this edit was: a heading loaded with a break is left until it is edited
       const breaks = new Set<number>();
-      trs.forEach((t, i) => {
-        const later = trs.slice(i + 1);
-        t.mapping.maps.forEach((map, step) => {
-          map.forEach((_from, _to, a, b) => {
-            const onward = (pos: number, side: -1 | 1) =>
-              later.reduce((at, next) => next.mapping.map(at, side), t.mapping.slice(step + 1).map(pos, side));
-            state.doc.nodesBetween(onward(a, -1), onward(b, 1), (node, pos, parent) => {
-              const oneLine = node.type.name === 'heading' || (node.isTextblock && /^table_(cell|header)$/.test(parent!.type.name));
-              if (!oneLine) return !node.isTextblock;
-              node.forEach((child, offset) => {
-                if (child.type.name === 'hard_break') breaks.add(pos + 1 + offset);
-              });
-              return false;
-            });
+      for (const [from, to] of changedRanges(trs, state)) {
+        state.doc.nodesBetween(from, to, (node, pos, parent) => {
+          const oneLine = node.type.name === 'heading' || (node.isTextblock && /^table_(cell|header)$/.test(parent!.type.name));
+          if (!oneLine) return !node.isTextblock;
+          node.forEach((child, offset) => {
+            if (child.type.name === 'hard_break') breaks.add(pos + 1 + offset);
           });
+          return false;
         });
-      });
+      }
       if (!breaks.size) return null;
       const tr = state.tr;
       // a space takes the place of the break, so the other positions stay

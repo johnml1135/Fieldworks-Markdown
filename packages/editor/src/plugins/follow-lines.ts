@@ -17,6 +17,7 @@ import {
 } from '../attrs.js';
 import { lineAttrs, markedBlocks } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
+import { changedOldRanges } from './changed-ranges.js';
 
 /** A line and the block straight below it, which it belongs to. */
 interface Owned {
@@ -73,24 +74,6 @@ function ownedLines(doc: PmNode, ranges: readonly [number, number][]): Owned[] {
     });
   }
   return [...found.values()];
-}
-
-/** Where the steps changed something, in the document before them. */
-function changed(trs: readonly Transaction[]): [number, number][] {
-  const steps = trs.flatMap((t) => t.steps.map((step, i) => ({ step, doc: t.docs[i] })));
-  const maps = new Mapping(steps.map((s) => s.step.getMap()));
-  const out: [number, number][] = [];
-  steps.forEach(({ step, doc }, i) => {
-    const back = maps.slice(0, i).invert();
-    step.getMap().forEach((from, to) => {
-      // A join, or a list taken apart, takes all that is left of the second node with it.
-      const $to = doc.resolve(to);
-      const shared = $to.sharedDepth(from);
-      const end = to > from && $to.depth > shared ? $to.end(shared + 1) : to;
-      out.push([back.map(from, -1), back.map(end, 1)]);
-    });
-  });
-  return out;
 }
 
 /** The textblocks in `node`, itself included, by position. */
@@ -247,7 +230,7 @@ function keepPieces(tr: Transaction, pieces: readonly Piece[], addSpan: AddSpan)
  * the line said. `tr` holds no change of positions yet.
  */
 export function followLines(trs: readonly Transaction[], before: PmNode, tr: Transaction, addSpan: AddSpan): void {
-  const owned = ownedLines(before, changed(trs));
+  const owned = ownedLines(before, changedOldRanges(trs));
   if (!owned.length) return;
   const mapping = new Mapping();
   for (const t of trs) mapping.appendMapping(t.mapping);

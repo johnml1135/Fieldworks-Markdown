@@ -7,7 +7,6 @@
  * above it, which is where the file says them. Such a line follows its block (`follow-lines.ts`).
  */
 import { Fragment, Slice, type Mark, type Node as PmNode } from 'prosemirror-model';
-import { isHistoryTransaction } from 'prosemirror-history';
 import { type EditorState, Plugin, Selection, type Transaction } from 'prosemirror-state';
 import { AddMarkStep, Mapping, RemoveMarkStep, ReplaceAroundStep, ReplaceStep, type Step } from 'prosemirror-transform';
 import {
@@ -20,11 +19,11 @@ import {
   formatAttrBlock,
 } from '../attrs.js';
 import { SourceStep } from '../history-source.js';
-import { APPLY_EDITS_META } from '../meta.js';
 import { lineAttrs } from '../line-attrs.js';
 import { keyOf, labelEnd } from '../notes.js';
 import { getParser } from '../parse.js';
 import { fwmdSchema } from '../schema.js';
+import { type Range, isFullReload, mapSteps, mergeRanges, skipInvariantTransactions, stepReach } from './changed-ranges.js';
 import { copyWithLines, followLines, linesOutOfCells, languageAt, languageAround, placePastedLine } from './follow-lines.js';
 import { transformPastedHTML } from '../paste-html.js';
 
@@ -95,8 +94,6 @@ function setAttrs(tr: Transaction, pos: number, attrs: ElementAttrs): void {
   tr.setNodeMarkup(pos, undefined, next);
 }
 
-type Range = [number, number];
-
 /** A change of a node's type or attributes: its content stays where it is. */
 const markupOnly = (step: Step): boolean =>
   step instanceof ReplaceAroundStep &&
@@ -116,26 +113,6 @@ function withinOneBlock(step: Step, doc: PmNode): boolean {
   return inline && $from.parent.isTextblock && $from.sameParent(doc.resolve(step.to));
 }
 
-function merged(ranges: Range[]): Range[] {
-  const out: Range[] = [];
-  for (const [from, to] of ranges.sort((a, b) => a[0] - b[0])) {
-    const last = out[out.length - 1];
-    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
-    else out.push([from, to]);
-  }
-  return out;
-}
-
-/**
- * Where what a step reaches ends: a join, or a list or section taken apart, takes everything
- * left in the second node with it, not only what borders the step.
- */
-function reach(doc: PmNode, from: number, to: number): number {
-  const $to = doc.resolve(to);
-  const shared = $to.sharedDepth(from);
-  return to > from && $to.depth > shared ? $to.end(shared + 1) : to;
-}
-
 interface Ranges {
   old: Range[];
   now: Range[];
@@ -146,15 +123,11 @@ interface Ranges {
  * the same with those a mark was taken from, which can leave an id's mark in two parts.
  */
 function changedRanges(trs: readonly Transaction[]): { moved: Ranges; split: Ranges } {
-  const steps = trs.flatMap((t) => t.steps.map((step, i) => ({ step, doc: t.docs[i] })));
-  const maps = new Mapping(steps.map((s) => s.step.getMap()));
   const old: Range[] = [];
   const now: Range[] = [];
   const unmarked: Ranges = { old: [], now: [] };
-  steps.forEach(({ step, doc }, i) => {
-    if (step instanceof SourceStep || markupOnly(step) || withinOneBlock(step, doc)) return;
-    const back = maps.slice(0, i).invert();
-    const forth = maps.slice(i + 1);
+  for (const { step, doc, back, forth } of mapSteps(trs)) {
+    if (step instanceof SourceStep || markupOnly(step) || withinOneBlock(step, doc)) continue;
     const add = (oldFrom: number, oldTo: number, newFrom: number, newTo: number) => {
       old.push([back.map(oldFrom, -1), back.map(oldTo, 1)]);
       now.push([forth.map(newFrom, -1), forth.map(newTo, 1)]);
@@ -165,17 +138,17 @@ function changedRanges(trs: readonly Transaction[]): { moved: Ranges; split: Ran
     } else if (step instanceof ReplaceAroundStep) {
       // What is between the ends stays, but its surroundings change.
       const map = step.getMap();
-      const end = reach(doc, step.from, step.to);
+      const end = stepReach(doc, step.from, step.to);
       add(step.from, end, map.map(step.from, -1), map.map(step.to, 1) + end - step.to);
     } else {
       step.getMap().forEach((oldFrom, oldTo, newFrom, newTo) => {
-        const end = reach(doc, oldFrom, oldTo);
+        const end = stepReach(doc, oldFrom, oldTo);
         add(oldFrom, end, newFrom, newTo + end - oldTo);
       });
     }
-  });
-  const moved = { old: merged(old), now: merged(now) };
-  return { moved, split: { old: merged([...old, ...unmarked.old]), now: merged([...now, ...unmarked.now]) } };
+  }
+  const moved = { old: mergeRanges(old), now: mergeRanges(now) };
+  return { moved, split: { old: mergeRanges([...old, ...unmarked.old]), now: mergeRanges([...now, ...unmarked.now]) } };
 }
 
 /** The nodes that overlap or border the ranges, by position. */
@@ -348,60 +321,46 @@ function dropCopiedIds(before: PmNode, tr: Transaction, ranges: Ranges): void {
  * nothing: what the old one said goes on a span.
  */
 function keepReplacedAttrs(trs: readonly Transaction[], tr: Transaction): void {
-  const all = new Mapping();
-  for (const t of trs) all.appendMapping(t.mapping);
-  let offset = 0;
-  for (const t of trs) {
-    t.steps.forEach((step, i) => {
-      if (!(step instanceof AddMarkStep) || !DELIMITED.has(step.mark.type.name) || t.getMeta(attrsChangedOnPurpose)) return;
-      if (hasElementAttrs(pickElementAttrs(step.mark.attrs))) return;
-      const rest = all.slice(offset + i + 1);
-      t.docs[i].nodesBetween(step.from, step.to, (node, pos) => {
-        const old = node.isInline ? step.mark.type.isInSet(node.marks) : undefined;
-        if (!old || !hasElementAttrs(pickElementAttrs(old.attrs))) return !node.isInline;
-        const from = rest.map(Math.max(step.from, pos), 1);
-        const to = rest.map(Math.min(step.to, pos + node.nodeSize), -1);
-        if (from < to) addSpan(tr, from, to, pickElementAttrs(old.attrs), old.attrs.nest ?? 0);
-        return false;
-      });
+  for (const { step, doc, tr: done, forth } of mapSteps(trs)) {
+    if (!(step instanceof AddMarkStep) || !DELIMITED.has(step.mark.type.name) || done.getMeta(attrsChangedOnPurpose)) continue;
+    if (hasElementAttrs(pickElementAttrs(step.mark.attrs))) continue;
+    doc.nodesBetween(step.from, step.to, (node, pos) => {
+      const old = node.isInline ? step.mark.type.isInSet(node.marks) : undefined;
+      if (!old || !hasElementAttrs(pickElementAttrs(old.attrs))) return !node.isInline;
+      const from = forth.map(Math.max(step.from, pos), 1);
+      const to = forth.map(Math.min(step.to, pos + node.nodeSize), -1);
+      if (from < to) addSpan(tr, from, to, pickElementAttrs(old.attrs), old.attrs.nest ?? 0);
+      return false;
     });
-    offset += t.steps.length;
   }
 }
 
 /** Removing bold, italic, strikethrough, code or a link leaves its attributes on a span. */
 function keepMarkAttrs(trs: readonly Transaction[], tr: Transaction): void {
-  const all = new Mapping();
-  for (const t of trs) all.appendMapping(t.mapping);
-  let offset = 0;
-  for (const t of trs) {
-    t.steps.forEach((step, i) => {
-      if (!(step instanceof RemoveMarkStep) || !CARRIED_MARKS.has(step.mark.type.name)) return;
-      const attrs = pickElementAttrs({ ...step.mark.attrs, guid: null });
-      if (!hasElementAttrs(attrs) || t.getMeta(attrsChangedOnPurpose)) return;
-      const rest = all.slice(offset + i + 1);
-      const from = rest.map(step.from, 1);
-      const to = rest.map(step.to, -1);
-      if (from >= to) return;
-      const gone: [number, number][] = [];
-      tr.doc.nodesBetween(from, to, (node, pos) => {
-        if (!node.isInline) return true;
-        // Another mark of the type, as when a link's target changes, carries its own attributes.
-        if (!node.marks.some((m) => m.type === step.mark.type)) {
-          gone.push([Math.max(from, pos), Math.min(to, pos + node.nodeSize)]);
-        }
-        return false;
-      });
-      // Where the mark stays on part of its run, so does its id.
-      let kept = false;
-      const $from = tr.doc.resolve(from);
-      if (attrs.id && $from.parent.isTextblock) {
-        $from.parent.forEach((n) => (kept ||= n.marks.some((m) => m.type === step.mark.type && m.attrs.id === attrs.id)));
+  for (const { step, tr: done, forth } of mapSteps(trs)) {
+    if (!(step instanceof RemoveMarkStep) || !CARRIED_MARKS.has(step.mark.type.name)) continue;
+    const attrs = pickElementAttrs({ ...step.mark.attrs, guid: null });
+    if (!hasElementAttrs(attrs) || done.getMeta(attrsChangedOnPurpose)) continue;
+    const from = forth.map(step.from, 1);
+    const to = forth.map(step.to, -1);
+    if (from >= to) continue;
+    const gone: [number, number][] = [];
+    tr.doc.nodesBetween(from, to, (node, pos) => {
+      if (!node.isInline) return true;
+      // Another mark of the type, as when a link's target changes, carries its own attributes.
+      if (!node.marks.some((m) => m.type === step.mark.type)) {
+        gone.push([Math.max(from, pos), Math.min(to, pos + node.nodeSize)]);
       }
-      const left = kept ? { ...attrs, id: null } : attrs;
-      if (hasElementAttrs(left)) for (const [a, b] of gone) addSpan(tr, a, b, left, step.mark.attrs.nest ?? 0);
+      return false;
     });
-    offset += t.steps.length;
+    // Where the mark stays on part of its run, so does its id.
+    let kept = false;
+    const $from = tr.doc.resolve(from);
+    if (attrs.id && $from.parent.isTextblock) {
+      $from.parent.forEach((n) => (kept ||= n.marks.some((m) => m.type === step.mark.type && m.attrs.id === attrs.id)));
+    }
+    const left = kept ? { ...attrs, id: null } : attrs;
+    if (hasElementAttrs(left)) for (const [a, b] of gone) addSpan(tr, a, b, left, step.mark.attrs.nest ?? 0);
   }
 }
 
@@ -661,15 +620,9 @@ export function keepAttrsPlugin(): Plugin {
   let dropAt: number | null = null;
   return new Plugin({
     appendTransaction(trs, before, after) {
-      if (!trs.some((t) => t.docChanged) || trs.some((t) => isHistoryTransaction(t))) return null;
-      // A document loaded from source already says where every attribute is, and the history's own
-      // record of the text changes no content.
-      if (trs.some((t) => t.getMeta(APPLY_EDITS_META) || t.steps.every((s) => s instanceof SourceStep))) return null;
-      const reload = trs.some((t) =>
-        t.steps.some((s, i) => s instanceof ReplaceStep && s.from === 0 && s.to === t.docs[i].content.size),
-      );
+      if (skipInvariantTransactions(trs, { ignoreSourceOnly: true })) return null;
       const tr = after.tr;
-      if (reload) {
+      if (isFullReload(trs)) {
         linesAbove(tr, touched(tr.doc, [[0, tr.doc.content.size]]));
         return tr.docChanged ? tr : null;
       }
