@@ -334,3 +334,281 @@ describe('text pasted from a word processor keeps its bold, italic and strikethr
     assert.equal(pasteHtml(html), 'a b c ~~d~~');
   });
 });
+
+describe('cross-window footnotes, glosses, and divs', () => {
+  const elsewhere = (html) => html.replace(/data-fwmd-own="[^"]*"/g, 'data-fwmd-own="other"');
+  const copiedFrom = (source) => {
+    let html;
+    after(source, (view) => (all(view), (html = copy(view))));
+    return html;
+  };
+  const pasteInto = (target, html, { replaceAll = false } = {}) =>
+    after(target, (view) => {
+      if (replaceAll) {
+        all(view);
+      } else {
+        end(view);
+      }
+      view.pasteHTML(html, event(view, 'paste'));
+    });
+  const noteTypes = (source) => {
+    const refs = [];
+    const defs = [];
+    after(source, (view) => {
+      view.state.doc.descendants((node) => {
+        if (node.type.name === 'note_ref') refs.push(node.attrs.raw);
+        if (node.type.name === 'note_def') defs.push(node.textContent);
+      });
+    });
+    return { refs, defs };
+  };
+
+  test('single ref and def copied across windows stay a footnote', () => {
+    const source = 'See[^a].\n\n[^a]: first note';
+    const out = pasteHtml(elsewhere(copiedFrom(source)));
+    assert.equal(out, source);
+    assert.deepEqual(noteTypes(out), { refs: ['[^a]'], defs: ['[^a]: first note'] });
+  });
+
+  test('multi-line def copied across windows stays a footnote', () => {
+    const source = 'Word[^long].\n\n[^long]: first line\n    second line\n\n    - item one\n    - item two';
+    const out = pasteHtml(elsewhere(copiedFrom(source)));
+    assert.equal(out, source);
+    assert.deepEqual(noteTypes(out), {
+      refs: ['[^long]'],
+      defs: ['[^long]: first line\n    second line\n\n    - item one\n    - item two'],
+    });
+  });
+
+  test('multiple footnotes copied across windows stay footnotes', () => {
+    const source = 'One[^a] and two[^b].\n\n[^a]: alpha\n\n[^b]: beta';
+    const out = pasteHtml(elsewhere(copiedFrom(source)));
+    assert.equal(out, source);
+    assert.deepEqual(noteTypes(out), { refs: ['[^a]', '[^b]'], defs: ['[^a]: alpha', '[^b]: beta'] });
+  });
+
+  test('ref-only copy across windows keeps its label as-is', () => {
+    let refHtml;
+    after('Word[^a].\n\n[^a]: existing', (view) => {
+      const pos = find(view, 'note_ref');
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos, pos + 1)));
+      refHtml = elsewhere(copy(view));
+    });
+    const out = after('Other[^a].\n\n[^a]: target note', (view) => {
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.doc.child(0).nodeSize - 1)));
+      view.pasteHTML(refHtml, event(view, 'paste'));
+    });
+    assert.match(out, /^Other\[\^a\]\.\[\^a\]\n\n/);
+    assert.deepEqual(noteTypes(out), { refs: ['[^a]', '[^a]'], defs: ['[^a]: target note'] });
+  });
+
+  test('def-only copy across windows without collision keeps its label', () => {
+    let defHtml;
+    after('Word[^b].\n\n[^b]: beta note', (view) => {
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, find(view, 'note_def'))));
+      defHtml = elsewhere(copy(view));
+    });
+    const out = pasteInto('Doc[^a].\n\n[^a]: alpha note', defHtml);
+    assert.deepEqual(noteTypes(out), { refs: ['[^a]'], defs: ['[^a]: alpha note', '[^b]: beta note'] });
+  });
+
+  test('def-only collision renames the pasted definition without touching target', () => {
+    let defHtml;
+    after('Word[^a].\n\n[^a]: pasted note', (view) => {
+      view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, find(view, 'note_def'))));
+      defHtml = elsewhere(copy(view));
+    });
+    const out = pasteInto('Orig[^a].\n\n[^a]: target note', defHtml);
+    assert.deepEqual(noteTypes(out), {
+      refs: ['[^a]'],
+      defs: ['[^a]: target note', '[^a-2]: pasted note'],
+    });
+  });
+
+  test('named ref+def collision renames both pasted ref and def across windows and same window', () => {
+    const target = 'Orig[^a].\n\n[^a]: original';
+    const html = copiedFrom('Pasted[^a].\n\n[^a]: new note');
+    for (const clip of [html, elsewhere(html)]) {
+      const out = pasteInto(target, clip);
+      assert.deepEqual(noteTypes(out), {
+        refs: ['[^a]', '[^a-2]'],
+        defs: ['[^a]: original', '[^a-2]: new note'],
+      });
+    }
+    const targetWith2 = 'Orig[^a] and[^a-2].\n\n[^a]: original\n\n[^a-2]: second';
+    const out3 = pasteInto(targetWith2, elsewhere(html));
+    assert.deepEqual(noteTypes(out3), {
+      refs: ['[^a]', '[^a-2]', '[^a-3]'],
+      defs: ['[^a]: original', '[^a-2]: second', '[^a-3]: new note'],
+    });
+  });
+
+  test('numeric ref+def collision picks the next unused integer without clobbering sibling defs', () => {
+    const target = 'Orig[^1].\n\n[^1]: first';
+    const html = elsewhere(copiedFrom('Pasted[^1].\n\n[^1]: pasted one'));
+    const out = pasteInto(target, html);
+    assert.deepEqual(noteTypes(out), {
+      refs: ['[^1]', '[^2]'],
+      defs: ['[^1]: first', '[^2]: pasted one'],
+    });
+
+    const target12 = 'Orig[^1] and[^2].\n\n[^1]: first\n\n[^2]: second';
+    const out3 = pasteInto(target12, html);
+    assert.deepEqual(noteTypes(out3), {
+      refs: ['[^1]', '[^2]', '[^3]'],
+      defs: ['[^1]: first', '[^2]: second', '[^3]: pasted one'],
+    });
+
+    const multi = elsewhere(copiedFrom('P[^1] Q[^2].\n\n[^1]: p1\n\n[^2]: p2'));
+    const outMulti = pasteInto(target, multi);
+    assert.deepEqual(noteTypes(outMulti), {
+      refs: ['[^1]', '[^3]', '[^2]'],
+      defs: ['[^1]: first', '[^3]: p1', '[^2]: p2'],
+    });
+  });
+
+  test('case-insensitive and NFC/NFD collisions are detected deterministically', () => {
+    const upper = pasteInto('Orig[^A].\n\n[^A]: upper', elsewhere(copiedFrom('Low[^a].\n\n[^a]: lower')));
+    assert.deepEqual(noteTypes(upper), {
+      refs: ['[^A]', '[^a-2]'],
+      defs: ['[^A]: upper', '[^a-2]: lower'],
+    });
+
+    const nfd = 'Orig[^\u00e9].\n\n[^\u00e9]: nfc';
+    const pasted = elsewhere(copiedFrom('Low[^e\u0301].\n\n[^e\u0301]: nfd'));
+    const out = pasteInto(nfd, pasted);
+    const { refs, defs } = noteTypes(out);
+    assert.equal(refs.length, 2);
+    assert.equal(defs.length, 2);
+    assert.equal(defs[0], '[^\u00e9]: nfc');
+    assert.match(defs[1], /^\[\^e\u0301-2\]: nfd$/);
+    assert.equal(refs[1], '[^e\u0301-2]');
+  });
+
+  test('multiple colliding defs inside a slice rename deterministically without hijacking', () => {
+    const html = elsewhere(copiedFrom('X[^a].\n\n[^a]: first pasted\n\n[^a]: second pasted'));
+    const out = pasteInto('Orig[^a].\n\n[^a]: orig', html);
+    assert.deepEqual(noteTypes(out), {
+      refs: ['[^a]', '[^a-2]'],
+      defs: ['[^a]: orig', '[^a-2]: first pasted', '[^a-3]: second pasted'],
+    });
+
+    const noTargetCollision = pasteHtml(html);
+    assert.deepEqual(noteTypes(noTargetCollision), {
+      refs: ['[^a]'],
+      defs: ['[^a]: first pasted', '[^a-2]: second pasted'],
+    });
+
+    // Orphan ref label inside the pasted slice is also reserved so the rename does not steal it.
+    const withOrphan =
+      '<p>P<span class="fwmd-note-ref" data-fwmd-own="other">[^a]</span> ' +
+      '<span class="fwmd-note-ref" data-fwmd-own="other">[^a-2]</span></p>' +
+      '<pre class="fwmd-note-def" data-fwmd-own="other"><code>[^a]: pasted</code></pre>';
+    const outOrphan = after('Orig[^a].\n\n[^a]: orig', (view) => {
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.doc.child(0).nodeSize - 1)));
+      view.pasteHTML(withOrphan, event(view, 'paste'));
+    });
+    assert.ok(outOrphan.includes('[^a-2]'), outOrphan);
+    assert.deepEqual(noteTypes(outOrphan), {
+      refs: ['[^a]', '[^a-3]'],
+      defs: ['[^a-3]: pasted', '[^a]: orig'],
+    });
+  });
+
+  test('replacing the entire target document preserves the pasted label', () => {
+    const html = elsewhere(copiedFrom('New[^a].\n\n[^a]: new note'));
+    const out = pasteInto('Old[^a].\n\n[^a]: old note', html, { replaceAll: true });
+    assert.equal(out, 'New[^a].\n\n[^a]: new note');
+  });
+
+  test('cross-window note_def allows safe https and silfw links', () => {
+    const source = 'See[^a].\n\n[^a]: [docs](https://example.com) and [fw](silfw://localhost/item?x=1)';
+    const out = pasteHtml(elsewhere(copiedFrom(source)));
+    assert.equal(out, source);
+    assert.deepEqual(noteTypes(out), {
+      refs: ['[^a]'],
+      defs: ['[^a]: [docs](https://example.com) and [fw](silfw://localhost/item?x=1)'],
+    });
+  });
+
+  test('gloss block and fenced_div round-trip cleanly across windows', () => {
+    const gloss = '```{#g1 .gloss lang=ta}\n\\tx-ta  நூல்\n\\ge-en  book\n```';
+    assert.equal(pasteHtml(elsewhere(copiedFrom(gloss))), gloss);
+
+    const div = '::: {#d1 .note lang=fr dir=ltr}\n\nBonjour *monde*\n\n:::';
+    assert.equal(pasteHtml(elsewhere(copiedFrom(div))), div);
+
+    const viaDiv = '::: {.v}\n\nneno\n\n:::';
+    assert.equal(pasteHtml(elsewhere(copiedFrom(viaDiv))), viaDiv);
+  });
+});
+
+describe('hostile external HTML posing as footnotes is rejected', () => {
+  const nodeTypes = (html) => {
+    const types = [];
+    after('', (view) => {
+      all(view);
+      view.pasteHTML(html, event(view, 'paste'));
+      view.state.doc.descendants((node) => {
+        if (node.type.name === 'note_def' || node.type.name === 'note_ref' || node.type.name === 'raw_html_block' || node.type.name === 'raw_html_inline') {
+          types.push(node.type.name);
+        }
+      });
+    });
+    return types;
+  };
+
+  const hostileDefs = [
+    ['raw script tag', '<pre class="fwmd-note-def"><code>[^a]: &lt;script&gt;alert(1)&lt;/script&gt;</code></pre>'],
+    ['raw img onerror', '<pre class="fwmd-note-def"><code>[^a]: &lt;img src=x onerror=alert(1)&gt;</code></pre>'],
+    ['trailing raw HTML block', '<pre class="fwmd-note-def"><code>[^a]: ok\n\n&lt;script&gt;alert(1)&lt;/script&gt;</code></pre>'],
+    ['javascript link', '<pre class="fwmd-note-def"><code>[^a]: [x](javascript:alert(1))</code></pre>'],
+    ['entity-obfuscated javascript link', '<pre class="fwmd-note-def"><code>[^a]: [x](java&amp;#x73;cript:alert(1))</code></pre>'],
+    ['C0 hex entity javascript link (0x01)', '<pre class="fwmd-note-def"><code>[^a]: [x](&amp;#x01;javascript:alert(1))</code></pre>'],
+    ['C0 dec entity javascript link (1)', '<pre class="fwmd-note-def"><code>[^a]: [x](&amp;#1;javascript:alert(1))</code></pre>'],
+    ['C0 hex entity javascript link (0x0e)', '<pre class="fwmd-note-def"><code>[^a]: [x](&amp;#x0e;javascript:alert(1))</code></pre>'],
+    ['C0 entity inside silfw url', '<pre class="fwmd-note-def"><code>[^a]: [x](silfw://a&amp;#x01;b)</code></pre>'],
+    ['javascript image', '<pre class="fwmd-note-def"><code>[^a]: ![x](javascript:alert(1))</code></pre>'],
+    ['raw html inline inside image alt', '<pre class="fwmd-note-def"><code>[^a]: ![`&lt;script&gt;alert(1)&lt;/script&gt;`{=html}](https://example.com/a.png)</code></pre>'],
+    ['javascript image inside image alt', '<pre class="fwmd-note-def"><code>[^a]: ![![y](javascript:alert(1))](https://example.com/a.png)</code></pre>'],
+    ['raw img tag inside image alt', '<pre class="fwmd-note-def"><code>[^a]: ![&lt;img src=x onerror=alert(1)&gt;](https://example.com/a.png)</code></pre>'],
+    ['onclick span inside image alt', '<pre class="fwmd-note-def"><code>[^a]: ![[x]{onclick="alert(1)"}](https://example.com/a.png)</code></pre>'],
+    ['javascript autolink', '<pre class="fwmd-note-def"><code>[^a]: &lt;javascript:alert(1)&gt;</code></pre>'],
+    ['file link', '<pre class="fwmd-note-def"><code>[^a]: [x](file:///etc/passwd)</code></pre>'],
+    ['data html link', '<pre class="fwmd-note-def"><code>[^a]: [x](data:text/html,&lt;script&gt;1&lt;/script&gt;)</code></pre>'],
+    ['link reference def with javascript', '<pre class="fwmd-note-def"><code>[link]: javascript:alert(1)</code></pre>'],
+    ['link reference def with https', '<pre class="fwmd-note-def"><code>[link]: https://example.com</code></pre>'],
+    ['nested link ref def with javascript', '<pre class="fwmd-note-def"><code>[^a]: note\n\n    [link]: javascript:alert(1)</code></pre>'],
+    ['nested link ref def with https', '<pre class="fwmd-note-def"><code>[^a]: note\n\n    [link]: https://example.com</code></pre>'],
+    ['raw HTML fence inside note', '<pre class="fwmd-note-def"><code>[^a]:\n    ```{=html}\n    &lt;script&gt;1&lt;/script&gt;\n    ```</code></pre>'],
+    ['raw HTML inline attr inside note', '<pre class="fwmd-note-def"><code>[^a]: `&lt;b&gt;`{=html}</code></pre>'],
+    ['onclick attribute on span inside note', '<pre class="fwmd-note-def"><code>[^a]: [x]{onclick="alert(1)"}</code></pre>'],
+    ['href attribute line inside note', '<pre class="fwmd-note-def"><code>[^a]:\n    {href="javascript:alert(1)"}\n    hi</code></pre>'],
+    ['src attribute line inside note', '<pre class="fwmd-note-def"><code>[^a]:\n    {src="javascript:alert(1)"}\n    hi</code></pre>'],
+    ['unsafe nested footnote def', '<pre class="fwmd-note-def"><code>[^a]:\n    [^b]: &lt;script&gt;1&lt;/script&gt;</code></pre>'],
+    ['child element injected beside code', '<pre class="fwmd-note-def"><code>[^a]: ok</code><img src=x onerror=alert(1)></pre>'],
+    ['non-footnote content', '<pre class="fwmd-note-def"><code>just a code block</code></pre>'],
+  ];
+
+  for (const [name, html] of hostileDefs) {
+    test(`rejects note_def with ${name}`, () => {
+      assert.deepEqual(nodeTypes(html), [], html);
+    });
+  }
+
+  const hostileRefs = [
+    ['whitespace in label', '<p>a<span class="fwmd-note-ref">[^a b]</span></p>'],
+    ['newline in label', '<p>a<span class="fwmd-note-ref">[^a\nb]</span></p>'],
+    ['bracket in label', '<p>a<span class="fwmd-note-ref">[^a[b]]</span></p>'],
+    ['empty label', '<p>a<span class="fwmd-note-ref">[^]</span></p>'],
+    ['trailing HTML text', '<p>a<span class="fwmd-note-ref">[^a]&lt;script&gt;</span></p>'],
+    ['injected child element', '<p>a<span class="fwmd-note-ref">[^a]<img src=x onerror=alert(1)></span></p>'],
+    ['plain text', '<p>a<span class="fwmd-note-ref">not-a-ref</span></p>'],
+  ];
+
+  for (const [name, html] of hostileRefs) {
+    test(`rejects note_ref with ${name}`, () => {
+      assert.deepEqual(nodeTypes(html), [], html);
+    });
+  }
+});

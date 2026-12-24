@@ -8,6 +8,7 @@ import {
   toDomFwmdAttrs,
 } from './attrs.js';
 import { CUSTOM_BLOCK_HTML_POLICY, sanitizeUrl } from './html-sanitize.js';
+import { isSafePastedNoteDef, isSafePastedNoteRef } from './notes.js';
 
 type DomAttrReader = { getAttribute?: (name: string) => string | null };
 
@@ -147,6 +148,37 @@ function withoutBoldStyle<R extends { getAttrs?: (dom: HTMLElement) => any }>(ru
 }
 
 const textOf = (dom: unknown) => (dom as { textContent: string | null }).textContent ?? '';
+
+type DomNodeLike = {
+  nodeType?: number;
+  tagName?: string;
+  attributes?: ArrayLike<{ name: string }>;
+  childNodes?: ArrayLike<DomNodeLike>;
+};
+
+/** Cross-window `pre.fwmd-note-def` may hold only text or plain `<code>` text nodes (no injected elements). */
+function isPlainNoteDefDom(dom: unknown): boolean {
+  const children = (dom as DomNodeLike).childNodes;
+  if (!children) return false;
+  let codeCount = 0;
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    if (child.nodeType === 3) continue;
+    if (child.nodeType !== 1 || child.tagName?.toLowerCase() !== 'code' || ++codeCount > 1) return false;
+    if (child.attributes) {
+      for (let j = 0; j < child.attributes.length; j++) {
+        if (/^(?:on\w+|style)$/i.test(child.attributes[j].name)) return false;
+      }
+    }
+    const inner = child.childNodes;
+    if (inner) {
+      for (let j = 0; j < inner.length; j++) {
+        if (inner[j].nodeType !== 3) return false;
+      }
+    }
+  }
+  return true;
+}
 
 /** Lines of only `{...}`, and a `{...}` after a space. Anything else is not one, whatever its class says. */
 const ATTR_LINES = /^[ \t]*\{.*\}[ \t]*(\n[ \t]*\{.*\}[ \t]*)*$/;
@@ -419,13 +451,17 @@ const nodes: Record<string, NodeSpec> = {
     code: true,
     defining: true,
     isolating: true,
-    // Above the code block's `pre` rule, which takes it when it is not this window's own.
+    // Above the code block's `pre` rule, which takes it when it is not this window's own
+    // or fails cross-window footnote validation.
     parseDOM: [
       {
         tag: 'pre.fwmd-note-def',
         priority: 60,
         preserveWhitespace: 'full',
-        getAttrs: (dom) => (isOwn(dom) ? null : false),
+        getAttrs: (dom) => {
+          if (isOwn(dom)) return null;
+          return isPlainNoteDefDom(dom) && isSafePastedNoteDef(textOf(dom), pastedUrl) ? null : false;
+        },
       },
     ],
     toDOM() {
@@ -507,7 +543,15 @@ const nodes: Record<string, NodeSpec> = {
       raw: { default: '' },
     },
     parseDOM: [
-      { tag: 'span.fwmd-note-ref', getAttrs: (dom) => (isOwn(dom) ? { raw: textOf(dom) } : false) },
+      {
+        tag: 'span.fwmd-note-ref',
+        getAttrs: (dom) => {
+          const raw = textOf(dom);
+          if (isOwn(dom)) return { raw };
+          const hasChildren = Boolean((dom as { children?: { length: number } }).children?.length);
+          return !hasChildren && isSafePastedNoteRef(raw) ? { raw } : false;
+        },
+      },
     ],
     toDOM(node) {
       return ['span', { class: 'fwmd-note-ref', [OWN_ATTR]: OWN }, String(node.attrs.raw || '')];

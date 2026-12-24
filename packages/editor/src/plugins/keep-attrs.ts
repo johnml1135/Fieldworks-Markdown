@@ -22,6 +22,8 @@ import {
 import { SourceStep } from '../history-source.js';
 import { APPLY_EDITS_META } from '../meta.js';
 import { lineAttrs } from '../line-attrs.js';
+import { keyOf, labelEnd } from '../notes.js';
+import { getParser } from '../parse.js';
 import { fwmdSchema } from '../schema.js';
 import { copyWithLines, followLines, linesOutOfCells, languageAt, languageAround, placePastedLine } from './follow-lines.js';
 import { transformPastedHTML } from '../paste-html.js';
@@ -466,15 +468,151 @@ function withoutTakenIds(slice: Slice, state: EditorState, replaced: { from: num
   return new Slice(Fragment.from(content), slice.openStart, slice.openEnd);
 }
 
+/** The `[^label]` name of a `note_def` text or `note_ref` raw string, or null. */
+function noteLabel(text: string, requireColon: boolean): { label: string; close: number } | null {
+  const close = labelEnd(text, 0, text.length);
+  if (close < 0) return null;
+  if (requireColon && text[close + 1] !== ':') return null;
+  return { label: text.slice(2, close), close };
+}
+
+/** Next unused label for a colliding footnote definition (integer for numeric labels, else `label-2`, `label-3`, ...). */
+function nextFreeNoteLabel(md: ReturnType<typeof getParser>, label: string, used: Set<string>): string {
+  const trimmed = label.trim();
+  if (/^\d+$/.test(trimmed)) {
+    let n = Number(trimmed) + 1;
+    if (!Number.isSafeInteger(n) || n < 1) n = 1;
+    while (used.has(keyOf(md, String(n)))) n++;
+    return String(n);
+  }
+  let n = 2;
+  while (used.has(keyOf(md, `${trimmed}-${n}`))) n++;
+  return `${trimmed}-${n}`;
+}
+
+/**
+ * Ensures pasted `note_def` nodes never overwrite or collide with existing labels in `state.doc`
+ * (outside `replaced`) or with earlier definitions in the same slice. Matching `note_ref` nodes in
+ * the same slice are renamed alongside their definition. Slices without `note_def` keep labels as-is.
+ */
+function renameCollidingNotes(slice: Slice, state: EditorState, replaced: { from: number; to: number }): Slice {
+  const md = getParser();
+  const sliceDefKeys = new Set<string>();
+  const sliceRefKeys = new Set<string>();
+  const sliceDefs: { label: string; key: string }[] = [];
+  slice.content.descendants((node) => {
+    if (node.type === fwmdSchema.nodes.note_def) {
+      const parsed = noteLabel(node.textContent, true);
+      if (parsed) {
+        const key = keyOf(md, parsed.label);
+        sliceDefKeys.add(key);
+        sliceDefs.push({ label: parsed.label, key });
+      }
+      return false;
+    }
+    if (node.type === fwmdSchema.nodes.note_ref) {
+      const parsed = noteLabel(String(node.attrs.raw ?? ''), false);
+      if (parsed) sliceRefKeys.add(keyOf(md, parsed.label));
+      return false;
+    }
+    return true;
+  });
+  if (sliceDefs.length === 0) return slice;
+
+  const { from, to } = replaced;
+  const targetUsed = new Set<string>();
+  state.doc.descendants((node, pos) => {
+    if (pos >= from && pos + node.nodeSize <= to) return false;
+    if (node.type === fwmdSchema.nodes.note_def) {
+      const parsed = noteLabel(node.textContent, true);
+      if (parsed) targetUsed.add(keyOf(md, parsed.label));
+      return false;
+    }
+    if (node.type === fwmdSchema.nodes.note_ref) {
+      const parsed = noteLabel(String(node.attrs.raw ?? ''), false);
+      if (parsed) targetUsed.add(keyOf(md, parsed.label));
+      return false;
+    }
+    return true;
+  });
+
+  // Reserve target labels plus all slice def and orphan ref labels so a renamed def never steals one.
+  const reserved = new Set<string>([...targetUsed, ...sliceDefKeys, ...sliceRefKeys]);
+  const assigned = new Set<string>();
+  const seenFirst = new Set<string>();
+  const refRename = new Map<string, string>();
+  const defRenames: (string | null)[] = [];
+  let changed = false;
+
+  for (const { label, key } of sliceDefs) {
+    if (!targetUsed.has(key) && !assigned.has(key)) {
+      assigned.add(key);
+      seenFirst.add(key);
+      defRenames.push(null);
+      continue;
+    }
+    const next = nextFreeNoteLabel(md, label, reserved);
+    const nextKey = keyOf(md, next);
+    reserved.add(nextKey);
+    assigned.add(nextKey);
+    defRenames.push(next);
+    changed = true;
+    if (!seenFirst.has(key)) {
+      seenFirst.add(key);
+      refRename.set(key, next);
+    }
+  }
+  if (!changed) return slice;
+
+  let defIndex = 0;
+  const rewrite = (node: PmNode): PmNode => {
+    if (node.type === fwmdSchema.nodes.note_def) {
+      const parsed = noteLabel(node.textContent, true);
+      if (parsed) {
+        const next = defRenames[defIndex++];
+        if (next !== null) {
+          const updated = `[^${next}]${node.textContent.slice(parsed.close + 1)}`;
+          return node.type.create(node.attrs, [node.type.schema.text(updated)], node.marks);
+        }
+      }
+      return node;
+    }
+    if (node.type === fwmdSchema.nodes.note_ref) {
+      const raw = String(node.attrs.raw ?? '');
+      const parsed = noteLabel(raw, false);
+      if (parsed) {
+        const next = refRename.get(keyOf(md, parsed.label));
+        if (next !== undefined) {
+          const updated = `[^${next}]${raw.slice(parsed.close + 1)}`;
+          return node.type.create({ ...node.attrs, raw: updated }, null, node.marks);
+        }
+      }
+      return node;
+    }
+    if (node.isLeaf) return node;
+    const children: PmNode[] = [];
+    node.forEach((child) => children.push(rewrite(child)));
+    return node.type.create(node.attrs, children, node.marks);
+  };
+
+  const content: PmNode[] = [];
+  slice.content.forEach((node) => content.push(rewrite(node)));
+  return new Slice(Fragment.from(content), slice.openStart, slice.openEnd);
+}
+
 /**
  * The open sides of a pasted slice merge into the block they land in, which would drop their
  * attributes; put them on a span first. Into an empty block the whole pasted block goes instead.
  */
 export function keepPastedAttrs(pasted: Slice, state: EditorState, drag?: 'move' | 'copy'): Slice {
-  // A drag does not say where it will drop, so only a copy's ids can be settled now.
-  if (drag) return drag === 'move' ? pasted : withoutTakenIds(pasted, state, { from: 0, to: 0 });
+  // A drag does not say where it will drop, so only a copy's ids and footnote labels can be settled now.
+  if (drag) {
+    return drag === 'move'
+      ? pasted
+      : renameCollidingNotes(withoutTakenIds(pasted, state, { from: 0, to: 0 }), state, { from: 0, to: 0 });
+  }
   const { $from, $to } = state.selection;
-  const slice = withoutTakenIds(pasted, state, state.selection);
+  const slice = renameCollidingNotes(withoutTakenIds(pasted, state, state.selection), state, state.selection);
   if (!$from.parent.isTextblock || (slice.openStart === 0 && slice.openEnd === 0)) return slice;
   const empty = $from.sameParent($to) && $from.parentOffset === 0 && $to.parentOffset === $to.parent.content.size;
   if (empty && slice.content.childCount === 1 && slice.content.firstChild!.isTextblock) {

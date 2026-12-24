@@ -8,6 +8,7 @@ All notable changes to this package. It is versioned with the repository release
 
 - In a code block, a formatting key that does nothing there, such as Ctrl+Alt+V, Ctrl+B or Ctrl+K, no longer lights up a toolbar button or underlines the line, and is marked for the host so that it does not act on it. Ctrl+] and Ctrl+[ outside a list, and every key that is not the editor's, still reach the host. (#177)
 - On a German keyboard, Ctrl+ö and Ctrl+ß are no longer taken for Ctrl+` (inline code) and Ctrl+[ (outdent). (#177)
+- Copying a footnote from one editor window and pasting it into another keeps it as a footnote instead of plain text and a code block. If the pasted definition uses a label already in the document, both the definition and its matching reference in the paste are renamed to the next free label (such as `2` or `a-2`), so existing notes are never overwritten. (#165)
 - `isShortcut` takes an optional list of actions to match.
 
 ## 0.6.0 - 2026-12-24
