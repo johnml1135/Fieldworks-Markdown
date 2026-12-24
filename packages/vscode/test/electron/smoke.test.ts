@@ -538,8 +538,8 @@ suite('FWMD undo in VS Code', () => {
 
       await driveCaretAfter(api, doc, 'First');
       await keys.type(' one');
-      // The edited paragraph is written again, so `_line_` comes out as `*line*`; undo gives the source bytes back.
-      await step(source.replace('First', 'First one').replace('_line_', '*line*'), 'first burst of typing');
+      // Plain typing splices into the paragraph's source, so `_line_` stays as written; undo gives the source bytes back.
+      await step(source.replace('First', 'First one'), 'first burst of typing');
       await keys.type(' two');
       await step(texts.at(-1)!.replace('one', 'one two'), 'second burst of typing');
 
