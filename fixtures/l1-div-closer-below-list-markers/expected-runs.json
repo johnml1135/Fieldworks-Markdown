@@ -1,0 +1,6 @@
+[
+  {"text":"word","from":33,"to":37,"map":[[0,33,4,4]],"kind":"prose","group":33,"lang":"fr"},
+  {"text":"word","from":77,"to":81,"map":[[0,77,4,4]],"kind":"prose","group":77,"lang":"fr"},
+  {"text":"para\n2. b","from":101,"to":110,"map":[[0,101,9,9]],"kind":"prose","group":101,"lang":"fr"},
+  {"text":"word","from":128,"to":132,"map":[[0,128,4,4]],"kind":"prose","group":128,"lang":"fr"}
+]
