@@ -202,7 +202,16 @@ export function languageOf(
 }
 
 const DOM_ATTR = 'data-fwmd-attrs';
-const SAFE_NAME = /^[^\s{}="'<>\/]+$/;
+export const OWN_ATTR = 'data-fwmd-own';
+export const OWN = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
+export const isOwn = (dom: unknown): boolean =>
+  (dom as { getAttribute?: (n: string) => string | null }).getAttribute?.(OWN_ATTR) === OWN;
+
+const SAFE_NAME = /^[^\s\u0000-\u001f\u007f{}="'<>\/]+$/;
+const UNSAFE_EXTRA_ATTR_RE =
+  /^(?:on\w+|style|href|src|srcdoc|srcset|formaction|action|poster|cite|data|codebase|ping|usemap|longdesc|background|xmlns|xlink:.+|raw|data-(?:fwmd-.*|info|fence|raw|via|guid))$/i;
+export const isSafePastedExtraAttr = (name: string): boolean =>
+  !UNSAFE_EXTRA_ATTR_RE.test(name) && !name.startsWith('=') && !/[\u0000-\u001f\u007f]/.test(name);
 
 /** `toDOM` attributes that survive the clipboard: the visible ones plus the whole set as JSON. */
 export function elementDomAttrs(attrs: Record<string, unknown>, baseClass?: string): Record<string, string> {
@@ -210,11 +219,17 @@ export function elementDomAttrs(attrs: Record<string, unknown>, baseClass?: stri
   // A ws mark or div keeps `.v`/`.a` as `via`: it renders as `fwmd-v`/`fwmd-a`, which styles and tools select on.
   const via = (attrs.via as 'v' | 'a' | null | undefined) ?? null;
   const out = toDomFwmdAttrs(via ? { ...a, classes: a.classes.filter((c) => c !== via), via } : a, baseClass);
-  if (hasElementAttrs(a)) out[DOM_ATTR] = JSON.stringify(a);
+  if (hasElementAttrs(a)) {
+    out[DOM_ATTR] = JSON.stringify(a);
+    out[OWN_ATTR] = OWN;
+  }
   return out;
 }
 
-/** Reads what `elementDomAttrs` wrote; null when the element carries none or it is not well formed. */
+/**
+ * Reads what `elementDomAttrs` wrote; null when the element carries none or it is not well formed.
+ * Clipboard HTML without this window's `data-fwmd-own` mark drops unsafe `extraAttrs` keys.
+ */
 export function readElementDomAttrs(dom: unknown): ElementAttrs | null {
   const json = (dom as { getAttribute?: (n: string) => string | null }).getAttribute?.(DOM_ATTR);
   if (!json) return null;
@@ -225,6 +240,7 @@ export function readElementDomAttrs(dom: unknown): ElementAttrs | null {
     return null;
   }
   if (!v || typeof v !== 'object') return null;
+  const trusted = isOwn(dom);
   const name = (x: unknown): x is string => typeof x === 'string' && SAFE_NAME.test(x);
   const text = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null);
   return {
@@ -233,7 +249,13 @@ export function readElementDomAttrs(dom: unknown): ElementAttrs | null {
     lang: text(v.lang),
     dir: text(v.dir),
     extraAttrs: Array.isArray(v.extraAttrs)
-      ? v.extraAttrs.filter((p): p is AttrPair => Array.isArray(p) && name(p[0]) && typeof p[1] === 'string')
+      ? v.extraAttrs.filter(
+          (p): p is AttrPair =>
+            Array.isArray(p) &&
+            name(p[0]) &&
+            typeof p[1] === 'string' &&
+            (trusted || isSafePastedExtraAttr(p[0])),
+        )
       : [],
   };
 }
