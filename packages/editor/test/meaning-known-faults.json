@@ -11,9 +11,7 @@
     "fixtures/l1-check-not-a-block/input.md": "braces in a link address are written percent-encoded",
     "docs/fwmd-decisions.md": "only Pandoc reads a `(1)` that starts a wrapped line as a list, and unwrapping the line ends that"
   },
-  "typedRendering": {
-    "fixtures/l1-check-bad-value-nested/input.md: code": "a list item with a `{...}` makes its list loose"
-  },
+  "typedRendering": {},
   "typedWords": {},
   "pandocTyped": {
     "docs/fwmd-decisions.md": "a wrapped line that starts with `(1)` is a list to Pandoc and text in the view; an edit joins the lines",

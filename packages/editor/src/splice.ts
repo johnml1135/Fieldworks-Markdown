@@ -83,7 +83,7 @@ export function splices(old: PmNode, next: PmNode, raw: string): string[] {
       return marks ?? [];
     };
     const kept = [...held(a, -1, from), ...held(b, 0, to)];
-    if (!insert && marked.some((c) => c.marks.some((m) => !m.isInSet(kept)))) return [];
+    if (!insert.trim() && marked.some((c) => c.marks.some((m) => !m.isInSet(kept)))) return [];
     return [replaced(a, b)];
   }
 

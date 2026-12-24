@@ -185,6 +185,74 @@ describe('escaping, containers, line endings, Unicode, and edit edges', () => {
     }
   });
 
+  test('replacing all text of a link or span at a block or cell edge with whitespace leaves no ghost markup', () => {
+    const cases = [
+      'a [word](https://é.org/)\n',
+      '[word](https://é.org/) a\n',
+      'a [word](u){.c}\n',
+      'a *[word](u)*\n',
+      '| a |\n|---|\n| x [word](u) |\n',
+      '| a |\n|---|\n| [word](u) x |\n',
+      'a [word]{lang=fr}\n',
+      '[word]{.v} a\n',
+      '[kit]{.v} [word]{.a}\n',
+      '| a |\n|---|\n| x [word]{.v} |\n',
+      '| a |\n|---|\n| [word]{.v} x |\n',
+      '## [word](u)\n',
+      '- a [word](u)\n',
+      '> [word](u) a\n',
+    ];
+    for (const source of cases) {
+      for (const ws of [' ', '\t']) {
+        // Real editor typing (link has inclusive: false, so tr.insertText drops the link mark).
+        if (source.includes('](')) {
+          const h = open(source);
+          try {
+            const from = posOf(h.view.state.doc, 'word');
+            h.view.dispatch(h.view.state.tr.insertText(ws, from, from + 4));
+            const out = h.text();
+            assert.doesNotMatch(out, /\[[ \t]+\][({]/, `${JSON.stringify(source)} + ${JSON.stringify(ws)} -> ${JSON.stringify(out)}`);
+            const reopened = parseFwmd(out).doc;
+            const blocksText = (doc) => {
+              const parts = [];
+              doc.descendants((n) => {
+                if (n.isTextblock) parts.push(n.textContent.trim());
+                return !n.isTextblock;
+              });
+              return parts;
+            };
+            assert.deepEqual(blocksText(reopened), blocksText(h.view.state.doc), out);
+            const hasLink = (doc) => {
+              let found = false;
+              doc.descendants((n) => {
+                if (n.marks.some((m) => m.type.name === 'link')) found = true;
+              });
+              return found;
+            };
+            assert.equal(hasLink(reopened), hasLink(h.view.state.doc), `link mismatch for ${JSON.stringify(out)}`);
+          } finally {
+            h.destroy();
+          }
+        }
+        // Programmatic unmarked whitespace replacement (covers both link and ws).
+        const prev = parseFwmd(source);
+        const from = posOf(prev.doc, 'word');
+        const nextDoc = new Transform(prev.doc).replaceWith(from, from + 4, S.text(ws)).doc;
+        const { markdown } = serializeFwmd(nextDoc, prev);
+        assert.doesNotMatch(markdown, /\[[ \t]+\][({]/, `replaceWith ${JSON.stringify(source)} + ${JSON.stringify(ws)} -> ${JSON.stringify(markdown)}`);
+        const reopened = parseFwmd(markdown).doc;
+        const marksOf = (doc) => {
+          const out = [];
+          doc.descendants((n) => {
+            if (n.isText && n.text.trim()) out.push([n.text.trim(), n.marks.map((m) => m.type.name).sort()]);
+          });
+          return out;
+        };
+        assert.deepEqual(marksOf(reopened), marksOf(nextDoc), `marks mismatch for ${JSON.stringify(markdown)}`);
+      }
+    }
+  });
+
   test('list items, quotes, notes, table cells, code blocks keep surrounding syntax', () => {
     assert.equal(typeAt('- [w](https://é.org/) one\n', 'one', 3, '!'), '- [w](https://é.org/) one!\n');
     assert.equal(typeAt('> [w](https://é.org/) one\n', 'one', 3, '!'), '> [w](https://é.org/) one!\n');
@@ -253,7 +321,7 @@ describe('escaping, containers, line endings, Unicode, and edit edges', () => {
 });
 
 const SEEDS = Number(process.env.FWMD_SPLICE_SEEDS ?? 5);
-const TYPED = ['Z', ' ', 'xy', '*', '_', '|', '# ', '1. ', '::: ', '{a=b}', '😀', 'e\u0301', '&amp;'];
+const TYPED = ['Z', ' ', '\t', 'xy', '*', '_', '|', '# ', '1. ', '::: ', '{a=b}', '😀', 'e\u0301', '&amp;'];
 
 test(`seeded random typed, replaced and deleted edits across fixtures/ and docs/ (${SEEDS} seeds)`, () => {
   const files = repoMarkdown().filter((f) => f.name.startsWith('fixtures/') || f.name.startsWith('docs/'));
@@ -313,6 +381,12 @@ test(`seeded random typed, replaced and deleted edits across fixtures/ and docs/
         for (let k = 0; k < wantSolid.length; k++) {
           assert.equal(meaning(gotSolid[k]), meaning(wantSolid[k]), `${name} seed ${seed} (${kind}) block ${k}`);
         }
+        // Explicitly guard against ghost whitespace-only links/spans that said()/trimmed() hides.
+        const ghosts = (s) => (s.match(/\[[ \t]+\][({]/g) ?? []).length;
+        assert.ok(
+          ghosts(res.markdown) <= ghosts(prevText),
+          `${name} seed ${seed} (${kind}): introduced ghost link/span in ${JSON.stringify(res.markdown)}`,
+        );
       }
 
       // Check whether the splice path was used by testing single-block non-empty splice candidate match.
@@ -320,7 +394,7 @@ test(`seeded random typed, replaced and deleted edits across fixtures/ and docs/
       const oneChanged =
         next.childCount === prev.doc.childCount &&
         next.content.content.every((n, i) => i === changedIdx || n === prev.doc.child(i));
-      if (oneChanged && changedIdx >= 0) {
+      if (res.rewritten.length === 0 && oneChanged && changedIdx >= 0) {
         const oldRaw = prev.blockEntries[changedIdx].raw;
         const newRaw = res.blockEntries[changedIdx].raw;
         const candidates = splices(prev.doc.child(changedIdx), next.child(changedIdx), oldRaw);
