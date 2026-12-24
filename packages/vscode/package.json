@@ -3,7 +3,7 @@
   "publisher": "johnml1135",
   "displayName": "FieldWorks Markdown",
   "description": "Multi-language preview, WYSIWYG live editor, diagnostics, and syntax highlighting for FieldWorks Markdown",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "license": "MIT",
   "icon": "media/icon.png",
   "homepage": "https://github.com/johnml1135/Fieldworks-Markdown#readme",
@@ -187,7 +187,7 @@
     "package": "npm run build && node scripts/third-party-notices.mjs && vsce package --no-dependencies"
   },
   "dependencies": {
-    "@fwmd/editor": "0.5.2",
+    "@fwmd/editor": "0.6.0",
     "markdown-it-fwmd": "0.6.1"
   },
   "devDependencies": {

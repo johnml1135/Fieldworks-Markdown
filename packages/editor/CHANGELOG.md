@@ -4,22 +4,39 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
-- In a table cell or a picture caption, an edit no longer adds a space after bold, italic or struck text that ends in an emoji or a punctuation mark with a letter right after it, or before such text that starts with one. The letter is saved as a character code, as in other text. (#182)
-- A copy of the whole document in the Rich Text Editor no longer puts the metadata block into other programs, and pasting it into another document does not add a second block. Cutting or pasting over everything keeps your document's metadata block. Selected by itself, the block is still copied. (#189)
-- A gloss copied into Word, Google Docs or Confluence is a table with the words aligned over their glosses, not its source. As plain text it is aligned with spaces, lists keep their markers and a table row is one line. Copying and pasting within the editor is unchanged. (#165)
-- Pasting from Word, Excel, Google Docs or Confluence keeps more of what you copied: Word lists arrive as lists, merged table cells leave empty cells so that columns stay in place, and superscripts and subscripts are written as `^2^` and `~2~`.
-- A picture that cannot be pasted leaves "(picture not pasted)" in its place, and hidden text is left out.
-- A pasted language mark is kept only when it is one of your document's writing systems.
+## 0.6.0 - 2026-12-24
+
+**Changed keys**
+
 - **Vernacular is now Ctrl+Alt+V** (⌘+Alt+V on macOS). Ctrl+Shift+V was its key and is now left to the browser, which pastes without formatting on Windows and Linux.
-- Google Docs keys: Ctrl+Alt+A analysis (Ctrl+Shift+A still works), Ctrl+K link, Ctrl+Shift+7 numbered list, Ctrl+] and Ctrl+[ indent and outdent a list item, Ctrl+Alt+5 and 6 headings, Ctrl+\ clear formatting, Alt+Shift+5 strikethrough (not on macOS).
+
+**Changed API**
+
+- `serializeBlock`'s third argument is `'needed' | 'all'` (which letters beside emphasis are written as character references), where it was a boolean, and a fourth, `taken`, names the list markers of the neighboring blocks.
+
+**New**
+
 - `isShortcut(event)` says whether a key is one of the editor's shortcuts, for a host that keeps them from its own bindings. (#170)
-- Ctrl+Alt shortcuts work on keyboard layouts that are not Latin, such as Cyrillic and Greek. A character typed with AltGr is not taken as a shortcut.
-- Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
+- Google Docs keys: Ctrl+Alt+A analysis (Ctrl+Shift+A still works), Ctrl+K link, Ctrl+Shift+7 numbered list (Ctrl+Shift+9 still works), Ctrl+] and Ctrl+[ indent and outdent a list item, Ctrl+Alt+5 and 6 headings, Ctrl+\ clear formatting (also in menu search), Alt+Shift+5 strikethrough (not on macOS).
+- A gloss copied to another program is a table with the words aligned over their glosses, not its source. As plain text it is aligned with spaces, lists keep their markers and a table row is one line. Copying and pasting within the editor is unchanged. (#165)
+- Pasting from Word, Excel, Google Docs or Confluence keeps more of what you copied:
+  - Word lists arrive as lists, merged table cells leave empty cells so that columns stay in place, and superscripts and subscripts are written as `^2^` and `~2~`.
+  - Bold, italic and strikethrough are kept, and the text is no longer all bold.
+  - A picture that cannot be pasted leaves "(picture not pasted)" in its place, and hidden text is left out.
+  - A language mark is kept only when it is one of the document's or the host's writing systems.
+
+**Changed**
+
 - The text sits in a centred page column about 750 px wide, with more room around headings. A wide table scrolls by itself instead of widening the whole page. A host can set `--fwmd-page-width` to change the width.
-- Bolding or italicizing part of a word next to a hyphen no longer splits a letter in the saved file, and only that spot is written as a character code.
-- A numbered list that starts again, or a second list right after another, is saved so that it stays a list of its own. It may use `)` instead of `.`, or `*` instead of `-`.
-- A paragraph that starts `a.`, `i)`, `(a)` or `(1)` is saved with a backslash, so that Pandoc shows a paragraph, as the editor does, not a list.
-- No space is added between an emoji and bold, italic or struck text that starts or ends with punctuation, and a list made between two numbered lists no longer joins the one above (#169).
+- A copy of the whole document leaves the metadata block out, so other programs never get it and another document never gets a second one. Cutting or pasting over everything keeps the document's metadata block. Selected by itself, the block is still copied. (#189)
+
+**Fixed**
+
+- Ctrl+Alt shortcuts work on keyboard layouts that are not Latin, such as Cyrillic and Greek. A character typed with AltGr is not taken as a shortcut.
+- No space is added beside bold, italic or struck text that starts or ends with an emoji or punctuation, in text, table cells and picture captions. Where needed, the letter next to it is saved as a character code. (#169, #182)
+- Bolding or italicizing part of a word next to a hyphen no longer splits a letter in the saved file.
+- Numbered lists stay as they look: a list that starts again, a second list right after another, or a list between two numbered lists is not joined to its neighbor. It may be saved with `)` instead of `.`, or `*` instead of `-`. (#169)
+- A paragraph that starts `a.`, `i)`, `(a)` or `(1)` is saved with a backslash, so that Pandoc shows a paragraph, not a list.
 - Editing a line keeps the style of a code span that another follows, and the class of a `::: .name` block.
 
 ## 0.5.2 - 2026-12-24
