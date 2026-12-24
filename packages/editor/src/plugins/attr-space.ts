@@ -6,7 +6,7 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import { type EditorState, Plugin, TextSelection, type Transaction } from 'prosemirror-state';
 import { mergeElementAttrs, pickElementAttrs } from '../attrs.js';
-import { lineAttrs } from '../line-attrs.js';
+import { parseAttrLine } from '../parse.js';
 import { type ChangedRange, changedStepRanges, isFullReload, skipInvariantTransactions } from './changed-ranges.js';
 
 const isMarked = (node: PmNode): boolean => node.type.name === 'attr_space' || node.marks.some((m) => m.type.name === 'ws');
@@ -66,7 +66,7 @@ function keepWithText(tr: Transaction, change: ChangedRange): void {
  */
 function toHeading(tr: Transaction, pos: number, heading: PmNode): void {
   const last = heading.lastChild!;
-  const own = lineAttrs(String(last.attrs.raw).trim());
+  const own = parseAttrLine(String(last.attrs.raw).trim());
   const end = pos + heading.nodeSize - 1;
   tr.delete(end - last.nodeSize, end);
   if (!own) return;

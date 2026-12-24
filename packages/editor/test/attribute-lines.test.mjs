@@ -10,7 +10,6 @@ import { NodeSelection, TextSelection } from 'prosemirror-state';
 
 import { toggleBlockquote, toggleBulletList, toggleOrderedList, toggleCodeBlock } from '../dist/index.js';
 
-import { markedBlocks } from '../dist/line-attrs.js';
 import { open } from './_operate.mjs';
 import MarkdownIt from 'markdown-it';
 import fwmd from 'markdown-it-fwmd';
@@ -60,7 +59,7 @@ describe('attributes the editor writes itself', () => {
       'the last item lifted out of a list with a line above',
       '{lang=fr}\n- Bonjour\n- monde',
       (e) => (e.start('monde'), e.key('Tab', { shiftKey: true })),
-      '{lang=fr}\n- Bonjour\n\n{lang=fr}\n\nmonde',
+      '{lang=fr}\n- Bonjour\n\n[monde]{lang=fr}',
     ],
     [
       'Enter in the middle of a span',
@@ -122,11 +121,11 @@ describe('a line of only {...}', () => {
     ['typing above, before a line and a heading', 'xx\n\n{lang=fr}\n# Titre', x('xx'), 'xx!\n\n{lang=fr}\n# Titre'],
     ['typing above a line that ends the document', 'autre\n\n{lang=fr}', x('autre'), 'autre!\n\n{lang=fr}'],
     ['a line nobody can read', '{foo}\n\nautre', x('autre'), '{foo}\n\nautre!'],
-    ['inside a quote', '> {lang=fr}\n> # Titre', x('Titre'), '> {lang=fr}\n>\n> # Titre!'],
-    ['inside a div', '::: note\n{lang=fr}\n# Titre\n:::', x('Titre'), '::: {.note}\n\n{lang=fr}\n\n# Titre!\n\n:::'],
+    ['inside a quote', '> {lang=fr}\n> # Titre', x('Titre'), '> {lang=fr}\n> # Titre!'],
+    ['inside a div', '::: note\n{lang=fr}\n# Titre\n:::', x('Titre'), '::: {.note}\n\n{lang=fr}\n# Titre!\n\n:::'],
     ['Enter above it', 'xx\n\n{lang=fr}\n# Titre', (e) => (e.end('xx'), e.key('Enter')), 'xx\n\n{lang=fr}\n# Titre'],
     ['Backspace at the start of the block below', '{lang=fr}\n# Titre', (e) => (e.start('Titre'), e.key('Backspace')), '{lang=fr}\n# Titre'],
-    ['Delete at the end of the block above', 'xx\n\n{lang=fr}\n# Titre', (e) => (e.end('xx'), e.key('Delete')), 'xx\n\n{lang=fr}\n# Titre'],
+    ['Delete at the end of the block above', 'xx\n\n{lang=fr}\n# Titre', (e) => (e.end('xx'), e.key('Delete')), 'xx[Titre]{lang=fr}'],
     [
       'Enter and Backspace at the start of the block below',
       '{lang=fr}\n# Titre',
@@ -160,23 +159,18 @@ describe('a line of only {...}', () => {
     test(name, () => assert.equal(after(source, act), expected));
   }
 
-  for (const [name, source, expected] of [
-    ['a list', 'dlt\n\n{.v}\n-\n- deux', 'dlt\n\n-\n- deux'],
-    ['a link definition', '- un\n\n{.v}\n[d]: http://a.example\n\nfin', '- un\n\n[d]: http://a.example\n\nfin'],
-  ]) {
-    test(`deleting a line above ${name} leaves a blank one`, () => {
-      const text = after(source, (e) => {
-        const { view } = e.h;
-        const from = view.state.doc.child(0).nodeSize;
-        view.dispatch(view.state.tr.delete(from, from + view.state.doc.child(1).nodeSize));
-      });
-      assert.equal(text, expected);
+  test('deleting a line above a link definition leaves a blank one', () => {
+    const text = after('- un\n\n{.v}\n[d]: http://a.example\n\nfin', (e) => {
+      const { view } = e.h;
+      const from = view.state.doc.child(0).nodeSize;
+      view.dispatch(view.state.tr.delete(from, from + view.state.doc.child(1).nodeSize));
     });
-  }
+    assert.equal(text, '- un\n\n[d]: http://a.example\n\nfin');
+  });
 
-  test('a second press removes the line on purpose', () => {
+  test('Backspace at the start of a block keeps its owning {...} attributes', () => {
     const text = after('{lang=fr}\n# Titre', (e) => (e.start('Titre'), e.key('Backspace'), e.key('Backspace')));
-    assert.equal(text, '# Titre');
+    assert.equal(text, '{lang=fr}\n# Titre');
   });
 });
 
@@ -224,11 +218,12 @@ describe('the block below a {...} line', () => {
     fence: '```\nTitre\n```',
     paragraph: 'Titre',
   })) {
-    test(`a ${kind} shows the language of the line, until the line is deleted`, () => {
+    test(`a ${kind} carries the language of the line, until cleared`, () => {
       const h = open(`{lang=fr}\n${block}\n\nBelow.`);
       try {
-        assert.deepEqual(shown(h), [null, 'fr', null]);
-        h.view.dispatch(h.view.state.tr.delete(0, h.view.state.doc.child(0).nodeSize));
+        assert.deepEqual(shown(h), ['fr', null]);
+        const first = h.view.state.doc.firstChild;
+        h.view.dispatch(h.view.state.tr.setNodeMarkup(0, undefined, { ...first.attrs, lang: null, lineAbove: false }));
         assert.deepEqual(shown(h), [null, null]);
       } finally {
         h.destroy();
@@ -252,10 +247,10 @@ describe('the caret never starts on a {...} line', () => {
   const cases = [
     ['first in the file', '{lang=fr}\n# Titre\n', '{lang=fr}\n# ZTitre\n'],
     ['after front matter', '---\nfwmd: 1\n---\n\n{lang=fr}\n# Titre\n', '---\nfwmd: 1\n---\n\n{lang=fr}\n# ZTitre\n'],
-    ['two lines first', '{lang=fr}\n\n{.x}\n\n# Titre\n', '{lang=fr}\n\n{.x}\n\n# ZTitre\n'],
-    ['in a leading quote', '> {lang=fr}\n> # Titre\n', '> {lang=fr}\n>\n> # ZTitre\n'],
+    ['two lines first', '{lang=fr}\n\n{.x}\n\n# Titre\n', '{lang=fr}\n\n{.x}\n# ZTitre\n'],
+    ['in a leading quote', '> {lang=fr}\n> # Titre\n', '> {lang=fr}\n> # ZTitre\n'],
     ['after a link definition', '[d]: /u\n\n{lang=fr}\n# Titre\n', '[d]: /u\n\n{lang=fr}\n# ZTitre\n'],
-    ['in a leading div', '::: {.a}\n\n{lang=fr}\n# Titre\n\n:::\n', '::: {.a}\n\n{lang=fr}\n\n# ZTitre\n\n:::\n'],
+    ['in a leading div', '::: {.a}\n\n{lang=fr}\n# Titre\n\n:::\n', '::: {.a}\n\n{lang=fr}\n# ZTitre\n\n:::\n'],
     ['the only block', '{lang=fr}\n', '{lang=fr}\n\nZ\n'],
     ['two lines and no text', '{lang=fr}\n\n{.x}\n', '{lang=fr}\n\n{.x}\n\nZ\n'],
   ];
@@ -282,7 +277,7 @@ test('an outside change that takes away the caret’s text does not select the l
     try {
       h.editor.setText('{lang=fr}\n\n# Titre\n');
       h.view.dispatch(h.view.state.tr.insertText('Z'));
-      assert.ok(h.text().startsWith('{lang=fr}\n\n'), `${JSON.stringify(before)} -> ${JSON.stringify(h.text())}`);
+      assert.ok(h.text().startsWith('{lang=fr}\n# '), `${JSON.stringify(before)} -> ${JSON.stringify(h.text())}`);
     } finally {
       h.destroy();
     }
@@ -316,21 +311,20 @@ describe('a {...} line with a definition beside it', () => {
   }
 });
 
-describe('deleting a {...} line between a list and an indented line', () => {
+describe('a {...} line above an indented block between lists', () => {
   for (const [name, source, expected] of [
-    ['another line', '- a\n\n{lang=fr}\n\n  {lang=it}\n\n- next\n', '- a\n\n{lang=it}\n\n- next\n'],
-    ['a paragraph', '- a\n\n{lang=fr}\n\n  b\n', '- a\n\nb\n'],
+    ['another line', '- a\n\n{lang=fr}\n\n  {lang=it}\n\n- next\n', '- a\n\n{lang=fr}\n\n  {lang=it}\n\n- next\n'],
+    ['a paragraph', '- a\n\n{lang=fr}\n\n  b\n', '- a\n\n{lang=fr}\n\n  b\n'],
   ]) {
     test(`keeps ${name} out of the list`, () => {
-      const out = after(source, (e) => {
-        const { view } = e.h;
-        let at = -1;
-        view.state.doc.forEach((node, pos) => {
-          if (at < 0 && node.type.name === 'attr_line') at = pos;
-        });
-        view.dispatch(view.state.tr.delete(at, at + 1));
-      });
-      assert.equal(out, expected);
+      const h = open(source);
+      try {
+        assert.equal(h.text(), expected);
+        assert.equal(h.view.state.doc.child(0).type.name, 'bullet_list');
+        assert.notEqual(h.view.state.doc.child(1).type.name, 'bullet_list');
+      } finally {
+        h.destroy();
+      }
     });
   }
 });
@@ -443,7 +437,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
           e.end('fin');
           e.paste(clip);
         },
-        `fin\n\n${L}\n\n${type === 'fenced_div' ? '::: {.note}\n\nun\n\n:::' : text}`,
+        type === 'fenced_div' ? `fin\n\n::: {#k .note lang=fr}\n\nun\n\n:::` : `fin\n\n${L}\n${text}`,
       ));
     test(`a copied ${name} has the line without the id`, () =>
       follows(
@@ -454,7 +448,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
           e.end('fin');
           e.paste(clip);
         },
-        `${source}\n\n${F}\n\n${type === 'fenced_div' ? '::: {.note}\n\nun\n\n:::' : text}`,
+        type === 'fenced_div' ? `${source}\n\n::: {.note lang=fr}\n\nun\n\n:::` : `${source}\n\n${F}\n${text}`,
       ));
   }
 
@@ -467,7 +461,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
         e.end('fin');
         e.paste(clip);
       },
-      '{#k lang=fr}\n| un |\n| --- |\n| c |\n\nfin\n\n{lang=fr}\n\n| un |\n| --- |\n| c |',
+      '{#k lang=fr}\n| un |\n| --- |\n| c |\n\nfin\n\n{lang=fr}\n| un |\n| --- |\n| c |',
     ));
 
   /** The word at the end of its block, deleted one character at a time. */
@@ -483,9 +477,8 @@ describe('a {...} line follows the block it marks (#97)', () => {
     const h = open(`${L}\nun\n\nfin`);
     try {
       const { view } = h;
-      for (let at = 3; at > 1; at--) view.dispatch(view.state.tr.delete(at, at + 1));
+      for (let at = 2; at > 0; at--) view.dispatch(view.state.tr.delete(at, at + 1));
       assert.equal(h.text(), 'fin');
-      assert.deepEqual(markedBlocks(view.state.doc), []);
       assert.equal(view.state.doc.firstChild.attrs.lang, 'fr', 'the empty paragraph is still French');
       h.editor.setText(`autre\n\n${h.text()}`);
       assert.equal(h.text(), 'autre\n\nfin', 'an outside change is applied as given');
@@ -527,7 +520,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
     ['a paragraph replaced by another', `${L}\nun\n\nfin`, (e) => {
       const { schema } = e.view.state;
       put(e, 'paragraph', schema.nodes.paragraph.create(null, schema.text('deux')));
-    }, `${L}\ndeux\n\nfin`],
+    }, `deux\n\nfin`],
     ['--- typed over the only letter', `${L}\nx\n\nfin`, (e) => {
       e.text('x');
       for (const c of '--- ') {
@@ -559,19 +552,19 @@ describe('a {...} line follows the block it marks (#97)', () => {
     ['two marked paragraphs made a list', `{#a lang=fr}\nun\n\n{#b lang=de}\ndeux\n\nfin`, (e) => {
       e.select(e.at('un'), e.at('deux') + 4);
       toggleBulletList()(e.view.state, e.view.dispatch);
-    }, '- [un]{#a lang=fr}\n- [deux]{#b lang=de}\n\nfin'],
+    }, '- {#a lang=fr}\n\n  un\n- {#b lang=de}\n\n  deux\n\nfin'],
     ['two marked paragraphs made a numbered list', `{#a lang=fr}\nun\n\n{#b lang=de}\ndeux`, (e) => {
       e.select(e.at('un'), e.at('deux') + 4);
       toggleOrderedList()(e.view.state, e.view.dispatch);
-    }, '1. [un]{#a lang=fr}\n2. [deux]{#b lang=de}'],
+    }, '1. {#a lang=fr}\n\n   un\n2. {#b lang=de}\n\n   deux'],
     ['a plain and a marked paragraph made a list', `un\n\n{#b lang=de}\ndeux`, (e) => {
       e.select(e.at('un'), e.at('deux') + 4);
       toggleBulletList()(e.view.state, e.view.dispatch);
-    }, '- un\n- [deux]{#b lang=de}'],
+    }, '- un\n- {#b lang=de}\n\n  deux'],
     ['two marked paragraphs quoted', `{#a lang=fr}\nun\n\n{#b lang=de}\ndeux`, (e) => {
       e.select(e.at('un'), e.at('deux') + 4);
       toggleBlockquote()(e.view.state, e.view.dispatch);
-    }, '> {#a lang=fr}\n>\n> un\n>\n> {#b lang=de}\n>\n> deux'],
+    }, '> {#a lang=fr}\n> un\n>\n> {#b lang=de}\n> deux'],
   ];
   for (const [name, source, act, expected] of inPlace) {
     test(name, () => follows(source, act, expected));
@@ -582,41 +575,41 @@ describe('a {...} line follows the block it marks (#97)', () => {
     ['emptied by single Backspaces and typed in again', `${L}\nun\n\nfin`, (e) => {
       backspaces(e, 'un');
       e.insert('la');
-    }, '[la]{#k lang=fr}\n\nfin'],
+    }, `${L}\nla\n\nfin`],
     ['all its text selected, deleted and typed again', `${L}\nun deux\n\nfin`, (e) => {
       e.text('un deux');
       e.key('Delete');
       e.insert('la');
-    }, '[la]{#k lang=fr}\n\nfin'],
+    }, `${L}\nla\n\nfin`],
     // as an input method that swaps a word does it: one transaction deletes, the next inserts
     ['its word swapped in two steps', `{lang=fr}\nka\n\nfin`, (e) => {
       e.text('ka');
       e.view.dispatch(e.view.state.tr.deleteSelection());
       e.view.dispatch(e.view.state.tr.insertText('\u0b95'));
-    }, '[\u0b95]{lang=fr}\n\nfin'],
+    }, `{lang=fr}\n\u0b95\n\nfin`],
     ['the first paragraph of an item deleted and typed again', '- {lang=fr}\n  un\n- b', (e) => {
       e.text('un');
       e.view.dispatch(e.view.state.tr.deleteSelection());
       e.view.dispatch(e.view.state.tr.insertText('la'));
-    }, '- [la]{lang=fr}\n- b'],
+    }, '- {lang=fr}\n\n  la\n- b'],
     ['typed over', `${L}\nun deux\n\nfin`, (e) => (e.text('un deux'), e.insert('la')), `${L}\nla\n\nfin`],
     // the line stays inside the div or quote: above it, the div's own language would override the line's
-    ['Enter at the start of a marked block in a div', `::: {lang=fr}\n\n${L}\n# un\n\n:::`, (e) => (e.start('un'), e.key('Enter')), `::: {lang=fr}\n\n${L}\n\n# un\n\n:::`],
-    ['Enter at the start of a marked block in a quote', `> ${L}\n> # un`, (e) => (e.start('un'), e.key('Enter')), `> ${L}\n>\n> # un`],
-    ['split', `${L}\nun deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\nun\n\n${F}\n\ndeux`],
+    ['Enter at the start of a marked block in a div', `::: {lang=fr}\n\n${L}\n# un\n\n:::`, (e) => (e.start('un'), e.key('Enter')), `::: {lang=fr}\n\n${L}\n# un\n\n:::`],
+    ['Enter at the start of a marked block in a quote', `> ${L}\n> # un`, (e) => (e.start('un'), e.key('Enter')), `> ${L}\n> # un`],
+    ['split', `${L}\nun deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\nun\n\n${F}\ndeux`],
     ['split at its start, then typed above', `${L}\nun`, (e) => (e.start('un'), e.key('Enter'), e.key('ArrowUp'), e.select(1), e.insert('x')), `x\n\n${L}\nun`],
-    ['a heading split', `${L}\n# un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n# un\n\n${F}\n\n# deux`],
+    ['a heading split', `${L}\n# un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n# un\n\n${F}\n# deux`],
     ['an item split', `${L}\n- un deux`, (e) => (e.start('deux'), e.key('Enter')), `${L}\n- un\n- deux`],
-    ['a middle item lifted out', `${L}\n- un\n- deux\n- trois`, (e) => (e.start('deux'), e.key('Tab', { shiftKey: true })), `${L}\n- un\n\n${F}\n\ndeux\n\n${F}\n\n- trois`],
-    ['the first item lifted out', `${L}\n- un\n- deux`, (e) => (e.start('un'), e.key('Tab', { shiftKey: true })), `${L}\nun\n\n${F}\n\n- deux`],
-    ['a quoted paragraph lifted out', `${L}\n> un\n>\n> deux`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n> un\n\n${F}\n\ndeux`],
-    ['lifted out of a div', `${L}\n::: note\nun\n\ndeux\n:::`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n::: {.note}\n\nun\n\n:::\n\n${F}\n\ndeux`],
+    ['a middle item lifted out', `${L}\n- un\n- deux\n- trois`, (e) => (e.start('deux'), e.key('Tab', { shiftKey: true })), `${L}\n- un\n\n[deux]{lang=fr}\n\n${F}\n- trois`],
+    ['the first item lifted out', `${L}\n- un\n- deux`, (e) => (e.start('un'), e.key('Tab', { shiftKey: true })), `[un]{lang=fr}\n\n${L}\n- deux`],
+    ['a quoted paragraph lifted out', `${L}\n> un\n>\n> deux`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `${L}\n> un\n\n[deux]{lang=fr}`],
+    ['lifted out of a div', `${L}\n::: note\nun\n\ndeux\n:::`, (e) => (e.start('deux'), lift(e.view.state, e.view.dispatch)), `::: {#k .note lang=fr}\n\nun\n\n:::\n\n[deux]{lang=fr}`],
     ['a plain block joined to a marked one', `${L}\nun\n\ndeux`, (e) => (e.start('deux'), e.key('Backspace')), `${L}\nundeux`],
     ['a marked block joined to a plain one', `un\n\n${L}\ndeux`, (e) => e.view.dispatch(e.view.state.tr.delete(e.at('un') + 2, e.at('deux'))), 'un[deux]{lang=fr}'],
     ['two marked blocks joined', `${L}\nun\n\n{lang=de}\ndeux`, (e) => e.view.dispatch(e.view.state.tr.delete(e.at('un') + 2, e.at('deux'))), `${L}\nun[deux]{lang=de}`],
     ['a paragraph made a heading', `${L}\nun`, (e) => (e.start('un'), e.key('2', { ctrlKey: true, altKey: true, code: 'Digit2' })), `${L}\n## un`],
-    ['a paragraph made a list', `${L}\nun`, (e) => (e.start('un'), toggleBulletList()(e.view.state, e.view.dispatch)), `${L}\n- un`],
-    ['a paragraph made a quote', `${L}\nun`, (e) => (e.start('un'), toggleBlockquote()(e.view.state, e.view.dispatch)), `${L}\n> un`],
+    ['a paragraph made a list', `${L}\nun`, (e) => (e.start('un'), toggleBulletList()(e.view.state, e.view.dispatch)), `- ${L}\n\n  un`],
+    ['a paragraph made a quote', `${L}\nun`, (e) => (e.start('un'), toggleBlockquote()(e.view.state, e.view.dispatch)), `> ${L}\n> un`],
     ['a paragraph made code', `${L}\nun`, (e) => (e.start('un'), toggleCodeBlock()(e.view.state, e.view.dispatch)), `${L}\n\`\`\`\nun\n\`\`\``],
     ['a block put between the line and its block', `${L}\nun`, (e) => e.view.dispatch(e.view.state.tr.insert(e.block('paragraph').pos, e.view.state.schema.text('zz') && e.view.state.schema.nodes.paragraph.create(null, e.view.state.schema.text('zz')))), `zz\n\n${L}\nun`],
     [
@@ -651,15 +644,13 @@ describe('a {...} line follows the block it marks (#97)', () => {
         e.key('Enter');
         e.paste(clip);
       },
-      `${L}\nun\n\nfin\n\n${F}\n\nun`,
+      `${L}\nun\n\nfin\n\n${F}\nun`,
     ],
     [
-      'a line and its heading copied',
+      'a heading with a line copied',
       `{#k}\n# un\n\nfin`,
       (e) => {
-        e.select(e.at('un'));
-        const { state } = e.view;
-        e.view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(0), state.doc.resolve(e.at('un') + 2))));
+        e.node('heading');
         const clip = e.copy();
         e.end('fin');
         e.paste(clip);
@@ -675,7 +666,7 @@ describe('a {...} line follows the block it marks (#97)', () => {
         e.end('fin');
         e.paste(clip);
       },
-      `aa bb\n\n${L}\ncc dd\n\nfinbb\n\n${F}\n\ncc dd`,
+      `aa bb\n\n${L}\ncc dd\n\nfinbb\n\n[cc dd]{lang=fr}`,
     ],
   ];
   for (const [name, source, act, expected] of cases) {
@@ -726,4 +717,69 @@ test('a value that may not be bare is written in double quotes', () => {
   assert.equal(out.split('!').length - 1, ends.length + 1, out); // every block was written again (and `![p]`)
   for (const block of ['custom-style="a}b *x* [e](f)"', 'custom-style="Code In Text"', 'width="50%"',
     'custom-style="Head *One* _two_"', 'k="a\\|b"', 'k="50%" m="R&D"']) assert.ok(out.includes(block), `${block} in ${out}`);
+});
+
+describe('deleting item 0 preserves list_item lineAbove attributes on reopen (#217 P1)', () => {
+  const cases = [
+    ['bullet list, 1 paragraph', '- a\n\n  {#x lang=fr}\n- b\n', 'id="x"', 'lang="fr"'],
+    ['ordered list, 1 paragraph', '1. a\n\n   {#x lang=fr}\n2. b\n', 'id="x"', 'lang="fr"'],
+    ['blockquote-nested list', '> - a\n>\n>   {lang=fr}\n> - b\n', 'lang="fr"'],
+    ['multi-block item (two paragraphs)', '- a\n\n  {lang=fr}\n- b\n\n  c\n', 'lang="fr"', 'b', 'c'],
+    ['multi-block item (paragraph + nested list)', '- a\n\n  {lang=fr}\n- b\n\n  - c\n', 'lang="fr"', 'b', 'c'],
+    ['multi-block item keeps id once', '- a\n\n  {#x lang=fr}\n- b\n\n  c\n', 'id="x"', 'lang="fr"'],
+  ];
+  for (const [name, source, ...needles] of cases) {
+    test(name, () => {
+      const h = open(source);
+      try {
+        let itemPos = -1;
+        let itemSize = 0;
+        h.view.state.doc.descendants((node, pos) => {
+          if (itemPos < 0 && node.type.name === 'list_item') {
+            itemPos = pos;
+            itemSize = node.nodeSize;
+            return false;
+          }
+          return true;
+        });
+        assert.ok(itemPos >= 0);
+        h.view.dispatch(h.view.state.tr.delete(itemPos, itemPos + itemSize));
+        const written = h.text();
+        const md = new MarkdownIt({ html: true }).use(fwmd);
+        const html = md.render(written);
+        for (const needle of needles) assert.ok(html.includes(needle), `${needle} missing in ${html}\nfrom:\n${written}`);
+        if (name.startsWith('multi-block item (')) {
+          assert.equal((html.match(/lang="fr"/g) ?? []).length, 2, `expected both blocks marked in ${html}\nfrom:\n${written}`);
+        }
+        if (name === 'multi-block item keeps id once') {
+          assert.equal((html.match(/id="x"/g) ?? []).length, 1, `expected single id in ${html}\nfrom:\n${written}`);
+          assert.equal((html.match(/lang="fr"/g) ?? []).length, 2, `expected both blocks marked in ${html}\nfrom:\n${written}`);
+        }
+      } finally {
+        h.destroy();
+      }
+    });
+  }
+});
+
+describe('.v and .a on heading, table, and code_block stay plain classes in ws-decorations (#217 P2)', () => {
+  const FM = '---\nfwmd: 1\nvernacular: ar\nanalysis: fr\nwriting-systems:\n  ar: {direction: rtl, font: Amiri}\n  fr: {direction: ltr}\n---\n\n';
+  for (const [name, block] of [
+    ['heading', '# Heading'],
+    ['table', '| a |\n| --- |\n| b |'],
+    ['code_block', '```\ncode\n```'],
+  ]) {
+    for (const role of ['v', 'a']) {
+      test(`${name} with {.${role}}`, () => {
+        const h = open(`${FM}{.${role}}\n${block}\n`);
+        try {
+          const dom = h.view.dom;
+          assert.equal(dom.querySelectorAll('[lang="ar"], [lang="fr"]').length, 0, dom.innerHTML);
+          assert.equal(h.editor.getViewState()?.activeWritingSystem ?? null, null);
+        } finally {
+          h.destroy();
+        }
+      });
+    }
+  }
 });

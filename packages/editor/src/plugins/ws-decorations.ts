@@ -3,7 +3,6 @@ import type { Mark, Node as PmNode } from 'prosemirror-model';
 import { type EditorState, Plugin, PluginKey, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import { languageOf } from '../attrs.js';
-import { markedBlocks } from '../line-attrs.js';
 import type { ActiveSpanInfo, WritingSystemOverride } from '../host.js';
 import { createWsResolver, type WsResolver } from '../ws-resolve.js';
 
@@ -12,9 +11,6 @@ export interface WsDecorationsState {
   hostWs: Record<string, WritingSystemOverride>;
   resolver: WsResolver;
   baseDecorations: DecorationSet;
-  /** The language each `{...}` line gives the block below it, by the block's position. */
-  lined: ReadonlyMap<number, NonNullable<ReturnType<typeof languageOf>>>;
-  lineDecorations: Decoration[];
   activeDecorations: Decoration[];
   decorations: DecorationSet;
   activeInfo: ActiveSpanInfo | null;
@@ -138,25 +134,12 @@ function buildFencedDivAttrs(
   };
 }
 
-type Lined = WsDecorationsState['lined'];
+const LITERAL_CLASSES = /^(heading|table|code_block)$/;
 
-/** A block's own language wins over that of the line above it. On a heading, table or code block `.v` and `.a` say nothing there. */
-function linedLanguages(doc: PmNode): Lined {
-  const out = new Map<number, NonNullable<ReturnType<typeof languageOf>>>();
-  for (const { pos, node, attrs } of markedBlocks(doc)) {
-    if (languageOf(node.attrs)) continue;
-    const literal = /^(heading|table|code_block)$/.test(node.type.name);
-    const found = languageOf(literal ? { ...attrs, classes: [] } : { ...attrs });
-    if (found) out.set(pos, found);
-  }
-  return out;
-}
-
-function lineDecorations(doc: PmNode, lined: Lined, resolver: WsResolver): Decoration[] {
-  return [...lined].flatMap(([pos, language]) => {
-    const attrs = buildWsAttrs(language, resolver, 'fwmd-ws-block');
-    return attrs ? [Decoration.node(pos, pos + doc.nodeAt(pos)!.nodeSize, attrs)] : [];
-  });
+/** On a heading, table, or code block with a `{...}` line above, `.v` and `.a` are plain classes, not writing-system markers. */
+function blockLanguageOf(node: PmNode) {
+  const literal = node.attrs.lineAbove && LITERAL_CLASSES.test(node.type.name);
+  return languageOf(literal ? { ...node.attrs, classes: [] } : node.attrs);
 }
 
 /** The mark whose language applies to the text: the innermost of those that set one. */
@@ -187,7 +170,7 @@ function collectWsDecorations(
       return true;
     }
     // A picture's own language is inside any around it.
-    const own = languageOf(node.attrs);
+    const own = blockLanguageOf(node);
     if (own) {
       const attrs = buildWsAttrs(own, resolver, node.isInline ? 'fwmd-ws-span' : 'fwmd-ws-block');
       if (attrs) {
@@ -289,7 +272,6 @@ function computeActiveWs(
   selection: EditorState['selection'],
   storedMarks: readonly Mark[] | null,
   resolver: WsResolver,
-  lined: Lined,
 ): { activeInfo: ActiveSpanInfo | null; activeDecorations: Decoration[] } {
   const $from = selection.$from;
 
@@ -336,7 +318,7 @@ function computeActiveWs(
   }
 
   for (let d = $from.depth; d >= 1; d--) {
-    const own = languageOf($from.node(d).attrs) ?? lined.get($from.before(d));
+    const own = blockLanguageOf($from.node(d));
     if (own) {
       const { active } = resolver.resolveElement(own);
       return { activeInfo: active, activeDecorations: [] };
@@ -390,23 +372,18 @@ export function wsDecorationsPlugin(options: {
         const resolver = createWsResolver(meta, hostWs);
         const decos = collectWsDecorations(instance.doc, 0, instance.doc.content.size, resolver);
         const baseDecorations = DecorationSet.create(instance.doc, decos);
-        const lined = linedLanguages(instance.doc);
-        const lines = lineDecorations(instance.doc, lined, resolver);
         const { activeInfo, activeDecorations } = computeActiveWs(
           instance.doc,
           instance.selection,
           instance.storedMarks,
           resolver,
-          lined,
         );
-        const decorations = baseDecorations.add(instance.doc, [...lines, ...activeDecorations]);
+        const decorations = baseDecorations.add(instance.doc, activeDecorations.slice());
         return {
           meta,
           hostWs,
           resolver,
           baseDecorations,
-          lined,
-          lineDecorations: lines,
           activeDecorations,
           decorations,
           activeInfo,
@@ -472,12 +449,6 @@ export function wsDecorationsPlugin(options: {
           }
         }
 
-        let { lined, lineDecorations: lines } = prev;
-        if (tr.docChanged || hostWsChanged || metaChanged) {
-          lined = linedLanguages(tr.doc);
-          lines = lineDecorations(tr.doc, lined, resolver);
-        }
-
         const needActiveRecompute =
           hostWsChanged ||
           metaChanged ||
@@ -486,18 +457,16 @@ export function wsDecorationsPlugin(options: {
           tr.storedMarksSet;
 
         const { activeInfo, activeDecorations } = needActiveRecompute
-          ? computeActiveWs(tr.doc, newState.selection, newState.storedMarks, resolver, lined)
+          ? computeActiveWs(tr.doc, newState.selection, newState.storedMarks, resolver)
           : { activeInfo: prev.activeInfo, activeDecorations: prev.activeDecorations };
 
-        const decorations = baseDecorations.add(tr.doc, [...lines, ...activeDecorations]);
+        const decorations = baseDecorations.add(tr.doc, activeDecorations.slice());
 
         return {
           meta,
           hostWs,
           resolver,
           baseDecorations,
-          lined,
-          lineDecorations: lines,
           activeDecorations,
           decorations,
           activeInfo,

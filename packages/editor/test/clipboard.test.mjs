@@ -64,7 +64,7 @@ describe('copy and paste keep what a node holds in its attributes', () => {
     'an HTML comment': '<!-- c\n  d -->',
     'raw HTML in a line': 'a <kbd>x</kbd> b <!-- c --> d',
     'front matter alone': '---\ntitle: "<T> & தமிழ்"\n\n  k:\t1\n---',
-    'a line of attributes': '{#k lang=fr .z}\n\n- a\n\nfin',
+    'a line of attributes': '{#k .z lang=fr}\n- a\n\nfin',
     'attributes after a space': 'Bonjour {lang=fr}\n\nfin',
     'an image with a GUID': '![al *t*](a.png "ti"){#i .c guid=1234 width=3}',
     'an image with a FieldWorks address': '![a](silfw://localhost/a.png){guid=12}',
@@ -757,7 +757,7 @@ describe('hostile extraAttrs from another window are stripped while safe attribu
       all(view);
       view.pasteHTML(html, event(view, 'paste'));
     });
-    assert.equal(out, '{style=color:red raw=x guid=abc}\n\n| H |\n| --- |\n| [cell]{style=color:red raw=x guid=abc} |');
+    assert.equal(out, '{style=color:red raw=x guid=abc}\n| H |\n| --- |\n| [cell]{style=color:red raw=x guid=abc} |');
   });
 
   test('external data-info and data-fwmd-gloss-raw cannot escalate across a same-window copy/paste', () => {

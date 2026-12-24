@@ -14,9 +14,12 @@ import {
 import { type Meta, parseFrontMatter } from 'markdown-it-fwmd/ws';
 import {
   type AttrPair,
+  type ElementAttrs,
+  attrsFromLinePairs,
   elementAttrs,
   extractFwmdAttrs,
   mergeElementAttrs,
+  mergeLineAttrs,
   pickElementAttrs,
 } from './attrs.js';
 import { LineIndex, computeLfLineStarts } from './lines.js';
@@ -718,22 +721,108 @@ function readDivFence(cur: TokenCursor, tok: Token): string {
   return m ? m[1] : ':::';
 }
 
-function parseContainerChildren(cur: TokenCursor, closeType: string, pmBase: number): PmNode[] {
+const attrLineCache = new Map<string, ElementAttrs | null>();
+
+/** Parses a `{...}` attribute line using `markdown-it-fwmd` (single source of truth). */
+export function parseAttrLine(raw: string): ElementAttrs | null {
+  let found = attrLineCache.get(raw);
+  if (found === undefined) {
+    const pairs: AttrPair[] = getParser().parse(raw, {}).find((t) => t.type === 'fwmd_attr_line')?.meta.pairs ?? [];
+    found = pairs.length ? attrsFromLinePairs(pairs) : null;
+    if (attrLineCache.size > 500) attrLineCache.clear();
+    attrLineCache.set(raw, found);
+  }
+  return found;
+}
+
+const isLostAttrLine = (tok: Token): boolean => !!tok.meta.lost || !tok.meta.pairs.length;
+const isUnmarkableBlock = (tok: Token): boolean => tok.type === 'html_block' || tok.type === 'fwmd_note_def';
+
+/** Applies a preceding `{...}` line's attributes onto a markable ProseMirror block node. */
+function applyLineAttrsToNode(node: PmNode, pairs: readonly AttrPair[]): PmNode {
+  if (!pairs.length || !('lineAbove' in node.type.spec.attrs!)) return node;
+  const merged = mergeLineAttrs(attrsFromLinePairs(pairs), pickElementAttrs(node.attrs));
+  const attrs: Record<string, unknown> = { ...node.attrs, ...merged, lineAbove: true };
+  if ('via' in node.type.spec.attrs!) {
+    const via = merged.lang ? null : (merged.classes.find((c) => c === 'v' || c === 'a') ?? null);
+    attrs.via = via;
+    attrs.classes = via ? merged.classes.filter((c) => c !== via) : merged.classes;
+  }
+  return node.type.create(attrs, node.content, node.marks);
+}
+
+function makeLostAttrLine(tok: Token, cur: TokenCursor, pmBase: number): PmNode {
+  const attrNode = fwmdSchema.nodes.attr_line.create({ raw: tok.content, lost: true });
+  if (cur.runCtx) pushAtomBlockRun(cur.runCtx, tok, pmBase, attrNode.nodeSize);
+  return attrNode;
+}
+
+function parseContainerChildren(
+  cur: TokenCursor,
+  closeType: string,
+  pmBase: number,
+  options?: { forListItem?: boolean; onLooseParagraph?: () => void },
+): { children: PmNode[]; trailing: Token | null } {
   const children: PmNode[] = [];
   let pmChild = pmBase + 1;
+  let pending: Token | null = null;
+  const flushLost = () => {
+    if (!pending) return;
+    const lost = makeLostAttrLine(pending, cur, pmChild);
+    children.push(lost);
+    pmChild += lost.nodeSize;
+    pending = null;
+  };
   while (cur.idx < cur.tokens.length) {
     const t = cur.tokens[cur.idx];
     if (t.type === closeType) {
       cur.idx++;
-      break;
+      if (!options?.forListItem) flushLost();
+      return { children, trailing: options?.forListItem ? pending : null };
     }
-    const node = parseBlockToken(cur, pmChild);
+    if (t.type === 'fwmd_refdef') {
+      cur.idx++;
+      continue;
+    }
+    if (t.type === 'fwmd_attr_line') {
+      flushLost();
+      cur.idx++;
+      if (isLostAttrLine(t)) {
+        const lost = makeLostAttrLine(t, cur, pmChild);
+        children.push(lost);
+        pmChild += lost.nodeSize;
+      } else {
+        pending = t;
+      }
+      continue;
+    }
+    if (t.type === 'paragraph_open' && !t.hidden) options?.onLooseParagraph?.();
+    if (pending && (isUnmarkableBlock(t) || (t.type === 'paragraph_open' && t.hidden))) {
+      flushLost();
+    }
+    const savedRuns = cur.runCtx ? cur.runCtx.runs.length : 0;
+    let node = parseBlockToken(cur, pmChild);
     if (node) {
+      if (pending && 'lineAbove' in node.type.spec.attrs!) {
+        node = applyLineAttrsToNode(node, pending.meta.pairs);
+        pending = null;
+      } else if (pending) {
+        const addedRuns = cur.runCtx ? cur.runCtx.runs.splice(savedRuns) : [];
+        const prevChild = pmChild;
+        flushLost();
+        if (cur.runCtx) {
+          const shift = pmChild - prevChild;
+          for (const r of addedRuns) {
+            cur.runCtx.runs.push({ ...r, pmRelFrom: r.pmRelFrom + shift, pmRelTo: r.pmRelTo + shift });
+          }
+        }
+      }
       children.push(node);
       pmChild += node.nodeSize;
     }
   }
-  return children;
+  if (!options?.forListItem) flushLost();
+  return { children, trailing: options?.forListItem ? pending : null };
 }
 
 /** The source of the cells of the row on `line` after the first `count`, when they say anything. */
@@ -824,6 +913,7 @@ function parseList(cur: TokenCursor, ordered: boolean, pmBase: number): PmNode {
   const items: PmNode[] = [];
   let tight = true;
   let pmItem = pmBase + 1;
+  let nextItemAttr: Token | null = null;
 
   while (cur.idx < cur.tokens.length) {
     const t = cur.tokens[cur.idx];
@@ -833,31 +923,30 @@ function parseList(cur: TokenCursor, ordered: boolean, pmBase: number): PmNode {
     }
     if (t.type === 'list_item_open') {
       cur.idx++;
-      const itemBlocks: PmNode[] = [];
-      let pmChild = pmItem + 1;
-      while (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type !== 'list_item_close') {
-        const inner = cur.tokens[cur.idx];
-        if (inner.type === 'paragraph_open' && !inner.hidden) {
+      const { children: itemBlocks, trailing } = parseContainerChildren(cur, 'list_item_close', pmItem, {
+        forListItem: true,
+        onLooseParagraph: () => {
           tight = false;
-        }
-        const b = parseBlockToken(cur, pmChild);
-        if (b) {
-          itemBlocks.push(b);
-          pmChild += b.nodeSize;
-        }
-      }
-      if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === 'list_item_close') {
-        cur.idx++;
-      }
+        },
+      });
       if (itemBlocks.length === 0) {
         itemBlocks.push(fwmdSchema.nodes.paragraph.create());
       }
-      const itemNode = fwmdSchema.nodes.list_item.create(null, itemBlocks);
+      let itemNode = fwmdSchema.nodes.list_item.create(null, itemBlocks);
+      if (nextItemAttr) {
+        itemNode = applyLineAttrsToNode(itemNode, nextItemAttr.meta.pairs);
+      }
+      nextItemAttr = trailing;
       items.push(itemNode);
       pmItem += itemNode.nodeSize;
     } else {
       cur.idx++;
     }
+  }
+  if (nextItemAttr && items.length > 0) {
+    const last = items[items.length - 1];
+    const lost = makeLostAttrLine(nextItemAttr, cur, pmItem - 1);
+    items[items.length - 1] = last.copy(last.content.append(last.content.cut(0, 0).addToEnd(lost)));
   }
 
   if (items.length === 0) {
@@ -936,7 +1025,7 @@ function parseBlockToken(cur: TokenCursor, pmBase: number): PmNode | null {
 
     case 'blockquote_open': {
       cur.idx++;
-      const children = parseContainerChildren(cur, 'blockquote_close', pmBase);
+      const { children } = parseContainerChildren(cur, 'blockquote_close', pmBase);
       if (children.length === 0) children.push(fwmdSchema.nodes.paragraph.create());
       return fwmdSchema.nodes.blockquote.create(null, children);
     }
@@ -945,7 +1034,7 @@ function parseBlockToken(cur: TokenCursor, pmBase: number): PmNode | null {
       const fence = readDivFence(cur, t);
       const a = extractFwmdAttrs(t.attrs, { withVia: true, withGuid: false });
       cur.idx++;
-      const children = parseContainerChildren(cur, 'div_close', pmBase);
+      const { children } = parseContainerChildren(cur, 'div_close', pmBase);
       if (children.length === 0) children.push(fwmdSchema.nodes.paragraph.create());
       return fwmdSchema.nodes.fenced_div.create(
         {
@@ -1126,33 +1215,23 @@ export function parseFwmd(src: string, references?: References): ParseResult {
   const cur: TokenCursor = { tokens, idx: 0, body, bodyLineStarts, runCtx: null };
   let bodyCount = 0;
 
-  while (cur.idx < tokens.length) {
-    const startTok = tokens[cur.idx];
-    const map = startTok.map;
-    let rawStart = normCursor;
-    let rawEnd = normCursor;
-    if (map) {
-      const sLine = Math.max(0, Math.min(map[0], bodyLineStarts.length - 1));
-      const eLine = Math.max(sLine, Math.min(map[1], bodyLineStarts.length));
-      rawStart = bodyOffsetInNorm + bodyLineStarts[sLine];
-      rawEnd = eLine < bodyLineStarts.length ? bodyOffsetInNorm + bodyLineStarts[eLine] - 1 : norm.length;
-      while (rawEnd > rawStart && norm[rawEnd - 1] === '\n') {
-        rawEnd--;
-      }
-      if (rawStart < normCursor) rawStart = normCursor;
-      if (rawEnd < rawStart) rawEnd = rawStart;
-    }
+  const spanOf = (tok: Token): [number, number] => {
+    const map = tok.map;
+    if (!map) return [normCursor, normCursor];
+    const sLine = Math.max(0, Math.min(map[0], bodyLineStarts.length - 1));
+    const eLine = Math.max(sLine, Math.min(map[1], bodyLineStarts.length));
+    let rawStart = bodyOffsetInNorm + bodyLineStarts[sLine];
+    let rawEnd = eLine < bodyLineStarts.length ? bodyOffsetInNorm + bodyLineStarts[eLine] - 1 : norm.length;
+    while (rawEnd > rawStart && norm[rawEnd - 1] === '\n') rawEnd--;
+    if (rawStart < normCursor) rawStart = normCursor;
+    if (rawEnd < rawStart) rawEnd = rawStart;
+    return [rawStart, rawEnd];
+  };
 
-    const runs: OffsetRun[] = [];
-    cur.runCtx = { runs, lines: bodyLines, baseOffset: rawStart, rawLen: rawEnd - rawStart, norm };
-    const node = parseBlockToken(cur, 0);
-    cur.runCtx = null;
-    if (!node) continue;
-
+  const pushTopNode = (node: PmNode, rawStart: number, rawEnd: number, runs: OffsetRun[]) => {
     const sepBefore = norm.slice(normCursor, rawStart);
     const raw = norm.slice(rawStart, rawEnd);
     normCursor = rawEnd;
-
     origins.set(node, { raw, sepBefore });
     recordBlockRuns(node, raw, runs);
     docChildren.push(node);
@@ -1166,7 +1245,69 @@ export function parseFwmd(src: string, references?: References): ParseResult {
     });
     pmCursor += node.nodeSize;
     bodyCount++;
+  };
+
+  let pendingAttr: { tok: Token; rawStart: number; rawEnd: number } | null = null;
+  const flushPendingTop = () => {
+    if (!pendingAttr) return;
+    const { tok, rawStart, rawEnd } = pendingAttr;
+    pendingAttr = null;
+    const attrNode = fwmdSchema.nodes.attr_line.create({ raw: tok.content, lost: true });
+    pushTopNode(attrNode, rawStart, rawEnd, [
+      { pmRelFrom: 0, pmRelTo: attrNode.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - rawStart, atom: true },
+    ]);
+  };
+
+  while (cur.idx < tokens.length) {
+    const startTok = tokens[cur.idx];
+    if (startTok.type === 'fwmd_refdef') {
+      cur.idx++;
+      continue;
+    }
+    if (startTok.type === 'fwmd_attr_line') {
+      flushPendingTop();
+      const [rawStart, rawEnd] = spanOf(startTok);
+      cur.idx++;
+      if (isLostAttrLine(startTok)) {
+        const attrNode = fwmdSchema.nodes.attr_line.create({ raw: startTok.content, lost: true });
+        pushTopNode(attrNode, rawStart, rawEnd, [
+          { pmRelFrom: 0, pmRelTo: attrNode.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - rawStart, atom: true },
+        ]);
+      } else {
+        pendingAttr = { tok: startTok, rawStart, rawEnd };
+      }
+      continue;
+    }
+    if (pendingAttr && isUnmarkableBlock(startTok)) {
+      flushPendingTop();
+    }
+    const [ownStart, rawEnd] = spanOf(startTok);
+    const savedPending = pendingAttr;
+    const rawStart = savedPending ? savedPending.rawStart : ownStart;
+
+    const runs: OffsetRun[] = [];
+    cur.runCtx = { runs, lines: bodyLines, baseOffset: rawStart, rawLen: rawEnd - rawStart, norm };
+    let node = parseBlockToken(cur, 0);
+    cur.runCtx = null;
+    if (!node) continue;
+
+    let actualStart = rawStart;
+    let nodeRuns = runs;
+    if (savedPending && 'lineAbove' in node.type.spec.attrs!) {
+      node = applyLineAttrsToNode(node, savedPending.tok.meta.pairs);
+      pendingAttr = null;
+    } else if (savedPending) {
+      flushPendingTop();
+      actualStart = ownStart;
+      const shift = ownStart - rawStart;
+      nodeRuns =
+        node.type.name === 'attr_line'
+          ? [{ pmRelFrom: 0, pmRelTo: node.nodeSize, mdRelFrom: 0, mdRelTo: rawEnd - ownStart, atom: true }]
+          : runs.map((r) => ({ ...r, mdRelFrom: r.mdRelFrom - shift, mdRelTo: r.mdRelTo - shift }));
+    }
+    pushTopNode(node, actualStart, rawEnd, nodeRuns);
   }
+  flushPendingTop();
 
   if (bodyCount === 0) {
     const emptyPara = fwmdSchema.nodes.paragraph.create();

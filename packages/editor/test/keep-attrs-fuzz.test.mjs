@@ -8,7 +8,6 @@ import { TextSelection } from 'prosemirror-state';
 import { findWrapping, liftTarget } from 'prosemirror-transform';
 
 import { languageOf } from '../dist/attrs.js';
-import { markedBlocks } from '../dist/line-attrs.js';
 import {
   createFwmdEditorState,
   fwmdSchema,
@@ -67,8 +66,6 @@ function generate(rnd) {
 function letters(doc) {
   const out = new Map();
   const twice = new Set();
-  // A `{...}` line above a list or paragraph says the language of its text too.
-  const lined = new Map(markedBlocks(doc).map((m) => [m.pos, m.attrs]));
   doc.descendants((node, pos) => {
     if (!node.isText) return true;
     const $pos = doc.resolve(pos);
@@ -78,11 +75,11 @@ function letters(doc) {
     const marked = marks.map((m) => languageOf(m.attrs)).find(Boolean);
     let around = null;
     for (let d = $pos.depth; d > 0 && !around; d--) {
-      around = languageOf($pos.node(d).attrs) ?? languageOf(lined.get($pos.before(d)) ?? {});
+      around = languageOf($pos.node(d).attrs);
     }
     const lang = marked ?? around;
     // Set on the text or its block, as against inherited from a list or section.
-    const written = !!(marked ?? languageOf($pos.parent.attrs) ?? languageOf(lined.get($pos.before()) ?? {}));
+    const written = !!(marked ?? languageOf($pos.parent.attrs));
     const namesOf = (all) =>
       all
         .flatMap((a) => [a.id ? `#${a.id}` : '', ...(a.classes ?? []).map((c) => `.${c}`)])

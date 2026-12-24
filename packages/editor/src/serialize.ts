@@ -1,4 +1,5 @@
 import type { Node as PmNode } from 'prosemirror-model';
+import { hasElementAttrs, pickElementAttrs } from './attrs.js';
 import { LineIndex } from './lines.js';
 import { type BlockOrigin, FM_RE, getParser, type InitialBlockEntry, type ParsedDoc, parseFwmd, type References } from './parse.js';
 import { SourceMap } from './source-map.js';
@@ -232,6 +233,8 @@ function said(node: PmNode): string {
     if (key === 'fence') return undefined;
     // nor the bullet a list is written with, which changes to keep it apart from its neighbor
     if (key === 'bullet') return undefined;
+    // nor whether attributes came from a `{...}` line above the block
+    if (key === 'lineAbove') return undefined;
     if (key === 'href' || key === 'src') return getParser().normalizeLink(value as string);
     return key === 'content' ? saidInline(value as Inline[]) : value;
   });
@@ -274,7 +277,7 @@ function definitionsIn(raw: string): string[] {
   const lines = raw.split('\n');
   return getParser()
     .parse(raw, {})
-    .filter((t) => t.type === 'fwmd_refdef' && t.level > 0 && !t.meta.footnote)
+    .filter((t) => t.type === 'fwmd_refdef' && t.level >= 0 && !t.meta.footnote)
     .map((t) => lines.slice(t.map![0], t.map![1]).join('\n').replace(/^[ \t>]*(?:(?:[-+*]|\d+[.)])[ \t]+)?/gm, ''));
 }
 
@@ -400,8 +403,11 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
       const source = sources.get(below);
       const texted = (k: number) => (k < start ? state.blocks[k] : state.blocks[k - next.length + old.length]).raw;
       const same = (k: number) => next[k]?.type === next[j].type;
-      const out = same(above) ? [markerIn(done[above].raw)] : [];
-      if (!sources.get(j)!.kept && same(below) && (!source || source.kept)) out.push(markerIn(source ? texts.get(below)! : texted(below)));
+      const lined = (k: number) => !!next[k] && hasElementAttrs(pickElementAttrs(next[k].attrs));
+      const out = same(above) && !lined(j) ? [markerIn(done[above].raw)] : [];
+      if (!sources.get(j)!.kept && same(below) && !lined(below) && (!source || source.kept)) {
+        out.push(markerIn(source ? texts.get(below)! : texted(below)));
+      }
       return out;
     };
     const block = (node: PmNode, j: number): BlockOrigin => {

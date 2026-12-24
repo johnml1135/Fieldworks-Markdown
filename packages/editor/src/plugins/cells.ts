@@ -5,7 +5,6 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import { type ElementAttrs, languageOf, pickElementAttrs } from '../attrs.js';
-import { lineAttrs } from '../line-attrs.js';
 import { fwmdSchema } from '../schema.js';
 import { changedRanges, skipInvariantTransactions } from './changed-ranges.js';
 import { addSpan } from './keep-attrs.js';
@@ -42,14 +41,9 @@ function paragraphsOf(node: PmNode, said: ElementAttrs[], out: Paragraph[]): voi
     const text = node.type.name === 'horizontal_rule' ? '---' : oneLine(String(node.attrs.raw ?? ''));
     if (text) out.push({ content: [fwmdSchema.text(text)], said: own });
   } else {
-    let line: ElementAttrs | null = null;
     node.forEach((child) => {
-      if (child.type.name === 'attr_line') {
-        line = lineAttrs(String(child.attrs.raw));
-        return;
-      }
-      paragraphsOf(child, [...own, ...language(line)], out);
-      line = null;
+      if (child.type.name === 'attr_line') return;
+      paragraphsOf(child, own, out);
     });
   }
 }

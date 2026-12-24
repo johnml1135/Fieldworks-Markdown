@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { closeHistory, redo, undo } from 'prosemirror-history';
 import { TextSelection } from 'prosemirror-state';
-import { lineAttrs, markedBlocks } from '../dist/line-attrs.js';
-import { parseFwmd, serializeFwmd } from '../dist/index.js';
+import { parseFwmd, serializeBlock, serializeFwmd } from '../dist/index.js';
+import { formatAttrBlock } from '../dist/attrs.js';
 import { open, operate } from './_operate.mjs';
 import { generate, repoMarkdown, rng } from './_random.mjs';
 
@@ -64,7 +64,7 @@ function meaning(doc) {
       while (children[children.length - 1]?.type === 'hard_break') children.pop();
     }
     // An edit can bring a definition below a line, which then marks nothing where the editor still shows it (#97).
-    const { fence, ...others } = node.attrs;
+    const { fence, lineAbove, ...others } = node.attrs;
     const attrs = node.type.name === 'attr_line' ? { raw: node.attrs.raw } : others;
     return { type: node.type.name, attrs, marks, children: spaced(children.filter((c) => c.text !== '')) };
   };
@@ -87,7 +87,24 @@ const blankRuns = (text) =>
   (text.replace(/\r\n/g, '\n').replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1.*$/gm, '$1').match(/\n\n\n/g) ?? []).length;
 
 /** The document written afresh, as far as Markdown can say it. */
-const canonical = (doc) => meaning(parseFwmd(serializeFwmd(doc, parseFwmd('')).markdown).doc);
+const canonical = (doc, written = '') => {
+  const hasLost = (n) => n.type.name === 'attr_line' && n.attrs.lost;
+  let text = serializeFwmd(doc, parseFwmd('')).markdown;
+  if (written && doc.content.content.some(hasLost)) {
+    // Keep a `lost` attr_line detached in `canonical()` only when the real text still has a refdef right below it.
+    text = doc.content.content
+      .map((n) => {
+        const raw = serializeBlock(n);
+        if (!raw || !hasLost(n)) return raw;
+        const at = written.indexOf(raw);
+        const after = at >= 0 ? written.slice(at + raw.length).replace(/^\s+/, '') : '';
+        return /^\[[^\]^\n]+\]:/.test(after) ? `${raw}\n\n[_lost]: /_lost` : raw;
+      })
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  return meaning(parseFwmd(text).doc);
+};
 
 /** `text` with a line of only `{...}`, each its own, above some of its blocks. */
 function withLines(r, text) {
@@ -103,27 +120,31 @@ const linesOf = (doc) => {
   const out = [];
   doc.descendants((node) => {
     if (node.type.name === 'attr_line') out.push(node.attrs.raw);
+    else if (node.attrs.lineAbove) {
+      const raw = formatAttrBlock(node.attrs);
+      if (raw) out.push(raw);
+    }
   });
   return out;
 };
 
-/** The languages each word is shown in: its own span's, else its block's, else that of the line above. */
+/** The languages each word is shown in: its own span's, else its block's. */
 function languages(doc) {
-  const lined = new Map(markedBlocks(doc).map((m) => [m.pos, m.attrs]));
   const out = new Map();
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     const $pos = doc.resolve(pos + 1);
     let around = null;
     for (let d = $pos.depth; d > 0 && !around; d--) {
-      around = said($pos.node(d).attrs) ?? said(lined.get($pos.before(d)) ?? {});
+      around = said($pos.node(d).attrs);
     }
     node.forEach((child) => {
       const own = child.marks.map((m) => said(m.attrs)).filter(Boolean).pop();
       for (const [word] of (child.text ?? '').matchAll(/\p{L}{2,}/gu)) {
-        const seen = out.get(word) ?? { count: 0, langs: new Set() };
+        const seen = out.get(word) ?? { count: 0, langs: new Set(), inCode: false };
         seen.count++;
         seen.langs.add(own ?? around ?? '');
+        if (node.type.spec.code) seen.inCode = true;
         out.set(word, seen);
       }
     });
@@ -197,7 +218,7 @@ function sequence(seed, sources, asides = false) {
       // An edit from outside is to the text itself.
       if (asides && name !== 'outside') asidesKept(source, text, written, next);
       const got = meaning(read.doc);
-      if (got !== meaning(next)) assert.equal(got, canonical(next), 'the text says what is shown');
+      if (got !== meaning(next)) assert.equal(got, canonical(next, written), 'the text says what is shown');
 
       // Taking a line away on purpose takes the language it said.
       const lineTaken = doc.content.content.some(
@@ -210,14 +231,25 @@ function sequence(seed, sources, asides = false) {
         // with the section, and marks another block when that one goes (#97).
         const along = new Set();
         next.descendants((n) => {
-          if (n !== next && n.lastChild?.type.name === 'attr_line') along.add(lineAttrs(n.lastChild.attrs.raw)?.lang);
+          if (n !== next && n.lastChild?.type.name === 'attr_line') {
+            const m = /lang=([^\s}]+)/.exec(String(n.lastChild.attrs.raw));
+            if (m) along.add(m[1]);
+          }
         });
         doc.forEach((n) => {
-          if (!next.content.content.includes(n)) linesOf(n).forEach((raw) => along.add(lineAttrs(raw)?.lang));
+          if (!next.content.content.includes(n)) {
+            linesOf(n).forEach((raw) => {
+              const m = /lang=([^\s}]+)/.exec(raw);
+              if (m) along.add(m[1]);
+            });
+          }
         });
         // Nor does a line with another line below it mark a block, until that one goes.
         doc.forEach((n, _offset, i) => {
-          if (n.type.name === 'attr_line' && doc.maybeChild(i + 1)?.type.name === 'attr_line') along.add(lineAttrs(n.attrs.raw)?.lang);
+          if (n.type.name === 'attr_line' && doc.maybeChild(i + 1)?.type.name === 'attr_line') {
+            const m = /lang=([^\s}]+)/.exec(String(n.attrs.raw));
+            if (m) along.add(m[1]);
+          }
         });
         for (const [word, now] of languages(next)) {
           // More of a word than there was is new text, which may be anywhere.
@@ -227,8 +259,8 @@ function sequence(seed, sources, asides = false) {
             // What the removed block's lines said may go with them, or show on what they now sit above.
             // A word that stands in several places was in several languages, only one of which the line said.
             if (name === 'removeBlock' && (along.has(lang) || (!lang && [...was].some((l) => along.has(l))))) continue;
-            // text joined to a marked block takes its language: it cannot say that it has none
-            const joined = was.has('') && (name === 'join' || name === 'delete');
+            // text joined to a marked block takes its language; code blocks cannot hold ws spans
+            const joined = (was.has('') || now.inCode) && (name === 'join' || name === 'delete');
             assert.ok(was.has(lang) || joined, `the language of ${word} stays: ${[...was]} became ${lang}`);
           }
         }
@@ -238,7 +270,9 @@ function sequence(seed, sources, asides = false) {
       let at = 0;
       const textLines = written.split(/\r?\n/);
       for (const raw of linesOf(next).flatMap((l) => l.split('\n')).filter((l) => l.startsWith('{lang=q'))) {
-        at = textLines.findIndex((l, i) => i >= at && l.endsWith(raw)) + 1;
+        // Two touching `{...}` lines merge onto one block's attrs when loaded, so match the `lang=qN` token in order.
+        const token = /lang=q\d+/.exec(raw)?.[0] ?? raw;
+        at = textLines.findIndex((l, i) => i >= at && (l.endsWith(raw) || l.includes(token))) + 1;
         assert.ok(at > 0, `the line ${raw} is where it was`);
       }
       if (!TYPING.has(name)) continue;
