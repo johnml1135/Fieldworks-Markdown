@@ -423,6 +423,7 @@ export function mountWebviewClient(
       controls: lastControls,
       pickerKinds: lastPickerKinds,
       ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
+      onOpenLink: (href) => host.postMessage({ type: 'openLink', href }),
       onRequestNativeSource: () => host.postMessage({ type: 'openAsText' }),
       onChange(event) {
         hasActiveError = false;

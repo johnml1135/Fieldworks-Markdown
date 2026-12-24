@@ -1681,7 +1681,7 @@ body.vscode-high-contrast .fwmd-pm span.fwmd-note-ref {
     display: none;
   }
 
-  .fwmd-controls-fewer .fwmd-tb-narrow-more {
+  .fwmd-controls-fewer .fwmd-tb-narrow-more:not([hidden]) {
     display: inline-flex;
   }
 }

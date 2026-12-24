@@ -1,5 +1,5 @@
 import type { EditorView } from 'prosemirror-view';
-import { CUSTOM_BLOCK_HTML_POLICY, sanitizeUrl } from './html-sanitize.js';
+import { sanitizeFwmdLinkHref } from './html-sanitize.js';
 import { isMacPlatform } from './plugins/shortcut.js';
 
 /** A link in text that is edited. What a custom block's renderer draws is its own, and takes clicks as it did. */
@@ -43,54 +43,22 @@ export function findLinkElementAtPos(view: EditorView, pos: number): HTMLAnchorE
 }
 
 /**
- * Opens a link URL via the host's `onOpenLink` callback when provided, otherwise dispatches the same
- * Ctrl/⌘+click event on the link's `<a>` element so browser and VS Code webview listeners handle it.
+ * Opens a validated link URL via the host's `onOpenLink` callback when provided, otherwise falls back
+ * to `window.open(safeHref, '_blank', 'noopener,noreferrer')` for plain browsers.
  */
 export function openLinkTarget(
   view: EditorView,
   rawHref: string,
   onOpenLink?: (href: string) => void,
-  anchorPos?: number,
 ): boolean {
-  const safeHref = sanitizeUrl(rawHref, 'href', CUSTOM_BLOCK_HTML_POLICY);
+  const safeHref = sanitizeFwmdLinkHref(rawHref);
   if (!safeHref) return false;
   if (onOpenLink) {
     onOpenLink(safeHref);
     return true;
   }
-  const doc = view.dom.ownerDocument;
-  const win = doc.defaultView;
-  if (!win || typeof win.MouseEvent !== 'function') return false;
-  const mac = isMacPlatform();
-  const existing = anchorPos !== undefined ? findLinkElementAtPos(view, anchorPos) : null;
-  if (existing) {
-    existing.dispatchEvent(
-      new win.MouseEvent('click', {
-        bubbles: true,
-        cancelable: true,
-        ctrlKey: !mac,
-        metaKey: mac,
-      }),
-    );
-    return true;
-  }
-  const temp = doc.createElement('a');
-  temp.href = safeHref;
-  temp.target = '_blank';
-  temp.rel = 'noopener noreferrer';
-  temp.style.display = 'none';
-  doc.body.appendChild(temp);
-  try {
-    temp.dispatchEvent(
-      new win.MouseEvent('click', {
-        bubbles: true,
-        cancelable: true,
-        ctrlKey: !mac,
-        metaKey: mac,
-      }),
-    );
-  } finally {
-    temp.remove();
-  }
+  const win = view.dom.ownerDocument.defaultView;
+  if (typeof win?.open !== 'function') return false;
+  win.open(safeHref, '_blank', 'noopener,noreferrer');
   return true;
 }

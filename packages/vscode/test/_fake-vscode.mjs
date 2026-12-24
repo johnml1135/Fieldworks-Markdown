@@ -63,6 +63,13 @@ class Uri {
   static file(path) {
     return new Uri(path);
   }
+  static parse(raw) {
+    const u = new Uri(raw);
+    u.raw = raw;
+    u.scheme = raw.slice(0, raw.indexOf(':')).toLowerCase();
+    u.toString = () => raw;
+    return u;
+  }
   static joinPath(base, ...parts) {
     return new Uri([base.path, ...parts].join('/'));
   }
@@ -143,7 +150,15 @@ export class Document {
 export function fakeVscode() {
   const changed = new EventEmitter();
   const documents = new Map();
-  const log = { errors: [], warnings: [], commands: [], applied: [], fileOperations: [], contentChanges: [] };
+  const log = {
+    errors: [],
+    warnings: [],
+    commands: [],
+    applied: [],
+    fileOperations: [],
+    contentChanges: [],
+    openedExternal: [],
+  };
   /** Set to make `applyEdit` refuse, as VS Code does for a read-only or changed file. */
   const faults = { rejectApply: false };
   const commands = new Map();
@@ -200,6 +215,12 @@ export function fakeVscode() {
       async executeCommand(id, ...args) {
         log.commands.push(id);
         return commands.get(id)?.(...args);
+      },
+    },
+    env: {
+      async openExternal(uri) {
+        log.openedExternal.push(uri.toString());
+        return true;
       },
     },
   };

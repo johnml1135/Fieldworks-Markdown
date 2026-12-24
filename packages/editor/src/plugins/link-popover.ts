@@ -8,7 +8,7 @@ import {
   setLink,
   setLinkWithText,
 } from '../commands.js';
-import { CUSTOM_BLOCK_HTML_POLICY, sanitizeUrl } from '../html-sanitize.js';
+import { sanitizeFwmdLinkHref } from '../html-sanitize.js';
 import { findLinkElementAtPos, openLinkTarget } from '../link-click.js';
 import { loadedSince } from '../meta.js';
 import { createFloatingOverlay } from './floating-overlay.js';
@@ -75,7 +75,7 @@ export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugi
         const range = findContiguousMarkRange(view.state, linkType);
         if (!range) return false;
         const href = String(range.mark.attrs.href || '');
-        if (!openLinkTarget(view, href, options.onOpenLink, Math.min(range.from + 1, range.to))) {
+        if (!openLinkTarget(view, href, options.onOpenLink)) {
           return false;
         }
         event.preventDefault();
@@ -148,12 +148,7 @@ export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugi
         e.preventDefault();
         e.stopPropagation();
         if (!currentHref || !currentRange) return;
-        openLinkTarget(
-          editorView,
-          currentHref,
-          options.onOpenLink,
-          Math.min(currentRange.from + 1, currentRange.to),
-        );
+        openLinkTarget(editorView, currentHref, options.onOpenLink);
       });
 
       editBtn.addEventListener('click', (e) => {
@@ -208,7 +203,7 @@ export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugi
         currentRange = { from: range.from, to: range.to };
         urlEl.textContent = href;
         urlEl.title = href;
-        const safe = Boolean(sanitizeUrl(href, 'href', CUSTOM_BLOCK_HTML_POLICY));
+        const safe = Boolean(sanitizeFwmdLinkHref(href));
         openBtn.disabled = !safe;
 
         const anchorEl = findLinkElementAtPos(view, Math.min(range.from + 1, range.to));

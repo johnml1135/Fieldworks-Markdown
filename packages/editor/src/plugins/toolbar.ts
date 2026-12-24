@@ -2,7 +2,12 @@ import { loadedSince } from '../meta.js';
 import { type Command, type EditorState, Plugin, PluginKey } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { ACTIONS, type CommandAction, type EditorAction, tooltipOf } from '../actions.js';
-import { type ActiveBlockType, getActiveBlockType, isInTable } from '../commands.js';
+import {
+  type ActiveBlockType,
+  getActiveBlockType,
+  isInTable,
+  isMarkAllowedAtSelection,
+} from '../commands.js';
 import { createFrontMatterPanel } from '../front-matter-panel.js';
 import type { ControlsMode, ToolbarMode, WritingSystemOverride } from '../host.js';
 import { getMetaDefaults } from '../ws-resolve.js';
@@ -253,6 +258,8 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         },
         openLink: () => {
           if (!options.isEditable()) return;
+          const linkType = editorView.state.schema.marks.link;
+          if (!linkType || !isMarkAllowedAtSelection(editorView.state, linkType)) return;
           const hasBox = (node: HTMLElement | null): node is HTMLElement => {
             if (!node) return false;
             const r = node.getBoundingClientRect();
@@ -430,6 +437,8 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       // Secondary formatting row buttons (projected from ACTIONS)
       const linkBtn = actionBtn(ACTIONS.link, (btn) => {
         closeDropdown();
+        const linkType = editorView.state.schema.marks.link;
+        if (!linkType || !isMarkAllowedAtSelection(editorView.state, linkType)) return;
         linkPopover = openLinkPopover({ view: editorView, anchorEl: btn });
       });
       const inlineBtns = INLINE_FORMAT_ACTIONS.map((a) => commandBtn(a));

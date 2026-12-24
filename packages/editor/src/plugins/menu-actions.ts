@@ -14,6 +14,7 @@ import {
   insertLanguageSection,
   insertTable,
   isInTable,
+  isMarkAllowedAtSelection,
   toggleWritingSystem,
 } from '../commands.js';
 import { canInsertFootnote, insertFootnote } from '../footnotes.js';
@@ -122,6 +123,9 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
             category: 'Formatting' as const,
             shortcut: shortcutOf(ACTIONS.link),
             keywords: ['url', 'href', 'lexicon'],
+            enabled: Boolean(
+              state.schema.marks.link && isMarkAllowedAtSelection(state, state.schema.marks.link),
+            ),
             run: () => ctx.openLink?.(),
           },
         ]

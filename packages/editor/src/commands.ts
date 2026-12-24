@@ -467,8 +467,8 @@ export function setLink(href: string, title?: string): Command {
       return removeLink()(state, dispatch, view);
     }
 
-    const { from, to, empty, $from } = state.selection;
-    if (!$from.parent.inlineContent) return false;
+    const { from, to, empty } = state.selection;
+    if (!isMarkAllowedAtSelection(state, linkType)) return false;
 
     const existingRange = empty ? findContiguousMarkRange(state, linkType) : null;
     const existingMark = existingRange?.mark ?? (!empty ? findFirstLinkMark(state, linkType, from, to) : null);
@@ -507,7 +507,7 @@ export function setLinkWithText(text: string, href: string, title?: string): Com
     }
 
     const { from, to, empty, $from } = state.selection;
-    if (!$from.parent.inlineContent) return false;
+    if (!isMarkAllowedAtSelection(state, linkType)) return false;
 
     const nextText = text.trim() ? text : cleanHref;
     const existingRange = empty ? findContiguousMarkRange(state, linkType) : null;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createFwmdEditorState, parseFwmd, setLink } from '@fwmd/editor';
 import { mountTestEditor } from './_dom-harness.mjs';
 
 const DOC = [
@@ -119,34 +120,68 @@ test('link preview bubble: shows on caret in link, Open/Alt+Enter, Edit, Remove,
   assert.equal(h.document.querySelector('.fwmd-link-preview'), null);
 });
 
-test('link preview bubble: without host onOpenLink, Open dispatches Ctrl+click passing through holdLinkClick', () => {
+test('link preview bubble: without host onOpenLink, Open falls back to window.open with noopener,noreferrer', () => {
   const h = mountTestEditor('See [guide](https://example.org/guide) here.');
+  const prevOpen = h.window.open;
+  const opened = [];
+  h.window.open = (url, target, features) => {
+    opened.push({ url, target, features });
+    return null;
+  };
   try {
-    let seen = null;
-    const listener = (e) => {
-      seen = {
-        tag: e.target?.tagName,
-        href: e.target?.getAttribute?.('href'),
-        ctrlKey: e.ctrlKey,
-        metaKey: e.metaKey,
-        defaultPrevented: e.defaultPrevented,
-      };
-      e.preventDefault();
-    };
-    h.window.addEventListener('click', listener);
-    try {
-      h.setCursorAt('guide', 2);
-      const preview = h.document.querySelector('.fwmd-link-preview');
-      assert.equal(preview.hidden, false);
-      h.clickButton(preview.querySelector('.fwmd-link-preview-open'));
-      assert.ok(seen, 'Ctrl/Cmd+click event should reach window');
-      assert.equal(seen.tag, 'A');
-      assert.equal(seen.href, 'https://example.org/guide');
-      assert.equal(seen.ctrlKey || seen.metaKey, true);
-      assert.equal(seen.defaultPrevented, false);
-    } finally {
-      h.window.removeEventListener('click', listener);
-    }
+    h.setCursorAt('guide', 2);
+    const preview = h.document.querySelector('.fwmd-link-preview');
+    assert.equal(preview.hidden, false);
+    h.clickButton(preview.querySelector('.fwmd-link-preview-open'));
+    assert.deepEqual(opened, [
+      { url: 'https://example.org/guide', target: '_blank', features: 'noopener,noreferrer' },
+    ]);
+    h.pressKey(h.pmEl(), 'Enter', { altKey: true });
+    assert.equal(opened.length, 2);
+  } finally {
+    h.window.open = prevOpen;
+    h.destroy();
+  }
+});
+
+test('link preview bubble: silfw: FieldWorks links are enabled and open via Open and Alt+Enter', () => {
+  const opened = [];
+  const fwHref = 'silfw://localhost/link?app=flex&database=Sena&tool=lexiconEdit&guid=1234';
+  const h = mountTestEditor(`See [Open FW](${fwHref}) here.`, {
+    onOpenLink: (href) => opened.push(href),
+  });
+  try {
+    h.setCursorAt('Open FW', 2);
+    const preview = h.document.querySelector('.fwmd-link-preview');
+    assert.equal(preview.hidden, false);
+    assert.equal(preview.querySelector('.fwmd-link-preview-open').disabled, false);
+    h.clickButton(preview.querySelector('.fwmd-link-preview-open'));
+    assert.deepEqual(opened, [fwHref]);
+    const altEnter = h.pressKey(h.pmEl(), 'Enter', { altKey: true });
+    assert.equal(altEnter.defaultPrevented, true);
+    assert.deepEqual(opened, [fwHref, fwHref]);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('link command guard: Alt+/ hides Link inside code_block and does not insert plain text', () => {
+  const h = mountTestEditor('```\nhello\n```\n');
+  try {
+    h.setCursorAt('hello', 2);
+    h.pressKey(h.pmEl(), '/', { altKey: true });
+    const searchPop = h.document.querySelector('.fwmd-menu-search-popover');
+    const searchInput = h.document.querySelector('.fwmd-menu-search-input');
+    h.typeIn(searchInput, 'Link');
+    const titles = [...searchPop.querySelectorAll('.fwmd-menu-search-title')].map((el) => el.textContent);
+    assert.equal(titles.includes('Link'), false, `Link should not be offered inside code_block (got ${titles})`);
+    h.pressKey(searchInput, 'Escape');
+    assert.equal(h.editor.getText(), '```\nhello\n```\n');
+
+    const parsed = parseFwmd('```\nhello\n```\n');
+    assert.ok(parsed.ok);
+    const codeState = createFwmdEditorState(parsed.doc);
+    assert.equal(setLink('https://example.org')(codeState), false);
   } finally {
     h.destroy();
   }
@@ -164,7 +199,18 @@ test('link preview bubble: unsafe URL disables Open and blocks Alt+Enter', () =>
     h.typeIn(pop.querySelector('.fwmd-link-input'), 'javascript:alert(1)');
     h.pressKey(pop.querySelector('.fwmd-link-input'), 'Enter');
 
-    h.setCursorAt('bad', 1);
+    // Place caret directly inside the rendered <a> (sourceMap re-parsing strips javascript: links)
+    const linkEl = h.pmEl().querySelector('a');
+    assert.ok(linkEl);
+    const range = h.document.createRange();
+    range.setStart(linkEl.firstChild, 1);
+    range.collapse(true);
+    const sel = h.window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    h.document.dispatchEvent(new h.window.Event('selectionchange'));
+    h.flushRaf();
+
     const preview = h.document.querySelector('.fwmd-link-preview');
     assert.equal(preview.hidden, false);
     assert.equal(preview.querySelector('.fwmd-link-preview-open').disabled, true);
