@@ -3,7 +3,7 @@
 // footnote reader (spec R-L0-5): a label holds no line break and no unescaped bracket, and not only spaces.
 import { decodeHTML } from 'entities';
 import MarkdownIt from 'markdown-it';
-import { fwmdSyntax, matchNoteDef, noteKey, noteLabelEnd, tokenizeNoteBody } from 'markdown-it-fwmd';
+import { fwmdSyntax, noteKey, noteLabelEnd } from 'markdown-it-fwmd';
 
 // not MarkdownIt.StateBlock: that namespace does not exist in the ESM types
 type StateBlock = Parameters<Parameters<MarkdownIt['block']['ruler']['push']>[1]>[0];
@@ -33,20 +33,51 @@ type NoteDefHook = (tokens: readonly Token[], addedRefs: readonly string[], md: 
 
 function makeDefinitionRule(onNoteDef?: NoteDefHook) {
   return function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
-    const def = matchNoteDef(state, startLine);
-    if (!def) return false;
+    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+    const start = state.bMarks[startLine] + state.tShift[startLine];
+    const max = state.eMarks[startLine];
+    const close = noteLabelEnd(state.src, start, max);
+    if (close < 0 || state.src[close + 1] !== ':') return false;
+    if (state.level >= (state.md.options as { maxNesting: number }).maxNesting * 0.8) return false;
     if (silent) return true;
     const env = state.env as { references?: Record<string, unknown> };
     const refsBefore = onNoteDef ? new Set(Object.keys(env.references ?? {})) : null;
-    (env.references ||= {})['\n' + def.label] = true;
+    (env.references ||= {})[keyOf(state.md, state.src.slice(start + 2, close))] = true;
 
-    const { blkIndent } = state;
+    // Where the note ends: its content is read with the first line, and the ones below, indented four columns, and
+    // what it reads is thrown away.
+    let pos = close + 2;
+    const column = state.sCount[startLine] + pos - start;
+    let offset = column;
+    for (; pos < max; pos++) {
+      const c = state.src.charCodeAt(pos);
+      if (c === 0x09) offset += 4 - ((offset + state.bsCount[startLine]) % 4);
+      else if (c === 0x20) offset++;
+      else break;
+    }
+    const { blkIndent, parentType, tight } = state;
+    const bMark = state.bMarks[startLine];
+    const tShift = state.tShift[startLine];
+    const sCount = state.sCount[startLine];
     const count = state.tokens.length;
-    tokenizeNoteBody(state, startLine, endLine, def);
+    const indent = blkIndent + 4;
+    const from = Math.max(bMark, close + 2 - indent);
+    state.bMarks[startLine] = from;
+    state.tShift[startLine] = pos - from;
+    state.sCount[startLine] = indent + offset - column;
+    state.blkIndent = indent;
+    (state as { parentType: string }).parentType = 'fwmd_note';
+    state.md.block.tokenize(state, startLine, endLine);
     if (onNoteDef) {
       const addedRefs = Object.keys(env.references ?? {}).filter((k) => !refsBefore!.has(k));
       onNoteDef(state.tokens.slice(count), addedRefs, state.md, env);
     }
+    state.bMarks[startLine] = bMark;
+    state.tShift[startLine] = tShift;
+    state.sCount[startLine] = sCount;
+    state.blkIndent = blkIndent;
+    state.parentType = parentType;
+    state.tight = tight;
     state.tokens.length = count;
 
     let end = state.line;
