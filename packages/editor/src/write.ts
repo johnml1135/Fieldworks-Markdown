@@ -344,6 +344,15 @@ const marks: ConstructorParameters<typeof MarkdownSerializer>[1] = {
   },
   link: {
     ...defaults.marks.link,
+    // `<address>` only where it reads back with the address as its text: not with a space or an angle bracket, nor
+    // where the reader would show it decoded.
+    open(state, mark, parent, index) {
+      const start = (defaults.marks.link.open as (...args: unknown[]) => string)(state, mark, parent, index);
+      const { href } = mark.attrs;
+      if (!(state as State).inAutolink || (!/[\s<>]/.test(href) && getParser().normalizeLinkText(href) === href)) return start;
+      (state as State).inAutolink = false;
+      return '[';
+    },
     close(state, mark, parent, index) {
       const auto = (state as State).inAutolink;
       const close = defaults.marks.link.close as (...args: unknown[]) => string;

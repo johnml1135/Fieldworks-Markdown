@@ -24,6 +24,9 @@ const ADDRESSES = [
   'a\\b',
 ];
 
+/** The addresses that `<address>` cannot say, or would show as other text. */
+const NOT_AUTOLINKS = ['https://example.org/a b', 'https://example.org/<x>', 'https://example.org/%C3%A9', 'https://xn--9ca.org/'];
+
 /** Sets `href` on the word `word`, or with `typed` at a caret, where the address is also the text. */
 function link(source, href, typed) {
   const h = open(source);
@@ -95,6 +98,25 @@ describe('a written text that reads as shown', () => {
     const changed = doc.type.create(null, [doc.child(0).copy(doc.child(0).content.addToEnd(doc.type.schema.text(' too')))]);
     assert.deepEqual(serializeFwmd(changed, prev).rewritten, []);
   });
+});
+
+describe('an address put in as its own text, which `<address>` cannot say', () => {
+  for (const href of NOT_AUTOLINKS) {
+    test(href, () => {
+      const h = link('see word here\n', href, true);
+      try {
+        assert.deepEqual(h.rewrites, []);
+        assert.ok(h.text().includes(`](`) && h.text().includes('https://'), h.text());
+        const shown = [];
+        parseFwmd(h.text()).doc.descendants((node) => {
+          if (node.marks.some((m) => m.type.name === 'link')) shown.push(node.text);
+        });
+        assert.deepEqual(shown, [href]);
+      } finally {
+        h.destroy();
+      }
+    });
+  }
 });
 
 describe('a text that reads back with another address', () => {
