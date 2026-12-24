@@ -6,16 +6,12 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 - In a table cell or a picture caption, an edit no longer adds a space after bold, italic or struck text that ends in an emoji or a punctuation mark with a letter right after it, or before such text that starts with one. The letter is saved as a character code, as in other text. (#182)
 - A copy of the whole document in the Rich Text Editor no longer puts the metadata block into other programs, and pasting it into another document does not add a second block. Cutting or pasting over everything keeps your document's metadata block. Selected by itself, the block is still copied. (#189)
-- A click in a link in the text of the Rich Text Editor no longer opens the browser: it places the cursor. Ctrl+click (⌘+click on macOS) opens the link. The preview opens links on a click, as before. (#184)
-- Setting a link to an address with a letter such as é, a space, a bracket or `%` no longer warns that the paragraph could not be written exactly as shown. (#185)
-- An address put in as its own link, with a space, `<` or a code such as `%C3%A9` in it, is saved so that it stays that link, with the same text.
 - A gloss copied into Word, Google Docs or Confluence is a table with the words aligned over their glosses, not its source. As plain text it is aligned with spaces, lists keep their markers and a table row is one line. Copying and pasting within the editor is unchanged. (#165)
 - Pasting from Word, Excel, Google Docs or Confluence keeps more of what you copied: Word lists arrive as lists, merged table cells leave empty cells so that columns stay in place, and superscripts and subscripts are written as `^2^` and `~2~`.
 - A picture that cannot be pasted leaves "(picture not pasted)" in its place, and hidden text is left out.
 - A pasted language mark is kept only when it is one of your document's writing systems.
 - **Vernacular is now Ctrl+Alt+V** (⌘+Alt+V on macOS). **Ctrl+Shift+V** now pastes without formatting on Windows and Linux; on macOS it is not available yet.
 - More Google Docs keys in the Rich Text Editor: Ctrl+Alt+A analysis (Ctrl+Shift+A still works), Ctrl+K link, Ctrl+Shift+7 numbered list, Ctrl+] and Ctrl+[ indent and outdent, Ctrl+Alt+0 to 6 paragraph and headings, Ctrl+\ clear formatting, Alt+Shift+5 strikethrough (not on macOS).
-- A key the editor uses is no longer also used by VS Code: **Ctrl+B** bolds without opening or closing the side bar.
 - In a gloss cell, the metadata box, the link box and a code block, a formatting key that does nothing there no longer reaches VS Code: **Ctrl+B** no longer opens or closes the side bar. (#170)
 - Ctrl+Alt shortcuts work on keyboard layouts that are not Latin.
 - Text pasted from Google Docs or Word keeps its bold, italic and strikethrough, and is no longer all bold.
@@ -26,6 +22,13 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - A paragraph that starts `a.`, `i)`, `(a)` or `(1)` is saved with a backslash, so that Pandoc shows a paragraph, as the editor does, not a list.
 - No space is added between an emoji and bold, italic or struck text that starts or ends with punctuation, and a list made between two numbered lists no longer joins the one above (#169).
 - Editing a line keeps the style of a code span that another follows, and the class of a `::: .name` block.
+
+## 0.5.2 - 2026-12-24
+
+- A key the editor uses is no longer also used by VS Code: **Ctrl+B** bolds without closing or opening the side bar. (#197)
+- A click in a link in the text of the Rich Text Editor no longer opens the browser: it places the cursor. Ctrl+click (⌘+click on macOS) opens the link. The preview opens links on a click, as before. (#184)
+- Setting a link to an address with a letter such as é, a space, a bracket or `%` no longer warns that the paragraph could not be written exactly as shown. (#185)
+- An address put in as its own link, with a space, `<` or a code such as `%C3%A9` in it, is saved so that it stays that link, with the same text.
 
 ## 0.5.1 - 2026-12-23
 

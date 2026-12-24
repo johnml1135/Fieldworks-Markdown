@@ -914,7 +914,7 @@ export class GlossNodeView implements NodeView {
         this.moveVertical(from, 1);
         return;
       }
-      if (e.key === 'Tab') {
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const nextIdx = this.cells.indexOf(from) + (e.shiftKey ? -1 : 1);
         if (nextIdx >= 0 && nextIdx < this.cells.length) {
           e.preventDefault();

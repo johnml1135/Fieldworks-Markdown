@@ -147,7 +147,7 @@ A change to any of these needs a changelog entry and a message to vern. A new me
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.5.1.vsix
+code --install-extension fwmd-0.5.2.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -156,5 +156,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.5.1.vsix
+code --install-extension packages/vscode/fwmd-0.5.2.vsix
 ```
