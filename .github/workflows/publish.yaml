@@ -26,7 +26,7 @@ name: publish
 # A manual run can choose the target: all (default, and what a release does), marketplace (Marketplace and
 # npm) or open-vsx.
 # The workflow's own ref supplies the action and the scripts (ci/); the tag supplies the package.json files (tag/).
-# A change to this file takes effect for workflow_dispatch only once it is on the default branch.
+# A publishing run by hand is from main only, so a change to this file publishes only once it is merged.
 # The last step of each publishing job polls its registry until the version downloads: a log saying Published is not proof.
 on:
   release:
