@@ -5,6 +5,8 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 ## Unreleased
 
 - A damaged file with many unclosed links, such as `[a](` written over and over in one paragraph, no longer makes the check take a very long time. (#188)
+- A `:::` closing line no longer ends the wrong div after a list whose last item was left with an open code fence, so the text after it keeps its language. The same holds for other short, less indented lines after a div in a list item, which now go on with its paragraph. (#155)
+- Where HTML is turned off, a `:::` line inside a commented-out part of a later div no longer opens a div. (#155)
 
 ## 0.6.1 - 2026-12-23
 

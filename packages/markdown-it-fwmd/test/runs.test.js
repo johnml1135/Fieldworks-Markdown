@@ -965,7 +965,8 @@ test('findCuts: what it does not offer, and when it answers null', () => {
 
 // The plugin matches a div's `:::` lines with its own reading of lists, which can see an item where markdown-it
 // has none. An indented line below such a marker must be read with it.
-test('findCuts: no cut where the lines above decide which div a later `:::` closes', () => {
+test('findCuts: a `:::` after list markers or an open code fence in a list reads the same in pieces', () => {
+  sameAtCuts(':::{lang=h}\n- p\na\n  ```\n-\n:::b\n:::\nr\n', true, () => 1, 'lazy line');
   for (const above of ['3)     \n\n', '-\n\n', '* a | b\n--|--\n\n', '* ::: a | b\n--|--\n\n', 'a\n2. b\n\n', '-\tb\n\n']) {
     for (const src of [
       `::: {lang=seh}\n${above}   ::: {lang=""}\n:::\nword\n`,

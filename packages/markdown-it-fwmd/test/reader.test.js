@@ -17,8 +17,9 @@ const fm = '---\nvernacular: seh\n---\n\n';
 // The same elements and text; attribute order and spacing differ between the two writers.
 const shape = (html) => html
   .replace(/<([a-z0-9]+)((?:\s+[a-z-]+="[^"]*")*)\s*>/g, (m, tag) => `<${tag}>`)
-  .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/>\s+</g, '><').replace(/\n+(?=<\/code>)/g, '')
-  .replace(/<p>[\s\S]*?<\/p>/g, (p) => p.replace(/\n/g, ' ')).trim(); // a soft line break reads as a space
+  .replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/>\s+</g, '><').replace(/\n+(?=<\/code>)/g, '').replace(/\n(?=<pre>)/g, '')
+  .replace(/<p>[\s\S]*?<\/p>/g, (p) => p.replace(/\n/g, ' '))
+  .replace(/(<li>[^<\n]*)\n(?=[^<\n])/g, '$1 ').trim(); // a soft line break reads as a space
 
 // Pandoc re-lays the white space around raw HTML, and the expected files drop comments and processing instructions.
 const rawShape = (html) => shape(html.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g, '').replace(/\s+/g, ' ').replace(/ ?(<[^>]*>) ?/g, '$1'));
@@ -89,6 +90,8 @@ test('a very long run of backticks stays fast', () => {
 
 test('with html: false a commented-out opener still opens nothing', () => {
   const html = (src) => render(src, { html: false });
+  // also in a div that comes after another one
+  assert.doesNotMatch(html('::: a\n<!--\n-->\n:::\n\n::: b\n<!--\n::: hidden\n-->\n:::\n'), /class="hidden"/);
   for (const src of ['<!--\n::: hidden\n-->\n', 'p\n<!--\n\n::: hidden\n-->\n', '<pre>\n::: hidden\n</pre>\n', '> <?x\n> ::: hidden\n> ?>\n']) {
     assert.doesNotMatch(html(src), /<div/);
     assert.match(html(src), /::: hidden/);
