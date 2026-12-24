@@ -5,6 +5,7 @@ import {
   isMacPlatform,
   isShortcut,
   renderSanitizedHtml,
+  type ControlsMode,
   type CustomBlockContext,
   type CustomBlockInstance,
   type EditorCodeAction,
@@ -85,6 +86,7 @@ export function mountWebviewClient(
   let lastPickerKinds: PickerKind[] | undefined;
   let lastDiagnostics: EditorDiagnostic[] = [];
   let lastIgnoreDiagnosticSources: string[] = ['cSpell'];
+  let lastControls: ControlsMode = 'fewer';
   let localEditorVersion = 0;
   let nextRequestId = 1;
 
@@ -323,6 +325,7 @@ export function mountWebviewClient(
     lastDiagnostics = msg.diagnostics;
     lastPickerKinds = msg.pickerKinds;
     lastIgnoreDiagnosticSources = msg.ignoreDiagnosticSourcesInVernacular ?? ['cSpell'];
+    lastControls = msg.controls ?? 'fewer';
     customBlockLanguages = new Set(
       (msg.customBlockLanguages ?? []).map((lang) => lang.trim().toLowerCase()).filter(Boolean),
     );
@@ -333,6 +336,7 @@ export function mountWebviewClient(
       onImageLoad: (info) => host.postMessage({ type: 'pictureStatus', ...info }),
       writingSystems: msg.writingSystems,
       editable: msg.editable,
+      controls: lastControls,
       pickerKinds: lastPickerKinds,
       ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
       onRequestNativeSource: () => host.postMessage({ type: 'openAsText' }),
@@ -443,6 +447,10 @@ export function mountWebviewClient(
         lastEditable = msg.editable;
         editor?.setEditable(msg.editable);
         break;
+      case 'setControls':
+        lastControls = msg.controls;
+        editor?.setControls?.(msg.controls);
+        break;
       case 'setPickerKinds':
         lastPickerKinds = msg.kinds;
         editor?.setPickerKinds?.(msg.kinds);
@@ -521,6 +529,7 @@ export function mountWebviewClient(
             customBlockLanguages: [...customBlockLanguages],
             pickerKinds: lastPickerKinds,
             ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
+            controls: lastControls,
           });
           host.postMessage({ type: 'versionSync', version: 0, remounted: true });
         }

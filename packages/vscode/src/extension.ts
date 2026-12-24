@@ -36,6 +36,12 @@ function activeTabUri(): vscode.Uri | undefined {
   return candidate instanceof vscode.Uri ? candidate : undefined;
 }
 
+function getControlsMode(): 'fewer' | 'more' {
+  return vscode.workspace.getConfiguration('fwmd').get<string>('controls') === 'more'
+    ? 'more'
+    : 'fewer';
+}
+
 function getFontSizeScales(): Record<string, unknown> | undefined {
   return vscode.workspace.getConfiguration('fwmd').get<Record<string, unknown>>('fontSizeScales');
 }
@@ -75,6 +81,7 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     getWritingSystems: (docUri) =>
       applyFontSizeScales(registry.getOverrides(docUri), getFontSizeScales()),
     getIgnoreDiagnosticSourcesInVernacular: getIgnoreSpellcheckSourcesInVernacular,
+    getControls: getControlsMode,
     pickerRegistry,
     customBlockRegistry,
     statusBarItem,
@@ -96,6 +103,9 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     }
     if (e.affectsConfiguration('fwmd.ignoreSpellcheckSourcesInVernacular')) {
       liveEditor.refreshIgnoreDiagnosticSources();
+    }
+    if (e.affectsConfiguration('fwmd.controls')) {
+      liveEditor.refreshControls();
     }
   });
 

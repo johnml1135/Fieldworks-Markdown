@@ -182,7 +182,7 @@ test('1. Malformed YAML front matter parsing, serializer, WS resolver & Meta dra
   // Meta drawer handles non-string & invalid YAML edits without throwing
   const ed = mountTestEditor(nonStrSrc);
   try {
-    ed.clickToolbar('Document metadata');
+    ed.clickToolbar('Document settings');
     const drawer = ed.container.querySelector('.fwmd-toolbar-meta-drawer');
     const metaInput = ed.container.querySelector('.fwmd-meta-textarea');
     assert.ok(drawer && metaInput);
@@ -579,7 +579,7 @@ test('6c. Pure-state round-trip on all 34 malformed inputs + live DOM Aa->Bold +
     'null-control-chars',
   ];
 
-  const ed = mountTestEditor(NON_CONFLICT_CASES.find((x) => x.name === 'empty').input);
+  const ed = mountTestEditor(NON_CONFLICT_CASES.find((x) => x.name === 'empty').input, { controls: 'more' });
   try {
     for (let i = 0; i < archetypes.length; i++) {
       const name = archetypes[i];

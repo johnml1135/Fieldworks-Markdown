@@ -538,6 +538,7 @@ function createWebviewHarness(opts = {}) {
     let text = initialText;
     let editable = editorOpts.editable;
     let writingSystems = editorOpts.writingSystems;
+    let controls = editorOpts.controls;
     let activeWs = { tag: 'en', kind: 'analysis', effective: { tag: 'en', dir: 'ltr' } };
     const diagnostics = [];
     const revealed = [];
@@ -560,6 +561,10 @@ function createWebviewHarness(opts = {}) {
         editable = next;
       },
       isEditable: () => editable,
+      setControls: (next) => {
+        controls = next;
+      },
+      getControls: () => controls,
       setWritingSystems: (next) => {
         writingSystems = next;
       },
@@ -713,6 +718,12 @@ test('mountWebviewClient handles init, commands, diagnostics, writing systems, f
   h.send({ type: 'setIgnoreDiagnosticSources', sources: ['cSpell', 'ltex'] });
   assert.deepEqual(ed.ignoredSources, ['cSpell', 'ltex']);
 
+  assert.equal(ed.getControls(), 'fewer');
+  h.send({ type: 'setControls', controls: 'more' });
+  assert.equal(ed.getControls(), 'more');
+  h.send({ type: 'setControls', controls: 'fewer' });
+  assert.equal(ed.getControls(), 'fewer');
+
   h.send({
     type: 'setDiagnostics',
     diagnostics: [{ from: 1, to: 2, severity: 'warning', message: 'w', source: 'fwmd' }],
@@ -740,6 +751,32 @@ test('mountWebviewClient handles init, commands, diagnostics, writing systems, f
     id: 42,
     text: '---\nfwmd: 1\n---\nHello',
   });
+
+  h.handle.dispose();
+});
+
+test('mountWebviewClient forwards init.controls and preserves controls across custom-block remount', () => {
+  const h = createWebviewHarness();
+  h.send({
+    type: 'init',
+    text: '---\nfwmd: 1\n---\n\n```motif-query\nSELECT *\n```\n',
+    editable: true,
+    writingSystems: {},
+    diagnostics: [],
+    diagnosticsVersion: 0,
+    customBlockLanguages: [],
+    controls: 'more',
+  });
+  const first = h.latestEditor();
+  assert.equal(first.getControls(), 'more');
+
+  h.send({ type: 'setCustomBlockLanguages', languages: ['motif-query'] });
+  const second = h.latestEditor();
+  assert.notEqual(second, first);
+  assert.equal(second.getControls(), 'more');
+
+  h.send({ type: 'setControls', controls: 'fewer' });
+  assert.equal(second.getControls(), 'fewer');
 
   h.handle.dispose();
 });

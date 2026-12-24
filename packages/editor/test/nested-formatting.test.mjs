@@ -105,7 +105,7 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
   let h;
 
   before(() => {
-    h = mountTestEditor('Initial text.');
+    h = mountTestEditor('Initial text.', { controls: 'more' });
   });
 
   after(() => {
@@ -197,8 +197,8 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     assert.equal(h.editor.getActiveWritingSystem()?.via, 'a');
     assert.equal(h.editor.getActiveWritingSystem()?.lang, 'en');
 
-    // Switch to lang=ar via Lang dropdown custom input
-    h.clickToolbar('Language writing system');
+    // Switch to lang=ar via Writing system dropdown custom input
+    h.clickToolbar('Writing system');
     const tagInput = h.document.querySelector('.fwmd-ws-tag-input');
     assert.ok(tagInput);
     h.typeIn(tagInput, 'ar');
@@ -442,8 +442,9 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     const linkBtn = h.findBubbleButton('Link');
     const vBtn = h.findBubbleButton('V');
     const aBtn = h.findBubbleButton('A');
-    const langBtn = h.findBubbleButton('Lang ▾');
+    const langBtn = h.findBubbleButton('Writing system');
     assert.ok(bBtn && iBtn && sBtn && codeBtn && linkBtn && vBtn && aBtn && langBtn);
+    assert.equal(langBtn.querySelector('.fwmd-ws-btn-name')?.textContent, 'en');
 
     // Bold + Italic + Strikethrough
     h.clickButton(bBtn);
@@ -475,21 +476,24 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     assert.equal(vBtn.classList.contains('is-active'), false);
     assert.ok(h.editor.getText().includes('Alpha [beta]{.a} gamma.'));
 
-    // Lang ▾ custom tag & Plain (exit span)
+    // Writing system dropdown custom tag & default language ("Plain") removes override
     h.clickButton(langBtn);
     const customInput = doc.querySelector('.fwmd-dropdown .fwmd-ws-tag-input');
     assert.ok(customInput);
     h.typeIn(customInput, 'ar');
     h.pressKey(customInput, 'Enter');
     assert.ok(h.editor.getText().includes('Alpha [beta]{lang=ar} gamma.'));
-    assert.equal(h.findBubbleButton('ar ▾')?.classList.contains('is-active'), true);
+    assert.equal(langBtn.querySelector('.fwmd-ws-btn-name')?.textContent, 'ar');
+    assert.equal(langBtn.classList.contains('is-active'), true);
 
-    // Plain (exit span) inside Lang ▾ clears active ws mark when caret is inside span
+    // Default language entry (en · Plain) removes explicit override span
     h.setCursorAt('beta', 2);
     assert.equal(h.editor.getActiveWritingSystem()?.lang, 'ar');
     h.selectText('beta');
-    h.clickBubble('ar ▾');
-    h.clickDropdownItem(/Plain \(exit span\)/);
+    h.clickBubble('Writing system');
+    h.clickDropdownItem(/Plain/);
+    assert.equal(h.editor.getActiveWritingSystem(), null);
+    assert.ok(h.editor.getText().includes('Alpha beta gamma.'));
     // Toggle off via V -> V
     h.clickButton(vBtn);
     h.clickButton(vBtn);
@@ -777,7 +781,7 @@ describe('Cross-Mode & Cross-Widget Undo/Redo', () => {
     const initial = '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\nBody.';
     reset(initial);
 
-    h.clickToolbar('Document metadata');
+    h.clickToolbar('Document settings');
     const metaTa = h.container.querySelector('.fwmd-meta-textarea');
     assert.ok(metaTa);
     const updatedFm = '---\nfwmd: 1\nvernacular: ta\nanalysis: fr\n---';

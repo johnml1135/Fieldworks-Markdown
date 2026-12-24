@@ -133,6 +133,7 @@ export {
 export type {
   ActiveSpanInfo,
   AvailableWritingSystem,
+  ControlsMode,
   CustomBlockContext,
   CustomBlockInstance,
   CustomBlockRenderer,

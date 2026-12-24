@@ -450,17 +450,17 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
   actions.push(
     {
       id: 'view-source',
-      title: 'Source',
+      title: 'Edit Markdown',
       category: 'View',
-      keywords: ['markdown', 'raw', 'text editor'],
+      keywords: ['source', 'markdown', 'raw', 'text editor'],
       enabled: Boolean(ctx.openSource),
       run: () => ctx.openSource?.(),
     },
     {
       id: 'doc-meta',
-      title: 'Toggle metadata',
+      title: 'Document settings',
       category: 'Document',
-      keywords: ['front matter', 'yaml', 'meta', 'fwmd'],
+      keywords: ['front matter', 'yaml', 'meta', 'metadata', 'fwmd', 'settings'],
       enabled: true,
       run: () => ctx.toggleMetaDrawer(),
     },

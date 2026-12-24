@@ -123,7 +123,7 @@ const LONG_DOC = [
   '',
 ].join('\n');
 
-function buildHarnessHtml({ editable = true, text = SAMPLE_DOC, style = '' } = {}) {
+function buildHarnessHtml({ editable = true, text = SAMPLE_DOC, style = '', controls } = {}) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -163,7 +163,7 @@ function buildHarnessHtml({ editable = true, text = SAMPLE_DOC, style = '' } = {
             writingSystems: { ar: { fontSizeScale: 1.2 } },
             diagnostics: [],
             diagnosticsVersion: 0,
-            customBlockLanguages: []
+            customBlockLanguages: []${controls ? `,\n            controls: ${JSON.stringify(controls)}` : ''}
           }, '*');
           setTimeout(() => { window.__ready = true; }, 120);
         }, 10);
@@ -411,7 +411,7 @@ const HELPERS = `
   const overlaps = (a, b) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
 `;
 
-test('desktop (1120px): single toolbar row, Aa drawer, Alt+/ menu search, no overlap', { skip: skipReason }, async () => {
+test('desktop (1120px): fewer default slim toolbar, plain labels, WS dropdown, live switch to more (Aa drawer), Alt+/ search, no overlap', { skip: skipReason }, async () => {
   const { page, close } = await openPage(browserWsUrl, editUrl, 1120, 820);
   try {
     const initial = await page.eval(`
@@ -431,27 +431,39 @@ test('desktop (1120px): single toolbar row, Aa drawer, Alt+/ menu search, no ove
       const rtlGloss = document.querySelector('.fwmd-gloss.is-rtl');
       const rtlNum = rtlGloss?.querySelector('.fwmd-gloss-num, .fwmd-ex-num');
       const rtlToggle = rtlGloss?.querySelector('.fwmd-gloss-raw-toggle');
+      const wsBtn = document.querySelector('.fwmd-toolbar .fwmd-tb-ws-btn');
       return {
+        isFewer: document.querySelector('.fwmd-editor')?.classList.contains('fwmd-controls-fewer') ?? false,
         scrollWidth: document.documentElement.scrollWidth,
         mainHeight: rect(main).height,
         fmVisible: isVisible(fm),
         btnCount: btns.length,
+        btnTexts: btns.map((b) => b.text),
+        wsLabel: wsBtn?.querySelector('.fwmd-ws-btn-name')?.textContent ?? '',
         outOfBounds: btns.filter((b) => b.r.left < -0.5 || b.r.right > 1120.5).map((b) => b.text),
         pairOverlaps,
         rtlOverlap: rtlNum && rtlToggle ? overlaps(rect(rtlNum), rect(rtlToggle)) : false,
       };
     `);
+    assert.equal(initial.isFewer, true, 'default mode should be fewer');
     assert.ok(initial.scrollWidth <= 1121, `horizontal overflow: ${initial.scrollWidth}`);
-    assert.ok(initial.mainHeight <= 52, `toolbar wrapped to ${initial.mainHeight}px`);
+    assert.ok(initial.mainHeight <= 52, `fewer toolbar wrapped to ${initial.mainHeight}px`);
     assert.equal(initial.fmVisible, false, 'inline frontmatter strip should be hidden when toolbar is shown');
     assert.ok(initial.btnCount >= 10, `expected >=10 visible toolbar buttons, got ${initial.btnCount}`);
+    assert.ok(initial.btnTexts.includes('Document settings'), 'expected Document settings label');
+    assert.ok(initial.btnTexts.includes('Edit Markdown'), 'expected Edit Markdown label');
+    assert.equal(initial.wsLabel, 'English', 'expected active writing system name for untagged text');
     assert.deepEqual(initial.outOfBounds, [], 'toolbar buttons overflow viewport');
     assert.deepEqual(initial.pairOverlaps, [], 'toolbar buttons overlap each other');
     assert.equal(initial.rtlOverlap, false, 'RTL gloss Source toggle overlaps example number');
 
-    // Click Aa to expand Gmail-style formatting row
+    // Switch live to more -> Aa drawer expands/collapses cleanly
     const aa = await page.eval(`
       ${HELPERS}
+      window.postMessage({ type: 'setControls', controls: 'more' }, '*');
+      await wait(50);
+      const main = document.querySelector('.fwmd-toolbar-main');
+      const moreHeight = rect(main).height;
       const btn = [...document.querySelectorAll('.fwmd-toolbar button')].find((b) => b.textContent?.trim() === 'Aa');
       btn.click();
       await wait(50);
@@ -460,8 +472,9 @@ test('desktop (1120px): single toolbar row, Aa drawer, Alt+/ menu search, no ove
       const rowBtns = [...row.querySelectorAll('button')].filter(isVisible).length;
       btn.click();
       await wait(30);
-      return { visible, rowBtns, hiddenAfter: !isVisible(row) };
+      return { moreHeight, visible, rowBtns, hiddenAfter: !isVisible(row) };
     `);
+    assert.ok(aa.moreHeight <= 52, `more toolbar wrapped to ${aa.moreHeight}px`);
     assert.equal(aa.visible, true, 'Aa row should expand');
     assert.ok(aa.rowBtns >= 8, `expected >=8 formatting buttons in Aa row, got ${aa.rowBtns}`);
     assert.equal(aa.hiddenAfter, true, 'Aa row should collapse on second click');
@@ -1365,7 +1378,7 @@ const CLICK_DOC = [
 test('a new footnote is written with the slash menu, and is not offered from a gloss cell', { skip: skipReason }, async () => {
   const source = 'Word\n\n```{.gloss}\n\\tx ab\n\\mb ab\n\\ge cd\n```\n';
   const file = join(tmpDir, 'footnote.html');
-  writeFileSync(file, buildHarnessHtml({ text: source }));
+  writeFileSync(file, buildHarnessHtml({ text: source, controls: 'more' }));
   await withEditor(pathToFileURL(file).href, async ({ page, wait, click, type, text }) => {
     const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
       await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode, modifiers });
@@ -1597,6 +1610,7 @@ test('a shortcut of the editor stops before the window, in the text, a caption, 
       document.querySelector('.fwmd-toolbar-meta-drawer').querySelector('input, textarea').focus();
     `);
     await goes('metadata box');
+    await page.eval(`window.postMessage({ type: 'setControls', controls: 'more' }, '*'); await new Promise((r) => setTimeout(r, 50));`);
     await caret(`document.querySelector('.fwmd-pm > p')`);
     await chord('End', 'End', 35, 0);
     await page.send('Input.insertText', { text: ' /' });

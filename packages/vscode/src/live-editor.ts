@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type {
   ActiveSpanInfo,
+  ControlsMode,
   EditorCodeAction,
   EditorDiagnostic,
   EditorHover,
@@ -258,6 +259,7 @@ class LiveSession {
     readonly deps: {
       getWritingSystems: (docUri: string) => Record<string, WritingSystemOverride>;
       getIgnoreDiagnosticSourcesInVernacular?: () => string[];
+      getControls?: () => ControlsMode;
       pickerRegistry: PickerRegistry;
       customBlockRegistry: CustomBlockRegistry;
       onActiveWsUpdate: (session: LiveSession) => void;
@@ -384,6 +386,7 @@ class LiveSession {
           pickerKinds: this.deps.pickerRegistry.kinds(),
           ignoreDiagnosticSourcesInVernacular:
             this.deps.getIgnoreDiagnosticSourcesInVernacular?.() ?? ['cSpell'],
+          controls: this.deps.getControls?.() ?? 'fewer',
         });
         this.deps.onVisibilityUpdate();
         for (const waiter of this.#readyWaiters.splice(0)) waiter();
@@ -590,6 +593,14 @@ class LiveSession {
     });
   }
 
+  sendControls(): void {
+    if (!this.ready || this.disposed) return;
+    this.post({
+      type: 'setControls',
+      controls: this.deps.getControls?.() ?? 'fewer',
+    });
+  }
+
   sendDiagnostics(): void {
     if (!this.ready || this.disposed) return;
     this.post({
@@ -777,6 +788,7 @@ export interface FwmdLiveEditorDeps {
   extensionUri: vscode.Uri;
   getWritingSystems: (docUri: string) => Record<string, WritingSystemOverride>;
   getIgnoreDiagnosticSourcesInVernacular?: () => string[];
+  getControls?: () => ControlsMode;
   pickerRegistry: PickerRegistry;
   customBlockRegistry: CustomBlockRegistry;
   statusBarItem: vscode.StatusBarItem;
@@ -883,6 +895,7 @@ export class FwmdCustomEditorProvider
     const session = new LiveSession(document, panel, {
       getWritingSystems: this.#deps.getWritingSystems,
       getIgnoreDiagnosticSourcesInVernacular: this.#deps.getIgnoreDiagnosticSourcesInVernacular,
+      getControls: this.#deps.getControls,
       pickerRegistry: this.#deps.pickerRegistry,
       customBlockRegistry: this.#deps.customBlockRegistry,
       onActiveWsUpdate: (s) => {
@@ -1092,6 +1105,14 @@ export class FwmdCustomEditorProvider
     for (const list of this.#sessions.values()) {
       for (const session of list) {
         session.sendIgnoreDiagnosticSources();
+      }
+    }
+  }
+
+  refreshControls(): void {
+    for (const list of this.#sessions.values()) {
+      for (const session of list) {
+        session.sendControls();
       }
     }
   }
