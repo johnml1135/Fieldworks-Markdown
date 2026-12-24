@@ -421,6 +421,23 @@ test('hasMatchingCodeBlockFence detects fenced blocks matching newly registered 
   assert.equal(hasMatchingCodeBlockFence('Inline `motif` code only', langs), false);
 });
 
+test('hasMatchingCodeBlockFence uses markdown-it-fwmd rules rather than line/attribute regexes', () => {
+  const langs = new Set(['motif', 'chart']);
+  // Fence syntax nested inside a longer outer code fence is content, not a fence.
+  assert.equal(hasMatchingCodeBlockFence('````markdown\n```motif\nbody\n```\n````', langs), false);
+  // Quoted attribute value containing `.motif` is not a class.
+  assert.equal(hasMatchingCodeBlockFence('```{data=".motif"}\nbody\n```', langs), false);
+  // First class wins over a quoted `.motif` value.
+  assert.equal(hasMatchingCodeBlockFence('~~~{#c1 .chart data=".motif"}\ndata\n~~~', new Set(['motif'])), false);
+  assert.equal(hasMatchingCodeBlockFence('~~~{#c1 .chart data=".motif"}\ndata\n~~~', new Set(['chart'])), true);
+  // Explicit info word wins over trailing class attribute (matches CustomBlockNodeView).
+  assert.equal(hasMatchingCodeBlockFence('~~~python {.chart}\npass\n~~~', new Set(['chart'])), false);
+  assert.equal(hasMatchingCodeBlockFence('~~~python {.chart}\npass\n~~~', new Set(['python'])), true);
+  // Fences inside fenced divs and blockquotes still match.
+  assert.equal(hasMatchingCodeBlockFence('::: {.note}\n```motif\nbody\n```\n:::', langs), true);
+  assert.equal(hasMatchingCodeBlockFence('> ```chart\n> data\n> ```', langs), true);
+});
+
 test('LiveSessionSync dispose(), beginApply/finishApply edge branches, and parseCommandUri edge cases', async () => {
   const sync = new LiveSessionSync('base');
 

@@ -6,6 +6,7 @@ import {
   type Tracked,
   cellsOf,
   fwmdSyntax,
+  noteLabelEnd,
   placeLines,
   same as sameChar,
   trackPositions,
@@ -1217,8 +1218,9 @@ function buildStandaloneBlockRuns(node: PmNode, raw: string): OffsetRun[] {
   const md = getParser();
   node.descendants((child) => {
     if (child.type.name === 'note_ref') {
-      const m = /^\[\^([^\]]+)\]/.exec(String(child.attrs.raw || ''));
-      if (m) references[keyOf(md, m[1])] = true;
+      const refRaw = String(child.attrs.raw || '');
+      const close = noteLabelEnd(refRaw, 0, refRaw.length);
+      if (close >= 0) references[keyOf(md, refRaw.slice(2, close))] = true;
     }
   });
   const parsed = parseFwmd(raw, references);

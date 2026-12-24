@@ -3,10 +3,10 @@
 // check() and the text reader; `takeNotes` and `inlineNotes` then put them where the renderer and Pandoc do.
 import type MarkdownIt from 'markdown-it';
 
-type StateBlock = MarkdownIt.StateBlock;
-type StateCore = MarkdownIt.StateCore;
-type StateInline = MarkdownIt.StateInline;
-// not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
+// not MarkdownIt.State* / MarkdownIt.Token: those namespaces do not exist in the ESM types a consumer compiles against
+type StateBlock = Parameters<Parameters<MarkdownIt['block']['ruler']['push']>[1]>[0];
+type StateCore = Parameters<Parameters<MarkdownIt['core']['ruler']['push']>[1]>[0];
+type StateInline = Parameters<Parameters<MarkdownIt['inline']['ruler']['push']>[1]>[0];
 type Token = ReturnType<MarkdownIt['parse']>[number];
 type TokenType = StateCore['Token'];
 
@@ -25,9 +25,11 @@ export interface NoteRef {
   body?: Token[];
 }
 
-// The index of the `]` of a `[^label]` at src[at], or -1. A label holds no line break and no unescaped bracket,
-// and not only spaces. The scan stops at the next `[`, so many of them cost linear time.
-function labelEnd(src: string, at: number, max: number): number {
+/**
+ * The index of the `]` of a `[^label]` at `src[at]`, or -1. A label holds no line break and no unescaped bracket,
+ * and not only spaces. The scan stops at the next `[`, so many of them cost linear time.
+ */
+export function noteLabelEnd(src: string, at: number, max: number): number {
   if (src.charCodeAt(at) !== 0x5b || src.charCodeAt(at + 1) !== 0x5e) return -1;
   let visible = false;
   for (let i = at + 2; i < max; i++) {
@@ -90,7 +92,7 @@ function definitionRule(state: StateBlock, startLine: number, endLine: number, s
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
   const start = state.bMarks[startLine] + state.tShift[startLine];
   const max = state.eMarks[startLine];
-  const close = labelEnd(state.src, start, max);
+  const close = noteLabelEnd(state.src, start, max);
   if (close < 0 || state.src[close + 1] !== ':') return false;
   // markdown-it drops whatever is nested past maxNesting, so a deeper definition stays text.
   if (state.level >= (state.md.options as { maxNesting: number }).maxNesting * 0.8) return false;
@@ -173,7 +175,7 @@ function referenceRule(state: StateInline, silent: boolean): boolean {
   if (!notes) return false;
   const bang = state.src.charCodeAt(state.pos) === 0x21; // `![^a]` is `!` and a note, not a picture
   const at = bang ? state.pos + 1 : state.pos;
-  const close = labelEnd(state.src, at, state.posMax);
+  const close = noteLabelEnd(state.src, at, state.posMax);
   if (close < 0) return false;
   const label = noteKey(state.md, state.src.slice(at + 1, close));
   if (!Object.prototype.hasOwnProperty.call(notes, label) || owners.get(state.tokens) === label) return false;

@@ -4,7 +4,9 @@ import { join, relative } from 'node:path';
 import test from 'node:test';
 
 import { decodeHTMLStrict } from 'entities';
+import { EditorState } from 'prosemirror-state';
 
+import { serializeFwmd } from '../dist/core.js';
 import { parse } from './_fwmd-html.mjs';
 
 const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 200);
@@ -192,4 +194,48 @@ test('text after a span inside struck link text maps to where it is written', ()
   });
   assert.equal(sourceMap.pmToMd(at), src.indexOf('word'));
   assert.equal(sourceMap.mdToPm(src.indexOf('word')), at);
+});
+
+// PR #211 P2: escaped-bracket footnote labels must survive edits in buildStandaloneBlockRuns.
+test('escaped-bracket footnote label maps accurately after edit via serializeFwmd', () => {
+  const src = 'Hi [^a\\]b] after\n\n[^a\\]b]: note\n';
+  const parsed = parse(src);
+  let afterPos = -1;
+  parsed.doc.descendants((node, pos) => {
+    if (node.isText && node.text.includes('after')) afterPos = pos + node.text.indexOf('after');
+  });
+  assert.ok(afterPos >= 0);
+  const tr = EditorState.create({ doc: parsed.doc }).tr.insertText('later', afterPos, afterPos + 'after'.length);
+  const ser = serializeFwmd(tr.doc, parsed);
+  let laterPos = -1;
+  tr.doc.descendants((node, pos) => {
+    if (node.isText && node.text.includes('later')) laterPos = pos + node.text.indexOf('later');
+  });
+  assert.equal(ser.markdown, 'Hi [^a\\]b] later\n\n[^a\\]b]: note\n');
+  assert.equal(ser.sourceMap.pmToMd(laterPos), ser.markdown.indexOf('later'));
+});
+
+// PR #214 P1 regression: literal `[foo]` / `![alt]` sharing text with an inline link/image must stay literal.
+test('literal brackets matching inline link or image text map accurately after edit via serializeFwmd', () => {
+  const cases = [
+    '[foo] and [foo](https://example.com) after\n',
+    '[foo] after [foo](https://example.com)\n',
+    '![alt] after ![alt](https://example.com/a.png)\n',
+  ];
+  for (const src of cases) {
+    const parsed = parse(src);
+    let afterPos = -1;
+    parsed.doc.descendants((node, pos) => {
+      if (afterPos < 0 && node.isText && node.text.includes('after')) afterPos = pos + node.text.indexOf('after');
+    });
+    assert.ok(afterPos >= 0, src);
+    const tr = EditorState.create({ doc: parsed.doc }).tr.insertText('later', afterPos, afterPos + 'after'.length);
+    const ser = serializeFwmd(tr.doc, parsed);
+    let laterPos = -1;
+    tr.doc.descendants((node, pos) => {
+      if (laterPos < 0 && node.isText && node.text.includes('later')) laterPos = pos + node.text.indexOf('later');
+    });
+    assert.equal(ser.markdown, src.replace('after', 'later'), src);
+    assert.equal(ser.sourceMap.pmToMd(laterPos), ser.markdown.indexOf('later'), src);
+  }
 });

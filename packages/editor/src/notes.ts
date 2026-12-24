@@ -3,26 +3,14 @@
 // footnote reader (spec R-L0-5): a label holds no line break and no unescaped bracket, and not only spaces.
 import { decodeHTML } from 'entities';
 import MarkdownIt from 'markdown-it';
-import { fwmdSyntax } from 'markdown-it-fwmd';
+import { fwmdSyntax, noteKey, noteLabelEnd } from 'markdown-it-fwmd';
 
 // not MarkdownIt.StateBlock: that namespace does not exist in the ESM types
 type StateBlock = Parameters<Parameters<MarkdownIt['block']['ruler']['push']>[1]>[0];
 type StateInline = Parameters<Parameters<MarkdownIt['inline']['ruler']['push']>[1]>[0];
 type Token = StateBlock['tokens'][number];
 
-/** The index of the `]` of a `[^label]` at `src[at]`, or -1. */
-export function labelEnd(src: string, at: number, max: number): number {
-  if (src.charCodeAt(at) !== 0x5b || src.charCodeAt(at + 1) !== 0x5e) return -1;
-  let visible = false;
-  for (let i = at + 2; i < max; i++) {
-    const c = src[i];
-    if (c === ']') return visible ? i : -1;
-    if (c === '[' || c === '\n') return -1;
-    if (c === '\\') i++;
-    if (c !== ' ' && c !== '\t') visible = true;
-  }
-  return -1;
-}
+export { noteLabelEnd as labelEnd };
 
 /**
  * Strict footnote reference syntax accepted from another window's HTML: `[^label]` with no
@@ -38,9 +26,8 @@ export function isSafePastedNoteRef(raw: string): boolean {
 
 // Defined labels are kept with the link reference definitions, so that a piece of a document can be read with
 // them. A link label cannot hold a line break, so these never answer to a link. `label` is without its `^`. Labels
-// are matched as markdown-it-fwmd matches them (normalizeLabel of its runs), composed and decomposed letters alike.
-export const keyOf = (md: MarkdownIt, label: string): string =>
-  '\n^' + md.utils.normalizeReference(label.normalize('NFC')).normalize('NFC');
+// are matched as markdown-it-fwmd matches them (`noteKey`), composed and decomposed letters alike.
+export const keyOf = (md: MarkdownIt, label: string): string => '\n' + noteKey(md, '^' + label);
 
 type NoteDefHook = (tokens: readonly Token[], addedRefs: readonly string[], md: MarkdownIt, env: unknown) => void;
 
@@ -49,7 +36,7 @@ function makeDefinitionRule(onNoteDef?: NoteDefHook) {
     if (state.sCount[startLine] - state.blkIndent >= 4) return false;
     const start = state.bMarks[startLine] + state.tShift[startLine];
     const max = state.eMarks[startLine];
-    const close = labelEnd(state.src, start, max);
+    const close = noteLabelEnd(state.src, start, max);
     if (close < 0 || state.src[close + 1] !== ':') return false;
     if (state.level >= (state.md.options as { maxNesting: number }).maxNesting * 0.8) return false;
     if (silent) return true;
@@ -106,7 +93,7 @@ function makeDefinitionRule(onNoteDef?: NoteDefHook) {
 function referenceRule(state: StateInline, silent: boolean): boolean {
   const bang = state.src.charCodeAt(state.pos) === 0x21; // `![^a]` is `!` and a note, not a picture
   const at = bang ? state.pos + 1 : state.pos;
-  const close = labelEnd(state.src, at, state.posMax);
+  const close = noteLabelEnd(state.src, at, state.posMax);
   if (close < 0) return false;
   // With no definition it is text (R-L0-7), or the link or span that follows, and stays text to be edited.
   const references = (state.env as { references?: Record<string, unknown> }).references;
@@ -175,7 +162,7 @@ function getNoteValidator(): MarkdownIt {
  */
 export function isSafePastedNoteDef(raw: string, safeUrl: SafeUrlFn): boolean {
   if (!raw || /[\u0000-\u0008\u000b-\u001f\u007f]/.test(raw)) return false;
-  const close = labelEnd(raw, 0, raw.length);
+  const close = noteLabelEnd(raw, 0, raw.length);
   if (close < 0 || raw[close + 1] !== ':') return false;
   const label = raw.slice(2, close);
   if (!label.trim() || /[<>]/.test(label) || label.includes('\ufffc')) return false;

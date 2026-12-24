@@ -39,7 +39,7 @@ test('the exports map resolves ".", "./ws", "./check", "./gloss" and "./runs" fo
     assert.strictEqual(typeof glossMod[fn], 'function');
   }
   const rootMod = require('markdown-it-fwmd');
-  for (const fn of ['trackPositions', 'checkSegments', 'placeLines', 'alignLine', 'cellsOf', 'same']) {
+  for (const fn of ['trackPositions', 'checkSegments', 'placeLines', 'alignLine', 'cellsOf', 'same', 'noteLabelEnd', 'noteKey']) {
     assert.strictEqual(typeof rootMod[fn], 'function');
   }
 });
