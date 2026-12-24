@@ -233,7 +233,7 @@ def reaches_vscode(code, method, keys):
     return moved
 
 
-def shortcut(code, keyboard, method, check, where, prepare, keys, verdict, expected, clip=None, known=None, extra=None,
+def shortcut(code, keyboard, method, check, where, prepare, keys, verdict, expected, clip=None, extra=None,
              silent=False):
     """One chord in a fresh file, pressed with `method` active. `silent`: nothing is to happen, so it is also shown
     that the caret was in place, the layout active and the chord sent."""
@@ -265,8 +265,6 @@ def shortcut(code, keyboard, method, check, where, prepare, keys, verdict, expec
         status = 'pass' if ok else 'FAIL'
         if moved:
             note = f'VS Code changed: {moved}'
-            if known:
-                status, note = 'known', f'{known}. {note}'
         found = changes(before, after) or '(file unchanged)'
         if seen is not None:
             found += f'\n{"the box shows" if seen is True else seen}'
@@ -385,7 +383,7 @@ def shortcuts(code, works):
 
         shortcut(code, keyboard, method, 'Ctrl+[ outdent', 'list item', outdent, 'Ctrl+[', line(r'- two'), '- two')
         shortcut(code, keyboard, method, 'Ctrl+Alt+V', 'code block', lambda c: place_caret(c, 'code block'),
-                 'Ctrl+Alt+v', unchanged, 'nothing changes; side bar stays', known='Known issue #177', silent=True)
+                 'Ctrl+Alt+v', unchanged, 'nothing changes; side bar stays', silent=True)
 
 
 # --- clipboard -------------------------------------------------------------

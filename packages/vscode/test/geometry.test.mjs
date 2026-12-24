@@ -1498,8 +1498,20 @@ test('a shortcut of the editor stops before the window, in the text, a caption, 
       getSelection().collapse(code.firstChild, 2);
       await new Promise((r) => setTimeout(r, 50));
     `);
-    // No bold in a code block, so Ctrl+B does nothing there. Ctrl+Enter leaves the block.
-    await swallowed(B, 'code block');
+    // No formatting in a code block: these keys do nothing there, and the toolbar and the line look as before.
+    const shown = `await new Promise((r) => setTimeout(r, 100));
+      return document.querySelector('.fwmd-toolbar').innerHTML + document.querySelector('.fwmd-pm pre').outerHTML;`;
+    const plain = await page.eval(shown);
+    const CTRL_ALT_A = ['a', 'KeyA', 65, 3];
+    const CTRL_K = ['k', 'KeyK', 75, 2];
+    for (const keys of [B, CTRL_ALT_V, CTRL_ALT_A, CTRL_K]) await swallowed(keys, 'code block');
+    assert.equal(await page.eval(shown), plain, 'code block: nothing is shown');
+    // Every other key is the host's, and so are indent and outdent outside a list.
+    const hosts = [
+      ['s', 'KeyS', 83, 2], ['p', 'KeyP', 80, 2], ['P', 'KeyP', 80, 10], ['F1', 'F1', 112, 0], ['Tab', 'Tab', 9, 2],
+      ['Tab', 'Tab', 9, 10], [']', 'BracketRight', 221, 2], ['[', 'BracketLeft', 219, 2],
+    ];
+    for (const keys of hosts) await passed(keys, 'code block');
     await stopped(ENTER(CTRL), 'code block');
 
     await focus(`document.querySelector('.fwmd-caption')`);
@@ -1534,7 +1546,9 @@ test('a shortcut of the editor stops before the window, in the text, a caption, 
       for (const keys of [Z, CTRL_SHIFT_V]) await stopped(keys, where);
       // Every other key is the host's. Cut, paste and select all come last, since they act on the field.
       const others = ['s', 'p', 'f', 'j', 'c', 'x', 'v', 'a'].map((k) => [k, `Key${k.toUpperCase()}`, k.toUpperCase().charCodeAt(0), 2]);
-      for (const keys of [['P', 'KeyP', 80, 10], ['F1', 'F1', 112, 0], ...others]) await passed(keys, where);
+      // German ö and ß are on the keys where a US keyboard has ` and [.
+      const german = [['ö', 'Semicolon', 192, 2], ['ß', 'Minus', 219, 2]];
+      for (const keys of [['P', 'KeyP', 80, 10], ['F1', 'F1', 112, 0], ...german, ...others]) await passed(keys, where);
     }
     await chord(...ESCAPE(0));
     assert.equal(await page.eval(`return document.querySelector('.fwmd-link-input');`), null, 'Escape closes the link box');

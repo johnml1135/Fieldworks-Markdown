@@ -43,6 +43,8 @@ export interface EditorAction {
   /** A key everywhere but macOS, where menus show it instead of `key`. On macOS it types a character. */
   pcKey?: string;
   run?: Command;
+  /** Only a list has a use for the key, so elsewhere it stays the host's, in a code block too. */
+  listOnly?: boolean;
   isActive?: (state: EditorState) => boolean;
   /** How a button shows it: `aria` and `tip` where they are not the title, `orKey` a further key the tooltip names. */
   button?: { label: string; className?: string; aria?: string; tip?: string; orKey?: string };
@@ -116,8 +118,8 @@ export const ACTIONS = {
     button: { label: '1.' },
   },
   /** Beside Tab and Shift+Tab. Outside a list they do nothing, so the host has the key. */
-  indent: { id: 'fmt-indent', title: 'Indent list item', key: 'Mod-]', run: sinkListItem(fwmdSchema.nodes.list_item) },
-  outdent: { id: 'fmt-outdent', title: 'Outdent list item', key: 'Mod-[', run: liftListItem(fwmdSchema.nodes.list_item) },
+  indent: { id: 'fmt-indent', title: 'Indent list item', key: 'Mod-]', listOnly: true, run: sinkListItem(fwmdSchema.nodes.list_item) },
+  outdent: { id: 'fmt-outdent', title: 'Outdent list item', key: 'Mod-[', listOnly: true, run: liftListItem(fwmdSchema.nodes.list_item) },
   divider: {
     id: 'fmt-divider', title: 'Divider', run: insertHorizontalRule(),
     button: { label: '—', aria: 'Insert divider', tip: 'Insert divider (---)' },
@@ -166,7 +168,8 @@ export function keyBindings(actions: readonly EditorAction[] = Object.values(ACT
 /**
  * A keymap whose Ctrl+Alt shortcuts also work on a keyboard layout that is not Latin. Ctrl+Alt is also how
  * Windows reports AltGr, so nothing here may take a typed character: a key with `AltGraph` is left alone, and a
- * letter is read by its position only if it is not a Latin letter, a digit or a sign.
+ * letter is read by its position only if it is not a Latin letter, a digit or a sign. Under Ctrl, a Latin letter
+ * on a punctuation or digit key, such as the German ö or ß, is that letter and not the sign a US keyboard has there.
  */
 export function keys(bindings: Record<string, Command>): Plugin {
   const handle = keydownHandler(bindings);
@@ -175,11 +178,15 @@ export function keys(bindings: Record<string, Command>): Plugin {
       handleKeyDown(view, event) {
         const { ctrlKey, altKey, metaKey, shiftKey, key, keyCode } = event;
         if ((ctrlKey || altKey) && event.getModifierState?.('AltGraph')) return false;
-        if (handle(view, event)) return true;
+        const latin = /^\p{Script=Latin}$/u.test(key);
+        const letterKey = keyCode >= 65 && keyCode <= 90;
+        // Without a key code, prosemirror-keymap goes by the character alone.
+        const byName = ctrlKey && !metaKey && latin && !letterKey;
+        if (handle(view, byName ? ({ key, ctrlKey, altKey, metaKey, shiftKey } as KeyboardEvent) : event)) return true;
         // prosemirror-keymap does not look at the position of a key under Ctrl+Alt on Windows.
         if (!ctrlKey || !altKey || metaKey || shiftKey || key.length !== 1) return false;
         const digit = keyCode >= 48 && keyCode <= 57;
-        const letter = keyCode >= 65 && keyCode <= 90 && !/[\p{Script=Latin}\p{N}\p{P}\p{S}]/u.test(key);
+        const letter = letterKey && !/[\p{Script=Latin}\p{N}\p{P}\p{S}]/u.test(key);
         if (!digit && !letter) return false;
         const at = String.fromCharCode(keyCode).toLowerCase();
         return at !== key && handle(view, { key: at, keyCode, ctrlKey, altKey, metaKey, shiftKey } as KeyboardEvent);
@@ -189,8 +196,8 @@ export function keys(bindings: Record<string, Command>): Plugin {
 }
 
 /** Whether this is a key of one of the actions, matched as `keys()` matches it, so never a typed character. */
-export function isShortcut(event: KeyboardEvent): boolean {
-  const plugin = keys(Object.fromEntries(Object.keys(keyBindings()).map((key) => [key, () => true])));
+export function isShortcut(event: KeyboardEvent, actions?: readonly EditorAction[]): boolean {
+  const plugin = keys(Object.fromEntries(Object.keys(keyBindings(actions)).map((key) => [key, () => true])));
   // The commands above do not look at the view.
   return plugin.props.handleKeyDown?.call(plugin, {} as EditorView, event) === true;
 }

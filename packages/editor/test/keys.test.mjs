@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACTIONS } from '../dist/actions.js';
+import { ACTIONS, isShortcut } from '../dist/actions.js';
 import { mountTestEditor } from './_dom-harness.mjs';
 
 const SOURCE = '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\nhello world\n';
@@ -114,6 +114,8 @@ test('a character typed with AltGr is never taken', () => {
   const typed = [
     ['ą', 65], ['á', 65], ['@', 86], ['€', 69], ['ś', 83], ['ć', 67], ['ż', 90], ['ź', 88], ['@', 50], ['{', 55], ['}', 48], ['[', 56],
     ['\\', 220], [']', 57], ['ę', 69], ['å', 65],
+    // German: AltGr+m, +ß and ++.
+    ['µ', 77], ['\\', 219], ['~', 187],
   ];
   for (const [key, keyCode] of typed) {
     // As Chromium sends it, with AltGraph and without Ctrl or Alt, and the worse case with them.
@@ -123,5 +125,61 @@ test('a character typed with AltGr is never taken', () => {
       assert.equal(h.editor.getText(), SOURCE);
       h.destroy();
     }
+  }
+});
+
+test('in a code block a formatting key changes nothing in the toolbar, and is marked for the host', () => {
+  const source = '---\nfwmd: 1\nvernacular: seh\n---\n\n```\nhello\n```\n';
+  for (const select of [false, true]) {
+    for (const [name, event] of [
+      ['Ctrl+Alt+V', { key: 'v', keyCode: 86, ...ctrlAlt }],
+      ['Ctrl+Alt+A', { key: 'a', keyCode: 65, ...ctrlAlt }],
+      ['Ctrl+Shift+A', { key: 'A', keyCode: 65, ...ctrlShift }],
+      ['Ctrl+Shift+Space', { key: ' ', keyCode: 32, ...ctrlShift }],
+      ['Ctrl+B', { key: 'b', keyCode: 66, ...ctrl }],
+      ['Ctrl+I', { key: 'i', keyCode: 73, ...ctrl }],
+      ['Ctrl+Shift+X', { key: 'X', keyCode: 88, ...ctrlShift }],
+      ['Alt+Shift+5', { key: '%', keyCode: 53, alt: true, shift: true }],
+      ['Ctrl+`', { key: '`', keyCode: 192, ...ctrl }],
+      ['Ctrl+K', { key: 'k', keyCode: 75, ...ctrl }],
+    ]) {
+      const h = mountTestEditor(source, { toolbar: 'full' });
+      const at = source.indexOf('hello');
+      h.editor.revealRange(at, select ? at + 5 : at);
+      const toolbar = () => h.document.querySelector('.fwmd-toolbar')?.innerHTML;
+      const before = toolbar();
+      assert.ok(before, 'the toolbar is there');
+      const sent = press(h, event);
+      assert.equal(sent.fwmdUnused, true, name);
+      assert.equal(toolbar(), before, `${name}: the toolbar`);
+      assert.equal(h.editor.getText(), source, name);
+      h.destroy();
+    }
+  }
+});
+
+test('in a code block Ctrl+] and Ctrl+[ and every key the editor does not own stay the host\'s', () => {
+  const h = open('```\nhello\n```\n');
+  for (const event of [
+    { key: ']', keyCode: 221, ...ctrl }, { key: '[', keyCode: 219, ...ctrl }, { key: 'Tab', keyCode: 9, ...ctrl },
+    { key: 's', keyCode: 83, ...ctrl }, { key: 'p', keyCode: 80, ...ctrl }, { key: 'P', keyCode: 80, ...ctrlShift },
+    { key: 'F1', keyCode: 112 },
+  ]) {
+    const sent = press(h, event);
+    assert.deepEqual([sent.fwmdUnused, sent.defaultPrevented], [undefined, false], event.key);
+  }
+  h.destroy();
+});
+
+test('German Ctrl+ö and Ctrl+ß are not taken for the signs a US keyboard has on those keys', () => {
+  for (const [key, keyCode] of [['ö', 192], ['ß', 219]]) {
+    const h = open('- one\n- two\n', 'two');
+    h.editor.revealRange(8, 11);
+    const before = h.editor.getText();
+    const event = press(h, { key, keyCode, ...ctrl });
+    assert.equal(event.defaultPrevented, false, key);
+    assert.equal(isShortcut(event), false, key);
+    assert.equal(h.editor.getText(), before, key);
+    h.destroy();
   }
 });

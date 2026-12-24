@@ -619,7 +619,11 @@ export function toggleWritingSystem(opts: ToggleWritingSystemOptions): Command {
     if (!wsType) return false;
 
     const { from, to, empty, $from } = state.selection;
-    if (!empty && !$from.parent.inlineContent) return false;
+    // As the other marks, only where text can carry it: not in a code block.
+    let allowed = false;
+    if (empty) allowed = $from.parent.inlineContent && $from.parent.type.allowsMarkType(wsType);
+    else state.doc.nodesBetween(from, to, (node) => !(allowed ||= node.inlineContent && node.type.allowsMarkType(wsType)));
+    if (!allowed) return false;
 
     const newMark = wsType.create({
       lang: opts.lang ?? null,
