@@ -5,6 +5,8 @@ All notable changes to this package. It is versioned with the repository release
 ## Unreleased
 
 - A click, double click or drag in a link in the text places the cursor or selects, and no longer opens the link. Ctrl+click (⌘+click on macOS) opens it. (#184)
+- Setting a link to an address with a letter such as é, a space, a bracket or `%` no longer warns that the paragraph could not be written exactly as shown. (#185)
+- An address put in as its own link, with a space, `<` or a code such as `%C3%A9` in it, is saved so that it stays that link, with the same text.
 - A gloss copied into Word, Google Docs or Confluence is a table with the words aligned over their glosses, not its source. As plain text it is aligned with spaces, lists keep their markers and a table row is one line. Copying and pasting within the editor is unchanged. (#165)
 - Pasting from Word, Excel, Google Docs or Confluence keeps more of what you copied: Word lists arrive as lists, merged table cells leave empty cells so that columns stay in place, and superscripts and subscripts are written as `^2^` and `~2~`.
 - A picture that cannot be pasted leaves "(picture not pasted)" in its place, and hidden text is left out.
