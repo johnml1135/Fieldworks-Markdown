@@ -2,8 +2,10 @@ import type { EditorState } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { ACTIONS, shortcutOf } from '../actions.js';
 import {
+  clearLanguageWithin,
   exitWritingSystem,
   getAvailableWritingSystems,
+  isMarkAllowedAtSelection,
   toggleWritingSystem,
 } from '../commands.js';
 import { isValidBcp47Tag } from '../gloss-model.js';
@@ -211,6 +213,7 @@ function selectDefaultLanguage(
   const wsType = fwmdSchema.marks.ws;
   if (!wsType) return;
   const { state } = view;
+  if (!isMarkAllowedAtSelection(state, wsType)) return;
   const { from, to, empty, $from } = state.selection;
   if (empty) {
     const marks = state.storedMarks ?? $from.marks();
@@ -225,7 +228,9 @@ function selectDefaultLanguage(
     }
     return;
   }
-  view.dispatch(state.tr.removeMark(from, to, wsType).setMeta(attrsChangedOnPurpose, true));
+  const tr = state.tr.removeMark(from, to, wsType);
+  clearLanguageWithin(tr, from, to);
+  view.dispatch(tr.setMeta(attrsChangedOnPurpose, true));
 }
 
 function sortWritingSystems(list: AvailableWritingSystem[]): AvailableWritingSystem[] {

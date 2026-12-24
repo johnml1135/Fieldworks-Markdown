@@ -2,7 +2,12 @@ import { loadedSince } from '../meta.js';
 import { type Command, type EditorState, Plugin, PluginKey } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { ACTIONS, type CommandAction, type EditorAction, tooltipOf } from '../actions.js';
-import { type ActiveBlockType, getActiveBlockType, isInTable } from '../commands.js';
+import {
+  type ActiveBlockType,
+  getActiveBlockType,
+  isInTable,
+  isMarkAllowedAtSelection,
+} from '../commands.js';
 import { createFrontMatterPanel } from '../front-matter-panel.js';
 import type { ControlsMode, ToolbarMode, WritingSystemOverride } from '../host.js';
 import { getMetaDefaults } from '../ws-resolve.js';
@@ -163,6 +168,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
 
       let activeDropdown: string | null = null;
       let formatRowOpen = false;
+      let narrowToolsOpen = false;
       let metaDrawerOpen = false;
       let linkPopover: LinkPopoverHandle | null = null;
 
@@ -240,21 +246,32 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       const getMenuActionContext = () => ({
         hostWs: options.getHostWs?.(),
         openSource: options.onRequestNativeSource,
-        toggleFormatRow: () => {
-          formatRowOpen = !formatRowOpen;
-          syncState(editorView);
-        },
+        toggleFormatRow: isFewer()
+          ? undefined
+          : () => {
+              formatRowOpen = !formatRowOpen;
+              syncState(editorView);
+            },
         toggleMetaDrawer: () => {
           metaDrawerOpen = !metaDrawerOpen;
           syncState(editorView);
         },
         openLink: () => {
           if (!options.isEditable()) return;
-          const hasBox = (node: HTMLElement) => {
+          const linkType = editorView.state.schema.marks.link;
+          if (!linkType || !isMarkAllowedAtSelection(editorView.state, linkType)) return;
+          const hasBox = (node: HTMLElement | null): node is HTMLElement => {
+            if (!node) return false;
             const r = node.getBoundingClientRect();
             return r.width > 0 || r.height > 0;
           };
-          const anchorEl = hasBox(linkBtn) ? linkBtn : hasBox(aaBtn) ? aaBtn : toolbarEl;
+          const anchorEl = hasBox(linkBtn)
+            ? linkBtn
+            : hasBox(moreToolsBtn)
+              ? moreToolsBtn
+              : hasBox(aaBtn)
+                ? aaBtn
+                : toolbarEl;
           linkPopover = openLinkPopover({ view: editorView, anchorEl });
         },
       });
@@ -370,6 +387,21 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       });
       aaBtn.setAttribute('aria-expanded', 'false');
 
+      const moreToolsBtn = isCompact
+        ? null
+        : makeBtn({
+            label: '⋯',
+            title: 'More formatting tools',
+            ariaLabel: 'More formatting tools',
+            className: 'fwmd-tb-narrow-more fwmd-tb-fewer-only',
+            onClick: () => {
+              closeDropdown();
+              narrowToolsOpen = !narrowToolsOpen;
+              syncState(editorView);
+            },
+          });
+      moreToolsBtn?.setAttribute('aria-expanded', 'false');
+
       const groupBtn = (group: MenuGroup, extraClass = '') =>
         isCompact
           ? null
@@ -405,6 +437,8 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       // Secondary formatting row buttons (projected from ACTIONS)
       const linkBtn = actionBtn(ACTIONS.link, (btn) => {
         closeDropdown();
+        const linkType = editorView.state.schema.marks.link;
+        if (!linkType || !isMarkAllowedAtSelection(editorView.state, linkType)) return;
         linkPopover = openLinkPopover({ view: editorView, anchorEl: btn });
       });
       const inlineBtns = INLINE_FORMAT_ACTIONS.map((a) => commandBtn(a));
@@ -482,26 +516,41 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
 
       const syncSlotPlacement = (narrow: boolean) => {
         if (isCompact) return;
-        if (narrow && !isFewer()) {
+        if (moreToolsBtn) moreToolsBtn.hidden = !isFewer() || !narrow;
+        if (narrow) {
           narrowToolsRow.textContent = '';
-          appendAll(narrowToolsRow, [
-            undoBtn, redoBtn,
-            ...(blockBtn ? [narrowSep1, blockBtn] : []),
-            narrowSep2, tableBtn, glossBtn, sectionBtn,
-          ]);
+          if (isFewer()) {
+            appendAll(narrowToolsRow, [
+              undoBtn, redoBtn,
+              ...(blockBtn ? [narrowSep1, blockBtn] : []),
+              narrowSep2, ...fewerFormatBtns,
+            ]);
+          } else {
+            appendAll(narrowToolsRow, [
+              undoBtn, redoBtn,
+              ...(blockBtn ? [narrowSep1, blockBtn] : []),
+              narrowSep2, tableBtn, glossBtn, sectionBtn,
+            ]);
+          }
           narrowToolsRow.hidden = false;
         } else {
+          narrowToolsOpen = false;
           narrowToolsRow.hidden = true;
           appendAll(desktopHistorySlot, [undoBtn, redoBtn]);
           appendAll(desktopBlockSlot, [blockBtn]);
-          appendAll(desktopInsertSlot, [tableBtn, glossBtn, sectionBtn]);
+          if (isFewer()) {
+            appendAll(fewerFormatSlot, fewerFormatBtns);
+          } else {
+            appendAll(desktopInsertSlot, [tableBtn, glossBtn, sectionBtn]);
+          }
         }
       };
 
-      const applyResponsivePlacement = (narrow: boolean) => {
+      const applyResponsivePlacement = (narrow: boolean, sync = true) => {
         if (isCompact || narrow === isNarrowLayout) return;
         isNarrowLayout = narrow;
         syncSlotPlacement(narrow);
+        if (sync) syncState(editorView);
       };
 
       const applyControlsPlacement = () => {
@@ -530,9 +579,12 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
 
         if (fewer) {
           formatRowOpen = false;
+          formatInlineGroup.hidden = true;
           for (const b of fewerFormatBtns) b.classList.add('fwmd-tb-desktop-only');
-          appendAll(fewerFormatSlot, fewerFormatBtns);
+          if (!isNarrowLayout) appendAll(fewerFormatSlot, fewerFormatBtns);
         } else {
+          narrowToolsOpen = false;
+          formatInlineGroup.hidden = false;
           for (const b of fewerFormatBtns) b.classList.remove('fwmd-tb-desktop-only');
           appendAll(formatInlineGroup, [
             ...inlineBtns, linkBtn, formatSep1, bulletBtn, ...fullBlockBtns,
@@ -551,7 +603,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         appendAll(desktopBlockSlot, [blockBtn]);
         appendAll(desktopInsertSlot, [tableBtn, glossBtn, sectionBtn]);
         appendAll(leftGroup, [
-          desktopHistorySlot, makeSep(true), aaBtn, desktopBlockSlot,
+          desktopHistorySlot, makeSep(true), aaBtn, moreToolsBtn, desktopBlockSlot,
           vBtn, aBtn, langBtn,
           fewerFormatSep, fewerFormatSlot,
           fewerInsertSep, insertBtn,
@@ -567,7 +619,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       let resizeObserver: ResizeObserver | null = null;
       if (!isCompact && parent && typeof ResizeObserver === 'function') {
         const initialW = parent.getBoundingClientRect?.().width ?? 0;
-        if (initialW > 0) applyResponsivePlacement(initialW <= 680);
+        if (initialW > 0) applyResponsivePlacement(initialW <= 680, false);
         resizeObserver = new ResizeObserver((entries) => {
           for (const entry of entries) {
             if (entry.contentRect.width > 0) applyResponsivePlacement(entry.contentRect.width <= 680);
@@ -594,9 +646,15 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           return;
         }
 
-        formatRow.hidden = isFewer() || !formatRowOpen;
+        const fewerNow = isFewer();
+        formatRow.hidden = fewerNow ? !(isNarrowLayout && narrowToolsOpen) : !formatRowOpen;
         aaBtn.classList.toggle('is-active', formatRowOpen);
         aaBtn.setAttribute('aria-expanded', formatRowOpen ? 'true' : 'false');
+        if (moreToolsBtn) {
+          moreToolsBtn.hidden = !fewerNow || !isNarrowLayout;
+          moreToolsBtn.classList.toggle('is-active', narrowToolsOpen);
+          moreToolsBtn.setAttribute('aria-expanded', narrowToolsOpen ? 'true' : 'false');
+        }
         if (!isCompact) {
           metaDrawer.hidden = !metaDrawerOpen;
           metaBtn?.classList.toggle('is-active', metaDrawerOpen);
@@ -639,6 +697,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           menuSearch?.open(searchBtn ?? undefined);
         },
         setFormatRowOpen: (open: boolean) => {
+          if (isFewer()) return;
           formatRowOpen = open;
           syncState(editorView);
         },

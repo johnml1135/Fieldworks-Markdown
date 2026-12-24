@@ -72,6 +72,7 @@ export type WebviewToHost =
       editable: boolean;
     }
   | { type: 'openAsText' }
+  | { type: 'openLink'; href: string }
   | { type: 'openAnyway' }
   | { type: 'pickNotApplied'; message: string }
   | { type: 'rewritten'; block: string; line: number; before: string; after: string; message: string }

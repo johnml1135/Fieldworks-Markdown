@@ -705,6 +705,9 @@ test('mountWebviewClient handles init, commands, diagnostics, writing systems, f
   ed.opts.onRequestNativeSource?.();
   assert.deepEqual(h.posted.at(-1), { type: 'openAsText' });
 
+  ed.opts.onOpenLink?.('https://example.org/docs');
+  assert.deepEqual(h.posted.at(-1), { type: 'openLink', href: 'https://example.org/docs' });
+
   ed.opts.onHoverCommand('command:vern.inspect?%5B1%5D');
   assert.deepEqual(h.posted.at(-1), {
     type: 'hoverCommand',

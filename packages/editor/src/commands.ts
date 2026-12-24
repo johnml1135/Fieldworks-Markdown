@@ -116,7 +116,7 @@ function buildStarterGlossNode(state: EditorState): PmNode {
   });
 }
 
-function findContiguousMarkRange(
+export function findContiguousMarkRange(
   state: EditorState,
   markType: MarkType,
 ): { from: number; to: number; mark: Mark } | null {
@@ -416,6 +416,48 @@ export function getActiveLinkAttrs(
   };
 }
 
+function resolveLinkMark(
+  linkType: MarkType,
+  cleanHref: string,
+  existingMark: Mark | null,
+  title?: string,
+): Mark {
+  const baseAttrs: Record<string, unknown> = existingMark
+    ? {
+        ...existingMark.attrs,
+        href: cleanHref,
+        title: title ?? existingMark.attrs.title ?? null,
+      }
+    : {
+        href: cleanHref,
+        title: title ?? null,
+        id: null,
+        classes: [],
+        guid: null,
+        extraAttrs: [],
+      };
+  return linkType.create(baseAttrs);
+}
+
+function findFirstLinkMark(
+  state: EditorState,
+  linkType: MarkType,
+  from: number,
+  to: number,
+): Mark | null {
+  let existingMark: Mark | null = null;
+  state.doc.nodesBetween(from, to, (node) => {
+    if (existingMark) return false;
+    const found = node.marks.find((m) => m.type === linkType);
+    if (found) {
+      existingMark = found;
+      return false;
+    }
+    return true;
+  });
+  return existingMark;
+}
+
 export function setLink(href: string, title?: string): Command {
   return (state, dispatch, view) => {
     const linkType = fwmdSchema.marks.link;
@@ -425,38 +467,12 @@ export function setLink(href: string, title?: string): Command {
       return removeLink()(state, dispatch, view);
     }
 
-    const { from, to, empty, $from } = state.selection;
-    if (!$from.parent.inlineContent) return false;
+    const { from, to, empty } = state.selection;
+    if (!isMarkAllowedAtSelection(state, linkType)) return false;
 
     const existingRange = empty ? findContiguousMarkRange(state, linkType) : null;
-    let existingMark = existingRange?.mark ?? null;
-    if (!existingMark && !empty) {
-      state.doc.nodesBetween(from, to, (node) => {
-        if (existingMark) return false;
-        const found = node.marks.find((m) => m.type === linkType);
-        if (found) {
-          existingMark = found;
-          return false;
-        }
-      });
-    }
-    let baseAttrs: Record<string, unknown> = {
-      href: cleanHref,
-      title: title ?? null,
-      id: null,
-      classes: [],
-      guid: null,
-      extraAttrs: [],
-    };
-    if (existingMark) {
-      baseAttrs = {
-        ...existingMark.attrs,
-        href: cleanHref,
-        title: title ?? existingMark.attrs.title ?? null,
-      };
-    }
-
-    const mark = linkType.create(baseAttrs);
+    const existingMark = existingRange?.mark ?? (!empty ? findFirstLinkMark(state, linkType, from, to) : null);
+    const mark = resolveLinkMark(linkType, cleanHref, existingMark, title);
     if (dispatch) {
       let tr = state.tr;
       if (!empty) {
@@ -470,6 +486,60 @@ export function setLink(href: string, title?: string): Command {
           .insertText(cleanHref, from, from)
           .addMark(from, from + cleanHref.length, mark)
           .removeStoredMark(linkType);
+      }
+      dispatch(tr.scrollIntoView());
+    }
+    return true;
+  };
+}
+
+/**
+ * Inserts or updates a link with explicit display text, keeping non-link marks shared across the
+ * replaced range (such as `strong` or `ws`) and all attributes on an existing link mark (such as `guid`).
+ */
+export function setLinkWithText(text: string, href: string, title?: string): Command {
+  return (state, dispatch, view) => {
+    const linkType = fwmdSchema.marks.link;
+    if (!linkType) return false;
+    const cleanHref = href.trim();
+    if (!cleanHref) {
+      return removeLink()(state, dispatch, view);
+    }
+
+    const { from, to, empty, $from } = state.selection;
+    if (!isMarkAllowedAtSelection(state, linkType)) return false;
+
+    const nextText = text.trim() ? text : cleanHref;
+    const existingRange = empty ? findContiguousMarkRange(state, linkType) : null;
+    const rangeFrom = !empty ? from : existingRange ? existingRange.from : from;
+    const rangeTo = !empty ? to : existingRange ? existingRange.to : to;
+    const existingMark =
+      existingRange?.mark ?? (rangeTo > rangeFrom ? findFirstLinkMark(state, linkType, rangeFrom, rangeTo) : null);
+    const linkMark = resolveLinkMark(linkType, cleanHref, existingMark, title);
+
+    let preserved: Mark[];
+    if (rangeTo > rangeFrom) {
+      let common: Mark[] | null = null;
+      state.doc.nodesBetween(rangeFrom, rangeTo, (node) => {
+        if (!node.isInline) return true;
+        const marks = node.marks.filter((m) => m.type !== linkType);
+        common = common === null ? marks : common.filter((m) => marks.some((other) => other.eq(m)));
+        return false;
+      });
+      preserved = common ?? [];
+    } else {
+      preserved = (state.storedMarks ?? $from.marks()).filter((m) => m.type !== linkType);
+    }
+
+    const marks = linkMark.addToSet(preserved);
+    if (dispatch) {
+      const node = state.schema.text(nextText, marks);
+      let tr = state.tr.replaceWith(rangeFrom, rangeTo, node);
+      const end = rangeFrom + nextText.length;
+      if (empty && !existingRange) {
+        tr = tr.setSelection(TextSelection.create(tr.doc, end)).removeStoredMark(linkType);
+      } else {
+        tr = tr.removeStoredMark(linkType);
       }
       dispatch(tr.scrollIntoView());
     }
@@ -533,12 +603,20 @@ export function insertTable(rows = 3, cols = 3): Command {
   };
 }
 
+export function isMarkAllowedAtSelection(state: EditorState, markType: MarkType): boolean {
+  const { from, to, empty, $from } = state.selection;
+  if (empty) return $from.parent.inlineContent && $from.parent.type.allowsMarkType(markType);
+  let allowed = false;
+  state.doc.nodesBetween(from, to, (node) => !(allowed ||= node.inlineContent && node.type.allowsMarkType(markType)));
+  return allowed;
+}
+
 /**
  * Removes the language from bold, italic, links and the like that lie wholly inside the range,
  * so that the writing system chosen for the range is the one that shows. Returns how many
  * languages still set around the range a new span has to go inside.
  */
-function clearLanguageWithin(tr: EditorState['tr'], from: number, to: number): number {
+export function clearLanguageWithin(tr: EditorState['tr'], from: number, to: number): number {
   let outer = 0;
   const inside: { from: number; to: number; mark: Mark }[] = [];
   tr.doc.nodesBetween(from, to, (node, pos, parent, index) => {
@@ -573,10 +651,7 @@ export function toggleWritingSystem(opts: ToggleWritingSystemOptions): Command {
 
     const { from, to, empty, $from } = state.selection;
     // As the other marks, only where text can carry it: not in a code block.
-    let allowed = false;
-    if (empty) allowed = $from.parent.inlineContent && $from.parent.type.allowsMarkType(wsType);
-    else state.doc.nodesBetween(from, to, (node) => !(allowed ||= node.inlineContent && node.type.allowsMarkType(wsType)));
-    if (!allowed) return false;
+    if (!isMarkAllowedAtSelection(state, wsType)) return false;
 
     const newMark = wsType.create({
       lang: opts.lang ?? null,

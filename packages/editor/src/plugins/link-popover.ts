@@ -1,8 +1,21 @@
-import { type Command, Plugin } from 'prosemirror-state';
+import { type Command, Plugin, PluginKey, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { getActiveLinkAttrs, removeLink, setLink } from '../commands.js';
+import {
+  findContiguousMarkRange,
+  getActiveBlockType,
+  getActiveLinkAttrs,
+  removeLink,
+  setLink,
+  setLinkWithText,
+} from '../commands.js';
+import { sanitizeFwmdLinkHref } from '../html-sanitize.js';
+import { findLinkElementAtPos, openLinkTarget } from '../link-click.js';
 import { loadedSince } from '../meta.js';
 import { createFloatingOverlay } from './floating-overlay.js';
+import { formatShortcut } from './shortcut.js';
+import { isSlashMenuOpen } from './slash-menu.js';
+
+export const linkPopoverPluginKey = new PluginKey('fwmd-link-popover');
 
 export interface LinkPopoverHandle {
   close(): void;
@@ -10,7 +23,31 @@ export interface LinkPopoverHandle {
   isOpen(): boolean;
 }
 
+export interface LinkPopoverPluginOptions {
+  isEditable?: () => boolean;
+  subscribeEditable?: (cb: () => void) => () => void;
+  onOpenLink?: (href: string) => void;
+}
+
+interface LinkPreviewController {
+  hide(): void;
+  destroy(): void;
+}
+
 const activePopovers = new WeakMap<Document, LinkPopoverHandle>();
+const activePreviews = new WeakMap<Document, LinkPreviewController>();
+
+function hasNonZeroRect(el: HTMLElement | null): el is HTMLElement {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 || r.height > 0;
+}
+
+function getLinkRectAnchor(view: EditorView, from: number, to: number) {
+  const start = view.coordsAtPos(from);
+  const end = view.coordsAtPos(to);
+  return { left: start.left, right: end.right, top: start.top, bottom: start.bottom };
+}
 
 /** Opens the link box under the start of the selection, for its key. */
 export const openLinkFromKey: Command = (state, dispatch, view) => {
@@ -19,17 +56,202 @@ export const openLinkFromKey: Command = (state, dispatch, view) => {
   return true;
 };
 
-/** Closes a link box when the text it was opened on is loaded anew, or the editor goes. */
-export function linkPopoverPlugin(): Plugin {
+/**
+ * Manages both the floating link preview bubble (collapsed caret inside a link, `Alt+Enter` to open)
+ * and cleanup of the two-field link editor box on document reload or destroy.
+ */
+export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugin {
+  const isEditable = options.isEditable ?? (() => true);
+
   return new Plugin({
-    view: (view) => ({
-      update(next, prev) {
-        if (loadedSince(next.state, prev)) activePopovers.get(view.dom.ownerDocument)?.close();
+    key: linkPopoverPluginKey,
+    props: {
+      handleKeyDown(view, event) {
+        if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key !== 'Enter') {
+          return false;
+        }
+        const linkType = view.state.schema.marks.link;
+        if (!linkType || !view.state.selection.empty) return false;
+        const range = findContiguousMarkRange(view.state, linkType);
+        if (!range) return false;
+        const href = String(range.mark.attrs.href || '');
+        if (!openLinkTarget(view, href, options.onOpenLink)) {
+          return false;
+        }
+        event.preventDefault();
+        return true;
       },
-      destroy() {
-        activePopovers.get(view.dom.ownerDocument)?.destroy();
-      },
-    }),
+    },
+    view(editorView) {
+      const doc = editorView.dom.ownerDocument;
+      if (!doc || typeof doc.createElement !== 'function') {
+        return {};
+      }
+
+      const previewEl = doc.createElement('div');
+      previewEl.className = 'fwmd-link-preview';
+      previewEl.setAttribute('role', 'toolbar');
+      previewEl.setAttribute('aria-label', 'Link preview');
+
+      const urlEl = doc.createElement('span');
+      urlEl.className = 'fwmd-link-preview-url';
+
+      const makeBtn = (label: string, className: string, ariaLabel: string, title = ariaLabel) => {
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = `fwmd-tb-btn ${className}`;
+        btn.textContent = label;
+        btn.setAttribute('aria-label', ariaLabel);
+        btn.title = title;
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        return btn;
+      };
+
+      const openBtn = makeBtn(
+        'Open',
+        'fwmd-link-preview-open',
+        'Open link',
+        formatShortcut('Open link (Alt+Enter)'),
+      );
+      const editBtn = makeBtn('Edit', 'fwmd-link-preview-edit', 'Edit link');
+      const removeBtn = makeBtn('Remove', 'fwmd-link-preview-remove', 'Remove link');
+
+      previewEl.appendChild(urlEl);
+      previewEl.appendChild(openBtn);
+      previewEl.appendChild(editBtn);
+      previewEl.appendChild(removeBtn);
+      doc.body.appendChild(previewEl);
+
+      let suppressed = false;
+      let currentHref = '';
+      let currentRange: { from: number; to: number } | null = null;
+
+      const previewOverlay = createFloatingOverlay({
+        doc,
+        el: previewEl,
+        placement: 'below',
+        align: 'start',
+        gap: 6,
+        dismissOnOutsideClick: false,
+        onClose: (reason) => {
+          if (reason === 'escape') suppressed = true;
+        },
+      });
+
+      const controller: LinkPreviewController = {
+        hide: () => previewOverlay.close('programmatic'),
+        destroy: () => previewOverlay.destroy(),
+      };
+      activePreviews.set(doc, controller);
+
+      openBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!currentHref || !currentRange) return;
+        openLinkTarget(editorView, currentHref, options.onOpenLink);
+      });
+
+      editBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isEditable() || !currentRange) return;
+        const anchorEl = findLinkElementAtPos(editorView, Math.min(currentRange.from + 1, currentRange.to));
+        const rectAnchor = getLinkRectAnchor(editorView, currentRange.from, currentRange.to);
+        controller.hide();
+        openLinkPopover({
+          view: editorView,
+          anchorEl: hasNonZeroRect(anchorEl) ? anchorEl : undefined,
+          coords: { left: rectAnchor.left, bottom: rectAnchor.bottom },
+        });
+      });
+
+      removeBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        controller.hide();
+        if (!isEditable()) return;
+        removeLink()(editorView.state, editorView.dispatch, editorView);
+        editorView.focus();
+      });
+
+      const updatePreview = (view: EditorView) => {
+        const state = view.state;
+        const sel = state.selection;
+        const linkType = state.schema.marks.link;
+        const popoverOpen = Boolean(activePopovers.get(doc)?.isOpen());
+        const range =
+          !suppressed &&
+          !popoverOpen &&
+          isEditable() &&
+          sel.empty &&
+          sel instanceof TextSelection &&
+          linkType &&
+          getActiveBlockType(state) !== 'code_block' &&
+          !isSlashMenuOpen(state)
+            ? findContiguousMarkRange(state, linkType)
+            : null;
+        const href = range ? String(range.mark.attrs.href || '') : '';
+
+        if (!range || !href) {
+          currentHref = '';
+          currentRange = null;
+          controller.hide();
+          return;
+        }
+
+        currentHref = href;
+        currentRange = { from: range.from, to: range.to };
+        urlEl.textContent = href;
+        urlEl.title = href;
+        const safe = Boolean(sanitizeFwmdLinkHref(href));
+        openBtn.disabled = !safe;
+
+        const anchorEl = findLinkElementAtPos(view, Math.min(range.from + 1, range.to));
+        previewOverlay.open(
+          hasNonZeroRect(anchorEl) ? anchorEl : getLinkRectAnchor(view, range.from, range.to),
+        );
+      };
+
+      const onBlur = (e: FocusEvent) => {
+        const next = e.relatedTarget as Node | null;
+        if (next && previewEl.contains(next)) return;
+        previewOverlay.close('blur');
+      };
+      editorView.dom.addEventListener('blur', onBlur);
+
+      const unsubEditable = options.subscribeEditable?.(() => {
+        if (!isEditable()) controller.hide();
+      });
+
+      return {
+        update(next, prev) {
+          if (loadedSince(next.state, prev)) {
+            suppressed = false;
+            activePopovers.get(doc)?.close();
+            controller.hide();
+            return;
+          }
+          if (!next.state.doc.eq(prev.doc)) {
+            suppressed = true;
+            controller.hide();
+            return;
+          }
+          if (!next.state.selection.eq(prev.selection)) {
+            suppressed = false;
+          }
+          updatePreview(next);
+        },
+        destroy() {
+          unsubEditable?.();
+          editorView.dom.removeEventListener('blur', onBlur);
+          if (activePreviews.get(doc) === controller) {
+            activePreviews.delete(doc);
+          }
+          activePopovers.get(doc)?.destroy();
+          controller.destroy();
+        },
+      };
+    },
   });
 }
 
@@ -41,28 +263,68 @@ export function openLinkPopover(options: {
 }): LinkPopoverHandle {
   const { view, anchorEl, coords, onClose } = options;
   const doc = view.dom.ownerDocument;
+  activePreviews.get(doc)?.hide();
   activePopovers.get(doc)?.close();
 
-  const existing = getActiveLinkAttrs(view.state);
+  const { state } = view;
+  const linkType = state.schema.marks.link;
+  const existingRange =
+    state.selection.empty && linkType ? findContiguousMarkRange(state, linkType) : null;
+  const existing = getActiveLinkAttrs(state);
+  const textFrom = !state.selection.empty ? state.selection.from : existingRange?.from;
+  const textTo = !state.selection.empty ? state.selection.to : existingRange?.to;
+  const initialText =
+    textFrom !== undefined && textTo !== undefined && textTo > textFrom
+      ? state.doc.textBetween(textFrom, textTo)
+      : '';
 
   const pop = doc.createElement('div');
   pop.className = 'fwmd-link-popover';
   pop.setAttribute('role', 'dialog');
   pop.setAttribute('aria-label', 'Edit link');
 
+  const fields = doc.createElement('div');
+  fields.className = 'fwmd-link-fields';
+
+  const textField = doc.createElement('label');
+  textField.className = 'fwmd-link-field';
+  const textLabel = doc.createElement('span');
+  textLabel.className = 'fwmd-link-label';
+  textLabel.textContent = 'Text';
+  const textInput = doc.createElement('input');
+  textInput.type = 'text';
+  textInput.className = 'fwmd-link-text-input';
+  textInput.placeholder = 'Link text';
+  textInput.setAttribute('aria-label', 'Link text');
+  textInput.value = initialText;
+  textField.appendChild(textLabel);
+  textField.appendChild(textInput);
+
+  const linkField = doc.createElement('label');
+  linkField.className = 'fwmd-link-field';
+  const linkLabel = doc.createElement('span');
+  linkLabel.className = 'fwmd-link-label';
+  linkLabel.textContent = 'Link';
   const input = doc.createElement('input');
   input.type = 'url';
   input.className = 'fwmd-link-input';
   input.placeholder = 'https://… or /lexicon/…';
+  input.setAttribute('aria-label', 'Link URL');
   input.value = existing?.href ?? '';
+  linkField.appendChild(linkLabel);
+  linkField.appendChild(input);
+
+  fields.appendChild(textField);
+  fields.appendChild(linkField);
+
+  const actions = doc.createElement('div');
+  actions.className = 'fwmd-link-actions';
 
   const applyBtn = doc.createElement('button');
   applyBtn.type = 'button';
   applyBtn.className = 'fwmd-link-btn is-primary';
   applyBtn.textContent = 'Apply';
-
-  pop.appendChild(input);
-  pop.appendChild(applyBtn);
+  actions.appendChild(applyBtn);
 
   let removeBtn: HTMLButtonElement | null = null;
   if (existing) {
@@ -70,8 +332,11 @@ export function openLinkPopover(options: {
     removeBtn.type = 'button';
     removeBtn.className = 'fwmd-link-btn is-danger';
     removeBtn.textContent = 'Remove';
-    pop.appendChild(removeBtn);
+    actions.appendChild(removeBtn);
   }
+
+  pop.appendChild(fields);
+  pop.appendChild(actions);
 
   let handle: LinkPopoverHandle;
   const overlay = createFloatingOverlay({
@@ -92,9 +357,14 @@ export function openLinkPopover(options: {
 
   const apply = () => {
     const val = input.value.trim();
+    const nextText = textInput.value;
     overlay.close('programmatic');
     if (val) {
-      setLink(val)(view.state, view.dispatch, view);
+      if (nextText !== initialText) {
+        setLinkWithText(nextText, val)(view.state, view.dispatch, view);
+      } else {
+        setLink(val)(view.state, view.dispatch, view);
+      }
     } else if (existing) {
       removeLink()(view.state, view.dispatch, view);
     }
@@ -121,7 +391,7 @@ export function openLinkPopover(options: {
     remove();
   });
 
-  input.addEventListener('keydown', (e) => {
+  const onInputKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
@@ -131,7 +401,9 @@ export function openLinkPopover(options: {
       e.stopPropagation();
       overlay.close('escape');
     }
-  });
+  };
+  textInput.addEventListener('keydown', onInputKeyDown);
+  input.addEventListener('keydown', onInputKeyDown);
 
   handle = {
     close: () => overlay.close('programmatic'),
@@ -140,14 +412,8 @@ export function openLinkPopover(options: {
   };
   activePopovers.set(doc, handle);
 
-  const anchorFromEl = anchorEl
-    ? (() => {
-        const r = anchorEl.getBoundingClientRect();
-        return r.width > 0 || r.height > 0 ? r : null;
-      })()
-    : null;
   const anchor =
-    anchorFromEl ??
+    (hasNonZeroRect(anchorEl ?? null) ? anchorEl : null) ??
     (coords ? { left: coords.left, top: coords.bottom, bottom: coords.bottom } : null) ??
     (() => {
       const c = view.coordsAtPos(view.state.selection.from);

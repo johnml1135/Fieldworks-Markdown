@@ -154,6 +154,16 @@ function extractCodeActions(
   return { actions, pending };
 }
 
+const SAFE_EXTERNAL_SCHEME_RE = /^(?:https?|mailto|silfw):/i;
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f-\u009f]/;
+
+function sanitizeExternalLinkHref(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) return null;
+  return SAFE_EXTERNAL_SCHEME_RE.test(trimmed) ? trimmed : null;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -590,6 +600,17 @@ class LiveSession {
 
       case 'openAsText': {
         this.deps.onOpenAsText(this.document.uri);
+        break;
+      }
+
+      case 'openLink': {
+        const safeHref = sanitizeExternalLinkHref(msg.href);
+        if (!safeHref) break;
+        try {
+          await vscode.env.openExternal(vscode.Uri.parse(safeHref));
+        } catch {
+          // Ignore malformed URIs or hosts refusing to open an external scheme.
+        }
         break;
       }
 

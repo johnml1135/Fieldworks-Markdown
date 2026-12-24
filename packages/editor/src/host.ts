@@ -117,6 +117,8 @@ export interface FwmdEditorHost {
   onRewrite?(block: RewrittenBlock): void;
   onError?(error: { reason: string; message: string; line?: number }): void;
   onReady?(editor: FwmdEditor): void;
+  /** Called when the writer opens a link from the link preview bubble or `Alt+Enter`. */
+  onOpenLink?(href: string): void;
   /**
    * Opens the Markdown source in the host's own text editor. Without it there is no Source button: the editor
    * has no source view of its own.

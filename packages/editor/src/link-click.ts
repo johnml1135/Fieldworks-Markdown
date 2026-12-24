@@ -1,3 +1,5 @@
+import type { EditorView } from 'prosemirror-view';
+import { sanitizeFwmdLinkHref } from './html-sanitize.js';
 import { isMacPlatform } from './plugins/shortcut.js';
 
 /** A link in text that is edited. What a custom block's renderer draws is its own, and takes clicks as it did. */
@@ -25,4 +27,38 @@ export function holdLinkClick(e: MouseEvent): void {
   if (e.type === 'auxclick' ? e.button !== 1 : opens(e)) return;
   e.preventDefault();
   e.stopPropagation();
+}
+
+/** Finds the editable `<a>` element containing `pos`, if any. */
+export function findLinkElementAtPos(view: EditorView, pos: number): HTMLAnchorElement | null {
+  try {
+    const { node } = view.domAtPos(pos);
+    const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
+    const anchor = el?.closest?.('a[href]') as HTMLAnchorElement | null | undefined;
+    if (!anchor || anchor.closest('.fwmd-custom-block') || !view.dom.contains(anchor)) return null;
+    return anchor;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Opens a validated link URL via the host's `onOpenLink` callback when provided, otherwise falls back
+ * to `window.open(safeHref, '_blank', 'noopener,noreferrer')` for plain browsers.
+ */
+export function openLinkTarget(
+  view: EditorView,
+  rawHref: string,
+  onOpenLink?: (href: string) => void,
+): boolean {
+  const safeHref = sanitizeFwmdLinkHref(rawHref);
+  if (!safeHref) return false;
+  if (onOpenLink) {
+    onOpenLink(safeHref);
+    return true;
+  }
+  const win = view.dom.ownerDocument.defaultView;
+  if (typeof win?.open !== 'function') return false;
+  win.open(safeHref, '_blank', 'noopener,noreferrer');
+  return true;
 }

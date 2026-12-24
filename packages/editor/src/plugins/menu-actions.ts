@@ -14,6 +14,7 @@ import {
   insertLanguageSection,
   insertTable,
   isInTable,
+  isMarkAllowedAtSelection,
   toggleWritingSystem,
 } from '../commands.js';
 import { canInsertFootnote, insertFootnote } from '../footnotes.js';
@@ -61,7 +62,7 @@ export interface MenuActionContext {
   hostWs?: Record<string, WritingSystemOverride>;
   /** Opens the source in the host's text editor; absent, there is no Source action. */
   openSource?: () => void;
-  toggleFormatRow: () => void;
+  toggleFormatRow?: () => void;
   toggleMetaDrawer: () => void;
   openLink?: () => void;
   /** The keyboard is in a gloss cell, a caption or a field, not in the document's text. */
@@ -122,6 +123,9 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
             category: 'Formatting' as const,
             shortcut: shortcutOf(ACTIONS.link),
             keywords: ['url', 'href', 'lexicon'],
+            enabled: Boolean(
+              state.schema.marks.link && isMarkAllowedAtSelection(state, state.schema.marks.link),
+            ),
             run: () => ctx.openLink?.(),
           },
         ]
@@ -234,7 +238,8 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Toggle formatting row',
       category: 'Formatting',
       keywords: ['aa', 'toolbar', 'options'],
-      run: () => ctx.toggleFormatRow(),
+      enabled: Boolean(ctx.toggleFormatRow),
+      run: () => ctx.toggleFormatRow?.(),
     },
 
     // Writing systems

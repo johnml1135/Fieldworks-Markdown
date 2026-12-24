@@ -730,3 +730,27 @@ test('disposing a gated session is clean and sends no further messages', async (
   assert.equal(panel.posted.length, countAfterClose);
   assert.equal(h.log.applied.length, 0);
 });
+
+test('openLink opens safe external schemes (https, http, mailto, silfw) and rejects unsafe or relative URLs', async () => {
+  const { panel, log } = await loaded();
+  const allowed = [
+    'https://example.org/docs',
+    'http://example.org/page',
+    'mailto:writer@example.org',
+    'silfw://localhost/link?app=flex&guid=1234',
+  ];
+  const blocked = [
+    'javascript:alert(1)',
+    'JaVaScRiPt:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'command:workbench.action.quit',
+    'file:///etc/passwd',
+    '/lexicon/relative',
+    'silfw://bad\nnewline',
+  ];
+  for (const href of [...allowed, ...blocked]) {
+    panel.send({ type: 'openLink', href });
+  }
+  await settle();
+  assert.deepEqual(log.openedExternal, allowed);
+});

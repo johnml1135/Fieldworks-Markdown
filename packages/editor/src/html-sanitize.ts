@@ -87,6 +87,7 @@ const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F-\u009F]/;
 const STRIP_FOR_SCHEME_RE = /[\u0000-\u001F\u007F-\u009F\s]+/g;
 const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=]*$/i;
 const HAS_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+const SILFW_URL_RE = /^silfw:[^\u0000-\u001f\u007f]*$/i;
 
 const ABSOLUTE_URI_RE = /^(?:https?|mailto):/i;
 const ABSOLUTE_COMMAND_URI_RE = /^(?:https?|mailto|command):/i;
@@ -121,6 +122,17 @@ export function sanitizeUrl(
   const firstSep = normalized.search(/[:/?#]/);
   if (firstSep >= 0 && normalized[firstSep] === ':') return null;
   return policy.allowRelativeUrls ? trimmed : null;
+}
+
+/**
+ * Validates an FWMD link destination, permitting `silfw:` FieldWorks links (without control
+ * characters) alongside `CUSTOM_BLOCK_HTML_POLICY` URLs while blocking unsafe schemes.
+ */
+export function sanitizeFwmdLinkHref(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (SILFW_URL_RE.test(trimmed)) return trimmed;
+  return sanitizeUrl(trimmed, 'href', CUSTOM_BLOCK_HTML_POLICY);
 }
 
 function sanitizeStyle(raw: string): string | null {
