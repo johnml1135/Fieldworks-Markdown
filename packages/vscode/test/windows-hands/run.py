@@ -487,7 +487,7 @@ def clipboard(code):
     metadata = [x for x in ('fwmd:', 'vernacular:') if x in plain or x in markup]
     report.step('clipboard', 'copy without the metadata block', 'us', 'Rich Text Editor', 'Ctrl+A Ctrl+C',
                 'the text, without the metadata block', f'copied: {copied}; metadata found: {metadata}',
-                ('known' if metadata else 'pass') if copied else 'FAIL', 'Known issue #189' if metadata else '')
+                'pass' if copied and not metadata else 'FAIL')
     code.close_all()
 
     writer(['--writer'], 'LibreOffice Writer')

@@ -440,14 +440,14 @@ const fencedDiv: Write = (state, node) => {
 };
 
 const table: Write = (state, node) => {
-  const { references } = state.options;
+  const { references, spell } = state.options;
   const cellText = (cell: PmNode): string => {
     const parts: string[] = [];
     // A cell holds one line of text: a heading or quote put in one keeps its text only.
     cell.descendants((block) => {
       if (!block.isTextblock) return true;
       const paragraph = block.type.schema.nodes.paragraph.create(null, block.content);
-      parts.push(render(paragraph, { references, cell: true }).replace(/\\?\n/g, ' ').replace(/\|/g, '\\|'));
+      parts.push(render(paragraph, { references, spell, cell: true }).replace(/\\?\n/g, ' ').replace(/\|/g, '\\|'));
       return false;
     });
     return parts.filter(Boolean).join(' ');
@@ -600,6 +600,6 @@ export function serializeBlock(node: PmNode, references: References = {}, spell?
 }
 
 /** A picture's caption, a paragraph, as Markdown. */
-export function serializeCaption(paragraph: PmNode): string {
-  return render(paragraph, { references: {}, caption: true });
+export function serializeCaption(paragraph: PmNode, spell?: Spell): string {
+  return render(paragraph, { references: {}, caption: true, spell });
 }
