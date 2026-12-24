@@ -27,7 +27,7 @@ import {
   isMarkActive,
   toggleWritingSystem,
 } from './commands.js';
-import { keyBindings, keys } from './actions.js';
+import { ACTIONS, type EditorAction, isShortcut, keyBindings, keys } from './actions.js';
 import { linkPopoverPlugin } from './plugins/link-popover.js';
 import { footnoteInputRules } from './footnotes.js';
 import { holdLinkClick, opensLink } from './link-click.js';
@@ -248,12 +248,17 @@ function buildFwmdKeymap() {
 /**
  * prosemirror-view prevents Enter, Escape, Mod-B and Mod-I even when nothing uses them. This plugin comes last,
  * so it sees only keys that no handler took, and marks them for a host that asks whether the editor used a key.
+ * In a code block it marks every shortcut of the editor, so that the host does not act on a formatting key.
  */
 function unusedKeys(): Plugin {
+  const inCode = Object.values<EditorAction>(ACTIONS).filter((action) => !action.listOnly);
   return new Plugin({
     props: {
-      handleKeyDown(_view, event) {
-        if ([13, 27, 66, 73].includes(event.keyCode)) Object.assign(event, { fwmdUnused: true });
+      handleKeyDown(view, event) {
+        const code = view.state.selection.$from.parent.type.spec.code;
+        if ([13, 27, 66, 73].includes(event.keyCode) || (code && isShortcut(event, inCode))) {
+          Object.assign(event, { fwmdUnused: true });
+        }
         return false;
       },
     },

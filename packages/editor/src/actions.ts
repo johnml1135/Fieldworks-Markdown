@@ -43,6 +43,8 @@ export interface EditorAction {
   /** A key everywhere but macOS, where menus show it instead of `key`. On macOS it types a character. */
   pcKey?: string;
   run?: Command;
+  /** Only a list has a use for the key, so elsewhere it stays the host's, in a code block too. */
+  listOnly?: boolean;
   isActive?: (state: EditorState) => boolean;
   /** How a button shows it: `aria` and `tip` where they are not the title, `orKey` a further key the tooltip names. */
   button?: { label: string; className?: string; aria?: string; tip?: string; orKey?: string };
@@ -116,8 +118,8 @@ export const ACTIONS = {
     button: { label: '1.' },
   },
   /** Beside Tab and Shift+Tab. Outside a list they do nothing, so the host has the key. */
-  indent: { id: 'fmt-indent', title: 'Indent list item', key: 'Mod-]', run: sinkListItem(fwmdSchema.nodes.list_item) },
-  outdent: { id: 'fmt-outdent', title: 'Outdent list item', key: 'Mod-[', run: liftListItem(fwmdSchema.nodes.list_item) },
+  indent: { id: 'fmt-indent', title: 'Indent list item', key: 'Mod-]', listOnly: true, run: sinkListItem(fwmdSchema.nodes.list_item) },
+  outdent: { id: 'fmt-outdent', title: 'Outdent list item', key: 'Mod-[', listOnly: true, run: liftListItem(fwmdSchema.nodes.list_item) },
   divider: {
     id: 'fmt-divider', title: 'Divider', run: insertHorizontalRule(),
     button: { label: '—', aria: 'Insert divider', tip: 'Insert divider (---)' },
@@ -189,8 +191,8 @@ export function keys(bindings: Record<string, Command>): Plugin {
 }
 
 /** Whether this is a key of one of the actions, matched as `keys()` matches it, so never a typed character. */
-export function isShortcut(event: KeyboardEvent): boolean {
-  const plugin = keys(Object.fromEntries(Object.keys(keyBindings()).map((key) => [key, () => true])));
+export function isShortcut(event: KeyboardEvent, actions?: readonly EditorAction[]): boolean {
+  const plugin = keys(Object.fromEntries(Object.keys(keyBindings(actions)).map((key) => [key, () => true])));
   // The commands above do not look at the view.
   return plugin.props.handleKeyDown?.call(plugin, {} as EditorView, event) === true;
 }

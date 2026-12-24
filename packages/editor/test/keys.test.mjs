@@ -125,3 +125,46 @@ test('a character typed with AltGr is never taken', () => {
     }
   }
 });
+
+test('in a code block a formatting key changes nothing in the toolbar, and is marked for the host', () => {
+  const source = '---\nfwmd: 1\nvernacular: seh\n---\n\n```\nhello\n```\n';
+  for (const select of [false, true]) {
+    for (const [name, event] of [
+      ['Ctrl+Alt+V', { key: 'v', keyCode: 86, ...ctrlAlt }],
+      ['Ctrl+Alt+A', { key: 'a', keyCode: 65, ...ctrlAlt }],
+      ['Ctrl+Shift+A', { key: 'A', keyCode: 65, ...ctrlShift }],
+      ['Ctrl+Shift+Space', { key: ' ', keyCode: 32, ...ctrlShift }],
+      ['Ctrl+B', { key: 'b', keyCode: 66, ...ctrl }],
+      ['Ctrl+I', { key: 'i', keyCode: 73, ...ctrl }],
+      ['Ctrl+Shift+X', { key: 'X', keyCode: 88, ...ctrlShift }],
+      ['Alt+Shift+5', { key: '%', keyCode: 53, alt: true, shift: true }],
+      ['Ctrl+`', { key: '`', keyCode: 192, ...ctrl }],
+      ['Ctrl+K', { key: 'k', keyCode: 75, ...ctrl }],
+    ]) {
+      const h = mountTestEditor(source, { toolbar: 'full' });
+      const at = source.indexOf('hello');
+      h.editor.revealRange(at, select ? at + 5 : at);
+      const toolbar = () => h.document.querySelector('.fwmd-toolbar')?.innerHTML;
+      const before = toolbar();
+      assert.ok(before, 'the toolbar is there');
+      const sent = press(h, event);
+      assert.equal(sent.fwmdUnused, true, name);
+      assert.equal(toolbar(), before, `${name}: the toolbar`);
+      assert.equal(h.editor.getText(), source, name);
+      h.destroy();
+    }
+  }
+});
+
+test('in a code block Ctrl+] and Ctrl+[ and every key the editor does not own stay the host\'s', () => {
+  const h = open('```\nhello\n```\n');
+  for (const event of [
+    { key: ']', keyCode: 221, ...ctrl }, { key: '[', keyCode: 219, ...ctrl }, { key: 'Tab', keyCode: 9, ...ctrl },
+    { key: 's', keyCode: 83, ...ctrl }, { key: 'p', keyCode: 80, ...ctrl }, { key: 'P', keyCode: 80, ...ctrlShift },
+    { key: 'F1', keyCode: 112 },
+  ]) {
+    const sent = press(h, event);
+    assert.deepEqual([sent.fwmdUnused, sent.defaultPrevented], [undefined, false], event.key);
+  }
+  h.destroy();
+});
