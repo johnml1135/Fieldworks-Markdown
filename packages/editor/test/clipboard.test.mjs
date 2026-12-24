@@ -617,14 +617,36 @@ describe('hostile extraAttrs from another window are stripped while safe attribu
   const hostileAttrs = JSON.stringify({
     extraAttrs: [
       ['onclick', 'alert(1)'],
+      ['on\u0000click', 'alert(0)'],
       ['ONMOUSEOVER', 'alert(2)'],
       ['style', 'color:red'],
       ['href', 'javascript:alert(1)'],
       ['src', 'javascript:alert(2)'],
+      ['srcdoc', '<script>alert(1)</script>'],
+      ['srcset', 'javascript:alert(1)'],
       ['formaction', 'javascript:alert(3)'],
-      ['xlink:href', 'javascript:alert(4)'],
+      ['action', 'javascript:alert(4)'],
+      ['poster', 'javascript:alert(5)'],
+      ['cite', 'javascript:alert(6)'],
+      ['data', 'javascript:alert(7)'],
+      ['codebase', 'javascript:alert(8)'],
+      ['ping', 'https://evil.example'],
+      ['usemap', '#evil'],
+      ['longdesc', 'javascript:alert(9)'],
+      ['background', 'javascript:alert(10)'],
+      ['xmlns', 'http://evil.example'],
+      ['xlink:href', 'javascript:alert(11)'],
+      ['xlink:show', 'new'],
       ['raw', '<b>x</b>'],
       ['=html', '<b>y</b>'],
+      ['data-info', '{=html}'],
+      ['data-fence', '~~~'],
+      ['data-raw', 'evil'],
+      ['data-via', 'v'],
+      ['data-guid', 'evil-guid'],
+      ['data-fwmd-gloss-raw', '\\tx pwned'],
+      ['data-fwmd-own', 'forged'],
+      ['data-fwmd-front-matter', 'true'],
       ['guid', 'abc'],
       ['data-note', 'ok'],
       ['custom', 'kept'],
@@ -632,7 +654,37 @@ describe('hostile extraAttrs from another window are stripped while safe attribu
   });
   const encoded = hostileAttrs.replace(/'/g, '&#39;');
   const assertOnlySafeAttrs = (out) => {
-    for (const bad of ['onclick', 'ONMOUSEOVER', 'style=', 'href=', 'src=', 'formaction', 'xlink:href', 'raw=', '=html']) {
+    for (const bad of [
+      'onclick',
+      'on\u0000click',
+      'ONMOUSEOVER',
+      'style=',
+      'href=',
+      'src=',
+      'srcdoc',
+      'srcset',
+      'formaction',
+      'action=',
+      'poster=',
+      'cite=',
+      'data=',
+      'codebase',
+      'ping=',
+      'usemap',
+      'longdesc',
+      'background',
+      'xmlns',
+      'xlink:href',
+      'xlink:show',
+      'raw=',
+      '=html',
+      'data-info',
+      'data-fence',
+      'data-raw',
+      'data-via',
+      'data-guid',
+      'data-fwmd-',
+    ]) {
       assert.ok(!out.includes(bad), `unexpected ${bad} in ${out}`);
     }
     assert.ok(out.includes('guid=abc'), `missing guid=abc in ${out}`);
@@ -706,5 +758,59 @@ describe('hostile extraAttrs from another window are stripped while safe attribu
       view.pasteHTML(html, event(view, 'paste'));
     });
     assert.equal(out, '{style=color:red raw=x guid=abc}\n\n| H |\n| --- |\n| [cell]{style=color:red raw=x guid=abc} |');
+  });
+
+  test('external data-info and data-fwmd-gloss-raw cannot escalate across a same-window copy/paste', () => {
+    const codeHtml = `<pre data-fwmd-attrs='${JSON.stringify({ extraAttrs: [['data-info', '{=html}']] })}'><code>&lt;script&gt;alert(1)&lt;/script&gt;</code></pre>`;
+    const recopiedCode = carried(pasteHtml(codeHtml));
+    assert.ok(!recopiedCode.includes('data-info'), recopiedCode);
+    assert.ok(!recopiedCode.includes('{=html}'), recopiedCode);
+
+    const glossHtml = `<pre class="fwmd-gloss" data-fwmd-own="other" data-fwmd-attrs='${JSON.stringify({ extraAttrs: [['data-info', '{=html}']] })}'><code>\\tx a</code></pre>`;
+    const recopiedGloss = carried(pasteHtml(glossHtml));
+    assert.ok(!recopiedGloss.includes('data-info'), recopiedGloss);
+    assert.ok(!recopiedGloss.includes('{=html}'), recopiedGloss);
+
+    const tableHtml = `<table data-fwmd-attrs='${JSON.stringify({ extraAttrs: [['data-fwmd-gloss-raw', '\\tx pwned']] })}'><tr><th>H</th></tr><tr><td>c</td></tr></table>`;
+    const pastedTable = pasteHtml(tableHtml);
+    assert.ok(!pastedTable.includes('data-fwmd-gloss-raw'), pastedTable);
+    assert.ok(!pastedTable.includes('pwned'), pastedTable);
+    let recopiedTypes = [];
+    let html;
+    after('', (view) => {
+      all(view);
+      view.pasteHTML(tableHtml, event(view, 'paste'));
+      all(view);
+      html = copy(view);
+    });
+    after('', (view) => {
+      all(view);
+      view.pasteHTML(html, event(view, 'paste'));
+      view.state.doc.descendants((node) => {
+        if (node.type.name === 'table' || node.type.name === 'gloss_block') recopiedTypes.push(node.type.name);
+      });
+    });
+    assert.deepEqual(recopiedTypes, ['table']);
+  });
+
+  test('same-window code block with empty info clears data-info in fenceDom', () => {
+    let copiedHtml;
+    let infoAfter;
+    after('```\nhi\n```', (view) => {
+      const at = find(view, 'code_block');
+      const node = view.state.doc.nodeAt(at);
+      view.dispatch(
+        view.state.tr.setNodeMarkup(at, null, { ...node.attrs, info: '', extraAttrs: [['data-info', '{=html}']] }),
+      );
+      all(view);
+      copiedHtml = copy(view);
+    });
+    assert.ok(!copiedHtml.includes('data-info="{=html}"'), copiedHtml);
+    after('', (view) => {
+      all(view);
+      view.pasteHTML(copiedHtml, event(view, 'paste'));
+      infoAfter = view.state.doc.nodeAt(find(view, 'code_block')).attrs.info;
+    });
+    assert.equal(infoAfter, '');
   });
 });

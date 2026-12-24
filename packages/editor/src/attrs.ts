@@ -207,10 +207,11 @@ export const OWN = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(3
 export const isOwn = (dom: unknown): boolean =>
   (dom as { getAttribute?: (n: string) => string | null }).getAttribute?.(OWN_ATTR) === OWN;
 
-const SAFE_NAME = /^[^\s{}="'<>\/]+$/;
-const UNSAFE_EXTRA_ATTR_RE = /^(?:on\w+|style|href|src|formaction|xlink:href|raw)$/i;
+const SAFE_NAME = /^[^\s\u0000-\u001f\u007f{}="'<>\/]+$/;
+const UNSAFE_EXTRA_ATTR_RE =
+  /^(?:on\w+|style|href|src|srcdoc|srcset|formaction|action|poster|cite|data|codebase|ping|usemap|longdesc|background|xmlns|xlink:.+|raw|data-(?:fwmd-.*|info|fence|raw|via|guid))$/i;
 export const isSafePastedExtraAttr = (name: string): boolean =>
-  !UNSAFE_EXTRA_ATTR_RE.test(name) && !name.startsWith('=');
+  !UNSAFE_EXTRA_ATTR_RE.test(name) && !name.startsWith('=') && !/[\u0000-\u001f\u007f]/.test(name);
 
 /** `toDOM` attributes that survive the clipboard: the visible ones plus the whole set as JSON. */
 export function elementDomAttrs(attrs: Record<string, unknown>, baseClass?: string): Record<string, string> {

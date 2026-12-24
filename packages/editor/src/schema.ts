@@ -119,6 +119,7 @@ function fenceAttrs(dom: unknown) {
 function fenceDom(out: Record<string, string>, attrs: Record<string, unknown>) {
   out['data-fence'] = String(attrs.fence ?? '');
   if (attrs.info) out['data-info'] = String(attrs.info);
+  else delete out['data-info'];
   out[OWN_ATTR] = OWN;
   return out;
 }
