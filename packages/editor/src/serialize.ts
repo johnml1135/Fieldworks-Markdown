@@ -212,10 +212,14 @@ function saidInline(inline: Inline[]): Inline[] {
   return out;
 }
 
-/** A block's meaning: what the writer takes from it, without the fence it has. */
+/**
+ * A block's meaning: what the writer takes from it, without the fence it has. An address is taken in the form the
+ * parser gives it, percent-encoded, as the document holds one set in the editor as it was typed.
+ */
 function said(node: PmNode): string {
   return JSON.stringify(prepare(node).toJSON(), (key, value) => {
     if (key === 'fence') return undefined;
+    if (key === 'href' || key === 'src') return getParser().normalizeLink(value as string);
     return key === 'content' ? saidInline(value as Inline[]) : value;
   });
 }

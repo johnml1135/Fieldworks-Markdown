@@ -5,6 +5,8 @@ All notable changes to this package. It is versioned with the repository release
 ## Unreleased
 
 - A click, double click or drag in a link in the text places the cursor or selects, and no longer opens the link. Ctrl+click (⌘+click on macOS) opens it. (#184)
+- Setting a link to an address with a letter such as é, a space, a bracket or `%` no longer warns that the paragraph could not be written exactly as shown. (#185)
+- An address put in as its own link, with a space, `<` or a code such as `%C3%A9` in it, is saved so that it stays that link, with the same text.
 
 ## 0.5.1 - 2026-12-23
 

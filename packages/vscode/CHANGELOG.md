@@ -5,6 +5,8 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 ## Unreleased
 
 - A click in a link in the text of the Rich Text Editor no longer opens the browser: it places the cursor. Ctrl+click (⌘+click on macOS) opens the link. The preview opens links on a click, as before. (#184)
+- Setting a link to an address with a letter such as é, a space, a bracket or `%` no longer warns that the paragraph could not be written exactly as shown. (#185)
+- An address put in as its own link, with a space, `<` or a code such as `%C3%A9` in it, is saved so that it stays that link, with the same text.
 
 ## 0.5.1 - 2026-12-23
 
