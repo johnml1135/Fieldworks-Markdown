@@ -16,6 +16,7 @@ import {
   Selection,
   TextSelection,
   type Transaction,
+  Plugin,
 } from 'prosemirror-state';
 import type { MarkType, Node as PmNode, NodeType } from 'prosemirror-model';
 import { goToNextCell, tableEditing } from 'prosemirror-tables';
@@ -257,6 +258,21 @@ function buildFwmdKeymap() {
   });
 }
 
+/**
+ * prosemirror-view prevents Enter and Escape even when nothing uses them. This plugin comes last, so it sees only keys
+ * that no handler took, and marks them for a host that asks whether the editor used a key.
+ */
+function unusedKeys(): Plugin {
+  return new Plugin({
+    props: {
+      handleKeyDown(_view, event) {
+        if (event.keyCode === 13 || event.keyCode === 27) Object.assign(event, { fwmdUnused: true });
+        return false;
+      },
+    },
+  });
+}
+
 interface Reload {
   parsed?: ParsedDoc;
   silent: boolean;
@@ -355,6 +371,7 @@ export function createFwmdEditorState(
           }),
         ]
       : []),
+    unusedKeys(),
   ];
 
   return EditorState.create({
