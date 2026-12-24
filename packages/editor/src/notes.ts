@@ -1,6 +1,7 @@
 // Footnotes, which the editor keeps as written and does not edit: a `[^label]` reference and a `[^label]: ...`
 // definition each come out as one token that holds its source. The label rule is that of markdown-it-fwmd's
 // footnote reader (spec R-L0-5): a label holds no line break and no unescaped bracket, and not only spaces.
+import { decodeHTML } from 'entities';
 import MarkdownIt from 'markdown-it';
 import { fwmdSyntax } from 'markdown-it-fwmd';
 
@@ -30,7 +31,6 @@ export function labelEnd(src: string, at: number, max: number): number {
 const NOTE_REF_RE = /^\[\^[^\s[\]<>\\\u0000-\u001f\u007f\ufffc]+\]$/;
 const SAFE_FENCE_INFO_RE = /^[\w.+#-]*( [\w.+#-]+)*$/;
 const UNSAFE_NOTE_ATTR_RE = /^(?:on\w+|style|href|src|formaction|xlink:href|raw)$/i;
-const RAW_ATTR_LINE_RE = /\{=|\b(?:on[a-z]+\s*=|style\s*=)/i;
 
 export function isSafePastedNoteRef(raw: string): boolean {
   return NOTE_REF_RE.test(raw);
@@ -180,8 +180,16 @@ export function isSafePastedNoteDef(raw: string, safeUrl: SafeUrlFn): boolean {
   const label = raw.slice(2, close);
   if (!label.trim() || /[<>]/.test(label) || label.includes('\ufffc')) return false;
 
-  const isUrlOk = (url: string, md: MarkdownIt, kind: 'href' | 'src') =>
-    Boolean(safeUrl(url, kind) && safeUrl(md.normalizeLinkText(url), kind));
+  const isUrlOk = (url: string, md: MarkdownIt, kind: 'href' | 'src') => {
+    const candidates = [url, md.normalizeLinkText(url)];
+    for (const candidate of candidates) {
+      // Decode all HTML5 numeric/named entities (e.g. `&#x01;`, `&#1;`, `&Tab;`) before checking:
+      // markdown-it leaves most C0/DEL numeric entities literal, while Pandoc decodes them.
+      const decoded = decodeHTML(candidate);
+      if (!safeUrl(candidate, kind) || !safeUrl(decoded, kind)) return false;
+    }
+    return true;
+  };
 
   const hasUnsafeAttrs = (token: Token, allow: readonly string[] = []) => {
     if (!token.attrs) return false;
@@ -193,7 +201,7 @@ export function isSafePastedNoteDef(raw: string, safeUrl: SafeUrlFn): boolean {
   };
 
   let safe = true;
-  const checkInlineTokens = (children: readonly Token[], md: MarkdownIt) => {
+  const checkInlineTokens = (children: readonly Token[], md: MarkdownIt, env: unknown) => {
     for (let i = 0; i < children.length && safe; i++) {
       const child = children[i];
       if (child.type === 'html_inline') {
@@ -210,6 +218,21 @@ export function isSafePastedNoteDef(raw: string, safeUrl: SafeUrlFn): boolean {
         if (/[<>]/.test(child.content)) safe = false;
       } else if (hasUnsafeAttrs(child)) {
         safe = false;
+      }
+      if (safe && child.children) {
+        if (child.type === 'image' && child.content) {
+          // `fwmd_attrs` only walks top-level inline tokens, not `image.children`, so run `inline` + `fwmd_attrs`
+          // on the alt source instead of recursing twice (avoids exponential work on nested images).
+          const nestedState = new md.core.State('', md, env);
+          const nested = new nestedState.Token('inline', '', 0);
+          nested.content = child.content;
+          nested.children = [];
+          nestedState.tokens = [nested];
+          md.core.process(nestedState);
+          if (nested.children) checkInlineTokens(nested.children, md, env);
+        } else {
+          checkInlineTokens(child.children, md, env);
+        }
       }
     }
   };
@@ -235,16 +258,19 @@ export function isSafePastedNoteDef(raw: string, safeUrl: SafeUrlFn): boolean {
         safe = false;
         return;
       }
-      if (tok.type === 'fwmd_attr_line' && RAW_ATTR_LINE_RE.test(tok.content)) {
-        safe = false;
-        return;
+      if (tok.type === 'fwmd_attr_line') {
+        const pairs = (tok.meta as { pairs?: [string, string][] } | null)?.pairs ?? [];
+        if (pairs.some(([name]) => UNSAFE_NOTE_ATTR_RE.test(name) || name.startsWith('='))) {
+          safe = false;
+          return;
+        }
       }
       if (hasUnsafeAttrs(tok)) {
         safe = false;
         return;
       }
       if (tok.type === 'inline' && tok.children) {
-        checkInlineTokens(tok.children, inlineMd);
+        checkInlineTokens(tok.children, inlineMd, env);
       }
     }
   };

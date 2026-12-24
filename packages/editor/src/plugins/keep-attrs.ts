@@ -498,16 +498,24 @@ function nextFreeNoteLabel(md: ReturnType<typeof getParser>, label: string, used
 function renameCollidingNotes(slice: Slice, state: EditorState, replaced: { from: number; to: number }): Slice {
   const md = getParser();
   const sliceDefKeys = new Set<string>();
+  const sliceRefKeys = new Set<string>();
   const sliceDefs: { label: string; key: string }[] = [];
   slice.content.descendants((node) => {
-    if (node.type !== fwmdSchema.nodes.note_def) return true;
-    const parsed = noteLabel(node.textContent, true);
-    if (parsed) {
-      const key = keyOf(md, parsed.label);
-      sliceDefKeys.add(key);
-      sliceDefs.push({ label: parsed.label, key });
+    if (node.type === fwmdSchema.nodes.note_def) {
+      const parsed = noteLabel(node.textContent, true);
+      if (parsed) {
+        const key = keyOf(md, parsed.label);
+        sliceDefKeys.add(key);
+        sliceDefs.push({ label: parsed.label, key });
+      }
+      return false;
     }
-    return false;
+    if (node.type === fwmdSchema.nodes.note_ref) {
+      const parsed = noteLabel(String(node.attrs.raw ?? ''), false);
+      if (parsed) sliceRefKeys.add(keyOf(md, parsed.label));
+      return false;
+    }
+    return true;
   });
   if (sliceDefs.length === 0) return slice;
 
@@ -528,8 +536,8 @@ function renameCollidingNotes(slice: Slice, state: EditorState, replaced: { from
     return true;
   });
 
-  // Reserve target labels plus all slice def labels so a renamed def never steals a sibling's label.
-  const reserved = new Set<string>([...targetUsed, ...sliceDefKeys]);
+  // Reserve target labels plus all slice def and orphan ref labels so a renamed def never steals one.
+  const reserved = new Set<string>([...targetUsed, ...sliceDefKeys, ...sliceRefKeys]);
   const assigned = new Set<string>();
   const seenFirst = new Set<string>();
   const refRename = new Map<string, string>();

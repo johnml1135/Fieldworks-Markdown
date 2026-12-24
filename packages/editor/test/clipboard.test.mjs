@@ -498,6 +498,21 @@ describe('cross-window footnotes, glosses, and divs', () => {
       refs: ['[^a]'],
       defs: ['[^a]: first pasted', '[^a-2]: second pasted'],
     });
+
+    // Orphan ref label inside the pasted slice is also reserved so the rename does not steal it.
+    const withOrphan =
+      '<p>P<span class="fwmd-note-ref" data-fwmd-own="other">[^a]</span> ' +
+      '<span class="fwmd-note-ref" data-fwmd-own="other">[^a-2]</span></p>' +
+      '<pre class="fwmd-note-def" data-fwmd-own="other"><code>[^a]: pasted</code></pre>';
+    const outOrphan = after('Orig[^a].\n\n[^a]: orig', (view) => {
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.doc.child(0).nodeSize - 1)));
+      view.pasteHTML(withOrphan, event(view, 'paste'));
+    });
+    assert.ok(outOrphan.includes('[^a-2]'), outOrphan);
+    assert.deepEqual(noteTypes(outOrphan), {
+      refs: ['[^a]', '[^a-3]'],
+      defs: ['[^a-3]: pasted', '[^a]: orig'],
+    });
   });
 
   test('replacing the entire target document preserves the pasted label', () => {
@@ -549,7 +564,15 @@ describe('hostile external HTML posing as footnotes is rejected', () => {
     ['trailing raw HTML block', '<pre class="fwmd-note-def"><code>[^a]: ok\n\n&lt;script&gt;alert(1)&lt;/script&gt;</code></pre>'],
     ['javascript link', '<pre class="fwmd-note-def"><code>[^a]: [x](javascript:alert(1))</code></pre>'],
     ['entity-obfuscated javascript link', '<pre class="fwmd-note-def"><code>[^a]: [x](java&amp;#x73;cript:alert(1))</code></pre>'],
+    ['C0 hex entity javascript link (0x01)', '<pre class="fwmd-note-def"><code>[^a]: [x](&amp;#x01;javascript:alert(1))</code></pre>'],
+    ['C0 dec entity javascript link (1)', '<pre class="fwmd-note-def"><code>[^a]: [x](&amp;#1;javascript:alert(1))</code></pre>'],
+    ['C0 hex entity javascript link (0x0e)', '<pre class="fwmd-note-def"><code>[^a]: [x](&amp;#x0e;javascript:alert(1))</code></pre>'],
+    ['C0 entity inside silfw url', '<pre class="fwmd-note-def"><code>[^a]: [x](silfw://a&amp;#x01;b)</code></pre>'],
     ['javascript image', '<pre class="fwmd-note-def"><code>[^a]: ![x](javascript:alert(1))</code></pre>'],
+    ['raw html inline inside image alt', '<pre class="fwmd-note-def"><code>[^a]: ![`&lt;script&gt;alert(1)&lt;/script&gt;`{=html}](https://example.com/a.png)</code></pre>'],
+    ['javascript image inside image alt', '<pre class="fwmd-note-def"><code>[^a]: ![![y](javascript:alert(1))](https://example.com/a.png)</code></pre>'],
+    ['raw img tag inside image alt', '<pre class="fwmd-note-def"><code>[^a]: ![&lt;img src=x onerror=alert(1)&gt;](https://example.com/a.png)</code></pre>'],
+    ['onclick span inside image alt', '<pre class="fwmd-note-def"><code>[^a]: ![[x]{onclick="alert(1)"}](https://example.com/a.png)</code></pre>'],
     ['javascript autolink', '<pre class="fwmd-note-def"><code>[^a]: &lt;javascript:alert(1)&gt;</code></pre>'],
     ['file link', '<pre class="fwmd-note-def"><code>[^a]: [x](file:///etc/passwd)</code></pre>'],
     ['data html link', '<pre class="fwmd-note-def"><code>[^a]: [x](data:text/html,&lt;script&gt;1&lt;/script&gt;)</code></pre>'],
@@ -560,6 +583,8 @@ describe('hostile external HTML posing as footnotes is rejected', () => {
     ['raw HTML fence inside note', '<pre class="fwmd-note-def"><code>[^a]:\n    ```{=html}\n    &lt;script&gt;1&lt;/script&gt;\n    ```</code></pre>'],
     ['raw HTML inline attr inside note', '<pre class="fwmd-note-def"><code>[^a]: `&lt;b&gt;`{=html}</code></pre>'],
     ['onclick attribute on span inside note', '<pre class="fwmd-note-def"><code>[^a]: [x]{onclick="alert(1)"}</code></pre>'],
+    ['href attribute line inside note', '<pre class="fwmd-note-def"><code>[^a]:\n    {href="javascript:alert(1)"}\n    hi</code></pre>'],
+    ['src attribute line inside note', '<pre class="fwmd-note-def"><code>[^a]:\n    {src="javascript:alert(1)"}\n    hi</code></pre>'],
     ['unsafe nested footnote def', '<pre class="fwmd-note-def"><code>[^a]:\n    [^b]: &lt;script&gt;1&lt;/script&gt;</code></pre>'],
     ['child element injected beside code', '<pre class="fwmd-note-def"><code>[^a]: ok</code><img src=x onerror=alert(1)></pre>'],
     ['non-footnote content', '<pre class="fwmd-note-def"><code>just a code block</code></pre>'],
