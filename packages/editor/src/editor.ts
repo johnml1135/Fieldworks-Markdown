@@ -32,6 +32,7 @@ import {
   toggleWritingSystem,
 } from './commands.js';
 import { footnoteInputRules } from './footnotes.js';
+import { holdLinkClick, opensLink } from './link-click.js';
 import type {
   ActiveSpanInfo,
   EditorDiagnostic,
@@ -531,11 +532,14 @@ export function createFwmdEditor(
       },
       true,
     );
+    wrapperEl.addEventListener('click', holdLinkClick);
+    wrapperEl.addEventListener('auxclick', holdLinkClick);
     container.appendChild(wrapperEl);
 
     view = new EditorView(wrapperEl, {
       state,
       editable: () => isEditable,
+      handleClick: (_view, _pos, event) => opensLink(event),
       attributes: {
         class: 'fwmd-pm',
         spellcheck: host.spellcheck ? 'true' : 'false',

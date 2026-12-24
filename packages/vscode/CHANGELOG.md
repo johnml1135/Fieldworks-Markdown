@@ -2,6 +2,10 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
+## Unreleased
+
+- A click in a link in the Rich Text Editor no longer opens the browser: it places the cursor. Ctrl+click (⌘+click on macOS) opens the link. The preview opens links on a click, as before. (#184)
+
 ## 0.5.1 - 2026-12-23
 
 - Text with an escaped brace before a `{...}` block, such as `a \{.v}{.v}`, no longer hangs the preview or the Rich Text Editor or uses up its memory. (#172)
