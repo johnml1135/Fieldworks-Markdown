@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, beforeEach, test } from 'node:test';
+import './check-marketplace.test.mjs'; // the publish checks
 import './node-modules.test.mjs'; // .stile/'s worktree install
 
 const repo = resolve(import.meta.dirname, '..');

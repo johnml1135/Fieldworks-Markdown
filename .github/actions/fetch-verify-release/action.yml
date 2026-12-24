@@ -3,7 +3,7 @@ description: >-
   Downloads the vsix and the two npm tarballs of a GitHub release (a draft too, if the token can see drafts)
   into <tag-dir>/out, then checks names, versions, licences and notices with scripts/check-release-assets.mjs.
   The checker is the workflow ref's own script, run against the tag's package.json files. Publishes nothing.
-  Shared by the verify and publish jobs of publish.yaml so the two cannot drift.
+  Shared by the verify, publish and open-vsx jobs of publish.yaml so they cannot drift.
 inputs:
   tag:
     description: "Release tag, e.g. v0.2.0"
