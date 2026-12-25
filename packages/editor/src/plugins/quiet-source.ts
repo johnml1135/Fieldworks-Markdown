@@ -87,9 +87,11 @@ function computeQuietSource(state: EditorState): QuietSourceState {
       const typeName = child.type.name;
       if (typeName === 'note_def') {
         const text = child.textContent;
-        const close = labelEnd(text, 0, text.length);
+        let start = 0;
+        while (start < 3 && text.charCodeAt(start) === 0x20) start++;
+        const close = labelEnd(text, start, text.length);
         if (close >= 0 && text[close + 1] === ':') {
-          const label = text.slice(2, close);
+          const label = text.slice(start + 2, close);
           const key = keyOf(md, label);
           const afterColon = close + 2;
           const bodyStart = afterColon + (text[afterColon] === ' ' || text[afterColon] === '\t' ? 1 : 0);
@@ -227,12 +229,16 @@ export function quietSourcePlugin(): Plugin<QuietSourceState> {
           const caretPos = pluginState.defCaretPos.get(targetPos) ?? targetPos + 1;
           if (caretPos > view.state.doc.content.size) return false;
           event.preventDefault();
+          if (view.editable) view.focus();
           view.dispatch(
             view.state.tr
               .setSelection(TextSelection.create(view.state.doc, caretPos))
               .scrollIntoView(),
           );
-          view.focus();
+          if (!view.editable) {
+            const dom = view.nodeDOM(targetPos) as Element | null;
+            dom?.scrollIntoView?.({ block: 'nearest' });
+          }
           return true;
         },
       },

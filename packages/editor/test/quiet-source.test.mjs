@@ -163,6 +163,62 @@ test('clicking a note_ref whose note_def is empty lands at end of [^label]:', ()
   }
 });
 
+test('1-3-space-indented note_def is numbered, gets preview/separator class, and jumps into body', () => {
+  const source = 'Hi[^a]\n\n  [^a]: indented def\n';
+  const h = open(source);
+  try {
+    const ref = h.pmEl().querySelector('span.fwmd-note-ref');
+    const def = h.pmEl().querySelector('pre.fwmd-note-def');
+    assert.equal(ref.classList.contains('fwmd-note-ref-numbered'), true);
+    assert.equal(ref.getAttribute('data-note-num'), '1');
+    assert.equal(ref.getAttribute('title'), 'indented def');
+    assert.equal(def.getAttribute('data-note-num'), '1');
+    assert.equal(def.classList.contains('fwmd-note-def-first'), true);
+
+    ref.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    assert.equal(h.view.state.selection.$from.parent.type.name, 'note_def');
+    assert.equal(h.view.state.selection.$from.parentOffset, '  [^a]: '.length);
+    assert.deepEqual(h.uncaughtErrors, []);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('click-to-jump focuses before dispatch when editable and scrolls nodeDOM in read-only mode', () => {
+  const source = 'Hi[^a]\n\n[^a]: body\n';
+  const h = open(source);
+  try {
+    const { view } = h;
+    const order = [];
+    const origFocus = view.focus.bind(view);
+    const origDispatch = view.dispatch.bind(view);
+    view.focus = () => {
+      order.push('focus');
+      return origFocus();
+    };
+    view.dispatch = (tr) => {
+      if (tr.selectionSet) order.push('dispatch');
+      return origDispatch(tr);
+    };
+    const ref = h.pmEl().querySelector('span.fwmd-note-ref.fwmd-note-ref-numbered');
+    ref.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    assert.deepEqual(order, ['focus', 'dispatch']);
+
+    // Read-only mode scrolls the target note_def element directly into view without calling focus
+    order.length = 0;
+    h.editor.setEditable(false);
+    const defEl = h.pmEl().querySelector('pre.fwmd-note-def');
+    const scrolled = [];
+    defEl.scrollIntoView = (opts) => scrolled.push(opts);
+    ref.dispatchEvent(new h.window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    assert.deepEqual(order, ['dispatch']);
+    assert.deepEqual(scrolled, [{ block: 'nearest' }]);
+    assert.deepEqual(h.uncaughtErrors, []);
+  } finally {
+    h.destroy();
+  }
+});
+
 test('dynamic edits update sequential footnote numbering', () => {
   const source = 'First[^b] then[^a].\n\n[^a]: A\n\n[^b]: B\n';
   const h = open(source);

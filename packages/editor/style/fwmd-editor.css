@@ -704,7 +704,9 @@ body.vscode-high-contrast .fwmd-pm span.fwmd-note-ref {
 .fwmd-controls-fewer .fwmd-pm pre.fwmd-note-def {
   position: relative;
   margin: 0.25em 0;
-  padding: 2px 0 2px 24px;
+  padding-block: 2px;
+  padding-inline-start: 24px;
+  padding-inline-end: 0;
   border-left: none;
   background: transparent;
   color: var(--fwmd-muted);
