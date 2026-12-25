@@ -1680,6 +1680,15 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
   cursor: pointer;
 }
 
+.fwmd-link-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fwmd-link-pick {
+  margin-inline-end: auto;
+}
+
 .fwmd-link-btn.is-primary {
   border-color: var(--fwmd-accent);
   background: var(--vscode-button-background, var(--fwmd-accent));

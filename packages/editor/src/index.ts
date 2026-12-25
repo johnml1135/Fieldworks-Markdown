@@ -77,6 +77,7 @@ export {
   toggleStrike,
   toggleWritingSystem,
   type ActiveBlockType,
+  type SetLinkOptions,
 } from './commands.js';
 export {
   filterSlashItems,

@@ -45,7 +45,7 @@ export interface FloatingOverlayOptions extends OverlayPositionOptions {
   dismissOnOutsideClick?: boolean;
   dismissOnEscape?: boolean;
   dismissOnScroll?: boolean;
-  dismissOnBlur?: boolean;
+  dismissOnBlur?: boolean | (() => boolean);
   removeOnClose?: boolean;
   onClose?: (reason: OverlayDismissReason) => void;
 }
@@ -138,7 +138,8 @@ export function createFloatingOverlay(options: FloatingOverlayOptions): Floating
     }
   };
   const onBlur = (e: Event) => {
-    if (!openState || !dismissOnBlur) return;
+    const shouldDismiss = typeof dismissOnBlur === 'function' ? dismissOnBlur() : dismissOnBlur;
+    if (!openState || !shouldDismiss) return;
     const next = (e as FocusEvent).relatedTarget as Node | null | undefined;
     if (next && isIgnoredTarget(next)) return;
     close('blur');
