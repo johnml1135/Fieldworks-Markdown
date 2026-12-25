@@ -244,6 +244,9 @@ export function canSkipFindCuts(
   // multi-line link reference label whose length or non-blankness this line decides. Stop only on whitespace-only
   // lines (`state.isEmpty`), because 4+-space marker-only lines (`    - `, `    >`) are lazy continuations in
   // reference.mjs; count from `firstNonSpaceOf` (`tShift`) to match `rawLabel.length`.
+  // Inside blockquotes, leading `> ` prefixes are not stripped and count toward MAX_REF_LABEL_SCAN; that is sound
+  // for findCuts() because others >= 1 suppresses cuts, list/table tracking, and held updates inside blockquotes.
+  // Strip `> ` prefixes if canSkipFindCuts() is ever reused for readDefinitions() or cuts inside blockquotes.
   let labelChars = 0;
   while (prev !== undefined && labelChars <= MAX_REF_LABEL_SCAN) {
     const [ps, pe] = prev;
