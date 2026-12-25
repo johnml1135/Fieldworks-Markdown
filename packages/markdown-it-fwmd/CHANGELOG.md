@@ -4,6 +4,16 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
+## [0.8.1] - 2026-12-25
+
+**Changed**
+
+- `updateCuts` accepts `prevCuts: readonly Cut[] | null` and delegates `null` directly to `findCuts`. (#227)
+
+**Fixed**
+
+- A lone Type 7 HTML open or close tag line after a GFM table terminates the table and starts an HTML block, matching Pandoc 3.14. (part of #200, #227)
+
 ## [0.8.0] - 2026-12-25
 
 **Added**

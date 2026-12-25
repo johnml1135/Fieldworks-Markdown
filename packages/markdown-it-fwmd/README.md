@@ -1,4 +1,4 @@
-# markdown-it-fwmd (`0.8.0`)
+# markdown-it-fwmd (`0.8.1`)
 
 A [markdown-it](https://github.com/markdown-it/markdown-it) plugin for FieldWorks Markdown (FWMD): interlinear glosses, writing-system spans and divs, footnotes, and front matter, on top of `markdown-it-bracketed-spans`. It reads `{...}` attributes itself, as Pandoc does.
 

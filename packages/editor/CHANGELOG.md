@@ -4,6 +4,21 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+## [0.8.0] - 2026-12-25
+
+**Added**
+
+- **Pick…** button in the link box toggled live by `pickerKinds` for `'link'` pickers, validating `guid`/`href`, clearing stale titles or GUIDs, focusing **Apply** after a pick, and guarding against stale picks. (#229)
+- Owner-scoped inline decorations via `FwmdEditor.setDecorations(owner, decorations)` and `externalDecorationsPlugin` (plus `externalDecorationsPluginKey`, `setExternalDecorationsMeta`, `sanitizeDecorationColor`, and types `ExternalDecorationsPluginOptions`, `ExternalDecorationsState`, `SetExternalDecorationsPayload`, `ExternalDecoration`, `ExternalDecorationStyle`). Decorations stay mapped per owner across edits and accept validated VS Code `ThemeColor` ids or hex colors. (#231)
+- New `@fwmd/editor/vscode-api` additions (`apiVersion` stays `1`): `FwmdApi.setDecorations(uri, owner, ranges)` and `LiveDecorationRange` (plus re-exported `ExternalDecoration` and `ExternalDecorationStyle`). (#231)
+- Re-exported `SetLinkOptions` from `@fwmd/editor`. (#229)
+- Friendly English language display-name fallback via `Intl.DisplayNames` for unnamed BCP 47 writing-system tags (rejecting `x` private-use subtags) in the writing-system picker, active button, and active writing-system info. (#230)
+- Quiet, dismissible missing-font notice (`font-notice.ts`) checking explicitly declared writing-system fonts incrementally on changed ranges when typing. (#232)
+
+**Fixed**
+
+- Adjacent identical links/autolinks (`<http://a><http://a>`) stay separate and empty links/spans (`[](u)`, `[]{.v}`) are preserved as inline atoms on edit. (#178, #228)
+
 ## [0.7.0] - 2026-12-25
 
 **Added**

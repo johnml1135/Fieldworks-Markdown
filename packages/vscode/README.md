@@ -15,7 +15,8 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 ## Rich Text Editor features
 
 - **Rich editing:** True WYSIWYG editing with dual fonts, RTL isolation, inline `fwmd.*` diagnostics, and per-block verbatim Markdown round-tripping.
-- **Slim toolbar & writing-system dropdown:** Defaults to a quiet Google Docs–style toolbar (`fwmd.controls`: `"fewer"`) with **Insert**, **Document settings**, **Edit Markdown**, and an overflow menu in narrow panes (`≤ 680px`). Both the toolbar and selection bubble share one writing-system dropdown showing the active language name and keyboard badge, with Vernacular and Analysis first (and their shortcuts) and the default language listed as **Plain**. Set `fwmd.controls` to `"more"` for the full `Aa` formatting row, `V`/`A`/`Plain` buttons, and the `/` slash menu.
+- **Slim toolbar & writing-system dropdown:** Defaults to a quiet Google Docs–style toolbar (`fwmd.controls`: `"fewer"`) with **Insert**, **Document settings**, **Edit Markdown**, and an overflow menu in narrow panes (`≤ 680px`). Both the toolbar and selection bubble share one writing-system dropdown showing the active language name (falling back to friendly language names for unnamed BCP 47 tags) and keyboard badge, with Vernacular and Analysis first (and their shortcuts) and the default language listed as **Plain**. Set `fwmd.controls` to `"more"` for the full `Aa` formatting row, `V`/`A`/`Plain` buttons, and the `/` slash menu.
+- **Missing-font notice:** Both Markdown Preview and the Rich Text Editor show a quiet, dismissible notice when an explicitly declared writing-system font is not installed.
 - **Source in VS Code's text editor:** The toolbar's **Edit Markdown** button opens the file in VS Code's own text editor (also on the title bar, or **`FieldWorks Markdown: Open as Plain Text`**).
 - **FLEx-style interlinear glosses (`{.gloss}`):** Interactive wrapping morpheme/word grid for `\tx`, `\mb`, `\ge`, `\ps`, `\sn` (sense GUIDs, not displayed), `\ft`, `\lt`, and `\nt` tiers, with automatic alignment checking.
 - **Quiet footnotes & attribute chips:** In `"fewer"` mode, footnote references number sequentially with collapsed definition previews and `{...}` attribute blocks collapse into quiet chips until clicked or selected; click-to-jump between footnote reference and definition and raw-text hover tooltips work in both modes.
@@ -114,7 +115,8 @@ import type { FwmdApi } from '@fwmd/editor/vscode-api';
 
 - **Preview & detection:** `extendMarkdownIt(md)`, `hasFwmdMarker(text)`
 - **Writing systems:** `registerWritingSystems(provider)`, `onDidChangeWritingSystems`
-- **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`. For `'gloss'` and `'morpheme'` providers, return the picked sense's GUID as `guid` (`8-4-4-4-12` hex) and the editor records it in the gloss's `\sn` tier; without a valid `guid` it writes `*`. Return `text`, `gloss` and `pos` as the dictionary has them (`some people`, `mother-in-law`); the editor writes them as `some.people` and `mother.in.law`. A Writer divides a morpheme by typing `-` or `=` in its cell. A request carries `currentGuid` (the sense already recorded) and `exampleLang` (the language of the example's text). The button shows only while a provider is registered, and there is no time limit: a pick for a morpheme that changed meanwhile is not written, and the Writer is told.
+- **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`. When a `'link'` picker is registered, the link box shows a **Pick…** button that writes `{guid=...}` and clears stale titles or GUIDs. For `'gloss'` and `'morpheme'` providers, return the picked sense's GUID as `guid` (`8-4-4-4-12` hex) and the editor records it in the gloss's `\sn` tier; without a valid `guid` it writes `*`. Return `text`, `gloss` and `pos` as the dictionary has them (`some people`, `mother-in-law`); the editor writes them as `some.people` and `mother.in.law`. A Writer divides a morpheme by typing `-` or `=` in its cell. A request carries `currentGuid` (the sense already recorded) and `exampleLang` (the language of the example's text). The button shows only while a provider is registered, and there is no time limit: a pick for a morpheme that changed meanwhile is not written, and the Writer is told.
+- **Decorations:** `setDecorations(uri, owner, ranges)` paints owner-scoped inline underlines and boxes (`LiveDecorationRange`) in any Rich Text Editor showing `uri`. Each call replaces only `owner`'s decorations (pass `[]` to clear; auto-cleared on document close), accepts validated VS Code `ThemeColor` ids or CSS hex colors, and keeps ranges mapped across edits.
 - **Live editor state:** `getActiveWritingSystem()`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments()`, `onDidChangeVisibleLiveDocuments`
 - **Live editors:** `getActiveLiveEditor()`, `visibleLiveEditors`, `revealRange(uri, range, options?)` and their change events (below)
 
@@ -175,7 +177,7 @@ A change to any of these needs a changelog entry and a message to vern. A new me
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.7.0.vsix
+code --install-extension fwmd-0.8.0.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -184,5 +186,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.7.0.vsix
+code --install-extension packages/vscode/fwmd-0.8.0.vsix
 ```
