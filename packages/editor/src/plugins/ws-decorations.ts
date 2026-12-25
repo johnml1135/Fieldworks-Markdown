@@ -4,6 +4,7 @@ import { type EditorState, Plugin, PluginKey, type Transaction } from 'prosemirr
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import { languageOf } from '../attrs.js';
 import type { ActiveSpanInfo, WritingSystemOverride } from '../host.js';
+import { displayNameForTag } from '../ws-label.js';
 import { createWsResolver, type WsResolver } from '../ws-resolve.js';
 
 export interface WsDecorationsState {
@@ -267,6 +268,12 @@ function sameLanguage(a: Mark | PmNode, b: Mark | PmNode): boolean {
   return JSON.stringify(languageOf(a.attrs)) === JSON.stringify(languageOf(b.attrs));
 }
 
+function withDisplayName(active: ActiveSpanInfo | null): ActiveSpanInfo | null {
+  if (!active || active.name || !active.lang) return active;
+  const fallback = displayNameForTag(active.lang);
+  return fallback ? { ...active, name: fallback } : active;
+}
+
 function computeActiveWs(
   doc: PmNode,
   selection: EditorState['selection'],
@@ -299,7 +306,7 @@ function computeActiveWs(
     });
     if (sawInline && uniform && firstWs) {
       const { active } = resolver.resolveElement(languageOf((firstWs as { attrs: Record<string, unknown> }).attrs)!);
-      return { activeInfo: active, activeDecorations: [] };
+      return { activeInfo: withDisplayName(active), activeDecorations: [] };
     }
   } else {
     const wsMark = languageMark(storedMarks ?? $from.marks());
@@ -313,7 +320,7 @@ function computeActiveWs(
           Decoration.inline(span.from, span.to, { class: 'fwmd-ws-active' }),
         );
       }
-      return { activeInfo: active, activeDecorations };
+      return { activeInfo: withDisplayName(active), activeDecorations };
     }
   }
 
@@ -321,7 +328,7 @@ function computeActiveWs(
     const own = blockLanguageOf($from.node(d));
     if (own) {
       const { active } = resolver.resolveElement(own);
-      return { activeInfo: active, activeDecorations: [] };
+      return { activeInfo: withDisplayName(active), activeDecorations: [] };
     }
   }
 

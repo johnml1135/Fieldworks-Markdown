@@ -11,6 +11,7 @@ import {
 import { isValidBcp47Tag } from '../gloss-model.js';
 import type { AvailableWritingSystem, WritingSystemOverride } from '../host.js';
 import { fwmdSchema } from '../schema.js';
+import { displayNameForTag } from '../ws-label.js';
 import { createWsResolver, getMetaDefaults } from '../ws-resolve.js';
 import { attrsChangedOnPurpose } from './keep-attrs.js';
 import { formatShortcut } from './shortcut.js';
@@ -82,19 +83,19 @@ export function getActiveWsDisplay(
     tag = active.lang ?? null;
     if (active.lang) {
       const resolved = resolver.resolve(active.lang);
-      label = active.name || resolved.name || active.lang;
+      label = resolved.name || displayNameForTag(active.lang) || active.lang;
       keyboard = active.keyboard || resolved.keyboard;
     } else if (active.via) {
       label = active.via === 'v' ? 'Vernacular' : 'Analysis';
     } else if (defaultTag) {
       const resolved = resolver.resolve(defaultTag);
-      label = resolved.name || defaultTag;
+      label = resolved.name || displayNameForTag(defaultTag) || defaultTag;
       keyboard = resolved.keyboard;
       tag = defaultTag;
     }
   } else if (defaultTag) {
     const resolved = resolver.resolve(defaultTag);
-    label = resolved.name || defaultTag;
+    label = resolved.name || displayNameForTag(defaultTag) || defaultTag;
     keyboard = resolved.keyboard;
     tag = defaultTag;
   }
@@ -271,9 +272,11 @@ export function buildWsPickerDropdownContent(options: {
     const main = doc.createElement('span');
     main.className = 'fwmd-ws-item-main';
 
+    const displayName = ws.name || displayNameForTag(ws.tag);
+
     const label = doc.createElement('span');
     label.className = 'fwmd-ws-item-name';
-    label.textContent = ws.name ? ws.name : ws.tag;
+    label.textContent = displayName ?? ws.tag;
     main.appendChild(label);
 
     if (ws.keyboard) {
@@ -284,7 +287,7 @@ export function buildWsPickerDropdownContent(options: {
     }
 
     const metaParts: string[] = [];
-    if (ws.name && ws.name.toLowerCase() !== ws.tag.toLowerCase()) metaParts.push(ws.tag);
+    if (displayName && displayName.toLowerCase() !== ws.tag.toLowerCase()) metaParts.push(ws.tag);
     if (isDefault) metaParts.push('Plain');
     const roleShortcut = ws.via === 'v' ? vShortcut : ws.via === 'a' ? aShortcut : undefined;
     if (roleShortcut) metaParts.push(formatShortcut(roleShortcut));
