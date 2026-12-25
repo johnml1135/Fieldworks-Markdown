@@ -298,9 +298,13 @@ function hasOpener(text: string): boolean {
   return OPEN.test(text.slice(i));
 }
 
+// markdown-it sets parentType to 'table' during body-row termination, though @types/markdown-it omits it from ParentType.
+const inTable = (state: StateBlock): boolean => (state.parentType as string) === 'table';
+
 function hiddenOpenersRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
   if ((state.md.options as { html: boolean }).html || state.sCount[startLine] - state.blkIndent >= 4) return false;
-  const h = htmlBlock(lineText(state, startLine), silent);
+  // A table is not a paragraph: let a lone Type 7 tag terminate it when it hides a ::: opener.
+  const h = htmlBlock(lineText(state, startLine), silent && !inTable(state));
   if (h < 0) return false;
   let seen = htmlSeen.get(state);
   if (!seen) {
@@ -550,13 +554,24 @@ function frontMatterRule(state: StateCore): void {
   (state.env as any).fwmd = readMeta(meta, lines);
 }
 
+// markdown-it's table rule borrows blockquote's terminators, so html_block refuses Type 7 tags even though a table
+// is not a paragraph. Let a lone open/close tag terminate a table (matching GFM and Pandoc).
+const isTableTag = (state: StateBlock, line: number): boolean =>
+  (state.md.options as { html: boolean }).html
+  && inTable(state)
+  && state.sCount[line] - state.blkIndent < 4
+  && htmlBlock(lineText(state, line), false) === HTML_BLOCKS.length - 1;
+
 // markdown-it's own rule, handed an end that its block cannot run past.
 function endBeforeCloser(md: MarkdownIt, name: string, first: string, alt: string[]): void {
   const read = ruleOf<Parameters<typeof md.block.ruler.at>[1]>(md.block.ruler, name);
+  const isHtml = name === 'html_block';
   md.block.ruler.at(name, (state, startLine, endLine, silent) => {
+    const ch = state.src[state.bMarks[startLine] + state.tShift[startLine]];
     // only a line that may open the block: the search is not worth it elsewhere
-    const opens = !silent && first.includes(state.src[state.bMarks[startLine] + state.tShift[startLine]]);
-    return read(state, startLine, opens ? beforeCloser(state, startLine, endLine) : endLine, silent);
+    const opens = !silent && first.includes(ch);
+    if (read(state, startLine, opens ? beforeCloser(state, startLine, endLine) : endLine, silent)) return true;
+    return isHtml && silent && ch === '<' && isTableTag(state, startLine);
   }, { alt });
 }
 

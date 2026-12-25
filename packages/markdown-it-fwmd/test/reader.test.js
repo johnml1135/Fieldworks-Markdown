@@ -114,3 +114,62 @@ test('openers past maxNesting stay text, so nothing is dropped', () => {
   const src = fm + '::: x\n\n'.repeat(200) + 'the end\n';
   for (const maxNesting of [20, 100]) assert.match(render(src, { maxNesting }), /the end/);
 });
+
+test('a lone tag line after a table starts an HTML block instead of becoming a table row', () => {
+  const { findCuts, readBlock, readContext } = require('../dist/cjs/runs.js');
+  const htmlOff = (src) => render(src, { html: false });
+
+  // After a table header or body row, a lone Type 7 tag ends the table so a following ::: is inside the HTML block.
+  for (const src of [
+    '| a |\n| - |\n<span>\n::: note\nhi\n:::\n',
+    '| a |\n| - |\n| 1 |\n<span>\n::: note\nhi\n:::\n',
+    '| a |\n| - |\n<span class="x">\n::: note\nhi\n:::\n',
+    '| a |\n| - |\n<span/>\n::: note\nhi\n:::\n',
+    '| a |\n| - |\n</span>\n::: note\nhi\n:::\n',
+    '::: outer\n| a |\n| - |\n<span>\n::: note\nhi\n:::\n',
+    '- | a |\n  | - |\n  <span>\n  ::: note\n  hi\n  :::\n',
+    '> | a |\n> | - |\n> <span>\n> ::: note\n> hi\n> :::\n',
+  ]) {
+    assert.doesNotMatch(render(src), /class="note"/, `html:true ${JSON.stringify(src)}`);
+    assert.doesNotMatch(render(src), /<td>(?:&lt;)?\/?span/, `html:true td ${JSON.stringify(src)}`);
+    assert.doesNotMatch(htmlOff(src), /class="note"/, `html:false ${JSON.stringify(src)}`);
+    assert.doesNotMatch(htmlOff(src), /<td>(?:&lt;)?\/?span/, `html:false td ${JSON.stringify(src)}`);
+  }
+
+  // With html: true, a lone tag without any ::: opener also ends the table.
+  const plainTableTag = '| a |\n| - |\n<span>\nhello\n';
+  assert.doesNotMatch(render(plainTableTag), /<td>/);
+  assert.match(render(plainTableTag), /<\/table>\n<span>\nhello\n/);
+  // With html: false and no ::: opener, hiddenOpenersRule leaves the block alone.
+  assert.match(htmlOff(plainTableTag), /<td>&lt;span&gt;<\/td>/);
+
+  // Non-lone tags, pipes, and 4-space indented lines still follow ordinary table/code rules.
+  for (const src of [
+    '| a |\n| - |\n<span>text\n',
+    '| a | b |\n| - | - |\n<span> | b\n',
+    '| a |\n| - |\n<span></span>\n',
+  ]) {
+    assert.match(render(src), /<td>/, `stays row: ${JSON.stringify(src)}`);
+  }
+  assert.match(render('| a |\n| - |\n    <span>\n::: note\nhi\n:::\n'), /<pre><code>&lt;span&gt;/);
+
+  // CommonMark 0.31.2 Type 7 non-interruption: a lone tag MUST NOT interrupt a paragraph.
+  assert.match(render('para\n<span>\n::: note\nhi\n:::\n'), /<p>para\n<span><\/p>\n<div class="note">/);
+  assert.match(htmlOff('para\n<span>\n::: note\nhi\n:::\n'), /<p>para\n&lt;span&gt;<\/p>\n<div class="note">/);
+
+  // Thematic breaks already match Pandoc 3.14 for both html: true and html: false.
+  for (const rule of ['***', '---', '___']) {
+    assert.doesNotMatch(render(`${rule}\n<span>\n::: note\nhi\n:::\n`), /class="note"/);
+    assert.doesNotMatch(htmlOff(`${rule}\n<span>\n::: note\nhi\n:::\n`), /class="note"/);
+  }
+
+  // findCuts() and readBlock() agree with full-document parsing: no cut on <span> or ::: note.
+  const inDiv = '::: {lang=ar}\n| a | b |\n| - | - |\n| 1 | 2 |\n<span>\n::: note\nhi\n:::\n';
+  const ctx = readContext('', { fwmd: true });
+  const cuts = findCuts(inDiv, { context: ctx, offset: 0, line: 1, divs: [] });
+  assert.ok(cuts && cuts.length === 1 && cuts[0].inside && cuts[0].inside.table === 2);
+  const piece = inDiv.slice(cuts[0].offset);
+  const res = readBlock(piece, { context: ctx, offset: cuts[0].offset, line: cuts[0].line, divs: cuts[0].divs, inside: cuts[0].inside });
+  assert.strictEqual(res.runs.some((r) => r.text.includes('hi')), false);
+  assert.strictEqual(res.runs.some((r) => r.text.includes('note')), false);
+});
