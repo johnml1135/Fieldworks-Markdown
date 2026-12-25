@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
+import { JSDOM } from 'jsdom';
 import MarkdownIt from 'markdown-it';
-import { loadTs } from './_load.mjs';
+import { loadTs, pkgDir } from './_load.mjs';
 
 const { createFwmdMarkdownExtender } = loadTs('src/preview.ts');
+const previewScript = readFileSync(resolve(pkgDir, 'media/fwmd-preview.js'), 'utf8');
 
 test('ordinary markdown without fwmd: 1 is 100% untouched', () => {
   const plainMd = new MarkdownIt({ html: true });
@@ -222,4 +226,174 @@ test('a companion entry applies to a near tag, below front matter', () => {
   const html = md.render(doc, {});
   assert.match(html, /lang="ta-IN"[^>]*font-family: 'Latha'/);
   assert.match(html, /lang="seh"[^>]*font-family: 'From file'/);
+});
+
+function extractDeclaredFonts(html) {
+  const dom = new JSDOM(html);
+  const el = dom.window.document.querySelector('.fwmd-declared-fonts[data-fonts]');
+  const data = el ? JSON.parse(el.getAttribute('data-fonts')) : null;
+  dom.window.close();
+  return data;
+}
+
+test('declared fonts marker is omitted on ordinary markdown and fwmd docs without explicit fonts', () => {
+  const md = new MarkdownIt({ html: true });
+  createFwmdMarkdownExtender(() => ({ hi: { font: 'Unused Hindi Font' } }))(md);
+
+  const ordinary = '---\ntitle: Plain\n---\n\nJust markdown.\n';
+  assert.equal(md.render(ordinary).includes('fwmd-declared-fonts'), false);
+
+  const defaultsOnly = '---\nfwmd: 1\nvernacular: ta\nanalysis: en\n---\n\n[வணக்கம்]{.v} [hello]{.a}\n';
+  assert.equal(extractDeclaredFonts(md.render(defaultsOnly)), null);
+
+  const genericOnly = [
+    '---',
+    'fwmd: 1',
+    'vernacular: ar',
+    'writing-systems:',
+    '  ar:',
+    '    font: serif',
+    '---',
+    '',
+    '[كتاب]{.v}',
+    '',
+  ].join('\n');
+  assert.equal(extractDeclaredFonts(md.render(genericOnly)), null);
+});
+
+test('declared fonts marker captures front-matter & used hostWs fonts, skips unused hostWs, and escapes HTML', () => {
+  const md = new MarkdownIt({ html: true });
+  createFwmdMarkdownExtender(() => ({
+    ar: { font: 'Should Lose To Front Matter', name: 'Host Arabic' },
+    fr: { font: '"Custom French", sans-serif', name: 'French Override' },
+    de: { font: 'German Gloss Font' },
+    hi: { font: 'Unused Hindi Font' },
+    es: { font: 'Unused Spanish Font' },
+  }))(md);
+
+  const doc = [
+    '---',
+    'fwmd: 1',
+    'vernacular: ta',
+    'analysis: en',
+    'writing-systems:',
+    '  ar:',
+    '    font: Scheherazade New',
+    '  ta:',
+    '    font: Bad"><script>',
+    '    name: Tamil"<b>',
+    '---',
+    '',
+    '[வணக்கம்]{.v} [كتاب]{lang=ar} [bonjour]{lang=fr}',
+    '',
+    '```{.gloss}',
+    '\\tx-ta வணக்கம்',
+    '\\mb-ta வணக்கம்',
+    '\\ge-de hallo',
+    '```',
+    '',
+  ].join('\n');
+
+  const html = md.render(doc);
+  assert.equal(html.includes('<script>'), false);
+  assert.equal(html.includes('<b>'), false);
+  const declared = extractDeclaredFonts(html);
+  assert.deepEqual(declared, [
+    { font: 'Badscript', tag: 'ta', name: 'Tamil"<b>' },
+    { font: 'Scheherazade New', tag: 'ar', name: 'Host Arabic' },
+    { font: 'Custom French', tag: 'fr', name: 'French Override' },
+    { font: 'German Gloss Font', tag: 'de', name: 'German' },
+  ]);
+});
+
+function runPreviewScript(html, options = {}) {
+  const dom = new JSDOM(html, {
+    url: 'http://localhost/',
+    runScripts: 'dangerously',
+  });
+  if (options.canvasWidths) {
+    dom.window.HTMLCanvasElement.prototype.getContext = function (id) {
+      if (id !== '2d') return null;
+      let currentFont = '';
+      return {
+        get font() {
+          return currentFont;
+        },
+        set font(value) {
+          currentFont = value;
+        },
+        measureText(text) {
+          const entry = options.canvasWidths[currentFont];
+          return { width: typeof entry === 'function' ? entry(text) : (entry ?? 200) };
+        },
+      };
+    };
+  }
+  dom.window.eval(previewScript);
+  return dom;
+}
+
+test('fwmd-preview.js shows one dismissible notice, remembers dismissal across updates, and fails open without canvas', () => {
+  const md = new MarkdownIt({ html: true });
+  createFwmdMarkdownExtender(() => ({
+    fr: { font: 'InstalledFrench' },
+  }))(md);
+
+  const doc = [
+    '---',
+    'fwmd: 1',
+    'vernacular: ar',
+    'analysis: en',
+    'writing-systems:',
+    '  ar:',
+    '    font: Scheherazade New',
+    '---',
+    '',
+    '[كتاب]{.v} [bonjour]{lang=fr}',
+    '',
+  ].join('\n');
+  const html = `<!doctype html><html><body>${md.render(doc)}</body></html>`;
+
+  // Fail-open when canvas 2d is unavailable (default JSDOM)
+  const failOpenDom = runPreviewScript(html);
+  assert.equal(failOpenDom.window.document.querySelector('.fwmd-font-notice'), null);
+  failOpenDom.window.close();
+
+  // Ordinary markdown without marker shows nothing even with mock canvas
+  const plainDom = runPreviewScript('<!doctype html><html><body><p>Plain</p></body></html>', {
+    canvasWidths: { '72px monospace': 200, '72px sans-serif': 200, '72px serif': 200 },
+  });
+  assert.equal(plainDom.window.document.querySelector('.fwmd-font-notice'), null);
+  plainDom.window.close();
+
+  // Missing font shown, installed font not shown, dismiss persists across vscode.markdown.updateContent
+  const dom = runPreviewScript(html, {
+    canvasWidths: {
+      '72px monospace': 200,
+      '72px sans-serif': 210,
+      '72px serif': 220,
+      '72px "Scheherazade New", monospace': 200,
+      '72px "Scheherazade New", sans-serif': 210,
+      '72px "Scheherazade New", serif': 220,
+      '72px "InstalledFrench", monospace': 200,
+      '72px "InstalledFrench", sans-serif': 235,
+      '72px "InstalledFrench", serif': 220,
+    },
+  });
+  try {
+    const notice = dom.window.document.querySelector('.fwmd-font-notice');
+    assert.ok(notice, 'expected preview missing-font notice');
+    assert.equal(notice.getAttribute('role'), 'status');
+    assert.match(notice.textContent, /Missing font: "Scheherazade New" \(Arabic\) is not installed on this machine\./);
+    assert.doesNotMatch(notice.textContent, /InstalledFrench/);
+
+    notice.querySelector('.fwmd-font-notice-dismiss').click();
+    assert.equal(dom.window.document.querySelector('.fwmd-font-notice'), null);
+
+    // Re-trigger preview update event: dismissed font must stay hidden
+    dom.window.dispatchEvent(new dom.window.Event('vscode.markdown.updateContent'));
+    assert.equal(dom.window.document.querySelector('.fwmd-font-notice'), null);
+  } finally {
+    dom.window.close();
+  }
 });

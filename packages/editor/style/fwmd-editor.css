@@ -1925,3 +1925,51 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
     display: none;
   }
 }
+
+/* Quiet dismissible missing-font notice */
+.fwmd-font-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--fwmd-border);
+  background: var(--fwmd-surface);
+  color: var(--fwmd-muted);
+  font-family: var(--fwmd-font-sans);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.fwmd-font-notice[hidden] {
+  display: none;
+}
+
+.fwmd-font-notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fwmd-font-notice-dismiss {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fwmd-muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.fwmd-font-notice-dismiss:hover {
+  background: var(--fwmd-accent-soft);
+  color: var(--fwmd-fg);
+}
+
+.fwmd-font-notice-dismiss:focus-visible {
+  outline: 1px solid var(--fwmd-accent);
+  outline-offset: 1px;
+}
