@@ -54,3 +54,15 @@ export interface PickerResult {
   alt?: string;
   title?: string;
 }
+
+export type ExternalDecorationStyle = 'underline' | 'box';
+
+export interface ExternalDecoration {
+  /** UTF-16 character offsets in the Markdown source document. */
+  start: number;
+  end: number;
+  style: ExternalDecorationStyle;
+  /** VS Code ThemeColor id (e.g. 'charts.blue', mapped to var(--vscode-charts-blue)) or CSS hex color. */
+  color?: string;
+  hoverMessage?: string;
+}

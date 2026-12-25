@@ -149,6 +149,7 @@ export class Document {
 
 export function fakeVscode() {
   const changed = new EventEmitter();
+  const closed = new EventEmitter();
   const documents = new Map();
   const log = {
     errors: [],
@@ -188,7 +189,9 @@ export function fakeVscode() {
     workspace: {
       fs: { isWritableFileSystem: () => true },
       workspaceFolders: [],
+      textDocuments: [],
       onDidChangeTextDocument: changed.event,
+      onDidCloseTextDocument: closed.event,
       onWillSaveTextDocument: () => ({ dispose() {} }),
       async applyEdit(edit) {
         await Promise.resolve();
@@ -228,7 +231,15 @@ export function fakeVscode() {
   const open = (path, text) => {
     const doc = new Document(Uri.file(path), text, changed);
     documents.set(doc.uri.toString(), doc);
+    vscode.workspace.textDocuments.push(doc);
     return doc;
+  };
+
+  const close = (doc) => {
+    documents.delete(doc.uri.toString());
+    const idx = vscode.workspace.textDocuments.indexOf(doc);
+    if (idx !== -1) vscode.workspace.textDocuments.splice(idx, 1);
+    closed.fire(doc);
   };
 
   const panel = ({ active = true, visible = true, column = 1 } = {}) => {
@@ -262,5 +273,5 @@ export function fakeVscode() {
     return p;
   };
 
-  return { vscode, log, faults, commands, open, panel };
+  return { vscode, log, faults, commands, open, close, panel };
 }

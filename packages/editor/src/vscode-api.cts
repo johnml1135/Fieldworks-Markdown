@@ -9,6 +9,8 @@ import type MarkdownItEsm from 'markdown-it' with { 'resolution-mode': 'import' 
 import type * as vscode from 'vscode';
 import type {
   ActiveSpanInfo,
+  ExternalDecoration,
+  ExternalDecorationStyle,
   PickerKind,
   PickerRequest,
   PickerResult,
@@ -17,6 +19,8 @@ import type {
 
 export type {
   ActiveSpanInfo,
+  ExternalDecoration,
+  ExternalDecorationStyle,
   PickerKind,
   PickerRequest,
   PickerResult,
@@ -81,6 +85,14 @@ export interface RevealRangeOptions {
   readonly preserveFocus?: boolean;
 }
 
+export interface LiveDecorationRange {
+  readonly range: vscode.Range;
+  readonly style: ExternalDecorationStyle;
+  /** VS Code ThemeColor id (e.g. 'charts.blue', mapped to var(--vscode-charts-blue)) or CSS hex color. */
+  readonly color?: string;
+  readonly hoverMessage?: string;
+}
+
 export interface FwmdApi {
   readonly apiVersion: 1;
   /** Adds FWMD to `md`, a markdown-it instance, and returns it. */
@@ -123,4 +135,13 @@ export interface FwmdApi {
    * report it resolves anyway.
    */
   revealRange(uri: vscode.Uri, range: vscode.Range, options?: RevealRangeOptions): Promise<boolean>;
+  /**
+   * Sets inline decorations in any Rich editor showing `uri`, scoped to `owner` (e.g. `'vern.marks'`, `'vern.lens'`).
+   * Replaces only that owner's decorations; pass `[]` to clear. Auto-cleared when the document closes.
+   */
+  setDecorations(
+    uri: vscode.Uri | string,
+    owner: string,
+    ranges: readonly LiveDecorationRange[],
+  ): void;
 }

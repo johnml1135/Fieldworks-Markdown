@@ -35,6 +35,7 @@ import type {
   ActiveSpanInfo,
   ControlsMode,
   EditorDiagnostic,
+  ExternalDecoration,
   FwmdEditor,
   FwmdEditorHost,
   PickerKind,
@@ -59,6 +60,10 @@ import {
   setDiagnosticsMeta,
   setIgnoreDiagnosticSourcesMeta,
 } from './plugins/diagnostics.js';
+import {
+  externalDecorationsPlugin,
+  setExternalDecorationsMeta,
+} from './plugins/external-decorations.js';
 import { cellsHoldText } from './plugins/cells.js';
 import { noteJoinsPlugin } from './plugins/note-joins.js';
 import { keepAttrsPlugin } from './plugins/keep-attrs.js';
@@ -373,6 +378,9 @@ export function createFwmdEditorState(
       getCodeActions: options.getCodeActions,
       applyEdits: options.applyEdits,
       runCodeAction: options.runCodeAction,
+    }),
+    externalDecorationsPlugin({
+      getSourceMap: options.getSourceMap,
     }),
     ...(options.withUiPlugins
       ? [
@@ -795,6 +803,18 @@ export function createFwmdEditor(
         view.state.tr.setMeta(setDiagnosticsMeta, {
           diagnostics,
           version: diagVersion ?? version,
+          sourceMap: prevSerialize.sourceMap,
+        }),
+      );
+    },
+
+    setDecorations(owner: string, decorations: readonly ExternalDecoration[]): void {
+      if (destroyed || typeof owner !== 'string' || !owner) return;
+      if (!view || !prevSerialize) return;
+      view.dispatch(
+        view.state.tr.setMeta(setExternalDecorationsMeta, {
+          owner,
+          decorations,
           sourceMap: prevSerialize.sourceMap,
         }),
       );

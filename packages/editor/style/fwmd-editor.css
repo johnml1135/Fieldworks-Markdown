@@ -169,6 +169,20 @@
   border-radius: 2px;
 }
 
+/* Owner-scoped inline decorations from companion extensions (e.g. Vern) */
+.fwmd-ext-deco-box {
+  background-color: var(
+    --fwmd-ext-deco-color,
+    var(--vscode-editor-findMatchHighlightBackground, rgba(234, 92, 0, 0.25))
+  );
+  border: 1px solid var(--vscode-editorWarning-foreground, #cca700);
+  border-radius: 2px;
+}
+
+.fwmd-ext-deco-underline {
+  border-bottom: 1px dotted var(--fwmd-ext-deco-color, var(--vscode-charts-blue, #3794ff));
+}
+
 /* Fenced divs — Option B: quiet left accent bar + tiny uppercase label */
 .fwmd-div {
   position: relative;

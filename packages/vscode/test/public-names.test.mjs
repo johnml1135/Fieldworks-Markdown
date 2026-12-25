@@ -22,6 +22,8 @@ const API_TYPES = {
   CustomBlockRenderRequest: ['language', 'info', 'body', 'editable', 'documentUri'],
   CustomBlockRenderResult: ['text', 'html'],
   CustomBlockRenderer: 'type',
+  ExternalDecoration: ['start', 'end', 'style', 'color', 'hoverMessage'],
+  ExternalDecorationStyle: ["'underline'", "'box'"],
   FwmdApi: [
     'apiVersion',
     'extendMarkdownIt',
@@ -41,7 +43,9 @@ const API_TYPES = {
     'onDidChangeLiveEditorSelection',
     'onDidChangeLiveEditorVisibleRanges',
     'revealRange',
+    'setDecorations',
   ],
+  LiveDecorationRange: ['range', 'style', 'color', 'hoverMessage'],
   LiveEditor: ['document', 'documentVersion', 'selection', 'visibleRanges', 'viewColumn'],
   PickerContext: ['documentUri'],
   PickerKind: ["'link'", "'morpheme'", "'gloss'", "'picture'"],
