@@ -108,6 +108,9 @@ function createRealm() {
   if (!window.HTMLElement.prototype.scrollIntoView) {
     window.HTMLElement.prototype.scrollIntoView = () => {};
   }
+  if (window.HTMLCanvasElement) {
+    window.HTMLCanvasElement.prototype.getContext = () => null;
+  }
 
   const resizeCallbacks = new Set();
   class MockResizeObserver {

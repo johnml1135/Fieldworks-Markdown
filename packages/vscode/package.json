@@ -185,6 +185,9 @@
     "markdown.previewStyles": [
       "./media/fwmd-preview.css"
     ],
+    "markdown.previewScripts": [
+      "./media/fwmd-preview.js"
+    ],
     "grammars": [
       {
         "scopeName": "fwmd.injection",

@@ -7,7 +7,7 @@ export interface WebviewHtmlOptions {
   baseUri?: string;
 }
 
-function escapeHtmlAttr(value: string): string {
+export function escapeHtmlAttr(value: string): string {
   return value
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')

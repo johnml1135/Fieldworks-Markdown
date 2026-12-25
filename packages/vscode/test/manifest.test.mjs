@@ -20,8 +20,10 @@ test('package.json declares Phase 1 and Phase 2 extension metadata with zero ext
 
   assert.equal(pkg.contributes['markdown.markdownItPlugins'], true);
   assert.deepEqual(pkg.contributes['markdown.previewStyles'], ['./media/fwmd-preview.css']);
+  assert.deepEqual(pkg.contributes['markdown.previewScripts'], ['./media/fwmd-preview.js']);
   assert.equal(pkg.contributes.languages, undefined);
   assert.equal(existsSync(resolve(pkgDir, 'media/fwmd-preview.css')), true);
+  assert.equal(existsSync(resolve(pkgDir, 'media/fwmd-preview.js')), true);
 
   assert.deepEqual(pkg.contributes.grammars, [
     {

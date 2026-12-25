@@ -71,6 +71,7 @@ import { clipboardPlugin } from './plugins/clipboard.js';
 import { exampleNumbersPlugin } from './plugins/example-numbers.js';
 import { quietSourcePlugin } from './plugins/quiet-source.js';
 import { closeSlashMenuOnView, slashMenuPlugin } from './plugins/slash-menu.js';
+import { fontNoticePlugin } from './plugins/font-notice.js';
 import {
   openMenuSearchOnView,
   setFormatRowOpenOnView,
@@ -321,6 +322,7 @@ export interface EditorStateOptions {
   onRequestNativeSource?: () => void;
   withUiPlugins?: boolean;
   ignoreDiagnosticSourcesInVernacular?: readonly string[];
+  checkFont?: (font: string, sample: string) => boolean;
   getHover?: FwmdEditorHost['getHover'];
   onHoverCommand?: FwmdEditorHost['onHoverCommand'];
   getCodeActions?: FwmdEditorHost['getCodeActions'];
@@ -401,6 +403,10 @@ export function createFwmdEditorState(
             isEditable: editableFn,
             subscribeEditable: options.subscribeEditable,
             getHostWs: options.getHostWs,
+          }),
+          fontNoticePlugin({
+            getHostWs: options.getHostWs,
+            checkFont: options.checkFont,
           }),
           bubbleMenuPlugin({
             isEditable: editableFn,
