@@ -37,18 +37,21 @@ See example [(1)](#ex-palit).
 
 The [extension](packages/vscode/README.md) edits `*.fw.md` files much as Google Docs does:
 
+- A slim toolbar (`fwmd.controls`, default `"fewer"`) keeps the page quiet with a shared writing-system dropdown, **Insert**, **Document settings**, and **Edit Markdown**. Set `"more"` for the full `Aa` row, `V`/`A`/`Plain` buttons, and `/` slash menu.
 - Keys follow Google Docs. Vernacular is `Ctrl+Alt+V`; `Ctrl+Shift+V` pastes without formatting (Windows and Linux).
-- `Ctrl+click` (⌘+click on macOS) opens a link; a plain click edits it. `Ctrl+F` finds.
-- Paste from Word or Google Docs keeps headings, lists and tables. A copied gloss arrives elsewhere as a table with words over their glosses.
+- A plain click on a link opens a preview bubble (**Open**, **Edit**, **Remove**); `Alt+Enter` or `Ctrl+click` (⌘+click on macOS) opens it, and the link box edits both text and address. `Ctrl+F` finds.
+- Footnotes number sequentially with click-to-jump and compact previews, and `{...}` attribute blocks collapse into quiet chips until selected.
+- Link and image addresses are kept as written when editing or saving. Large files above `fwmd.maxRichEditorFileSizeKB` (default `2048`) prompt to open as plain text first.
+- Paste from Word or Google Docs keeps headings, lists and tables. A copied gloss arrives elsewhere as a table with words over their glosses, and footnotes copied between editor windows stay footnotes.
 - The clipboard has limits: see [Links, find, copy and paste](packages/vscode/README.md#links-find-copy-and-paste).
 
 ## Packages
 
 | Package | Version | Role |
 |---|---|---|
-| [`markdown-it-fwmd`](packages/markdown-it-fwmd/README.md) | `0.7.0` | markdown-it plugin, `check()`, writing-system resolution, standalone `./gloss` parser, and `fwmd-html` CLI |
-| [`@fwmd/editor`](packages/editor/README.md) | `0.6.0` | Host-agnostic ProseMirror WYSIWYG editor (FLEx gloss grid, `Alt+/` menu search, `/` slash menu) |
-| [`johnml1135.fwmd`](packages/vscode/README.md) | `0.6.0` | VS Code extension: `*.fw.md` Rich Text Editor, Markdown preview, off-thread `fwmd.*` diagnostics, TextMate grammar, and `FwmdApi` v1 |
+| [`markdown-it-fwmd`](packages/markdown-it-fwmd/README.md) | `0.8.0` | markdown-it plugin, `check()`, `trackPositions()`, writing-system resolution, `./runs` (`canSkipFindCuts`, `updateCuts`), standalone `./gloss` parser, and `fwmd-html` CLI |
+| [`@fwmd/editor`](packages/editor/README.md) | `0.7.0` | Host-agnostic ProseMirror WYSIWYG editor (slim `fewer`/`more` controls, writing-system dropdown, link bubble, quiet footnotes/chips, FLEx gloss grid, `Alt+/` menu search) |
+| [`johnml1135.fwmd`](packages/vscode/README.md) | `0.7.0` | VS Code extension: `*.fw.md` Rich Text Editor, Markdown preview, off-thread `fwmd.*` diagnostics, TextMate grammar, and `FwmdApi` v1 |
 
 ## Conformance levels
 
@@ -65,7 +68,7 @@ The [extension](packages/vscode/README.md) edits `*.fw.md` files much as Google 
 |---|---|
 | `spec/fwmd.md` | Normative specification by conformance level, linked to fixtures |
 | `GLOSSARY.md` | Domain vocabulary for FWMD documents, writing systems, and editor concepts |
-| `docs/adr/` | Architecture Decision Records (`0001`–`0008`: core, Pandoc/MyST, minimal code, gloss fence, resolution, diagnostic columns, phased VS Code extension, a document editor for writers) |
+| `docs/adr/` | Architecture Decision Records (`0001`–`0009`: core, Pandoc/MyST, minimal code, gloss fence, resolution, diagnostic columns, phased VS Code extension, a document editor for writers, ProseMirror-first reuse) |
 | `docs/building.md` | Building and testing: which command to run, what it costs, how the incremental build works |
 | `docs/fwmd-decisions.md` | Owner design decisions behind the spec |
 | `fixtures/` | Conformance cases (`input.md`, `expected.html`, optional `expected-errors.json`; `status.yaml`) |
@@ -78,7 +81,7 @@ The [extension](packages/vscode/README.md) edits `*.fw.md` files much as Google 
 
 ## Status
 
-Release `v0.6.0` (`markdown-it-fwmd` `0.7.0`, `@fwmd/editor` `0.6.0`, `johnml1135.fwmd` `0.6.0`; published to the Visual Studio Marketplace and npm when the v0.6.0 release is published; v0.1.4 and earlier were GitHub releases only), with Phase 1 (VS Code preview and diagnostics) and Phase 2 (embeddable WYSIWYG editor) shipped.
+Release `v0.7.0` (`markdown-it-fwmd` `0.8.0`, `@fwmd/editor` `0.7.0`, `johnml1135.fwmd` `0.7.0`; published to the Visual Studio Marketplace and npm when the v0.7.0 release is published; v0.1.4 and earlier were GitHub releases only), with Phase 1 (VS Code preview and diagnostics) and Phase 2 (embeddable WYSIWYG editor) shipped.
 
 - **Implemented:** L0–L2, L3 links (render and GUID check), and sub-examples (`.example` groups) in both `fwmd.lua` and `markdown-it-fwmd`; writing-system resolution steps 1 (front matter), 3 (likely script from SIL `langtags`), and 4 (built-in script defaults for direction and font).
 - **Not built in:** Step 2 of ADR 0005 (project LDML lookup) and FieldWorks back-mapping; supply project LDML overrides from a companion extension (such as Vern or Motif via `FwmdApi`) or host config. LaTeX output (`gb4e`, `fontspec`) is generated by `fwmd.lua` but not compiled in tests. `mystmd` cannot pass L1+ today (ADR 0002).

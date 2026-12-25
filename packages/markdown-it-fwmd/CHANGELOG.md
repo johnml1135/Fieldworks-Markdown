@@ -4,11 +4,24 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
-- A `:::` closing line indented less than an open div inside a list item (or outside its quote) now stays text instead of closing the outer div, matching Pandoc. (part of #200)
-- With `html: false`, a `:::` opener inside a commented-out quote or list line after an earlier HTML block no longer opens a div. (part of #200)
-- Deeply nested divs with many indented `:::` lines inside code fences parse about 4× faster than in 0.7.0. (part of #200)
-- A picture's text (`alt`) keeps escaped characters and character references: `![a \* &amp;](x.png)` was rendered as `a  `. (#178)
-- Exported `trackPositions`, `checkSegments`, `placeLines`, `alignLine`, `cellsOf`, and `same` (plus types `Tracked`, `LineEntry`, `OpenItem`, `TableCellMeta`, `SpanRange`) from the root entry, and extended `trackPositions` to record exact source bounds for links, images, autolinks, inline code, raw HTML, bracketed spans, line breaks, footnote references, and attached `{...}` attribute blocks (plus list-item columns and table-cell row metadata). `check()` now reads link, image, and span columns directly from those parser positions instead of order-based inline scanning in `locate.ts`. Vern's existing imports from `./runs` (`readBlock`, `readBlockSteps`, `findCuts`, `Run.map`, `OpenItem`), `./check`, and `./gloss` are completely unchanged. (part of #208)
+## [0.8.0] - 2026-12-24
+
+**Added**
+
+- Exported `trackPositions`, `checkSegments`, `placeLines`, `alignLine`, `cellsOf`, `same`, `noteLabelEnd`, and `noteKey` (plus types `Tracked`, `LineEntry`, `OpenItem`, `TableCellMeta`, and `SpanRange`) from the root entry. `trackPositions` records exact source bounds for links, images, autolinks, inline code, raw HTML, bracketed spans, line breaks, footnote references, attached `{...}` attribute blocks, list-item columns, and table-cell row metadata. `check()` reads link, image, and span columns directly from these positions. (part of #208, #211, #214)
+- Exported `canSkipFindCuts` and `updateCuts` from `markdown-it-fwmd/runs` so callers can fast-skip uncuttable runs on plain prose edits. (#218, #219)
+
+**Changed**
+
+- Position tracking in `runs` is skipped when not needed, and deeply nested divs with many indented `:::` lines inside code fences parse about 4× faster than in 0.7.0. (part of #200, #220)
+- All existing exports from `./runs`, `./check`, `./ws`, and `./gloss` used by Vern remain unchanged.
+
+**Fixed**
+
+- A `:::` closing line indented less than an open div inside a list item (or outside its quote) now stays text instead of closing the outer div, matching Pandoc. (part of #200, #205)
+- With `html: false`, a `:::` opener inside a commented-out quote or list line after an earlier HTML block no longer opens a div. (part of #200, #205)
+- A picture's `alt` text keeps escaped characters and character references: `![a \* &amp;](x.png)` was rendered as `a  `. (#178, #203)
+- Escaped footnote labels and link references in standalone block runs now parse accurately. (#214)
 
 ## 0.7.0 - 2026-12-24
 

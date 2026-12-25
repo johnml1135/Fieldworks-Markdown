@@ -30,7 +30,11 @@ import { createFwmdEditor } from '@fwmd/editor';
 const editor = createFwmdEditor(containerElement, markdownText, {
   editable: true,
   toolbar: 'full', // 'full' | 'compact' | 'none'
+  controls: 'fewer', // 'fewer' (slim default, `/` off) | 'more' (full toolbar + `/`)
   ignoreDiagnosticSourcesInVernacular: ['cSpell'],
+  onOpenLink(href) {
+    openExternal(href);
+  },
   onChange({ text, changes, version }) {
     hostSave(text, changes, version);
   },
@@ -45,7 +49,9 @@ const editor = createFwmdEditor(containerElement, markdownText, {
 `createFwmdEditor(container, initialText, host)` mounts into any `HTMLElement` and communicates solely through the `FwmdEditorHost` callbacks:
 
 - **Document lifecycle:** `onChange(event)`, `onReady(editor)`, `onError(err)`, and `onRewrite(block)` (see below).
-- **Source:** `onRequestNativeSource()` opens the file in your own text editor. When you supply it, the toolbar and `Alt+/` offer `Source`, and so does the built-in message for a file that cannot be read. The editor has no source view of its own.
+- **Controls & writing-system dropdown:** `controls` (`'fewer'`, the default slim Google Docs–style toolbar with `/` off, or `'more'` for the full `Aa` row, V/A/Plain buttons, and `/` slash menu). Toolbar and selection bubble share a writing-system dropdown showing the active language name and keyboard badge, listing Vernacular and Analysis first and treating the default language as **Plain**.
+- **Links:** `onOpenLink(href)` handles opening a link from the floating link preview bubble or `Alt+Enter` (falls back to safe `window.open` for `https:`, `http:`, `mailto:`, and `silfw:`).
+- **Source:** `onRequestNativeSource()` opens the file in your own text editor. When you supply it, the toolbar (**Edit Markdown**) and `Alt+/` offer it, and so does the built-in message for a file that cannot be read. The editor has no source view of its own.
 - **Writing systems:** `writingSystems` (`Record<string, WritingSystemOverride>`) and `onActiveWritingSystemChange(info)`.
 - **Diagnostics, hover & quick fixes:** `getHover(mdOffset)`, `onHoverCommand(commandUri)`, `getCodeActions(mdFrom, mdTo)`, and `ignoreDiagnosticSourcesInVernacular`.
 - **Host pickers & custom blocks:** `openPicker(req)` (`'link' | 'morpheme' | 'gloss' | 'picture'`) and `renderCustomBlock(ctx)` (for custom fenced code blocks). A `PickerResult` from a `'gloss'` or `'morpheme'` pick may carry `guid`, the picked sense's GUID (`8-4-4-4-12` hex); the editor writes it to that morpheme's optional `\sn` tier (creating the tier, `*` for the others, if the gloss had none). A missing or malformed `guid` writes `*`. Return `text`, `gloss` and `pos` as the dictionary has them; the editor writes them.
@@ -55,16 +61,17 @@ const editor = createFwmdEditor(containerElement, markdownText, {
 The returned `FwmdEditor` handle exposes:
 
 - `getText()`, `setText(text)`, `applyEdits(edits)`, `revealRange(mdFrom, mdTo?, { focus })`, `scrollToSource(mdOffset)`, `getViewState()`, `setCaretAtPoint(x, y)`
-- `setEditable(editable)`
+- `setEditable(editable)`, `setControls(controls)`
 - `setWritingSystems(ws)`, `setIgnoreDiagnosticSourcesInVernacular(sources)`, `setDiagnostics(diagnostics, version?)`
 - `getActiveWritingSystem()`, `toggleWritingSystem(opts)`, `exitWritingSystem()`, `insertGlossExample()`
 - `openMenuSearch()`, `setFormatRowOpen(open)`, `focus()`, `destroy()`
 
 ## Links, copy and paste
 
-- A click in a link places the cursor. **Ctrl+click** (⌘+click on macOS) opens it.
-- Paste from Word, Excel, Google Docs and Confluence keeps headings, lists, tables, bold, italic and links. A picture held in the other program's own files becomes "(picture not pasted)". Underlining, colours, highlighting and hidden text are dropped, and a language mark is kept only for the document's or host's writing systems.
-- Copy puts a gloss on the clipboard as a table of aligned words, which this editor reads back as the same gloss, and as aligned plain text. A copy of the whole document leaves the metadata block behind.
+- A click in a link places the cursor and opens a floating preview bubble (**Open**, **Edit**, **Remove**). **`Alt+Enter`** or **Ctrl+click** (⌘+click on macOS) opens `https:`, `http:`, `mailto:`, and `silfw:` links; the link box edits both **Text** and **Link** and keeps addresses as written when saving.
+- Footnotes render quietly with sequential numbers, click-to-jump between reference and definition, and collapsed definition previews. `{...}` attribute blocks collapse into quiet chips in `'fewer'` mode until selected.
+- Paste from Word, Excel, Google Docs and Confluence keeps headings, lists, tables, bold, italic and links. A picture held in the other program's own files becomes "(picture not pasted)". Underlining, colours, highlighting and hidden text are dropped, unsafe extra attributes from other windows are stripped, and a language mark is kept only for the document's or host's writing systems.
+- Copy puts a gloss on the clipboard as a table of aligned words, which this editor reads back as the same gloss, and as aligned plain text. Footnotes copied between editor windows stay footnotes (colliding labels are renamed automatically). A copy of the whole document leaves the metadata block behind.
 - Find is the host's: in VS Code the extension turns on the webview's find box.
 
 ## How an edit is saved
@@ -85,7 +92,9 @@ Hosts supplying HTML hovers or custom fenced-block previews should pass untruste
 
 - `renderSanitizedHtml(target, html, policy)` / `sanitizeHtmlToFragment(doc, html, policy)`
 - `CUSTOM_BLOCK_HTML_POLICY` — strict allowlist for custom block renderers
-- `HOVER_HTML_POLICY` / `renderHoverContent(doc, hover, onCommand)` — sanitizes Markdown or HTML hover content (including morphological parse tables and `command:` action links) into a `DocumentFragment`
+- `HOVER_HTML_POLICY` / `renderHoverContent(doc, hover, onCommand)` — renders hover Markdown with `markdown-it` and sanitizes HTML via `DOMPurify` (including morphological parse tables and `command:` action links) into a `DocumentFragment`
+
+![Link preview bubble and quiet footnote preview](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-link-bubble.png)
 
 ![Dark mode Rich Text Editor with morphological parse hover](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-dark-hover.png)
 

@@ -15,12 +15,19 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 ## Rich Text Editor features
 
 - **Rich editing:** True WYSIWYG editing with dual fonts, RTL isolation, inline `fwmd.*` diagnostics, and per-block verbatim Markdown round-tripping.
-- **Source in VS Code's text editor:** The toolbar's `Source` button opens the file in VS Code's own text editor (also on the title bar, or **`FieldWorks Markdown: Open as Plain Text`**).
+- **Slim toolbar & writing-system dropdown:** Defaults to a quiet Google Docs–style toolbar (`fwmd.controls`: `"fewer"`) with **Insert**, **Document settings**, **Edit Markdown**, and an overflow menu in narrow panes (`≤ 680px`). Both the toolbar and selection bubble share one writing-system dropdown showing the active language name and keyboard badge, with Vernacular and Analysis first (and their shortcuts) and the default language listed as **Plain**. Set `fwmd.controls` to `"more"` for the full `Aa` formatting row, `V`/`A`/`Plain` buttons, and the `/` slash menu.
+- **Source in VS Code's text editor:** The toolbar's **Edit Markdown** button opens the file in VS Code's own text editor (also on the title bar, or **`FieldWorks Markdown: Open as Plain Text`**).
 - **FLEx-style interlinear glosses (`{.gloss}`):** Interactive wrapping morpheme/word grid for `\tx`, `\mb`, `\ge`, `\ps`, `\sn` (sense GUIDs, not displayed), `\ft`, `\lt`, and `\nt` tiers, with automatic alignment checking.
-- **Keyboard-first commands (`Alt+/` and `/`):** Press `Alt+/` anywhere in the editor for Google Docs–style menu search across formatting, writing systems, tables, and glosses; type `/` at the start of a line or after space for the slash insert menu.
-- **Formatting & metadata:** Selection bubble bar, expandable `Aa` formatting row, collapsible YAML `Meta` front-matter drawer, and quiet accent-bar fenced divs (`::: {lang=...}`, `::: {.example}`).
-- **Vern & companion integration:** Renders HTML morphological parse tables on hover (`parsed (1)`, morphemes, glosses, grammatical info, and `Open in panel` command links), surfaces code-action quick fixes, and adapts cleanly to split panes and narrow viewports.
+- **Quiet footnotes & attribute chips:** Footnote references number sequentially with click-to-jump between reference and definition and collapsed definition previews. `{...}` attribute blocks collapse into quiet chips until clicked or selected (hover shows the raw text).
+- **Keyboard-first commands (`Alt+/`):** Press `Alt+/` anywhere in the editor for Google Docs–style menu search across formatting, writing systems, tables, and glosses; with `fwmd.controls` set to `"more"`, typing `/` at the start of a line or after space opens the slash insert menu.
+- **Formatting & metadata:** Selection bubble bar, collapsible YAML **Document settings** front-matter drawer, and quiet accent-bar fenced divs (`::: {lang=...}`, `::: {.example}`).
+- **Vern & companion integration:** Renders sanitized HTML morphological parse tables on hover (`markdown-it` + `DOMPurify`), surfaces code-action quick fixes, and adapts cleanly to split panes and narrow viewports.
 - **Off-thread diagnostics & grammar:** Worker-thread checking reports all `fwmd.*` errors and warnings without blocking typing, alongside a TextMate grammar injection into `text.html.markdown`.
+- **Large-file guard:** Files larger than `fwmd.maxRichEditorFileSizeKB` (default `2048` KB; set `0` to disable) prompt to open as plain text first.
+
+![Link preview bubble and quiet footnote preview](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-link-bubble.png)
+
+*Placing the cursor inside a link opens a preview bubble (**Open**, **Edit**, **Remove**); footnotes show sequential numbers and compact definition previews.*
 
 ![Dark mode Rich Text Editor with Vern morphological parse hover](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-dark-hover.png)
 
@@ -36,10 +43,10 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 
 ## Links, find, copy and paste
 
-- **Links:** a click in a link places the cursor, so you can edit its words. **Ctrl+click** (⌘+click on macOS) opens it. In the preview a plain click opens it.
+- **Links:** a click in a link places the cursor and opens a preview bubble with the address plus **Open**, **Edit**, and **Remove**. Press **`Alt+Enter`** or **Ctrl+click** (⌘+click on macOS) to open `https:`, `http:`, `mailto:`, or `silfw:` links; the link box edits both **Text** and **Link** and keeps addresses as written when saving. In the preview a plain click opens a link.
 - **Find:** `Ctrl+F` (⌘F) opens VS Code's find box.
 - **Paste from Word, Excel, Google Docs or Confluence:** headings, lists, tables, bold, italic and links are kept. Superscripts and subscripts are written as `^2^` and `~2~`.
-- **Copy to Word or Google Docs:** a gloss arrives as a table with each word over its gloss. Pasted back into this editor, it is the same gloss. We have tried this with LibreOffice Writer, not yet with Word or Google Docs themselves.
+- **Copy to Word or Google Docs:** a gloss arrives as a table with each word over its gloss. Pasted back into this editor, it is the same gloss. Footnotes copied from one editor window to another stay footnotes (colliding labels are renamed automatically). We have tried Office copy/paste with LibreOffice Writer, not yet with Word or Google Docs themselves.
 
 What the clipboard does not keep:
 
@@ -70,8 +77,8 @@ They follow Google Docs. `Mod` is `Ctrl`, or `⌘` on macOS. A key the editor us
 | `Alt+Shift+5` (not macOS), `Mod+Shift+X` | Strikethrough |
 | `` Mod+` `` | Inline code |
 | `Mod+\` | Clear bold, italic, strikethrough and code |
-| `Mod+K` | Link |
-| `Ctrl+click` (⌘+click) on a link | Open it |
+| `Mod+K` | Link (two-field **Text** and **Link** box) |
+| `Alt+Enter` or `Ctrl+click` (⌘+click) on a link | Open it |
 | `Mod+F` | Find |
 | `Mod+Alt+0` to `Mod+Alt+6` | Paragraph, headings 1 to 6 |
 | `Mod+Shift+7` (or `9`), `Mod+Shift+8` | Numbered list, bullet list |
@@ -90,8 +97,10 @@ On some keyboard layouts `Ctrl+Alt` with a letter types a character, and then it
 
 | Setting | Default | Description |
 |---|---|---|
+| `fwmd.controls` | `"fewer"` | Formatting controls in the Rich Text Editor: `"fewer"` shows the slim Google Docs–style toolbar (selection bubble and `Alt+/` on, `/` slash menu off); `"more"` shows the full `Aa` formatting row, `V`/`A`/`Plain` buttons, and `/` slash menu. |
 | `fwmd.fontSizeScales` | `{}` | Font size scale multipliers keyed by BCP 47 language tag for the Rich Text Editor (for example, `{ "ar": 1.25 }`). |
 | `fwmd.ignoreSpellcheckSourcesInVernacular` | `["cSpell"]` | Diagnostic sources (such as `cSpell`) to hide on vernacular, gloss, front-matter, and non-analysis-script spans in the Rich Text Editor so English spellcheckers do not underline vernacular words. |
+| `fwmd.maxRichEditorFileSizeKB` | `2048` | Maximum file size in KB to open directly in the Rich Text Editor. Above this limit, the editor prompts you to open the file as plain text first (set to `0` to disable). |
 
 ## Companion extension API (`FwmdApi` v1)
 
@@ -166,7 +175,7 @@ A change to any of these needs a changelog entry and a message to vern. A new me
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.6.0.vsix
+code --install-extension fwmd-0.7.0.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -175,5 +184,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.6.0.vsix
+code --install-extension packages/vscode/fwmd-0.7.0.vsix
 ```

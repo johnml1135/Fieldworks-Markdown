@@ -4,17 +4,32 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+## [0.7.0] - 2026-12-24
+
+**Added**
+
+- New setting `fwmd.controls` (`"fewer"` default or `"more"`): defaults to a slim Google Docs–style toolbar with plain labels (**Document settings**, **Edit Markdown**), an **Insert** dropdown, and a narrow-pane overflow toggle (`≤ 680px`). `Alt+/` search and the selection bubble stay active; set `"more"` for the full `Aa` formatting row, V/A/Plain buttons, and `/` slash menu. (#221, #224)
+- Shared writing-system dropdown in both the toolbar and selection bubble showing the active language name and keyboard badge, with Vernacular and Analysis first (and their shortcuts) and the default language shown as **Plain**. (#221)
+- Link preview bubble when placing the cursor inside a link, with its address plus **Open** (`Alt+Enter`, opening `https:`, `http:`, `mailto:`, and `silfw:` links via VS Code), **Edit**, and **Remove**, and a two-field link box (**Text** and **Link**). (#224)
+- Quiet footnotes and `{...}` attribute chips in the Rich Text Editor: footnotes number sequentially with click-to-jump between reference and definition (and collapsed definition previews), and `{...}` chips stay compact until you select them (hover shows the raw text). (#225)
+- New setting `fwmd.maxRichEditorFileSizeKB` (default `2048`, `0` disables): prompts you to open larger files as plain text before loading the Rich Text Editor. (#222)
+
 **Changed**
 
-- Hover Markdown rendering and HTML sanitization now use `markdown-it` and `DOMPurify` (via `@fwmd/editor`, part of #208).
+- Link and image addresses are kept as written when editing or saving instead of being re-encoded. (#223)
+- Hover Markdown rendering and HTML sanitization now use `markdown-it` and `DOMPurify` (via `@fwmd/editor`), and floating overlays use `@floating-ui/dom`. (part of #208, #212, #216)
+- Faster diagnostic mark updates and position mapping on large files, plus streamlined saving with owning `{...}` attribute lines attached to their blocks. (#211, #213, #217, #220)
+- Pasted text from other windows strips unsafe extra attributes while preserving same-window copies. (#215)
 
 **Fixed**
 
-- A `:::` closing line indented less than an open div inside a list item now stays text in the preview instead of closing the outer div, matching Pandoc. (part of #200)
-- In a code block, a formatting key that does nothing there, such as Ctrl+Alt+V, Ctrl+B or Ctrl+K, no longer reaches VS Code, lights up a toolbar button or underlines the line. Ctrl+] and Ctrl+[ outside a list, and every key that is not the editor's, still reach VS Code. (#177)
-- On a German keyboard, Ctrl+ö and Ctrl+ß are no longer taken for Ctrl+` (inline code) and Ctrl+[ (outdent). (#177)
-- The preview keeps escaped characters and character references, such as `\*` and `&amp;`, in a picture's text. (#178)
-- Copying a footnote from one Rich Text Editor window and pasting it into another keeps it as a footnote instead of plain text and a code block. If the pasted definition uses a label already in the document, both the definition and its matching reference in the paste are renamed to the next free label (such as `2` or `a-2`). (#165)
+- A `:::` closing line indented less than an open div inside a list item now stays text in the preview instead of closing the outer div, matching Pandoc. With `html: false`, commented-out `:::` openers after an HTML block stay hidden. (part of #200, #205)
+- In a code block, formatting keys that do nothing there (such as `Ctrl+Alt+V`, `Ctrl+B`, or `Ctrl+K`) no longer reach VS Code, light up a toolbar button, underline the line, or insert a link as plain text. `Ctrl+]`/`Ctrl+[` outside a list and non-editor keys still reach VS Code. (#177, #202, #224)
+- On a German keyboard, `Ctrl+ö` and `Ctrl+ß` are no longer taken for `` Ctrl+` `` (inline code) and `Ctrl+[` (outdent). (#177, #202)
+- The preview keeps escaped characters and character references, such as `\*` and `&amp;`, in a picture's text. (#178, #203)
+- Copying a footnote from one Rich Text Editor window and pasting it into another keeps it as a footnote instead of plain text and a code block, renaming colliding labels to the next free label (such as `2` or `a-2`) for both definition and reference. (#165, #206)
+- Lists separated by link reference definitions stay intact when editing around them, and rewritten kept blocks keep their inner definitions. (#213)
+- Fixed `.v`/`.a` display on headings, tables, and code blocks and `list_item` attribute write-back. (#217)
 
 ## 0.6.0 - 2026-12-24
 

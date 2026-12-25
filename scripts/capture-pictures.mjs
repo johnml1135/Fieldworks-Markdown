@@ -65,14 +65,14 @@ const HOVER =
 const PICTURES = [
   {
     name: 'editor-rich-light',
-    size: [1080, 730],
+    size: [1080, 780],
     text: doc(
       '::: {.title}',
       '## Case Suffixes and Interlinear Examples',
       ':::',
       '',
       '::: {.description}',
-      'In Tamil, the accusative suffix -ை attaches after oblique stem adjustment, as in உலகத்தை (*the world*), while the ablative -ிலிருந்து attaches directly to stems like ஊரிலிருந்து. Compare Sena [ndapalita]{.v} and Arabic [كِتَابًا]{lang=ar} (*a book*).',
+      'In Tamil, the accusative suffix -ை attaches after oblique stem adjustment, as in உலகத்தை (*the world*), while the ablative -ிலிருந்து attaches directly to stems like ஊரிலிருந்து.[^1] Compare Sena [ndapalita]{.v} and Arabic [كِتَابًا]{lang=ar} (*a book*).',
       ':::',
       '',
       ...gloss(SENA),
@@ -82,11 +82,30 @@ const PICTURES = [
       ':::',
       '',
       '::: {.discussion}',
-      'Untouched blocks round-trip byte-for-byte identically to keep Git diffs minimal, while edited spans keep clean Pandoc bracket syntax.',
+      'Untouched blocks round-trip byte-for-byte identically to keep Git diffs minimal, while edited spans keep clean Pandoc bracket syntax. {.note}',
       ':::',
+      '',
+      '[^1]: Field notes collected from central Mozambique speakers.',
     ),
     async act(page) {
       await page.click('[data-fwmd-cell="tx"][data-word="0"]', 0.02);
+    },
+  },
+  {
+    name: 'editor-link-bubble',
+    size: [1040, 420],
+    text: doc(
+      '## Cross-References and Links',
+      '',
+      'See the [FieldWorks Language Explorer](https://software.sil.org/fieldworks/) documentation for writing-system setup.[^1]',
+      '',
+      'Compare the Sena verb [ndapalita]{.v} (*I bought*) with the Tamil ablative ஊரிலிருந்து.',
+      '',
+      '[^1]: Links open with Alt+Enter or Ctrl+click (⌘+click on macOS); a plain click edits them.',
+    ),
+    async act(page) {
+      await page.click('.ProseMirror a', 0.4);
+      await page.wait(300);
     },
   },
   {
