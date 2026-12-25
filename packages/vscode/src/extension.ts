@@ -17,7 +17,9 @@ export type {
   CustomBlockRenderRequest,
   CustomBlockRenderResult,
   CustomBlockRenderer,
+  ExternalDecorationStyle,
   FwmdApi,
+  LiveDecorationRange,
   LiveEditor,
   PickerContext,
   PickerKind,
@@ -237,6 +239,7 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     onDidChangeLiveEditorSelection: liveEditor.onDidChangeLiveEditorSelection,
     onDidChangeLiveEditorVisibleRanges: liveEditor.onDidChangeLiveEditorVisibleRanges,
     revealRange: (uri, range, options) => liveEditor.revealRange(uri, range, options),
+    setDecorations: (uri, owner, ranges) => liveEditor.setDecorations(uri, owner, ranges),
   };
 }
 

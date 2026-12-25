@@ -5,6 +5,7 @@ import type {
   EditorCodeAction,
   EditorDiagnostic,
   EditorHover,
+  ExternalDecoration,
   PickerKind,
   PickerRequest,
   PickerResult,
@@ -41,6 +42,7 @@ export type HostToWebview =
   | { type: 'setWritingSystems'; writingSystems: Record<string, WritingSystemOverride> }
   | { type: 'setIgnoreDiagnosticSources'; sources: string[] }
   | { type: 'setDiagnostics'; diagnostics: EditorDiagnostic[]; version: number }
+  | { type: 'setDecorations'; owner: string; decorations: ExternalDecoration[] }
   /** `top`: an offset to scroll to the top of the view, when that is not where the range is. */
   | { type: 'revealRange'; from: number; to: number; focus?: boolean; id?: number; top?: number }
   /** One user gesture for the smoke test, which cannot reach into the webview. */

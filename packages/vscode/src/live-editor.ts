@@ -6,13 +6,14 @@ import type {
   EditorCodeAction,
   EditorDiagnostic,
   EditorHover,
+  ExternalDecoration,
   PickerResult,
   TextChange,
   WritingSystemOverride,
 } from '@fwmd/editor';
 import * as vscode from 'vscode';
 import { notify } from './notify.js';
-import type { LiveEditor, RevealRangeOptions } from './api.js';
+import type { LiveDecorationRange, LiveEditor, RevealRangeOptions } from './api.js';
 import {
   FWMD_LIVE_MARKDOWN_VIEW_TYPE,
   FWMD_LIVE_VIEW_TYPE,
@@ -104,6 +105,33 @@ function extractHoverText(
   document: vscode.TextDocument,
 ) {
   return extractHoverInfo(hovers, (pos) => document.offsetAt(pos as vscode.Position));
+}
+
+function normalizeUriKey(uri: vscode.Uri | string): string {
+  if (typeof uri !== 'string') return uri.toString();
+  try {
+    return vscode.Uri.parse(uri).toString();
+  } catch {
+    return uri;
+  }
+}
+
+function projectDecorations(
+  document: vscode.TextDocument,
+  ranges: readonly LiveDecorationRange[],
+): ExternalDecoration[] {
+  const out: ExternalDecoration[] = [];
+  for (const item of ranges) {
+    if (!item?.range) continue;
+    const start = document.offsetAt(item.range.start);
+    const end = document.offsetAt(item.range.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    const deco: ExternalDecoration = { start, end, style: item.style };
+    if (item.color !== undefined) deco.color = item.color;
+    if (item.hoverMessage !== undefined) deco.hoverMessage = item.hoverMessage;
+    out.push(deco);
+  }
+  return out;
 }
 
 /** What the host still has to do for a quick fix after the webview applied its edits to this document. */
@@ -287,6 +315,9 @@ class LiveSession {
       getIgnoreDiagnosticSourcesInVernacular?: () => string[];
       getControls?: () => ControlsMode;
       getMaxRichEditorFileSizeKB?: () => number;
+      getExternalDecorations?: (
+        uriKey: string,
+      ) => ReadonlyMap<string, readonly LiveDecorationRange[]> | undefined;
       pickerRegistry: PickerRegistry;
       customBlockRegistry: CustomBlockRegistry;
       onActiveWsUpdate: (session: LiveSession) => void;
@@ -424,6 +455,7 @@ class LiveSession {
         this.deps.getIgnoreDiagnosticSourcesInVernacular?.() ?? ['cSpell'],
       controls: this.deps.getControls?.() ?? 'fewer',
     });
+    this.replayExternalDecorations();
     this.deps.onVisibilityUpdate();
     for (const waiter of this.#readyWaiters.splice(0)) waiter();
   }
@@ -704,6 +736,24 @@ class LiveSession {
     });
   }
 
+  sendExternalDecorations(owner: string, ranges: readonly LiveDecorationRange[]): void {
+    if (!this.ready || this.disposed) return;
+    this.post({
+      type: 'setDecorations',
+      owner,
+      decorations: projectDecorations(this.document, ranges),
+    });
+  }
+
+  replayExternalDecorations(): void {
+    if (!this.ready || this.disposed) return;
+    const byOwner = this.deps.getExternalDecorations?.(this.uriKey);
+    if (!byOwner) return;
+    for (const [owner, ranges] of byOwner) {
+      this.sendExternalDecorations(owner, ranges);
+    }
+  }
+
   /** The id the webview reports the reveal under; 0 when nothing was sent. */
   revealRange(from: number, to: number, preserveFocus = false, top?: number): number {
     if (!this.ready || this.disposed) return 0;
@@ -895,6 +945,7 @@ export class FwmdCustomEditorProvider
 {
   readonly #deps: FwmdLiveEditorDeps;
   readonly #sessions = new Map<string, LiveSession[]>();
+  readonly #externalDecorations = new Map<string, Map<string, readonly LiveDecorationRange[]>>();
   readonly #activeWsChanged = new vscode.EventEmitter<ActiveSpanInfo | null>();
   readonly #visibleDocsChanged = new vscode.EventEmitter<readonly vscode.TextDocument[]>();
   readonly #subs: vscode.Disposable[] = [];
@@ -933,6 +984,9 @@ export class FwmdCustomEditorProvider
         for (const session of this.#sessions.get(e.document.uri.toString()) ?? []) {
           session.moveWithEdits(e.contentChanges);
         }
+      }),
+      vscode.workspace.onDidCloseTextDocument((doc) => {
+        this.#externalDecorations.delete(doc.uri.toString());
       }),
       vscode.languages.onDidChangeDiagnostics((e) => {
         for (const uri of e.uris) {
@@ -992,6 +1046,7 @@ export class FwmdCustomEditorProvider
       getIgnoreDiagnosticSourcesInVernacular: this.#deps.getIgnoreDiagnosticSourcesInVernacular,
       getControls: this.#deps.getControls,
       getMaxRichEditorFileSizeKB: this.#deps.getMaxRichEditorFileSizeKB,
+      getExternalDecorations: (uriKey) => this.#externalDecorations.get(uriKey),
       pickerRegistry: this.#deps.pickerRegistry,
       customBlockRegistry: this.#deps.customBlockRegistry,
       onActiveWsUpdate: (s) => {
@@ -1046,7 +1101,12 @@ export class FwmdCustomEditorProvider
       for (const s of subs) s.dispose();
       const rest = (this.#sessions.get(key) ?? []).filter((s) => s !== session);
       if (rest.length > 0) this.#sessions.set(key, rest);
-      else this.#sessions.delete(key);
+      else {
+        this.#sessions.delete(key);
+        const stillOpen =
+          vscode.workspace.textDocuments?.some((d) => d.uri.toString() === key) ?? false;
+        if (!stillOpen) this.#externalDecorations.delete(key);
+      }
       this.#updateVisibleDocs();
       this.#updateStatusBarAndActiveWs();
       this.#updateLiveEditors();
@@ -1069,6 +1129,37 @@ export class FwmdCustomEditorProvider
   async revealRange(uri: vscode.Uri, range: vscode.Range, options?: RevealRangeOptions): Promise<boolean> {
     const target = this.#currentSession(uri);
     return target ? target.revealDocumentRange(range, options?.preserveFocus ?? false) : false;
+  }
+
+  setDecorations(
+    uri: vscode.Uri | string,
+    owner: string,
+    ranges: readonly LiveDecorationRange[],
+  ): void {
+    if (typeof owner !== 'string' || !owner) return;
+    const uriKey = normalizeUriKey(uri);
+    const list = Array.isArray(ranges) ? ranges : [];
+    if (list.length === 0) {
+      const byOwner = this.#externalDecorations.get(uriKey);
+      if (byOwner) {
+        byOwner.delete(owner);
+        if (byOwner.size === 0) this.#externalDecorations.delete(uriKey);
+      }
+    } else {
+      const isOpen =
+        this.#sessions.has(uriKey) ||
+        (vscode.workspace.textDocuments?.some((d) => d.uri.toString() === uriKey) ?? false);
+      if (!isOpen) return;
+      let byOwner = this.#externalDecorations.get(uriKey);
+      if (!byOwner) {
+        byOwner = new Map();
+        this.#externalDecorations.set(uriKey, byOwner);
+      }
+      byOwner.set(owner, [...list]);
+    }
+    for (const session of this.#sessions.get(uriKey) ?? []) {
+      session.sendExternalDecorations(owner, list);
+    }
   }
 
   /** Opens the text editor with the live editor's caret, and what it showed if the caret was not in that. */
@@ -1231,6 +1322,7 @@ export class FwmdCustomEditorProvider
       }
     }
     this.#sessions.clear();
+    this.#externalDecorations.clear();
     for (const sub of this.#subs) {
       sub.dispose();
     }

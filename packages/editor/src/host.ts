@@ -3,6 +3,8 @@ import type { RewrittenBlock, TextChange } from './serialize.js';
 // Shared with the VS Code extension's API, which other extensions import without the editor.
 import type {
   ActiveSpanInfo,
+  ExternalDecoration,
+  ExternalDecorationStyle,
   PickerKind,
   PickerRequest,
   PickerResult,
@@ -10,6 +12,8 @@ import type {
 } from './shared-types.cjs';
 export type {
   ActiveSpanInfo,
+  ExternalDecoration,
+  ExternalDecorationStyle,
   PickerKind,
   PickerRequest,
   PickerResult,
@@ -138,6 +142,8 @@ export interface FwmdEditor {
   /** Replaces `host.pickerKinds`, as when a picker provider registers later. */
   setPickerKinds?(kinds: readonly PickerKind[]): void;
   setDiagnostics(diagnostics: EditorDiagnostic[], version?: number): void;
+  /** Replaces inline decorations scoped to `owner` (pass `[]` to clear that owner). */
+  setDecorations(owner: string, decorations: readonly ExternalDecoration[]): void;
   /** Selects and scrolls to the range; `focus: false` leaves the keyboard focus where it is. */
   revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void;
   /** Null while there is no Rich view, as with a merge conflict in the text. */

@@ -118,6 +118,15 @@ export {
   type SetDiagnosticsPayload,
 } from './plugins/diagnostics.js';
 export {
+  externalDecorationsPlugin,
+  externalDecorationsPluginKey,
+  sanitizeDecorationColor,
+  setExternalDecorationsMeta,
+  type ExternalDecorationsPluginOptions,
+  type ExternalDecorationsState,
+  type SetExternalDecorationsPayload,
+} from './plugins/external-decorations.js';
+export {
   exampleNumbersPlugin,
   getExampleGroupNumber,
   getExampleNumber,
@@ -142,6 +151,8 @@ export type {
   EditorCodeAction,
   EditorDiagnostic,
   EditorHover,
+  ExternalDecoration,
+  ExternalDecorationStyle,
   FwmdEditor,
   FwmdEditorHost,
   RewrittenBlock,

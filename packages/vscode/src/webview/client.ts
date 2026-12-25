@@ -11,6 +11,7 @@ import {
   type EditorCodeAction,
   type EditorDiagnostic,
   type EditorHover,
+  type ExternalDecoration,
   type FwmdEditor,
   type PickerKind,
   type PickerResult,
@@ -107,6 +108,7 @@ export function mountWebviewClient(
   let lastDiagnostics: EditorDiagnostic[] = [];
   let lastIgnoreDiagnosticSources: string[] = ['cSpell'];
   let lastControls: ControlsMode = 'fewer';
+  const lastDecorationsByOwner = new Map<string, ExternalDecoration[]>();
   let localEditorVersion = 0;
   let nextRequestId = 1;
 
@@ -496,6 +498,9 @@ export function mountWebviewClient(
     if (Array.isArray(msg.diagnostics) && msg.diagnostics.length > 0) {
       editor.setDiagnostics(msg.diagnostics, msg.diagnosticsVersion);
     }
+    for (const [owner, decorations] of lastDecorationsByOwner) {
+      editor.setDecorations?.(owner, decorations);
+    }
     host.postMessage({ type: 'activeWs', info: editor.getActiveWritingSystem() });
     focusText();
     scheduleViewState();
@@ -560,6 +565,17 @@ export function mountWebviewClient(
         }
         editor?.setDiagnostics(msg.diagnostics, msg.version);
         break;
+      case 'setDecorations': {
+        if (typeof msg.owner !== 'string' || !msg.owner) break;
+        const decorations = Array.isArray(msg.decorations) ? msg.decorations : [];
+        if (decorations.length === 0) {
+          lastDecorationsByOwner.delete(msg.owner);
+        } else {
+          lastDecorationsByOwner.set(msg.owner, decorations);
+        }
+        editor?.setDecorations?.(msg.owner, decorations);
+        break;
+      }
       case 'testDrive':
         void testDrive(editorSlot, msg.step).catch((error) =>
           host.postMessage({ type: 'error', reason: 'testDrive', message: String(error) }),
@@ -694,6 +710,7 @@ export function mountWebviewClient(
         entry.resolve(entry.fallback);
       }
       pendingRequests.clear();
+      lastDecorationsByOwner.clear();
       editor?.destroy();
       editor = null;
       clearBanners();
