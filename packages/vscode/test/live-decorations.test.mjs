@@ -96,7 +96,7 @@ test('live-editor setDecorations isolates owners, projects UTF-16 offsets, skips
   h.provider.dispose();
 });
 
-test('live-editor replays stored decorations before open, in split views, and on versionSync; clears on doc close', () => {
+test('live-editor replays stored decorations before open and in split views, does not replay on versionSync, and clears on doc close', () => {
   const h = setupHost();
   const { Range, Position } = h.vscode;
   const doc = h.open('/b.fw.md', 'hello world\n');
@@ -129,12 +129,12 @@ test('live-editor replays stored decorations before open, in split views, and on
   assert.deepEqual(decosOf(first), [{ type: 'setDecorations', owner: 'vern.marks', decorations: [] }]);
   assert.deepEqual(decosOf(second), [{ type: 'setDecorations', owner: 'vern.marks', decorations: [] }]);
 
-  // versionSync replays only remaining owner (vern.lens)
+  // versionSync (with or without remounted) must NOT replay stale pre-edit ranges from host
   first.posted.length = 0;
   first.send({ type: 'versionSync', version: 0, remounted: true });
-  assert.deepEqual(decosOf(first), [
-    { type: 'setDecorations', owner: 'vern.lens', decorations: [{ start: 6, end: 11, style: 'underline', color: '#123456' }] },
-  ]);
+  assert.deepEqual(decosOf(first), []);
+  first.send({ type: 'versionSync', version: 1 });
+  assert.deepEqual(decosOf(first), []);
 
   // Close panels while doc stays open -> kept for reopen
   first.close();
@@ -249,4 +249,92 @@ test('webview client buffers decorations before mount, forwards live updates, an
   await sleep(1);
   client.dispose();
   window.close();
+});
+
+test('live-editor setText followed by versionSync does not replay stale ranges', () => {
+  const h = setupHost();
+  const { Range, Position } = h.vscode;
+  const doc = h.open('/c.fw.md', 'alpha beta\n');
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  panel.posted.length = 0;
+
+  h.provider.setDecorations(doc.uri, 'vern.marks', [
+    { range: new Range(new Position(0, 6), new Position(0, 10)), style: 'box' },
+  ]);
+  panel.posted.length = 0;
+
+  // External edit prepends two lines; host sends setText, webview acknowledges with versionSync.
+  doc.edit([{ from: 0, to: 0, insert: 'first line\n\n' }]);
+  assert.deepEqual(
+    panel.posted.filter((m) => m.type === 'setText').length,
+    1,
+  );
+  panel.posted.length = 0;
+  panel.send({ type: 'versionSync', version: 1 });
+
+  assert.deepEqual(
+    panel.posted.filter((m) => m.type === 'setDecorations'),
+    [],
+  );
+  h.provider.dispose();
+});
+
+test('live-editor canonicalizes string URIs via Uri.parse and ignores never-opened URIs', () => {
+  const h = setupHost();
+  const { Range, Position, Uri } = h.vscode;
+  const canonical = 'file:///c%3A/dir/my%20file.fw.md';
+  const origParse = Uri.parse;
+  Uri.parse = (raw) => {
+    if (raw === ':::invalid:::') throw new Error('invalid uri');
+    const normalized = raw
+      .replace('file:///C:/', 'file:///c%3A/')
+      .replace(/ /g, '%20');
+    return origParse(normalized);
+  };
+
+  try {
+    const doc = h.open('/c%3A/dir/my%20file.fw.md', 'hello world\n');
+    assert.equal(doc.uri.toString(), canonical);
+    const panel = h.openPanel(doc);
+    panel.send({ type: 'ready' });
+    panel.posted.length = 0;
+
+    // Non-canonical Windows/unencoded string URI matches the open session.
+    h.provider.setDecorations('file:///C:/dir/my file.fw.md', 'vern.marks', [
+      { range: new Range(new Position(0, 0), new Position(0, 5)), style: 'box' },
+    ]);
+    assert.deepEqual(panel.posted, [
+      {
+        type: 'setDecorations',
+        owner: 'vern.marks',
+        decorations: [{ start: 0, end: 5, style: 'box' }],
+      },
+    ]);
+
+    // Invalid string URI does not throw or post.
+    panel.posted.length = 0;
+    assert.doesNotThrow(() => {
+      h.provider.setDecorations(':::invalid:::', 'vern.marks', [
+        { range: new Range(new Position(0, 0), new Position(0, 5)), style: 'box' },
+      ]);
+    });
+    assert.deepEqual(panel.posted, []);
+
+    // Never-opened URI is ignored and not retained for a later open.
+    const ghostUri = Uri.file('/never-opened.fw.md');
+    h.provider.setDecorations(ghostUri, 'vern.lens', [
+      { range: new Range(new Position(0, 0), new Position(0, 5)), style: 'underline' },
+    ]);
+    const ghostDoc = h.open('/never-opened.fw.md', 'hello world\n');
+    const ghostPanel = h.openPanel(ghostDoc);
+    ghostPanel.send({ type: 'ready' });
+    assert.deepEqual(
+      ghostPanel.posted.filter((m) => m.type === 'setDecorations'),
+      [],
+    );
+  } finally {
+    Uri.parse = origParse;
+    h.provider.dispose();
+  }
 });

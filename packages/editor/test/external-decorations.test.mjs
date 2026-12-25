@@ -34,6 +34,9 @@ test('sanitizeDecorationColor maps ThemeColor ids, keeps strict hex colors, and 
   assert.equal(sanitizeDecorationColor('#12345'), undefined);
   assert.equal(sanitizeDecorationColor('#gggggg'), undefined);
   assert.equal(sanitizeDecorationColor('123.foo'), undefined);
+  assert.equal(sanitizeDecorationColor('a..b'), undefined);
+  assert.equal(sanitizeDecorationColor('a.'), undefined);
+  assert.equal(sanitizeDecorationColor('.a'), undefined);
   assert.equal(sanitizeDecorationColor('var(--vscode-charts-blue)'), undefined);
   assert.equal(sanitizeDecorationColor('red; background: url(evil)'), undefined);
   assert.equal(sanitizeDecorationColor('charts.blue; color: red'), undefined);
@@ -72,8 +75,14 @@ test('owner isolation: vern.marks and vern.lens coexist and clearing one preserv
     assert.equal(h.pmEl().querySelector('.fwmd-ext-deco-underline').textContent, 'gamma');
 
     const pluginState = externalDecorationsPluginKey.getState(h.view.state);
-    assert.equal(pluginState.byOwner.has('vern.marks'), false);
-    assert.equal(pluginState.byOwner.has('vern.lens'), true);
+    assert.equal(
+      pluginState.decorations.find(undefined, undefined, (spec) => spec?.owner === 'vern.marks').length,
+      0,
+    );
+    assert.equal(
+      pluginState.decorations.find(undefined, undefined, (spec) => spec?.owner === 'vern.lens').length,
+      1,
+    );
 
     // Replace vern.lens with updated range using hex color and no hoverMessage
     h.editor.setDecorations('vern.lens', [
@@ -88,7 +97,7 @@ test('owner isolation: vern.marks and vern.lens coexist and clearing one preserv
     // Clear vern.lens
     h.editor.setDecorations('vern.lens', []);
     assert.equal(h.pmEl().querySelectorAll('.fwmd-ext-deco').length, 0);
-    assert.equal(externalDecorationsPluginKey.getState(h.view.state).byOwner.size, 0);
+    assert.equal(externalDecorationsPluginKey.getState(h.view.state).decorations.find().length, 0);
   } finally {
     h.destroy();
   }
@@ -173,6 +182,58 @@ test('overlapping owners both render decorations on the same range', () => {
     assert.equal(found.length, 2);
     assert.equal(h.pmEl().querySelectorAll('.fwmd-ext-deco-box').length, 1);
     assert.equal(h.pmEl().querySelectorAll('.fwmd-ext-deco-underline').length, 1);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('updating or clearing one owner after editing keeps other owners mapped cleanly', () => {
+  const source = 'hello world\n';
+  const h = open(source);
+  try {
+    h.editor.setDecorations('vern.marks', [{ start: 6, end: 11, style: 'box' }]);
+    assert.equal(h.pmEl().querySelector('.fwmd-ext-deco-box').textContent, 'world');
+
+    h.editor.setText('XYZ hello world\n');
+    assert.equal(h.pmEl().querySelector('.fwmd-ext-deco-box').textContent, 'world');
+
+    // Clearing an unrelated owner must not snap vern.marks back to stale pre-edit offsets.
+    h.editor.setDecorations('vern.lens', []);
+    assert.equal(h.pmEl().querySelector('.fwmd-ext-deco-box').textContent, 'world');
+
+    // Updating an unrelated owner must likewise preserve vern.marks on "world".
+    h.editor.setDecorations('vern.lens', [{ start: 0, end: 3, style: 'underline' }]);
+    assert.equal(h.pmEl().querySelector('.fwmd-ext-deco-box').textContent, 'world');
+    assert.equal(h.pmEl().querySelector('.fwmd-ext-deco-underline').textContent, 'XYZ');
+  } finally {
+    h.destroy();
+  }
+});
+
+test('unknown runtime style falls back safely, cross-block ranges do not throw, and hoverMessage is plain text', () => {
+  const source = 'first line\n\nsecond line\n';
+  const h = open(source);
+  try {
+    const xssHover = '<img onerror=alert(1)>';
+    h.editor.setDecorations('vern.marks', [
+      {
+        start: 0,
+        end: 5,
+        style: 'evil-injected-class',
+        hoverMessage: xssHover,
+      },
+    ]);
+    const el = h.pmEl().querySelector('.fwmd-ext-deco');
+    assert.ok(el);
+    assert.equal(el.getAttribute('class'), 'fwmd-ext-deco fwmd-ext-deco-underline');
+    assert.equal(el.getAttribute('title'), xssHover);
+    assert.equal(el.querySelector('img'), null);
+
+    // Cross-block range across two paragraphs must not throw.
+    assert.doesNotThrow(() => {
+      h.editor.setDecorations('vern.lens', [{ start: 0, end: source.length - 1, style: 'box' }]);
+    });
+    assert.ok(h.pmEl().querySelectorAll('.fwmd-ext-deco-box').length >= 1);
   } finally {
     h.destroy();
   }

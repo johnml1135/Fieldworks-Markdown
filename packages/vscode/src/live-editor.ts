@@ -107,6 +107,15 @@ function extractHoverText(
   return extractHoverInfo(hovers, (pos) => document.offsetAt(pos as vscode.Position));
 }
 
+function normalizeUriKey(uri: vscode.Uri | string): string {
+  if (typeof uri !== 'string') return uri.toString();
+  try {
+    return vscode.Uri.parse(uri).toString();
+  } catch {
+    return uri;
+  }
+}
+
 function projectDecorations(
   document: vscode.TextDocument,
   ranges: readonly LiveDecorationRange[],
@@ -650,7 +659,6 @@ class LiveSession {
       case 'versionSync': {
         this.#sync.syncWebviewVersion(msg.version, msg.remounted);
         this.sendDiagnostics();
-        this.replayExternalDecorations();
         this.#publishView();
         break;
       }
@@ -1129,7 +1137,7 @@ export class FwmdCustomEditorProvider
     ranges: readonly LiveDecorationRange[],
   ): void {
     if (typeof owner !== 'string' || !owner) return;
-    const uriKey = typeof uri === 'string' ? uri : uri.toString();
+    const uriKey = normalizeUriKey(uri);
     const list = Array.isArray(ranges) ? ranges : [];
     if (list.length === 0) {
       const byOwner = this.#externalDecorations.get(uriKey);
@@ -1138,6 +1146,10 @@ export class FwmdCustomEditorProvider
         if (byOwner.size === 0) this.#externalDecorations.delete(uriKey);
       }
     } else {
+      const isOpen =
+        this.#sessions.has(uriKey) ||
+        (vscode.workspace.textDocuments?.some((d) => d.uri.toString() === uriKey) ?? false);
+      if (!isOpen) return;
       let byOwner = this.#externalDecorations.get(uriKey);
       if (!byOwner) {
         byOwner = new Map();

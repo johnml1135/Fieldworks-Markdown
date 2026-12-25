@@ -5,7 +5,6 @@ import type { ExternalDecoration } from '../host.js';
 import type { SourceMap } from '../source-map.js';
 
 export interface ExternalDecorationsState {
-  byOwner: ReadonlyMap<string, readonly ExternalDecoration[]>;
   decorations: DecorationSet;
 }
 
@@ -20,7 +19,7 @@ export const externalDecorationsPluginKey = new PluginKey<ExternalDecorationsSta
 );
 export const setExternalDecorationsMeta = 'fwmd-set-external-decorations';
 
-const THEME_COLOR_ID_RE = /^[a-zA-Z][a-zA-Z0-9_.-]*$/;
+const THEME_COLOR_ID_RE = /^[a-zA-Z][a-zA-Z0-9_-]*(?:\.[a-zA-Z0-9_-]+)+$/;
 const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
 /**
@@ -33,54 +32,52 @@ export function sanitizeDecorationColor(color?: string): string | undefined {
   const trimmed = color.trim();
   if (!trimmed) return undefined;
   if (HEX_COLOR_RE.test(trimmed)) return trimmed;
-  if (trimmed.includes('.') && THEME_COLOR_ID_RE.test(trimmed)) {
+  if (THEME_COLOR_ID_RE.test(trimmed)) {
     return `var(--vscode-${trimmed.replace(/\./g, '-')})`;
   }
   return undefined;
 }
 
-function buildExternalDecorations(
+function buildOwnerDecorations(
   doc: PmNode,
-  byOwner: ReadonlyMap<string, readonly ExternalDecoration[]>,
+  owner: string,
+  items: readonly ExternalDecoration[],
   sourceMap: SourceMap,
-): DecorationSet {
-  if (byOwner.size === 0) return DecorationSet.empty;
+): Decoration[] {
   const max = doc.content.size;
-  if (max === 0) return DecorationSet.empty;
+  if (max === 0 || items.length === 0) return [];
 
   const decos: Decoration[] = [];
-  for (const [owner, items] of byOwner) {
-    for (const item of items) {
-      if (
-        !item ||
-        !Number.isFinite(item.start) ||
-        !Number.isFinite(item.end) ||
-        item.end <= item.start
-      ) {
-        continue;
-      }
-      const range = sourceMap.mdRangeToPm(item.start, item.end);
-      const pmFrom = Math.max(0, Math.min(max, range.from));
-      const pmTo = Math.max(0, Math.min(max, range.to));
-      if (!(pmFrom < pmTo)) continue;
-
-      const attrs: Record<string, string> = {
-        class:
-          item.style === 'box'
-            ? 'fwmd-ext-deco fwmd-ext-deco-box'
-            : 'fwmd-ext-deco fwmd-ext-deco-underline',
-      };
-      const safeColor = sanitizeDecorationColor(item.color);
-      if (safeColor) {
-        attrs.style = `--fwmd-ext-deco-color: ${safeColor}`;
-      }
-      if (typeof item.hoverMessage === 'string' && item.hoverMessage.length > 0) {
-        attrs.title = item.hoverMessage;
-      }
-      decos.push(Decoration.inline(pmFrom, pmTo, attrs, { owner }));
+  for (const item of items) {
+    if (
+      !item ||
+      !Number.isFinite(item.start) ||
+      !Number.isFinite(item.end) ||
+      item.end <= item.start
+    ) {
+      continue;
     }
+    const range = sourceMap.mdRangeToPm(item.start, item.end);
+    const pmFrom = Math.max(0, Math.min(max, range.from));
+    const pmTo = Math.max(0, Math.min(max, range.to));
+    if (!(pmFrom < pmTo)) continue;
+
+    const attrs: Record<string, string> = {
+      class:
+        item.style === 'box'
+          ? 'fwmd-ext-deco fwmd-ext-deco-box'
+          : 'fwmd-ext-deco fwmd-ext-deco-underline',
+    };
+    const safeColor = sanitizeDecorationColor(item.color);
+    if (safeColor) {
+      attrs.style = `--fwmd-ext-deco-color: ${safeColor}`;
+    }
+    if (typeof item.hoverMessage === 'string' && item.hoverMessage.length > 0) {
+      attrs.title = item.hoverMessage;
+    }
+    decos.push(Decoration.inline(pmFrom, pmTo, attrs, { owner }));
   }
-  return decos.length > 0 ? DecorationSet.create(doc, decos) : DecorationSet.empty;
+  return decos;
 }
 
 export interface ExternalDecorationsPluginOptions {
@@ -95,41 +92,47 @@ export function externalDecorationsPlugin(
     state: {
       init() {
         return {
-          byOwner: new Map(),
           decorations: DecorationSet.empty,
         };
       },
       apply(tr, prev) {
+        let decorations =
+          tr.docChanged && prev.decorations !== DecorationSet.empty
+            ? prev.decorations.map(tr.mapping, tr.doc)
+            : prev.decorations;
+
         const payload = tr.getMeta(setExternalDecorationsMeta) as
           | SetExternalDecorationsPayload
           | undefined;
-        if (payload) {
-          const nextByOwner = new Map(prev.byOwner);
-          if (typeof payload.owner === 'string' && payload.owner.length > 0) {
-            if (!Array.isArray(payload.decorations) || payload.decorations.length === 0) {
-              nextByOwner.delete(payload.owner);
-            } else {
-              nextByOwner.set(payload.owner, [...payload.decorations]);
+        if (!payload || typeof payload.owner !== 'string' || !payload.owner) {
+          return decorations === prev.decorations ? prev : { decorations };
+        }
+
+        const existing = decorations.find(
+          undefined,
+          undefined,
+          (spec) => spec?.owner === payload.owner,
+        );
+        if (existing.length > 0) {
+          decorations = decorations.remove(existing);
+        }
+
+        if (Array.isArray(payload.decorations) && payload.decorations.length > 0) {
+          const sourceMap = payload.sourceMap ?? options.getSourceMap?.() ?? null;
+          if (sourceMap) {
+            const added = buildOwnerDecorations(
+              tr.doc,
+              payload.owner,
+              payload.decorations,
+              sourceMap,
+            );
+            if (added.length > 0) {
+              decorations = decorations.add(tr.doc, added);
             }
           }
-          const sourceMap = payload.sourceMap ?? options.getSourceMap?.() ?? null;
-          const decorations = sourceMap
-            ? buildExternalDecorations(tr.doc, nextByOwner, sourceMap)
-            : tr.docChanged
-              ? prev.decorations.map(tr.mapping, tr.doc)
-              : prev.decorations;
-          return { byOwner: nextByOwner, decorations };
         }
 
-        if (tr.docChanged) {
-          const decorations =
-            prev.decorations === DecorationSet.empty
-              ? DecorationSet.empty
-              : prev.decorations.map(tr.mapping, tr.doc);
-          return { byOwner: prev.byOwner, decorations };
-        }
-
-        return prev;
+        return decorations === prev.decorations ? prev : { decorations };
       },
     },
     props: {
