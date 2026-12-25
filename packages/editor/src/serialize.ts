@@ -246,7 +246,7 @@ function said(node: PmNode): string {
  */
 function asShown(node: PmNode, references: References, text: string, anew: (how: Spell) => string): string {
   const reads = (written: string) => {
-    const read = parseFwmd(`\n${written}`, references, { positions: false });
+    const read = parseFwmd(`\n${written}`, references, { positions: written.includes('[]') });
     return read.ok && !!read.blockEntries[0] && said(read.blockEntries[0].node) === said(node);
   };
   // Only where it makes the text read as shown: elsewhere the references would be there for nothing.
@@ -459,7 +459,7 @@ export function serializeFwmd(doc: PmNode, prev: SerializePrev): SerializedDoc &
   const parseRun = ({ blocks, tail }: ReturnType<typeof write>) => {
     // The leading line keeps a rule at the start from being read as front matter.
     const text = blocks.slice(first, last).map((b) => b.sepBefore + b.raw).join('') + (end ? '' : tail);
-    const read = parseFwmd(`\n${text}`, state.references, { positions: false });
+    const read = parseFwmd(`\n${text}`, state.references, { positions: text.includes('[]') });
     return read.ok ? read.blockEntries.filter((e) => !read.origins.get(e.node)?.syntheticEmpty) : [];
   };
   /** The blocks of the run that do not read back as shown; null when all do. */

@@ -438,7 +438,17 @@ function emitSpaceOnlyRuns(target: InlineRunTarget, spanTok: Tracked, inner: rea
   }
 }
 
-function parseInlineTokens(children: readonly Token[] | null, target: InlineRunTarget | null, pmStart: number): PmNode[] {
+/** Whether two link attribute bags are equal apart from nesting depth and adjacent run counter. */
+function sameLinkAttrs(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  return fwmdSchema.marks.link.create({ ...a, nest: 0, run: 0 }).eq(fwmdSchema.marks.link.create({ ...b, nest: 0, run: 0 }));
+}
+
+function parseInlineTokens(
+  children: readonly Token[] | null,
+  inlineSrc: string,
+  target: InlineRunTarget | null,
+  pmStart: number,
+): PmNode[] {
   if (!children || children.length === 0) return [];
   const out: PmNode[] = [];
   const stack: Mark[] = [];
@@ -504,6 +514,18 @@ function parseInlineTokens(children: readonly Token[] | null, target: InlineRunT
         break;
       }
       case 'span_open': {
+        if (tokens[at + 1]?.type === 'span_close' && !c.meta?.fwmdBlock && c.meta?.fwmdRaw?.length) {
+          const rawEnd = lastAttrEnd(c) ?? c.end;
+          const raw =
+            c.start !== undefined && rawEnd !== undefined
+              ? inlineSrc.slice(c.start, rawEnd)
+              : `[]${c.meta.fwmdRaw.join('')}`;
+          if (target) emitAtomTokenRun(target, c, pmPos, true);
+          out.push(fwmdSchema.nodes.raw_html_inline.create({ raw }, null, buildMarkSet(stack)));
+          pmPos += 1;
+          at++;
+          break;
+        }
         const close = c.meta?.fwmdBlock ? tokens.findIndex((t, j) => j > at && t.type === 'span_close' && t.level === c.level) : -1;
         // a `{...}` that starts a line after a hard break is around the break alone
         if (close === at + 2 && tokens[at + 1].type === 'hardbreak') {
@@ -546,23 +568,33 @@ function parseInlineTokens(children: readonly Token[] | null, target: InlineRunT
         break;
       }
       case 'link_open': {
+        if (tokens[at + 1]?.type === 'link_close') {
+          const rawEnd = lastAttrEnd(c) ?? c.end;
+          if (c.start !== undefined && rawEnd !== undefined) {
+            const raw = inlineSrc.slice(c.start, rawEnd);
+            if (target) emitAtomTokenRun(target, c, pmPos, true);
+            out.push(fwmdSchema.nodes.raw_html_inline.create({ raw }, null, buildMarkSet(stack)));
+            pmPos += 1;
+          }
+          at++;
+          break;
+        }
         const a = extractFwmdAttrs(c.attrs, { withVia: false, withGuid: true, omit: ['href', 'title'] });
-        stack.push(
-          attributedMark(
-            fwmdSchema.marks.link,
-            {
-              href: c.attrGet('href') || '',
-              title: c.attrGet('title'),
-              id: a.id,
-              classes: a.classes,
-              lang: c.attrGet('lang'),
-              dir: c.attrGet('dir'),
-              guid: a.guid,
-              extraAttrs: a.extraAttrs,
-            },
-            stack,
-          ),
-        );
+        const linkAttrs: Record<string, unknown> = {
+          href: c.attrGet('href') || '',
+          title: c.attrGet('title'),
+          id: a.id,
+          classes: a.classes,
+          lang: c.attrGet('lang'),
+          dir: c.attrGet('dir'),
+          guid: a.guid,
+          extraAttrs: a.extraAttrs,
+        };
+        const prevLink = out.at(-1)?.marks.find((m) => m.type === fwmdSchema.marks.link);
+        if (prevLink && sameLinkAttrs(prevLink.attrs, linkAttrs)) {
+          linkAttrs.run = (Number(prevLink.attrs.run) || 0) + 1;
+        }
+        stack.push(attributedMark(fwmdSchema.marks.link, linkAttrs, stack));
         break;
       }
       case 'em_close':
@@ -914,7 +946,7 @@ function parseTable(cur: TokenCursor, pmBase: number): PmNode {
             const inner = cur.tokens[cur.idx++];
             if (inner.type === 'inline') {
               const target = cur.runCtx ? tableCellTargetFor(cur.runCtx, inner, rowCache) : null;
-              inlineNodes = parseInlineTokens(inner.children, target, pmCell + 2);
+              inlineNodes = parseInlineTokens(inner.children, inner.content, target, pmCell + 2);
             }
           }
           if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === cellClose) cur.idx++;
@@ -1013,7 +1045,7 @@ function parseBlockToken(cur: TokenCursor, pmBase: number): PmNode | null {
         const inner = cur.tokens[cur.idx++];
         if (inner.type === 'inline') {
           const target = cur.runCtx ? inlineTargetFor(cur.runCtx, inner, fallbackLine, false) : null;
-          inlineNodes = parseInlineTokens(inner.children, target, pmBase + 1);
+          inlineNodes = parseInlineTokens(inner.children, inner.content, target, pmBase + 1);
           source = inner.content;
         }
       }
@@ -1051,7 +1083,7 @@ function parseBlockToken(cur: TokenCursor, pmBase: number): PmNode | null {
         const inner = cur.tokens[cur.idx++];
         if (inner.type === 'inline') {
           const target = cur.runCtx ? inlineTargetFor(cur.runCtx, inner, fallbackLine, atx) : null;
-          inlineNodes = parseInlineTokens(inner.children, target, pmBase + 1);
+          inlineNodes = parseInlineTokens(inner.children, inner.content, target, pmBase + 1);
         }
       }
       if (cur.idx < cur.tokens.length && cur.tokens[cur.idx].type === 'heading_close') cur.idx++;

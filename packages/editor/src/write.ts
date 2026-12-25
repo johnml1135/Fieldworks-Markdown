@@ -48,11 +48,28 @@ const INNERMOST = /^(code|literal)$/;
 
 /**
  * The marks of each node from the outside in: the longer run is outside, then the order they were nested in where they
- * were read. Without that number, equal marks join.
+ * were read. Without that number, equal marks join. Adjacent matching links get alternating `run` values (0/1) so
+ * distinct links never coalesce while read-back stays canonical after edits or deletions.
  */
 function nested(nodes: readonly PmNode[]): PmNode[] {
+  let prevLink: { base: Mark; origRun: number; canonRun: number } | null = null;
   return nodes.map((node, i) => {
-    if (!node.marks.length) return node;
+    if (!node.marks.length) {
+      prevLink = null;
+      return node;
+    }
+    const curLink = node.marks.find((m) => m.type.name === 'link') ?? null;
+    let linkRun = 0;
+    let nextPrevLink: typeof prevLink = null;
+    if (curLink) {
+      const base = curLink.type.create({ ...curLink.attrs, nest: 0, run: 0 });
+      const origRun = Number(curLink.attrs.run) || 0;
+      if (prevLink && prevLink.base.eq(base)) {
+        linkRun = origRun === prevLink.origRun ? prevLink.canonRun : prevLink.canonRun ^ 1;
+      }
+      nextPrevLink = { base, origRun, canonRun: linkRun };
+    }
+    prevLink = nextPrevLink;
     const order = node.marks
       .map((mark) => ({ mark, run: runOf(nodes, i, mark) }))
       .sort(
@@ -61,7 +78,12 @@ function nested(nodes: readonly PmNode[]): PmNode[] {
           b.run - a.run ||
           a.mark.attrs.nest - b.mark.attrs.nest,
       );
-    return node.mark(order.map(({ mark }) => ('nest' in mark.attrs ? mark.type.create({ ...mark.attrs, nest: 0, stuck: false }) : mark)));
+    return node.mark(
+      order.map(({ mark }) => {
+        if (mark.type.name === 'link') return mark.type.create({ ...mark.attrs, nest: 0, run: linkRun });
+        return 'nest' in mark.attrs ? mark.type.create({ ...mark.attrs, nest: 0, stuck: false }) : mark;
+      }),
+    );
   });
 }
 
