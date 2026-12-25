@@ -311,6 +311,7 @@ export interface EditorStateOptions {
   openPicker?: FwmdEditorHost['openPicker'];
   hasPicker?: (kind: PickerKind) => boolean;
   subscribePickerKinds?: (cb: () => void) => () => void;
+  onPickNotApplied?: FwmdEditorHost['onPickNotApplied'];
   /** Shows the Source button, which calls this. */
   onRequestNativeSource?: () => void;
   withUiPlugins?: boolean;
@@ -382,6 +383,7 @@ export function createFwmdEditorState(
             openPicker: options.openPicker,
             hasPicker: options.hasPicker,
             subscribePickerKinds: options.subscribePickerKinds,
+            onPickNotApplied: options.onPickNotApplied,
           }),
           toolbarPlugin({
             mode: options.toolbar ?? 'full',
@@ -573,6 +575,7 @@ export function createFwmdEditor(
       openPicker: host.openPicker,
       hasPicker: (kind) => pickerKinds?.includes(kind) ?? true,
       subscribePickerKinds: subscribeEditable,
+      onPickNotApplied: host.onPickNotApplied,
       onRequestNativeSource: host.onRequestNativeSource,
       withUiPlugins: true,
       ignoreDiagnosticSourcesInVernacular: ignoreDiagSources,

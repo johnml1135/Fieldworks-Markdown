@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFwmdEditorState, getActiveLinkAttrs, parseFwmd, setLink } from '@fwmd/editor';
+import { createFwmdEditor, createFwmdEditorState, getActiveLinkAttrs, parseFwmd, setLink } from '@fwmd/editor';
 import { setLinkWithText } from '../dist/commands.js';
 import { TextSelection } from 'prosemirror-state';
 import { mountTestEditor } from './_dom-harness.mjs';
@@ -207,6 +207,7 @@ test('link picker: collapsed caret applies href/text/guid/title and serializes w
     const pickBtn = pop.querySelector('.fwmd-link-pick');
     const linkInput = pop.querySelector('.fwmd-link-input');
     const textInput = pop.querySelector('.fwmd-link-text-input');
+    const applyBtn = pop.querySelector('.is-primary');
 
     h.clickButton(pickBtn);
     assert.equal(pickBtn.disabled, true);
@@ -228,9 +229,9 @@ test('link picker: collapsed caret applies href/text/guid/title and serializes w
     assert.equal(pickBtn.disabled, false);
     assert.equal(linkInput.value, '/lexicon/palit');
     assert.equal(textInput.value, 'palit');
-    assert.equal(h.document.activeElement, linkInput);
+    assert.equal(h.document.activeElement, applyBtn);
 
-    h.pressKey(linkInput, 'Enter');
+    h.pressKey(applyBtn, 'Enter');
     assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
     assert.equal(
       h.editor.getText(),
@@ -422,4 +423,187 @@ test('setLink and setLinkWithText support string title (back-compat) and { guid,
     title: 'gloss',
     guid: OTHER_GUID,
   });
+});
+
+test('link picker: two editors in the same Document keep separate picker configs', async () => {
+  const tA = createTrackedHost({ pickerKinds: ['link'] });
+  const tB = createTrackedHost({ pickerKinds: ['link'] });
+  const hA = mountTestEditor('See plain here.\n', tA.host);
+  const containerB = hA.document.createElement('div');
+  hA.document.body.appendChild(containerB);
+  const editorB = createFwmdEditor(containerB, 'Other doc.\n', tB.host);
+  try {
+    // Destroying editor B must not wipe editor A's picker config or overwrite it
+    hA.selectText('plain');
+    hA.pressKey(hA.pmEl(), 'k', { ctrlKey: true });
+    let pop = hA.document.querySelector('.fwmd-link-popover');
+    assert.ok(pop);
+    const pickBtn = pop.querySelector('.fwmd-link-pick');
+    assert.ok(pickBtn);
+    assert.equal(pickBtn.hidden, false);
+    hA.clickButton(pickBtn);
+    assert.equal(tA.requests.length, 1);
+    assert.equal(tB.requests.length, 0);
+    await tA.resolve({ href: '/lexicon/from-a', guid: GUID });
+    hA.pressKey(pop.querySelector('.is-primary'), 'Enter');
+    assert.equal(hA.editor.getText(), `See [plain](/lexicon/from-a){guid=${GUID}} here.\n`);
+
+    editorB.destroy();
+    containerB.remove();
+
+    hA.setCursorAt('plain', 2);
+    hA.pressKey(hA.pmEl(), 'k', { ctrlKey: true });
+    pop = hA.document.querySelector('.fwmd-link-popover');
+    const pickBtnAfter = pop.querySelector('.fwmd-link-pick');
+    assert.ok(pickBtnAfter);
+    assert.equal(pickBtnAfter.hidden, false);
+    hA.clickButton(pickBtnAfter);
+    assert.equal(tA.requests.length, 2);
+    assert.equal(tB.requests.length, 0);
+    await tA.resolve({ href: '/lexicon/after-b-destroyed', guid: OTHER_GUID });
+    hA.pressKey(pop.querySelector('.is-primary'), 'Enter');
+    assert.equal(
+      hA.editor.getText(),
+      `See [plain](/lexicon/after-b-destroyed){guid=${OTHER_GUID}} here.\n`,
+    );
+  } finally {
+    editorB.destroy();
+    containerB.remove();
+    hA.destroy();
+  }
+});
+
+test('link picker: malformed guid is ignored and never written', async () => {
+  const t = createTrackedHost({ pickerKinds: ['link'] });
+  const h = mountTestEditor(`See plain and [palit](/lexicon/palit){guid=${GUID}}.\n`, t.host);
+  try {
+    // Braced .NET GUID on new link -> ignored
+    h.selectText('plain');
+    h.pressKey(h.pmEl(), 'k', { ctrlKey: true });
+    let pop = h.document.querySelector('.fwmd-link-popover');
+    h.clickButton(pop.querySelector('.fwmd-link-pick'));
+    await t.resolve({ href: '/lexicon/plain', guid: `{${GUID}}` });
+    assert.equal(h.document.activeElement, pop.querySelector('.is-primary'));
+    h.pressKey(pop.querySelector('.is-primary'), 'Enter');
+    assert.ok(!h.editor.getText().includes(`{${GUID}}`));
+    assert.equal(
+      h.editor.getText(),
+      `See [plain](/lexicon/plain) and [palit](/lexicon/palit){guid=${GUID}}.\n`,
+    );
+
+    // Replacing existing guid= link with malformed guid -> clears old guid without writing bad one
+    h.setCursorAt('palit', 2);
+    h.pressKey(h.pmEl(), 'k', { ctrlKey: true });
+    pop = h.document.querySelector('.fwmd-link-popover');
+    h.clickButton(pop.querySelector('.fwmd-link-pick'));
+    await t.resolve({ href: '/lexicon/other', guid: 'not-a-guid' });
+    h.pressKey(pop.querySelector('.is-primary'), 'Enter');
+    assert.equal(h.editor.getText(), 'See [plain](/lexicon/plain) and [palit](/lexicon/other).\n');
+    assert.deepEqual(t.rewritten, []);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('link picker: unsafe javascript: href is rejected and leaves input unchanged', async () => {
+  const t = createTrackedHost({ pickerKinds: ['link'] });
+  const h = mountTestEditor('See plain here.\n', t.host);
+  try {
+    h.selectText('plain');
+    h.pressKey(h.pmEl(), 'k', { ctrlKey: true });
+    const pop = h.document.querySelector('.fwmd-link-popover');
+    const linkInput = pop.querySelector('.fwmd-link-input');
+    const textInput = pop.querySelector('.fwmd-link-text-input');
+    h.typeIn(linkInput, 'https://safe.example');
+    h.clickButton(pop.querySelector('.fwmd-link-pick'));
+    await t.resolve({ href: 'javascript:alert(1)', text: 'evil', guid: GUID });
+    assert.equal(linkInput.value, 'https://safe.example');
+    assert.equal(textInput.value, 'plain');
+    assert.equal(h.document.activeElement, linkInput);
+    h.pressKey(linkInput, 'Enter');
+    assert.equal(h.editor.getText(), 'See [plain](https://safe.example) here.\n');
+    assert.ok(!h.editor.getText().includes('javascript:'));
+    assert.ok(!h.editor.getText().includes('guid='));
+  } finally {
+    h.destroy();
+  }
+});
+
+test('link picker: replacing a titled link with an untitled pick clears stale title', async () => {
+  const t = createTrackedHost({ pickerKinds: ['link'] });
+  const h = mountTestEditor(`See [palit](/lexicon/palit "to buy"){guid=${GUID}} here.\n`, t.host);
+  try {
+    // Same href with title omitted keeps existing title
+    h.setCursorAt('palit', 2);
+    h.pressKey(h.pmEl(), 'k', { ctrlKey: true });
+    let pop = h.document.querySelector('.fwmd-link-popover');
+    h.clickButton(pop.querySelector('.fwmd-link-pick'));
+    await t.resolve({ href: '/lexicon/palit', guid: OTHER_GUID });
+    h.pressKey(pop.querySelector('.is-primary'), 'Enter');
+    assert.equal(
+      h.editor.getText(),
+      `See [palit](/lexicon/palit "to buy"){guid=${OTHER_GUID}} here.\n`,
+    );
+
+    // Different href with title omitted clears stale title
+    h.setCursorAt('palit', 2);
+    h.pressKey(h.pmEl(), 'k', { ctrlKey: true });
+    pop = h.document.querySelector('.fwmd-link-popover');
+    h.clickButton(pop.querySelector('.fwmd-link-pick'));
+    await t.resolve({ href: '/lexicon/other', guid: GUID });
+    h.pressKey(pop.querySelector('.is-primary'), 'Enter');
+    assert.equal(h.editor.getText(), `See [palit](/lexicon/other){guid=${GUID}} here.\n`);
+    assert.deepEqual(t.rewritten, []);
+  } finally {
+    h.destroy();
+  }
+});
+
+test('link picker: doc reload or selection change mid-pick discards result and calls onPickNotApplied', async () => {
+  const notices = [];
+  const t = createTrackedHost({
+    pickerKinds: ['link'],
+    onPickNotApplied: (msg) => notices.push(msg),
+  });
+  const h = mountTestEditor('See plain and other here.\n', t.host);
+  const expectedMsg =
+    'The picked link was not applied: the document or selection changed while the list was open.';
+  try {
+    // 1. Document reload (loadedSince closes popover) while picker pending
+    h.selectText('plain');
+    h.pressKey(h.pmEl(), 'k', { ctrlKey: true });
+    h.clickButton(h.document.querySelector('.fwmd-link-pick'));
+    h.editor.setText('Reloaded plain and other here.\n');
+    h.flushRaf();
+    assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+    await t.resolve({ href: '/lexicon/stale', guid: GUID });
+    assert.equal(h.editor.getText(), 'Reloaded plain and other here.\n');
+    assert.deepEqual(notices, [expectedMsg]);
+
+    // 2. Selection moved while popover stays open and picker pending
+    notices.length = 0;
+    h.selectText('plain');
+    h.pressKey(h.pmEl(), 'k', { ctrlKey: true });
+    h.clickButton(h.document.querySelector('.fwmd-link-pick'));
+    h.selectText('other');
+    assert.ok(h.document.querySelector('.fwmd-link-popover'));
+    await t.resolve({ href: '/lexicon/stale-sel', guid: GUID });
+    assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+    assert.equal(h.editor.getText(), 'Reloaded plain and other here.\n');
+    assert.deepEqual(notices, [expectedMsg]);
+
+    // 3. Normal Escape cancel with unchanged doc does NOT call onPickNotApplied
+    notices.length = 0;
+    h.selectText('plain');
+    h.pressKey(h.pmEl(), 'k', { ctrlKey: true });
+    const pop = h.document.querySelector('.fwmd-link-popover');
+    h.clickButton(pop.querySelector('.fwmd-link-pick'));
+    h.pressKey(pop.querySelector('.fwmd-link-input'), 'Escape');
+    assert.equal(h.document.querySelector('.fwmd-link-popover'), null);
+    await t.resolve({ href: '/lexicon/cancelled', guid: GUID });
+    assert.equal(h.editor.getText(), 'Reloaded plain and other here.\n');
+    assert.deepEqual(notices, []);
+  } finally {
+    h.destroy();
+  }
 });
