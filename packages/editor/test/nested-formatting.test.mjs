@@ -486,7 +486,7 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     assert.equal(langBtn.querySelector('.fwmd-ws-btn-name')?.textContent, 'Arabic');
     assert.equal(langBtn.classList.contains('is-active'), true);
 
-    // Default language entry (en · Plain) removes explicit override span
+    // Default language entry (English · Plain) removes explicit override span
     h.setCursorAt('beta', 2);
     assert.equal(h.editor.getActiveWritingSystem()?.lang, 'ar');
     h.selectText('beta');

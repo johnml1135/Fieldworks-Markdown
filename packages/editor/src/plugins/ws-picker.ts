@@ -83,7 +83,7 @@ export function getActiveWsDisplay(
     tag = active.lang ?? null;
     if (active.lang) {
       const resolved = resolver.resolve(active.lang);
-      label = resolved.name || active.name || displayNameForTag(active.lang) || active.lang;
+      label = resolved.name || displayNameForTag(active.lang) || active.lang;
       keyboard = active.keyboard || resolved.keyboard;
     } else if (active.via) {
       label = active.via === 'v' ? 'Vernacular' : 'Analysis';

@@ -8,7 +8,7 @@ function getDisplayNames(): Intl.DisplayNames | null {
   try {
     displayNames =
       typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
-        ? new Intl.DisplayNames(undefined, { type: 'language', fallback: 'none' })
+        ? new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' })
         : null;
   } catch {
     displayNames = null;
@@ -26,8 +26,9 @@ export function displayNameForTag(tag: string): string | undefined {
   if (!trimmed) return undefined;
 
   const lower = trimmed.toLowerCase();
-  const primary = lower.split('-')[0];
-  if (NON_LANGUAGE_PRIMARY.has(primary) || PRIVATE_USE_ISO639.test(primary)) {
+  const subtags = lower.split('-');
+  const primary = subtags[0];
+  if (NON_LANGUAGE_PRIMARY.has(primary) || PRIVATE_USE_ISO639.test(primary) || subtags.includes('x')) {
     return undefined;
   }
 
