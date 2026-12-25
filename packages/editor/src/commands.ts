@@ -387,7 +387,7 @@ export function clearFormatting(): Command {
 
 export function getActiveLinkAttrs(
   state: EditorState,
-): { href: string; title?: string } | null {
+): { href: string; title?: string; guid?: string } | null {
   const linkType = fwmdSchema.marks.link;
   if (!linkType) return null;
   const { from, to, empty, $from } = state.selection;
@@ -397,6 +397,7 @@ export function getActiveLinkAttrs(
     return {
       href: String(m.attrs.href || ''),
       ...(m.attrs.title ? { title: String(m.attrs.title) } : {}),
+      ...(m.attrs.guid ? { guid: String(m.attrs.guid) } : {}),
     };
   }
   let found: Mark | null = null;
@@ -413,27 +414,43 @@ export function getActiveLinkAttrs(
   return {
     href: String(mark.attrs.href || ''),
     ...(mark.attrs.title ? { title: String(mark.attrs.title) } : {}),
+    ...(mark.attrs.guid ? { guid: String(mark.attrs.guid) } : {}),
   };
+}
+
+export interface SetLinkOptions {
+  title?: string | null;
+  guid?: string | null;
+}
+
+function normalizeLinkOptions(titleOrOptions?: string | SetLinkOptions): SetLinkOptions {
+  if (typeof titleOrOptions === 'string') return { title: titleOrOptions };
+  return titleOrOptions ?? {};
 }
 
 function resolveLinkMark(
   linkType: MarkType,
   cleanHref: string,
   existingMark: Mark | null,
-  title?: string,
+  options: SetLinkOptions = {},
 ): Mark {
+  const title =
+    options.title !== undefined ? options.title : existingMark ? (existingMark.attrs.title ?? null) : null;
+  const guid =
+    options.guid !== undefined ? options.guid : existingMark ? (existingMark.attrs.guid ?? null) : null;
   const baseAttrs: Record<string, unknown> = existingMark
     ? {
         ...existingMark.attrs,
         href: cleanHref,
-        title: title ?? existingMark.attrs.title ?? null,
+        title,
+        guid,
       }
     : {
         href: cleanHref,
-        title: title ?? null,
+        title,
         id: null,
         classes: [],
-        guid: null,
+        guid,
         extraAttrs: [],
       };
   return linkType.create(baseAttrs);
@@ -458,7 +475,7 @@ function findFirstLinkMark(
   return existingMark;
 }
 
-export function setLink(href: string, title?: string): Command {
+export function setLink(href: string, titleOrOptions?: string | SetLinkOptions): Command {
   return (state, dispatch, view) => {
     const linkType = fwmdSchema.marks.link;
     if (!linkType) return false;
@@ -472,7 +489,7 @@ export function setLink(href: string, title?: string): Command {
 
     const existingRange = empty ? findContiguousMarkRange(state, linkType) : null;
     const existingMark = existingRange?.mark ?? (!empty ? findFirstLinkMark(state, linkType, from, to) : null);
-    const mark = resolveLinkMark(linkType, cleanHref, existingMark, title);
+    const mark = resolveLinkMark(linkType, cleanHref, existingMark, normalizeLinkOptions(titleOrOptions));
     if (dispatch) {
       let tr = state.tr;
       if (!empty) {
@@ -497,7 +514,7 @@ export function setLink(href: string, title?: string): Command {
  * Inserts or updates a link with explicit display text, keeping non-link marks shared across the
  * replaced range (such as `strong` or `ws`) and all attributes on an existing link mark (such as `guid`).
  */
-export function setLinkWithText(text: string, href: string, title?: string): Command {
+export function setLinkWithText(text: string, href: string, titleOrOptions?: string | SetLinkOptions): Command {
   return (state, dispatch, view) => {
     const linkType = fwmdSchema.marks.link;
     if (!linkType) return false;
@@ -515,7 +532,7 @@ export function setLinkWithText(text: string, href: string, title?: string): Com
     const rangeTo = !empty ? to : existingRange ? existingRange.to : to;
     const existingMark =
       existingRange?.mark ?? (rangeTo > rangeFrom ? findFirstLinkMark(state, linkType, rangeFrom, rangeTo) : null);
-    const linkMark = resolveLinkMark(linkType, cleanHref, existingMark, title);
+    const linkMark = resolveLinkMark(linkType, cleanHref, existingMark, normalizeLinkOptions(titleOrOptions));
 
     let preserved: Mark[];
     if (rangeTo > rangeFrom) {

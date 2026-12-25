@@ -307,6 +307,10 @@ export interface EditorStateOptions {
   toolbar?: ToolbarMode;
   /** Opens a link URL from the link preview bubble or `Alt+Enter`. */
   onOpenLink?: FwmdEditorHost['onOpenLink'];
+  /** Opens a picker (used by the link popover for `kind: 'link'`). */
+  openPicker?: FwmdEditorHost['openPicker'];
+  hasPicker?: (kind: PickerKind) => boolean;
+  subscribePickerKinds?: (cb: () => void) => () => void;
   /** Shows the Source button, which calls this. */
   onRequestNativeSource?: () => void;
   withUiPlugins?: boolean;
@@ -375,6 +379,9 @@ export function createFwmdEditorState(
             isEditable: editableFn,
             subscribeEditable: options.subscribeEditable,
             onOpenLink: options.onOpenLink,
+            openPicker: options.openPicker,
+            hasPicker: options.hasPicker,
+            subscribePickerKinds: options.subscribePickerKinds,
           }),
           toolbarPlugin({
             mode: options.toolbar ?? 'full',
@@ -563,6 +570,9 @@ export function createFwmdEditor(
       subscribeControls,
       toolbar: host.toolbar ?? 'full',
       onOpenLink: host.onOpenLink,
+      openPicker: host.openPicker,
+      hasPicker: (kind) => pickerKinds?.includes(kind) ?? true,
+      subscribePickerKinds: subscribeEditable,
       onRequestNativeSource: host.onRequestNativeSource,
       withUiPlugins: true,
       ignoreDiagnosticSourcesInVernacular: ignoreDiagSources,

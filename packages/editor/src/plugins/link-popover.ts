@@ -7,13 +7,16 @@ import {
   removeLink,
   setLink,
   setLinkWithText,
+  type SetLinkOptions,
 } from '../commands.js';
+import type { FwmdEditorHost, PickerKind, PickerRequest, PickerResult } from '../host.js';
 import { sanitizeFwmdLinkHref } from '../html-sanitize.js';
 import { findLinkElementAtPos, openLinkTarget } from '../link-click.js';
 import { loadedSince } from '../meta.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 import { formatShortcut } from './shortcut.js';
 import { isSlashMenuOpen } from './slash-menu.js';
+import { getActiveWritingSystemFromState } from './ws-decorations.js';
 
 export const linkPopoverPluginKey = new PluginKey('fwmd-link-popover');
 
@@ -27,6 +30,15 @@ export interface LinkPopoverPluginOptions {
   isEditable?: () => boolean;
   subscribeEditable?: (cb: () => void) => () => void;
   onOpenLink?: (href: string) => void;
+  openPicker?: FwmdEditorHost['openPicker'];
+  hasPicker?: (kind: PickerKind) => boolean;
+  subscribePickerKinds?: (cb: () => void) => () => void;
+}
+
+interface LinkPickerConfig {
+  openPicker?: FwmdEditorHost['openPicker'];
+  hasPicker: (kind: PickerKind) => boolean;
+  subscribePickerKinds?: (cb: () => void) => () => void;
 }
 
 interface LinkPreviewController {
@@ -36,6 +48,7 @@ interface LinkPreviewController {
 
 const activePopovers = new WeakMap<Document, LinkPopoverHandle>();
 const activePreviews = new WeakMap<Document, LinkPreviewController>();
+const activePickers = new WeakMap<Document, LinkPickerConfig>();
 
 function hasNonZeroRect(el: HTMLElement | null): el is HTMLElement {
   if (!el) return false;
@@ -87,6 +100,13 @@ export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugi
       if (!doc || typeof doc.createElement !== 'function') {
         return {};
       }
+
+      const pickerConfig: LinkPickerConfig = {
+        openPicker: options.openPicker,
+        hasPicker: options.hasPicker ?? (() => true),
+        subscribePickerKinds: options.subscribePickerKinds,
+      };
+      activePickers.set(doc, pickerConfig);
 
       const previewEl = doc.createElement('div');
       previewEl.className = 'fwmd-link-preview';
@@ -247,6 +267,9 @@ export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugi
           if (activePreviews.get(doc) === controller) {
             activePreviews.delete(doc);
           }
+          if (activePickers.get(doc) === pickerConfig) {
+            activePickers.delete(doc);
+          }
           activePopovers.get(doc)?.destroy();
           controller.destroy();
         },
@@ -320,6 +343,32 @@ export function openLinkPopover(options: {
   const actions = doc.createElement('div');
   actions.className = 'fwmd-link-actions';
 
+  const picker = activePickers.get(doc);
+  let pendingGuid: string | null = existing?.guid ?? null;
+  let pendingGuidHref: string | null = existing?.href ?? null;
+  let hasGuidOverride = false;
+  let pendingTitle: string | null = null;
+  let hasTitleOverride = false;
+  let pickerPending = false;
+
+  let pickBtn: HTMLButtonElement | null = null;
+  if (picker?.openPicker) {
+    pickBtn = doc.createElement('button');
+    pickBtn.type = 'button';
+    pickBtn.className = 'fwmd-link-btn fwmd-link-pick';
+    pickBtn.textContent = 'Pick…';
+    pickBtn.setAttribute('aria-label', 'Pick link target');
+    pickBtn.title = 'Pick link target';
+    pickBtn.hidden = !picker.hasPicker('link');
+    actions.appendChild(pickBtn);
+  }
+
+  const unsubPicker = picker?.subscribePickerKinds?.(() => {
+    if (pickBtn) {
+      pickBtn.hidden = !picker.hasPicker('link');
+    }
+  });
+
   const applyBtn = doc.createElement('button');
   applyBtn.type = 'button';
   applyBtn.className = 'fwmd-link-btn is-primary';
@@ -344,7 +393,9 @@ export function openLinkPopover(options: {
     el: pop,
     gap: 6,
     removeOnClose: true,
+    dismissOnBlur: () => !pickerPending,
     onClose: (reason) => {
+      unsubPicker?.();
       if (activePopovers.get(doc) === handle) {
         activePopovers.delete(doc);
       }
@@ -358,12 +409,19 @@ export function openLinkPopover(options: {
   const apply = () => {
     const val = input.value.trim();
     const nextText = textInput.value;
+    const opts: SetLinkOptions | undefined =
+      hasGuidOverride || hasTitleOverride
+        ? {
+            ...(hasGuidOverride ? { guid: pendingGuid } : {}),
+            ...(hasTitleOverride ? { title: pendingTitle } : {}),
+          }
+        : undefined;
     overlay.close('programmatic');
     if (val) {
       if (nextText !== initialText) {
-        setLinkWithText(nextText, val)(view.state, view.dispatch, view);
+        setLinkWithText(nextText, val, opts)(view.state, view.dispatch, view);
       } else {
-        setLink(val)(view.state, view.dispatch, view);
+        setLink(val, opts)(view.state, view.dispatch, view);
       }
     } else if (existing) {
       removeLink()(view.state, view.dispatch, view);
@@ -376,6 +434,66 @@ export function openLinkPopover(options: {
     removeLink()(view.state, view.dispatch, view);
     view.focus();
   };
+
+  input.addEventListener('input', () => {
+    if (pendingGuid !== null && input.value.trim() !== pendingGuidHref) {
+      pendingGuid = null;
+      pendingGuidHref = null;
+    }
+  });
+
+  pickBtn?.addEventListener('mousedown', (e) => e.preventDefault());
+  pickBtn?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!picker?.openPicker || !pickBtn || pickerPending) return;
+    pickerPending = true;
+    pickBtn.disabled = true;
+    const activeLang = getActiveWritingSystemFromState(view.state)?.lang || undefined;
+    const request: PickerRequest = {
+      kind: 'link',
+      query: textInput.value.trim() || undefined,
+      currentHref: input.value.trim() || undefined,
+      currentGuid: pendingGuid || undefined,
+      lang: activeLang,
+    };
+    let result: PickerResult | null = null;
+    try {
+      result = await picker.openPicker(request);
+    } catch {
+      result = null;
+    } finally {
+      pickerPending = false;
+      pickBtn.disabled = false;
+    }
+    if (!overlay.isOpen()) return;
+    if (!result) {
+      input.focus();
+      return;
+    }
+    const pickedHref = typeof result.href === 'string' ? result.href.trim() : '';
+    if (pickedHref) {
+      input.value = pickedHref;
+    }
+    if (typeof result.text === 'string' && result.text.trim() !== '' && textInput.value.trim() === '') {
+      textInput.value = result.text;
+    }
+    const pickedGuid = typeof result.guid === 'string' ? result.guid.trim() : '';
+    if (pickedGuid) {
+      pendingGuid = pickedGuid;
+      pendingGuidHref = input.value.trim();
+      hasGuidOverride = true;
+    } else if (pickedHref && pickedHref !== (existing?.href ?? '')) {
+      pendingGuid = null;
+      pendingGuidHref = null;
+      hasGuidOverride = true;
+    }
+    if (result.title !== undefined) {
+      pendingTitle = result.title || null;
+      hasTitleOverride = true;
+    }
+    input.focus();
+  });
 
   applyBtn.addEventListener('mousedown', (e) => e.preventDefault());
   applyBtn.addEventListener('click', (e) => {
