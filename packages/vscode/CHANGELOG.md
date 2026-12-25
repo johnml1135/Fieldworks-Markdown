@@ -4,6 +4,20 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+## [0.8.0] - 2026-12-25
+
+**Added**
+
+- **Pick…** button in the link box when a companion extension registers a `'link'` picker (`FwmdApi.registerPicker('link', ...)`), writing `{guid=...}` and clearing stale titles or GUIDs. (#229)
+- `FwmdApi.setDecorations(uri, owner, ranges)` for companion extensions to paint owner-scoped underlines and boxes in the Rich Text Editor. (#231)
+- Friendly language display-name fallback for unnamed writing-system tags in the writing-system dropdown and status bar. (#230)
+- Quiet, dismissible missing-font notice in both Markdown Preview and the Rich Text Editor when an explicitly declared writing-system font is not installed. (#232)
+
+**Fixed**
+
+- Adjacent identical links/autolinks (`<http://a><http://a>`) stay separate and empty links/spans (`[](u)`, `[]{.v}`) are preserved on edit. (#178, #228)
+- A lone Type 7 HTML tag line after a table now terminates the table cleanly instead of becoming a table row. (part of #200, #227)
+
 ## [0.7.0] - 2026-12-25
 
 **Added**
