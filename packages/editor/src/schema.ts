@@ -663,6 +663,7 @@ const marks: Record<string, MarkSpec> = {
       guid: { default: null },
       ...elementAttrSpec(),
       nest: { default: 0 },
+      run: { default: 0 },
     },
     parseDOM: [
       {
@@ -672,6 +673,9 @@ const marks: Record<string, MarkSpec> = {
           const href = el.getAttribute?.('href') ?? '';
           const safeHref = isOwn(dom) ? href : pastedUrl(href, 'href');
           if (!safeHref) return false;
+          const rawRun = isOwn(dom) ? el.getAttribute?.('data-fwmd-run') : null;
+          const parsedRun = rawRun && /^\d+$/.test(rawRun) ? Number(rawRun) : 0;
+          const run = Number.isSafeInteger(parsedRun) && parsedRun > 0 ? parsedRun : 0;
           return {
             href: safeHref,
             title: el.getAttribute?.('title') || null,
@@ -679,6 +683,7 @@ const marks: Record<string, MarkSpec> = {
             classes: parseClassesAttr(el),
             guid: el.getAttribute?.('data-guid') || el.getAttribute?.('guid') || null,
             ...storedWithGuid(dom),
+            run,
           };
         },
       },
@@ -688,6 +693,7 @@ const marks: Record<string, MarkSpec> = {
       domAttrs['href'] = String(mark.attrs.href || '');
       domAttrs[OWN_ATTR] = OWN;
       if (mark.attrs.title) domAttrs['title'] = String(mark.attrs.title);
+      if (mark.attrs.run) domAttrs['data-fwmd-run'] = String(mark.attrs.run);
       return ['a', domAttrs, 0];
     },
   },
