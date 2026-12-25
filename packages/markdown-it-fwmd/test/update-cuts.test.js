@@ -212,6 +212,16 @@ test('never skips when offset < bodyStart, delegates when prevCuts is non-empty,
   assert.deepStrictEqual(updateCuts(listText, listCuts, listNext, listAt), findCuts(listNext, listAt));
   assert.deepStrictEqual(updateCuts(listText, listCuts, listText, listAt), listCuts);
 
+  // null prevCuts always delegates to findCuts(), including invalid `inside` returning null.
+  const badTableAt = { context: { fwmd: true, bodyStart: 0 }, offset: 0, line: 1, divs: [], inside: { table: 2 } };
+  assert.strictEqual(findCuts('# heading\n', badTableAt), null);
+  assert.strictEqual(findCuts('<span>\n', badTableAt), null);
+  assert.strictEqual(updateCuts('# heading\n', null, '# heading\n', badTableAt), null);
+  assert.strictEqual(updateCuts('<span>\n', null, '<span>\n', badTableAt), null);
+  assert.deepStrictEqual(updateCuts('# heading\n', null, 'still invalid\n# heading\n', badTableAt), findCuts('still invalid\n# heading\n', badTableAt));
+  assert.deepStrictEqual(updateCuts('alpha\n', null, 'alpha\n', { context: { fwmd: true, bodyStart: 0 }, offset: 0 }), []);
+  assert.deepStrictEqual(updateCuts(listText, null, listNext, listAt), findCuts(listNext, listAt));
+
   // `inside` list and table with empty cuts (non-null []).
   assert.deepStrictEqual(findCuts('- alpha\n- beta\n', { context: { fwmd: true, bodyStart: 0 }, offset: 0, line: 1, divs: [], inside: { list: [] } }), []);
   checkDifferential('- alpha\n- beta\n', '- alpha\n- bxeta\n', true, 'inside list', [], 0, 0, { list: [] });
