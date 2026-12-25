@@ -123,6 +123,11 @@ export {
   type ExampleNumbersState,
 } from './plugins/example-numbers.js';
 export {
+  quietSourcePlugin,
+  quietSourcePluginKey,
+  type QuietSourceState,
+} from './plugins/quiet-source.js';
+export {
   escapeCssFontName,
   getActiveWritingSystemFromState,
   setWritingSystemsMeta,
