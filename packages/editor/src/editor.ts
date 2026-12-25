@@ -64,6 +64,7 @@ import { noteJoinsPlugin } from './plugins/note-joins.js';
 import { keepAttrsPlugin } from './plugins/keep-attrs.js';
 import { clipboardPlugin } from './plugins/clipboard.js';
 import { exampleNumbersPlugin } from './plugins/example-numbers.js';
+import { quietSourcePlugin } from './plugins/quiet-source.js';
 import { closeSlashMenuOnView, slashMenuPlugin } from './plugins/slash-menu.js';
 import {
   openMenuSearchOnView,
@@ -356,6 +357,7 @@ export function createFwmdEditorState(
       onActiveWritingSystemChange: options.onActiveWritingSystemChange,
     }),
     exampleNumbersPlugin(),
+    quietSourcePlugin(),
     diagnosticsPlugin({
       getSourceMap: options.getSourceMap,
       getHostWs: options.getHostWs,
