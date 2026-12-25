@@ -4,20 +4,34 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+## [0.7.0] - 2026-12-25
+
+**Added**
+
+- Slim Google Docs–style controls mode (`controls: 'fewer'`, the default) vs full toolbar and `/` slash menu (`controls: 'more'`). In `'fewer'` mode, the toolbar uses plain labels (**Document settings**, **Edit Markdown**), an **Insert** dropdown, and a narrow-pane overflow toggle (`≤ 680px`); `Alt+/` search and the selection bubble stay active. (#221, #224)
+- Shared writing-system dropdown in both the toolbar and selection bubble showing the active language name and keyboard badge, listing Vernacular and Analysis first with their shortcuts, and treating the default language as **Plain**. (#221)
+- Floating link preview bubble on a collapsed caret inside a link, showing the destination with **Open** (`Alt+Enter`, routed through `host.onOpenLink` with a safe `window.open` fallback for `https:`, `http:`, `mailto:`, and `silfw:`), **Edit**, and **Remove**. (#224)
+- Two-field link editor box (**Text** and **Link**) preserving inline marks and link attributes, keeping Escape focus restoration. (#224)
+- Quiet footnotes and attribute chips via ProseMirror decorations: in `'fewer'` mode, footnote references number sequentially with collapsed definition previews (and RTL-safe spacing) and `{...}` attribute chips stay compact until selected; click-to-jump between reference and definition and raw-text hover tooltips work in both modes. (#225)
+- New public API additions: `ControlsMode`, `host.controls`, `host.onOpenLink`, `editor.setControls(controls)`, `AvailableWritingSystem.keyboard`, and `ParseOptions`. `isShortcut` takes an optional list of actions to match. (#202, #221, #223, #224)
+
 **Changed**
 
-- Hover Markdown rendering now uses `markdown-it` (with `html: false`, `linkify: false`, `breaks: true`) and HTML sanitization uses `DOMPurify` behind the existing `renderHoverContent`, `sanitizeHtmlToFragment`, and `renderSanitizedHtml` APIs (part of #208). Adjacent `-` and `*` bullets now follow CommonMark and render as separate `<ul>` lists.
+- Link and image addresses are kept as written when editing or saving instead of being normalized or re-encoded. (#223)
+- Hover Markdown rendering now uses `markdown-it` (`html: false`, `linkify: false`, `breaks: true`) and HTML sanitization uses `DOMPurify` behind the existing `renderHoverContent`, `sanitizeHtmlToFragment`, and `renderSanitizedHtml` APIs. Adjacent `-` and `*` bullets follow CommonMark and render as separate `<ul>` lists. (part of #208, #212)
+- Floating overlays use `@floating-ui/dom`, and toolbar controls are declared from a single model. (#216)
+- Source position mapping builds directly from `markdown-it-fwmd`'s `trackPositions()` segments instead of the removed `BlockAligner` lexer, and diagnostic marks place and filter per block in O((M + B) log M) for faster editing in large files. (#211, #220)
+- Owning `{...}` attribute lines live directly on ProseMirror block nodes, and `serializeFwmd` runs one canonical write with targeted fallback instead of a 6-way retry loop. (#213, #217)
+- Office clipboard scraping is separated into `paste-office.ts` and unsafe `extraAttrs` (internal `data-*`, active HTML attributes, control characters) are stripped from cross-window pastes while same-window copies are kept. (#215)
 
 **Fixed**
 
-- In a code block, a formatting key that does nothing there, such as Ctrl+Alt+V, Ctrl+B or Ctrl+K, no longer lights up a toolbar button or underlines the line, and is marked for the host so that it does not act on it. Ctrl+] and Ctrl+[ outside a list, and every key that is not the editor's, still reach the host. (#177)
-- On a German keyboard, Ctrl+ö and Ctrl+ß are no longer taken for Ctrl+` (inline code) and Ctrl+[ (outdent). (#177)
-- Copying a footnote from one editor window and pasting it into another keeps it as a footnote instead of plain text and a code block. If the pasted definition uses a label already in the document, both the definition and its matching reference in the paste are renamed to the next free label (such as `2` or `a-2`), so existing notes are never overwritten. (#165)
-- `isShortcut` takes an optional list of actions to match.
-
-**Changed**
-
-- Replaced the duplicate `BlockAligner` lexer and entity decoder in `source-map.ts` with `OffsetRun[]` built directly from `markdown-it-fwmd`'s `trackPositions()` segments during `parseFwmd()`. The public `SourceMap` and `getBlockRuns` interfaces are unchanged. (part of #208)
+- In a code block, formatting keys that do nothing there (such as `Ctrl+Alt+V`, `Ctrl+B`, or `Ctrl+K`) no longer light up a toolbar button, underline the line, or insert plain text; `Ctrl+]`/`Ctrl+[` outside a list and non-editor keys still reach the host. `selectDefaultLanguage` is also guarded inside code blocks. (#177, #202, #224)
+- On a German keyboard, `Ctrl+ö` and `Ctrl+ß` are no longer taken for `` Ctrl+` `` (inline code) and `Ctrl+[` (outdent). (#177, #202)
+- Copying a footnote from one editor window and pasting it into another keeps it as a footnote instead of plain text and a code block, renaming colliding labels to the next free label (such as `2` or `a-2`) for both definition and reference. (#165, #206)
+- Kept lists separated by a link reference definition stay intact, rewritten kept blocks preserve inner definitions, nested list divs close after a blank line, and two lists stay apart when non-code marked text becomes whitespace. (#210, #213)
+- Fixed `list_item` owning-line write-back, `.v`/`.a` decorations on headings, tables, and code blocks, and `OffsetRun` shifts. (#217)
+- Reused `sanitizeFwmdLinkHref` across schema, link clicks, and the link box so `silfw:` links without control characters remain allowed everywhere, and fixed narrow-toolbar `[hidden]` visibility. (#224)
 
 ## 0.6.0 - 2026-12-24
 

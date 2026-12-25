@@ -1,4 +1,4 @@
-# markdown-it-fwmd (`0.7.0`)
+# markdown-it-fwmd (`0.8.0`)
 
 A [markdown-it](https://github.com/markdown-it/markdown-it) plugin for FieldWorks Markdown (FWMD): interlinear glosses, writing-system spans and divs, footnotes, and front matter, on top of `markdown-it-bracketed-spans`. It reads `{...}` attributes itself, as Pandoc does.
 
@@ -14,7 +14,8 @@ npm install markdown-it-fwmd markdown-it
 
 | Import | Contains | `markdown-it` needed |
 |---|---|---|
-| `markdown-it-fwmd` | default plugin, `fwmdSyntax`, `readMeta`, `check`, `resolveWritingSystem`, `matchWritingSystem`, `parseFrontMatter`, type `Ctx` | yes |
+| `markdown-it-fwmd` | default plugin, `fwmdSyntax`, `readMeta`, `check`, `resolveWritingSystem`, `matchWritingSystem`, `parseFrontMatter`, `trackPositions`, `checkSegments`, `placeLines`, `alignLine`, `cellsOf`, `same`, `noteLabelEnd`, `noteKey`, types `Ctx`, `Tracked`, `LineEntry`, `OpenItem`, `TableCellMeta`, `SpanRange` | yes |
+| `markdown-it-fwmd/runs` | `readContext`, `readBlock`, `readBlockSteps`, `advanceDivs`, `readDefinitions`, `normalizeLabel`, `isGlossFenceLine`, `canCutBefore`, `canSkipFindCuts`, `findCuts`, `updateCuts` | yes |
 | `markdown-it-fwmd/check` | `check()` | yes |
 | `markdown-it-fwmd/ws` | `resolveWritingSystem`, `matchWritingSystem`, `parseFrontMatter` | no (a few KB: use in a webview or editor that only needs fonts and direction) |
 | `markdown-it-fwmd/gloss` | `parseGloss`, `parseGlossDetailed`, `wordsOfLine`, `morphsOfToken`, `validTag` | no (standalone `{.gloss}` tier parser and alignment checker) |
@@ -148,7 +149,7 @@ cuts = [...cuts.slice(0, cuts.indexOf(from) + 1), ...found.slice(0, i < 0 ? foun
 const { runs } = readBlock(next.slice(from.offset, kept[0]?.offset), { ...from, context, definitions });
 ```
 
-**Time slices.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure, between paragraphs, list items and table cells, and between the passes over the whole piece, and returns what `readBlock` returns.
+**Time slices & incremental cut updates.** `readBlockSteps` takes the same arguments and is a generator: it yields after finding the block structure, between paragraphs, list items and table cells, and between the passes over the whole piece, and returns what `readBlock` returns. `canSkipFindCuts` and `updateCuts` let callers skip re-running `findCuts` when a plain prose edit inside an uncuttable run cannot introduce a new cut point.
 
 **Expected results.** Each case in [fixtures/](https://github.com/johnml1135/Fieldworks-Markdown/tree/main/fixtures) has an `expected-runs.json`: the `runs` of `readBlock` for the whole of `input.md` at offset 0, with `fwmd: true`. It is plain JSON with UTF-16 offsets, for testing another reader. `node scripts/bless-runs.mjs` rewrites them.
 
@@ -162,5 +163,5 @@ With attribute syntax on, author `{...}` attributes reach the HTML even with `ht
 
 ## Limitations
 
-- `column` and `endColumn` are given for `fwmd.lang.*`, `fwmd.ws.undeclared`, `fwmd.gloss.*`, `fwmd.ref.unknown` and `fwmd.link.bad-guid`, not for front matter rules. Tokens are matched to the source by order of occurrence; if one cannot be found the diagnostic has only a line, so keep the whole-line underline as the fallback. `endLine` is given rarely.
+- `column` and `endColumn` are given for `fwmd.lang.*`, `fwmd.ws.undeclared`, `fwmd.gloss.*`, `fwmd.ref.unknown` and `fwmd.link.bad-guid`, not for front matter rules. `check()` reads positions directly from `trackPositions()`; if a token cannot be located, the diagnostic has only a line, so keep the whole-line underline as the fallback. `endLine` is given rarely.
 - Resolution steps 1 (front matter), 3 (the language's likely script, from SIL langtags) and 4 (script defaults) are implemented; step 2 (project LDML) is not. `keyboard` is `keyman:<id>` or `system:<layout>`; `keyboardRef` is its parsed form.
