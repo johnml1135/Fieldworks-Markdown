@@ -4,7 +4,7 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
-## [0.7.0] - 2026-12-24
+## [0.7.0] - 2026-12-25
 
 **Added**
 
@@ -12,7 +12,7 @@ All notable changes to this package. It is versioned with the repository release
 - Shared writing-system dropdown in both the toolbar and selection bubble showing the active language name and keyboard badge, listing Vernacular and Analysis first with their shortcuts, and treating the default language as **Plain**. (#221)
 - Floating link preview bubble on a collapsed caret inside a link, showing the destination with **Open** (`Alt+Enter`, routed through `host.onOpenLink` with a safe `window.open` fallback for `https:`, `http:`, `mailto:`, and `silfw:`), **Edit**, and **Remove**. (#224)
 - Two-field link editor box (**Text** and **Link**) preserving inline marks and link attributes, keeping Escape focus restoration. (#224)
-- Quiet footnotes and attribute chips via ProseMirror decorations: footnote references number sequentially with click-to-jump between reference and definition (with collapsed definition previews and RTL-safe spacing), and `{...}` attribute chips collapse in `'fewer'` mode until selected (with raw attributes in the tooltip). (#225)
+- Quiet footnotes and attribute chips via ProseMirror decorations: in `'fewer'` mode, footnote references number sequentially with collapsed definition previews (and RTL-safe spacing) and `{...}` attribute chips stay compact until selected; click-to-jump between reference and definition and raw-text hover tooltips work in both modes. (#225)
 - New public API additions: `ControlsMode`, `host.controls`, `host.onOpenLink`, `editor.setControls(controls)`, `AvailableWritingSystem.keyboard`, and `ParseOptions`. `isShortcut` takes an optional list of actions to match. (#202, #221, #223, #224)
 
 **Changed**

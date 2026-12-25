@@ -4,14 +4,14 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
-## [0.7.0] - 2026-12-24
+## [0.7.0] - 2026-12-25
 
 **Added**
 
 - New setting `fwmd.controls` (`"fewer"` default or `"more"`): defaults to a slim Google Docs–style toolbar with plain labels (**Document settings**, **Edit Markdown**), an **Insert** dropdown, and a narrow-pane overflow toggle (`≤ 680px`). `Alt+/` search and the selection bubble stay active; set `"more"` for the full `Aa` formatting row, V/A/Plain buttons, and `/` slash menu. (#221, #224)
 - Shared writing-system dropdown in both the toolbar and selection bubble showing the active language name and keyboard badge, with Vernacular and Analysis first (and their shortcuts) and the default language shown as **Plain**. (#221)
 - Link preview bubble when placing the cursor inside a link, with its address plus **Open** (`Alt+Enter`, opening `https:`, `http:`, `mailto:`, and `silfw:` links via VS Code), **Edit**, and **Remove**, and a two-field link box (**Text** and **Link**). (#224)
-- Quiet footnotes and `{...}` attribute chips in the Rich Text Editor: footnotes number sequentially with click-to-jump between reference and definition (and collapsed definition previews), and `{...}` chips stay compact until you select them (hover shows the raw text). (#225)
+- Quiet footnotes and `{...}` attribute chips in the Rich Text Editor: in `"fewer"` mode, footnote references number sequentially with collapsed definition previews and `{...}` chips stay compact until you select them; click-to-jump between reference and definition and raw-text hover tooltips work in both modes. (#225)
 - New setting `fwmd.maxRichEditorFileSizeKB` (default `2048`, `0` disables): prompts you to open larger files as plain text before loading the Rich Text Editor. (#222)
 
 **Changed**
@@ -23,7 +23,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 **Fixed**
 
-- A `:::` closing line indented less than an open div inside a list item now stays text in the preview instead of closing the outer div, matching Pandoc. With `html: false`, commented-out `:::` openers after an HTML block stay hidden. (part of #200, #205)
+- A `:::` closing line indented less than an open div inside a list item now stays text in the preview instead of closing the outer div, matching Pandoc. (part of #200, #205)
 - In a code block, formatting keys that do nothing there (such as `Ctrl+Alt+V`, `Ctrl+B`, or `Ctrl+K`) no longer reach VS Code, light up a toolbar button, underline the line, or insert a link as plain text. `Ctrl+]`/`Ctrl+[` outside a list and non-editor keys still reach VS Code. (#177, #202, #224)
 - On a German keyboard, `Ctrl+ö` and `Ctrl+ß` are no longer taken for `` Ctrl+` `` (inline code) and `Ctrl+[` (outdent). (#177, #202)
 - The preview keeps escaped characters and character references, such as `\*` and `&amp;`, in a picture's text. (#178, #203)

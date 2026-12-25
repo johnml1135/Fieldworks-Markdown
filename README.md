@@ -40,7 +40,7 @@ The [extension](packages/vscode/README.md) edits `*.fw.md` files much as Google 
 - A slim toolbar (`fwmd.controls`, default `"fewer"`) keeps the page quiet with a shared writing-system dropdown, **Insert**, **Document settings**, and **Edit Markdown**. Set `"more"` for the full `Aa` row, `V`/`A`/`Plain` buttons, and `/` slash menu.
 - Keys follow Google Docs. Vernacular is `Ctrl+Alt+V`; `Ctrl+Shift+V` pastes without formatting (Windows and Linux).
 - A plain click on a link opens a preview bubble (**Open**, **Edit**, **Remove**); `Alt+Enter` or `Ctrl+click` (⌘+click on macOS) opens it, and the link box edits both text and address. `Ctrl+F` finds.
-- Footnotes number sequentially with click-to-jump and compact previews, and `{...}` attribute blocks collapse into quiet chips until selected.
+- In `"fewer"` mode, footnotes number sequentially with compact previews and `{...}` attribute blocks collapse into quiet chips until selected (click-to-jump and raw-text tooltips work in both modes).
 - Link and image addresses are kept as written when editing or saving. Large files above `fwmd.maxRichEditorFileSizeKB` (default `2048`) prompt to open as plain text first.
 - Paste from Word or Google Docs keeps headings, lists and tables. A copied gloss arrives elsewhere as a table with words over their glosses, and footnotes copied between editor windows stay footnotes.
 - The clipboard has limits: see [Links, find, copy and paste](packages/vscode/README.md#links-find-copy-and-paste).

@@ -18,7 +18,7 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 - **Slim toolbar & writing-system dropdown:** Defaults to a quiet Google Docs–style toolbar (`fwmd.controls`: `"fewer"`) with **Insert**, **Document settings**, **Edit Markdown**, and an overflow menu in narrow panes (`≤ 680px`). Both the toolbar and selection bubble share one writing-system dropdown showing the active language name and keyboard badge, with Vernacular and Analysis first (and their shortcuts) and the default language listed as **Plain**. Set `fwmd.controls` to `"more"` for the full `Aa` formatting row, `V`/`A`/`Plain` buttons, and the `/` slash menu.
 - **Source in VS Code's text editor:** The toolbar's **Edit Markdown** button opens the file in VS Code's own text editor (also on the title bar, or **`FieldWorks Markdown: Open as Plain Text`**).
 - **FLEx-style interlinear glosses (`{.gloss}`):** Interactive wrapping morpheme/word grid for `\tx`, `\mb`, `\ge`, `\ps`, `\sn` (sense GUIDs, not displayed), `\ft`, `\lt`, and `\nt` tiers, with automatic alignment checking.
-- **Quiet footnotes & attribute chips:** Footnote references number sequentially with click-to-jump between reference and definition and collapsed definition previews. `{...}` attribute blocks collapse into quiet chips until clicked or selected (hover shows the raw text).
+- **Quiet footnotes & attribute chips:** In `"fewer"` mode, footnote references number sequentially with collapsed definition previews and `{...}` attribute blocks collapse into quiet chips until clicked or selected; click-to-jump between footnote reference and definition and raw-text hover tooltips work in both modes.
 - **Keyboard-first commands (`Alt+/`):** Press `Alt+/` anywhere in the editor for Google Docs–style menu search across formatting, writing systems, tables, and glosses; with `fwmd.controls` set to `"more"`, typing `/` at the start of a line or after space opens the slash insert menu.
 - **Formatting & metadata:** Selection bubble bar, collapsible YAML **Document settings** front-matter drawer, and quiet accent-bar fenced divs (`::: {lang=...}`, `::: {.example}`).
 - **Vern & companion integration:** Renders sanitized HTML morphological parse tables on hover (`markdown-it` + `DOMPurify`), surfaces code-action quick fixes, and adapts cleanly to split panes and narrow viewports.
@@ -87,7 +87,7 @@ They follow Google Docs. `Mod` is `Ctrl`, or `⌘` on macOS. A key the editor us
 | `Mod+Alt+A`, `Mod+Shift+A` | Analysis span |
 | `Ctrl+Shift+V` (Windows and Linux) | Paste without formatting |
 | `Mod+Shift+G` | Insert interlinear example |
-| `Alt+/`, `/` | Menu search, insert menu |
+| `Alt+/`, `/` | Menu search, insert menu (when `fwmd.controls` is `"more"`) |
 
 **Vernacular was `Mod+Shift+V`.** That key now pastes without formatting. On macOS, paste without formatting is not available yet.
 

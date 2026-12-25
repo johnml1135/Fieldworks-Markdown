@@ -103,7 +103,7 @@ Hosts supplying HTML hovers or custom fenced-block previews should pass untruste
 ## Keyboard menus & responsive layout
 
 - **Google Docs keys:** `Mod+Alt+V` vernacular, `Mod+Alt+A` analysis, `Mod+K` link, `Mod+Alt+0` to `6` paragraph and headings, `Mod+Shift+7` and `8` lists, `Mod+]` and `Mod+[` indent and outdent, `Mod+\` clear formatting, `Alt+Shift+5` strikethrough (not macOS). A host page that has keys of its own should not also act on a `keydown` with `Ctrl`, `⌘` or `Alt` whose `defaultPrevented` is set, unless the editor marked it `fwmdUnused`.
-- **`Alt+/` menu search & `/` slash menu:** `Alt+/` opens searchable keyboard access to formatting, writing systems, tables, and glosses; `/` opens an inline block/linguistics insert menu.
+- **`Alt+/` menu search & `/` slash menu:** `Alt+/` opens searchable keyboard access to formatting, writing systems, tables, and glosses; `/` opens an inline block/linguistics insert menu when `controls` is `'more'`.
 - **Responsive `@container` layout:** Narrow host containers (under `440px`) automatically switch to a compact top bar, horizontal gloss legend, and horizontally scrollable tables.
 
 ![Alt+/ menu action search](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-menu-search.png)

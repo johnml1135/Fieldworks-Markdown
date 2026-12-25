@@ -4,7 +4,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 ## Unreleased
 
-## [0.8.0] - 2026-12-24
+## [0.8.0] - 2026-12-25
 
 **Added**
 
