@@ -144,7 +144,7 @@ export function blockLanguageOf(node: PmNode) {
 }
 
 /** The mark whose language applies to the text: the innermost of those that set one. */
-function languageMark(marks: readonly Mark[]): Mark | null {
+export function languageMark(marks: readonly Mark[]): Mark | null {
   let found: Mark | null = null;
   for (const m of marks) {
     if (languageOf(m.attrs) && (!found || (m.attrs.nest ?? 0) >= (found.attrs.nest ?? 0))) found = m;

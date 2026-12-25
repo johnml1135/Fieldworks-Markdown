@@ -397,3 +397,57 @@ test('fwmd-preview.js shows one dismissible notice, remembers dismissal across u
     dom.window.close();
   }
 });
+
+test('declared fonts marker is omitted when html: false', () => {
+  const md = new MarkdownIt({ html: false });
+  createFwmdMarkdownExtender(() => undefined)(md);
+  const doc = [
+    '---',
+    'fwmd: 1',
+    'vernacular: ar',
+    'writing-systems:',
+    '  ar:',
+    '    font: Scheherazade New',
+    '---',
+    '',
+    '[كتاب]{.v}',
+    '',
+  ].join('\n');
+  const html = md.render(doc);
+  assert.equal(html.includes('fwmd-declared-fonts'), false);
+});
+
+test('declared fonts marker defers non-Latin fonts with no text yet and matches raw html lang attrs', () => {
+  const md = new MarkdownIt({ html: true });
+  createFwmdMarkdownExtender(() => undefined)(md);
+
+  const emptyTa = [
+    '---',
+    'fwmd: 1',
+    'vernacular: ta',
+    'writing-systems:',
+    '  ta:',
+    '    font: TamilOnlyFont',
+    '---',
+    '',
+    'Plain English paragraph with no Tamil yet.',
+    '',
+  ].join('\n');
+  assert.equal(extractDeclaredFonts(md.render(emptyTa)), null);
+
+  const withTa = [
+    '---',
+    'fwmd: 1',
+    'vernacular: ta',
+    'writing-systems:',
+    '  ta:',
+    '    font: TamilOnlyFont',
+    '---',
+    '',
+    '<span lang=\'ta\'>வணக்கம்</span>',
+    '',
+  ].join('\n');
+  assert.deepEqual(extractDeclaredFonts(md.render(withTa)), [
+    { font: 'TamilOnlyFont', tag: 'ta', name: 'Tamil' },
+  ]);
+});

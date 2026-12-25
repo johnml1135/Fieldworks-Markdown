@@ -1,7 +1,8 @@
 import MarkdownIt from 'markdown-it';
 import fwmd, { type Ctx } from 'markdown-it-fwmd';
-import { matchWritingSystem, wsEntries, type WsProps } from 'markdown-it-fwmd/ws';
+import { matchWritingSystem, resolveWs, wsEntries, type WsProps } from 'markdown-it-fwmd/ws';
 import { hasFwmdMarker, stripBom } from './marker.js';
+import { escapeHtmlAttr } from './webview-html.js';
 import type { WritingSystemMap } from './ws-registry.js';
 
 export type WsOverrideLookup = (documentUri?: string) => WritingSystemMap | undefined;
@@ -114,12 +115,9 @@ function primaryFontFamily(raw: string | undefined): string | null {
   return null;
 }
 
-function escapeHtmlAttr(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+function needsDocumentSample(tag: string): boolean {
+  const { font } = resolveWs({}, tag);
+  return font !== undefined && font !== 'Charis SIL';
 }
 
 function collectPreviewDeclaredFonts(
@@ -127,6 +125,7 @@ function collectPreviewDeclaredFonts(
   tokens: ReturnType<MarkdownIt['parse']>,
 ): DeclaredFontInfo[] {
   const referenced = new Map<string, string>();
+  const tagsWithText = new Set<string>();
   const addRef = (rawTag: string | null | undefined) => {
     const tag = rawTag?.trim();
     if (!tag) return;
@@ -138,18 +137,60 @@ function collectPreviewDeclaredFonts(
   addRef(ctx.analysis);
   for (const key of Object.keys(ctx.ws)) addRef(key);
 
-  const htmlLangRe = /\blang="([^"]+)"/g;
+  const htmlLangRe = /\blang=(?:"([^"]+)"|'([^']+)')([^>]*>([^<]*))?/g;
+  const blockStack: (string | null)[] = [];
   for (const tok of tokens) {
-    addRef(tok.attrGet('lang'));
+    const tokLang = tok.attrGet('lang');
+    if (tokLang) {
+      addRef(tokLang);
+      if (tok.content && /\S/.test(tok.content)) tagsWithText.add(tokLang.toLowerCase());
+    }
+    if (tok.nesting === 1) {
+      blockStack.push(tokLang ?? (blockStack.length > 0 ? blockStack[blockStack.length - 1] : null));
+    } else if (tok.nesting === -1) {
+      if (blockStack.length > 0) blockStack.pop();
+    }
     if (tok.type === 'inline' && tok.children) {
+      const inlineStack: { lang: string | null; rawTag?: string }[] = [
+        { lang: blockStack.length > 0 ? blockStack[blockStack.length - 1] : null },
+      ];
       for (const ch of tok.children) {
-        addRef(ch.attrGet('lang'));
+        const chLang = ch.attrGet('lang');
+        if (chLang) addRef(chLang);
+        if (ch.nesting === 1) {
+          inlineStack.push({ lang: chLang ?? inlineStack[inlineStack.length - 1].lang });
+        } else if (ch.nesting === -1) {
+          if (inlineStack.length > 1 && !inlineStack[inlineStack.length - 1].rawTag) inlineStack.pop();
+        } else if ((ch.type === 'text' || ch.type === 'code_inline') && /\S/.test(ch.content)) {
+          const cur = inlineStack[inlineStack.length - 1].lang;
+          if (cur) tagsWithText.add(cur.toLowerCase());
+        } else if (ch.type === 'html_inline' && ch.content) {
+          const close = /^<\s*\/\s*([a-zA-Z][\w:-]*)\s*>/.exec(ch.content);
+          if (close) {
+            const top = inlineStack[inlineStack.length - 1];
+            if (inlineStack.length > 1 && top.rawTag === close[1].toLowerCase()) inlineStack.pop();
+          } else {
+            htmlLangRe.lastIndex = 0;
+            const m = htmlLangRe.exec(ch.content);
+            if (m) {
+              const tag = m[1] ?? m[2];
+              addRef(tag);
+              if (m[4] && /\S/.test(m[4])) tagsWithText.add(tag.toLowerCase());
+              else if (!/\/\s*>$/.test(ch.content)) {
+                const open = /^<\s*([a-zA-Z][\w:-]*)\b/.exec(ch.content);
+                if (open) inlineStack.push({ lang: tag, rawTag: open[1].toLowerCase() });
+              }
+            }
+          }
+        }
       }
     } else if (tok.type === 'html_block' && tok.content) {
       htmlLangRe.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = htmlLangRe.exec(tok.content)) !== null) {
-        addRef(m[1]);
+        const tag = m[1] ?? m[2];
+        addRef(tag);
+        if (m[4] && /\S/.test(m[4])) tagsWithText.add(tag.toLowerCase());
       }
     }
   }
@@ -157,7 +198,10 @@ function collectPreviewDeclaredFonts(
   const fmIds = Object.keys(ctx.ws);
   const hostMap: Record<string, WsProps> = ctx.hostWs ?? {};
   const hostIds = Object.keys(hostMap);
-  const byFont = new Map<string, { font: string; tag: string; names: string[] }>();
+  const byFont = new Map<
+    string,
+    { font: string; tag: string; names: string[]; latinProbeable: boolean; hasText: boolean }
+  >();
 
   for (const tag of referenced.values()) {
     const fmMatch = matchWritingSystem(tag, fmIds);
@@ -173,22 +217,28 @@ function collectPreviewDeclaredFonts(
     const fmName = fmMatch.reason !== 'region-ignored' ? fmEntry?.name : undefined;
     const hostName = hostMatch.reason !== 'region-ignored' ? hostEntry?.name : undefined;
     const name = fmName || hostName || displayNameForTag(tag) || tag;
+    const tagHasText = tagsWithText.has(tag.toLowerCase());
+    const tagLatin = !needsDocumentSample(tag);
 
     const key = font.toLowerCase();
     let info = byFont.get(key);
     if (!info) {
-      info = { font, tag, names: [name] };
+      info = { font, tag, names: [name], latinProbeable: tagLatin, hasText: tagHasText };
       byFont.set(key, info);
-    } else if (!info.names.includes(name)) {
-      info.names.push(name);
+    } else {
+      if (!info.names.includes(name)) info.names.push(name);
+      if (tagLatin) info.latinProbeable = true;
+      if (tagHasText) info.hasText = true;
     }
   }
 
-  return [...byFont.values()].map((e) => ({
-    font: e.font,
-    tag: e.tag,
-    name: e.names.join(', '),
-  }));
+  return [...byFont.values()]
+    .filter((e) => e.latinProbeable || e.hasText)
+    .map((e) => ({
+      font: e.font,
+      tag: e.tag,
+      name: e.names.join(', '),
+    }));
 }
 
 function extractDocUri(env: unknown): string | undefined {
@@ -233,6 +283,7 @@ function createFwmdParser(getWsOverrides: WsOverrideLookup, options: MarkdownIt.
 
   // Emit hidden metadata for fwmd-preview.js so it can warn only about explicitly declared fonts.
   parser.core.ruler.after('fwmd_shift_map', 'fwmd_declared_fonts', (state) => {
+    if (!state.md.options.html) return;
     const ctx = (state.env as { fwmd?: Ctx }).fwmd;
     if (!ctx) return;
     const declared = collectPreviewDeclaredFonts(ctx, state.tokens);

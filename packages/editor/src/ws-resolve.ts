@@ -32,7 +32,7 @@ export function getMetaDefaults(meta: Meta | null | undefined): MetaDefaults {
   };
 }
 
-function normalizeHostWs(
+export function normalizeHostWs(
   hostWs?: Record<string, WritingSystemOverride>,
 ): Record<string, WritingSystemOverride> {
   const out: Record<string, WritingSystemOverride> = {};
@@ -57,6 +57,17 @@ export interface WsResolver {
     active: ActiveSpanInfo | null;
     effectiveDir: 'ltr' | 'rtl' | null;
   };
+}
+
+export function resolveWsTag(
+  attrs: { lang?: string | null; via?: 'v' | 'a' | null },
+  defaults: MetaDefaults,
+): string | null {
+  const via = attrs.via === 'v' || attrs.via === 'a' ? attrs.via : null;
+  return (
+    (attrs.lang && attrs.lang.length > 0 ? attrs.lang : null) ??
+    (via === 'v' ? defaults.vernacular ?? null : via === 'a' ? defaults.analysis ?? null : null)
+  );
 }
 
 /**
@@ -98,9 +109,7 @@ export function createWsResolver(
 
   const resolveElement: WsResolver['resolveElement'] = (attrs) => {
     const via = attrs.via === 'v' || attrs.via === 'a' ? attrs.via : null;
-    const effectiveLang =
-      (attrs.lang && attrs.lang.length > 0 ? attrs.lang : null) ??
-      (via === 'v' ? defaults.vernacular ?? null : via === 'a' ? defaults.analysis ?? null : null);
+    const effectiveLang = resolveWsTag(attrs, defaults);
 
     const resolved = effectiveLang ? resolve(effectiveLang) : null;
     const explicitDir = attrs.dir === 'ltr' || attrs.dir === 'rtl' ? attrs.dir : null;

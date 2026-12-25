@@ -3,11 +3,17 @@ import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { EditorView } from 'prosemirror-view';
 import { parseFrontMatter } from 'markdown-it-fwmd/ws';
-import { createFwmdEditorState, parseFwmd, setWritingSystemsMeta } from '../dist/index.js';
+import {
+  createFwmdEditor,
+  createFwmdEditorState,
+  parseFwmd,
+  setWritingSystemsMeta,
+} from '../dist/index.js';
 import {
   collectDeclaredFonts,
   DEFAULT_FONT_SAMPLE,
   fontNoticePlugin,
+  fontNoticePluginKey,
   isFontAvailable,
   primaryFontFamily,
 } from '../dist/plugins/font-notice.js';
@@ -426,4 +432,185 @@ test('mounted editor inserts no .fwmd-font-notice in JSDOM (fail-open)', () => {
   } finally {
     h.destroy();
   }
+});
+
+test('createFwmdEditor (withUiPlugins) shows missing-font notice end-to-end when canvas reports missing font', () => {
+  withDom((dom) => {
+    dom.window.HTMLCanvasElement.prototype.getContext = (id) => {
+      if (id !== '2d') return null;
+      let currentFont = '';
+      return {
+        get font() {
+          return currentFont;
+        },
+        set font(value) {
+          currentFont = value;
+        },
+        measureText() {
+          if (currentFont.includes('"InstalledFont"')) return { width: 250 };
+          if (currentFont.includes('monospace')) return { width: 200 };
+          if (currentFont.includes('sans-serif')) return { width: 210 };
+          return { width: 220 };
+        },
+      };
+    };
+
+    const doc = [
+      '---',
+      'fwmd: 1',
+      'vernacular: ar',
+      'analysis: fr',
+      'writing-systems:',
+      '  ar:',
+      '    font: MissingArabicFont',
+      '  fr:',
+      '    font: InstalledFont',
+      '---',
+      '',
+      '[كتاب]{.v} [bonjour]{.a}',
+      '',
+    ].join('\n');
+
+    const host = dom.window.document.getElementById('host');
+    const editor = createFwmdEditor(host, doc, { editable: true, toolbar: 'full' });
+    try {
+      const notice = host.querySelector('.fwmd-font-notice');
+      assert.ok(notice, 'expected real editor.ts withUiPlugins wiring to render .fwmd-font-notice');
+      assert.match(notice.textContent, /Missing font: "MissingArabicFont" \(Arabic\) is not installed on this machine\./);
+      assert.doesNotMatch(notice.textContent, /InstalledFont/);
+    } finally {
+      editor.destroy();
+    }
+  });
+});
+
+test('non-Latin script font with no text defers probing until script text is typed, then re-probes once', () => {
+  withDom((dom) => {
+    const src = [
+      '---',
+      'fwmd: 1',
+      'vernacular: ta',
+      'writing-systems:',
+      '  ta:',
+      '    font: TamilOnlyFont',
+      '---',
+      '',
+      'Plain paragraph.',
+      '',
+    ].join('\n');
+
+    const parsed = parseFwmd(src);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+
+    const declared = collectDeclaredFonts(
+      parsed.doc,
+      parseFrontMatter(String(parsed.doc.child(0).attrs.raw || '')).frontMatter,
+    );
+    assert.equal(declared.length, 1);
+    assert.equal(declared[0].deferProbe, true);
+    assert.equal(declared[0].sample, '');
+
+    const host = dom.window.document.getElementById('host');
+    const probes = [];
+    const baseState = createFwmdEditorState(parsed.doc);
+    const state = baseState.reconfigure({
+      plugins: [
+        ...baseState.plugins,
+        fontNoticePlugin({
+          dismissed: new Set(),
+          checkFont: (font, sample) => {
+            probes.push({ font, sample });
+            // Simulate a Latin-less Tamil font: only returns true when Tamil text is in sample.
+            return sample.includes('வ');
+          },
+        }),
+      ],
+    });
+
+    const view = new EditorView(host, { state });
+    try {
+      assert.equal(probes.length, 0, 'should not probe Latin-less font before script text exists');
+      assert.equal(host.querySelector('.fwmd-font-notice'), null);
+
+      // Typing Tamil text inside a vernacular span triggers one probe with actual Tamil sample.
+      const insertPos = view.state.doc.content.size - 1;
+      const spanMark = view.state.schema.marks.ws.create({ via: 'v', nest: 0 });
+      view.dispatch(view.state.tr.insert(insertPos, view.state.schema.text('வணக்கம்', [spanMark])));
+      assert.equal(probes.length, 1);
+      assert.ok(probes[0].sample.includes('வணக்கம்'));
+      assert.equal(host.querySelector('.fwmd-font-notice'), null);
+
+      // Typing additional text does NOT re-probe.
+      view.dispatch(view.state.tr.insertText(' மேலும்', insertPos + 7));
+      assert.equal(probes.length, 1);
+    } finally {
+      view.destroy();
+    }
+  });
+});
+
+test('typing plain text does not rescan or re-probe fonts; adding a new hostWs lang tag does', () => {
+  withDom((dom) => {
+    const src = [
+      '---',
+      'fwmd: 1',
+      'vernacular: ar',
+      'writing-systems:',
+      '  ar:',
+      '    font: MissingArabic',
+      '---',
+      '',
+      '[كتاب]{.v}',
+      '',
+      'A plain paragraph for typing.',
+      '',
+    ].join('\n');
+
+    const parsed = parseFwmd(src);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+
+    const host = dom.window.document.getElementById('host');
+    const probes = [];
+    const hostWs = { fr: { font: 'MissingFrench' } };
+    const baseState = createFwmdEditorState(parsed.doc, { hostWs });
+    const state = baseState.reconfigure({
+      plugins: [
+        ...baseState.plugins,
+        fontNoticePlugin({
+          dismissed: new Set(),
+          checkFont: (font, sample) => {
+            probes.push({ font, sample });
+            return false;
+          },
+        }),
+      ],
+    });
+
+    const view = new EditorView(host, { state });
+    try {
+      assert.equal(probes.length, 1);
+      const beforeTyping = fontNoticePluginKey.getState(view.state);
+
+      // Type 20 plain characters in the plain paragraph.
+      const endPos = view.state.doc.content.size - 1;
+      for (let i = 0; i < 20; i++) {
+        view.dispatch(view.state.tr.insertText('x', endPos + i));
+      }
+      const afterTyping = fontNoticePluginKey.getState(view.state);
+      assert.equal(afterTyping, beforeTyping, 'plugin state should be reused unchanged on plain typing');
+      assert.equal(probes.length, 1, 'checkFont should not rerun on plain typing');
+
+      // Now add a [bonjour]{lang=fr} span: incremental range check detects fr and probes MissingFrench.
+      const spanMark = view.state.schema.marks.ws.create({ lang: 'fr', nest: 0 });
+      view.dispatch(view.state.tr.insert(endPos + 20, view.state.schema.text('bonjour', [spanMark])));
+      const afterSpan = fontNoticePluginKey.getState(view.state);
+      assert.ok(afterSpan.revision > beforeTyping.revision);
+      assert.ok(probes.some((p) => p.font === 'MissingFrench'));
+      assert.match(host.querySelector('.fwmd-font-notice').textContent, /MissingFrench/);
+    } finally {
+      view.destroy();
+    }
+  });
 });
