@@ -444,7 +444,7 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     const aBtn = h.findBubbleButton('A');
     const langBtn = h.findBubbleButton('Writing system');
     assert.ok(bBtn && iBtn && sBtn && codeBtn && linkBtn && vBtn && aBtn && langBtn);
-    assert.equal(langBtn.querySelector('.fwmd-ws-btn-name')?.textContent, 'en');
+    assert.equal(langBtn.querySelector('.fwmd-ws-btn-name')?.textContent, 'English');
 
     // Bold + Italic + Strikethrough
     h.clickButton(bBtn);
@@ -483,7 +483,7 @@ describe('DOM editor nested formatting, links, bubble menu & Unicode', () => {
     h.typeIn(customInput, 'ar');
     h.pressKey(customInput, 'Enter');
     assert.ok(h.editor.getText().includes('Alpha [beta]{lang=ar} gamma.'));
-    assert.equal(langBtn.querySelector('.fwmd-ws-btn-name')?.textContent, 'ar');
+    assert.equal(langBtn.querySelector('.fwmd-ws-btn-name')?.textContent, 'Arabic');
     assert.equal(langBtn.classList.contains('is-active'), true);
 
     // Default language entry (en · Plain) removes explicit override span

@@ -227,9 +227,9 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       const aBtn = h.findToolbarButton('Analysis writing system');
       const langBtn = h.findToolbarButton('Writing system');
 
-      // Untagged text shows default/analysis tag fallback ('en' since RICH_FM does not name en)
+      // Untagged text shows default/analysis display name fallback ('English' via Intl.DisplayNames)
       h.setCursorAt('Speak', 1);
-      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'en');
+      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'English');
       assert.equal(isBtnActive(langBtn), false);
 
       h.selectText('word');
@@ -265,15 +265,15 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       h.typeIn(tagInput, 'sw');
       h.clickButton(applyBtn);
       assert.match(h.editor.getText(), /\[word\]\{lang=sw\}/);
-      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'sw');
+      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'Swahili');
 
-      // Default language entry (en · Plain) clears explicit override span on caret/selection
+      // Default language entry (English · en · Plain) clears explicit override span on caret/selection
       h.setCursorAt('word', 2);
       assert.equal(h.editor.getActiveWritingSystem()?.lang, 'sw');
       h.clickButton(langBtn);
-      h.clickDropdownItem(/^en/);
+      h.clickDropdownItem(/^English/);
       assert.equal(h.editor.getActiveWritingSystem(), null);
-      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'en');
+      assert.equal(langBtn.querySelector('.fwmd-label-full')?.textContent, 'English');
 
       h.assertValidMarkdown('after WS toolbar actions');
       assert.deepEqual(h.uncaughtErrors, []);
