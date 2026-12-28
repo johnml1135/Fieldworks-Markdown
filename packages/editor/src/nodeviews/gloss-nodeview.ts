@@ -300,8 +300,9 @@ export class GlossNodeView implements NodeView {
         label = getExampleNumber(this.view.state, pos);
       }
     }
-    this.numEl.textContent = label ?? '';
-    this.numEl.hidden = !label;
+    // An update that only brings findings writes nothing.
+    if (this.numEl.textContent !== (label ?? '')) this.numEl.textContent = label ?? '';
+    if (this.numEl.hidden !== !label) this.numEl.hidden = !label;
   }
 
   private applyTierStyle(

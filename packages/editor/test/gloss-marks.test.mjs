@@ -373,6 +373,22 @@ describe('findings in an interlinear example', () => {
     e.destroy();
   });
 
+  test('findings sent again leave the example untouched', async () => {
+    const e = mount();
+    const found = e.on('wrod', 1, 'first');
+    e.set(found);
+    const writes = [];
+    const observer = new e.window.MutationObserver((records) => writes.push(...records));
+    observer.observe(e.$('.fwmd-gloss'), { subtree: true, childList: true, attributes: true, characterData: true });
+    e.set({ ...found });
+    await Promise.resolve();
+    writes.push(...observer.takeRecords());
+    observer.disconnect();
+    assert.deepEqual(writes.map((r) => `${r.type} ${r.target.className}`), []);
+    assert.deepEqual(e.marked(), ['tx 2 -1']);
+    e.destroy();
+  });
+
   test('a suppressed source still marks nothing in an example', () => {
     const e = mount({ ignoreDiagnosticSourcesInVernacular: ['cSpell'] });
     e.set({ ...e.on('dos'), source: 'cSpell' });
