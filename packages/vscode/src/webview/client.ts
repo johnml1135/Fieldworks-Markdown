@@ -111,6 +111,9 @@ export function mountWebviewClient(
   const lastDecorationsByOwner = new Map<string, ExternalDecoration[]>();
   let localEditorVersion = 0;
   let nextRequestId = 1;
+  // Fixes asked for in one go are for one menu.
+  let codeActionMenu = 0;
+  let askingCodeActions = false;
 
   const pendingRequests = new Map<number, PendingRequest>();
   let viewStateTimer: ReturnType<typeof setTimeout> | null = null;
@@ -460,8 +463,14 @@ export function mountWebviewClient(
         host.postMessage({ type: 'hoverCommand', uri });
       },
       async getCodeActions(from, to) {
+        if (!askingCodeActions) {
+          askingCodeActions = true;
+          codeActionMenu++;
+          queueMicrotask(() => (askingCodeActions = false));
+        }
+        const menu = codeActionMenu;
         const actions = await sendRequest<EditorCodeAction[] | null>(
-          (id) => ({ type: 'codeActionsRequest', id, from, to }),
+          (id) => ({ type: 'codeActionsRequest', id, menu, from, to }),
           defaultTimeoutMs,
           null,
         );

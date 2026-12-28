@@ -1075,6 +1075,28 @@ test('quick fix in a gloss cell: click and tap open the fixes and keep the caret
       return { kind: active.getAttribute('data-fwmd-cell'), text: active.textContent };
     `);
     assert.deepEqual(after, { kind: 'ge', text: 'today' }, 'the fix is made and the caret stays in the cell');
+
+    // The host keeps the fixes of one menu together, so both requests of a cell with two findings say which.
+    const menus = await page.eval(`
+      ${HELPERS}
+      const cell = document.querySelectorAll('[data-fwmd-cell="tx"]')[0];
+      const doc = ${JSON.stringify(SAMPLE_DOC)};
+      const from = doc.indexOf(cell.textContent, doc.indexOf('{.gloss'));
+      const found = { severity: 'info', from, to: from + cell.textContent.length };
+      window.postMessage({ type: 'setDiagnostics', version: 99, diagnostics: [{ ...found, message: 'a' }, { ...found, message: 'b' }] }, '*');
+      await wait(60);
+      window.__sent.length = 0;
+      for (let i = 0; i < 2; i++) {
+        cell.focus();
+        cell.dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true, bubbles: true }));
+        await wait(100);
+        cell.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await wait(100);
+      }
+      return window.__sent.filter((m) => m.type === 'codeActionsRequest').map((m) => m.menu);
+    `);
+    assert.equal(menus.length, 4);
+    assert.ok(menus[0] === menus[1] && menus[2] === menus[3] && menus[1] < menus[2], String(menus));
     assert.deepEqual(await page.eval('return window.__errors;'), []);
   } finally {
     await close();

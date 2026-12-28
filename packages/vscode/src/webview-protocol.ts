@@ -63,7 +63,7 @@ export type WebviewToHost =
   | { type: 'activeWs'; info: ActiveSpanInfo | null }
   | { type: 'hoverRequest'; id: number; offset: number }
   | { type: 'hoverCommand'; uri: string }
-  | { type: 'codeActionsRequest'; id: number; from: number; to: number }
+  | { type: 'codeActionsRequest'; id: number; menu: number; from: number; to: number }
   | { type: 'pickerRequest'; id: number; request: PickerRequest }
   | {
       type: 'customBlockRequest';
