@@ -1,6 +1,6 @@
 # 0009. ProseMirror-first and SOTA-reuse discipline
 
-Status: accepted (owner, 2026-12-24)
+Status: accepted (owner, 2026-12-24); amended 2026-12-28 (what earns custom code a place; the sync code is no longer protected)
 
 ## Context
 
@@ -29,7 +29,14 @@ Every change in this repository follows **reuse first, hand-spin last**:
    - the bundle-size and ongoing maintenance cost (and a fixture cap on vendor-specific paste workarounds).
 5. **Never bypass settled ADR tradeoffs silently.** Re-introducing behavior an ADR explicitly gave up (such as intra-block style preservation after ADR 0007 dropped it) requires amending that ADR first — never slipping a custom pre-pass in front of the ProseMirror-backed module.
 6. **Deletion test and second-copy gate.** When a second caller copies logic (step-map range propagation, blank-node checks, entity decoding, fence/footnote parsing), unify or delete the duplicate rather than copying it again. When a feature triggers repeated `appendTransaction` repair plugins, check whether the real fix belongs in the ProseMirror schema seam.
-7. **Protected FieldWorks Markdown depth.** This rule bans reinvented editor plumbing, not FWMD's domain depth: the interlinear example model/grid/copy format (ADR 0004), writing-system resolution and decorations (ADR 0005), `{...}` attribute semantics, the two-implementation rule (ADR 0003), `live-session-sync.ts`, and keeping Google Docs menu entry points pending writer feedback (ADR 0008).
+7. **Protected FieldWorks Markdown depth.** This rule bans reinvented editor plumbing, not FWMD's domain depth: the interlinear example model/grid/copy format (ADR 0004), writing-system resolution and decorations (ADR 0005), `{...}` attribute semantics, the two-implementation rule (ADR 0003), and keeping Google Docs menu entry points pending writer feedback (ADR 0008).
+8. **What earns custom code a place.** (Owner, 2026-12-28.) Custom code stays only if it does one of these:
+   - it supports FWMD itself: writing systems, interlinear examples, `{...}` attributes, or writing the file back unchanged;
+   - it connects the editor to VS Code or another host;
+   - it fixes a problem that a writer has met and that no library solves.
+   Anything else is removed or replaced. A library that does the job slightly less well than our code still wins, unless text would be lost or damaged, or writing systems or interlinear examples would break.
+
+   `live-session-sync.ts` was protected by name in item 7 until 2026-12-28. It now has to meet this item like any other module: connecting the file to the editor is ours to do, but combining two sets of edits is something ProseMirror already does.
 
 ## Consequences
 
