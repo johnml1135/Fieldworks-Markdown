@@ -251,7 +251,7 @@ test('LiveSessionSync reconciles external onHostDocumentChanged racing with in-f
   // external-edit or its version, and MUST emit setText to resync the webview
   const settlement = sync.finishApply(true, 'external-edit', true);
   assert.deepEqual(settlement, {
-    action: { type: 'setText', text: 'external-edit', editable: true },
+    action: { type: 'setText', text: 'external-edit', editable: true, rev: 2 },
     continueLoop: false,
   });
   assert.equal(sync.diagnosticsVersion, externalVersion);
@@ -264,7 +264,7 @@ test('LiveSessionSync reconciles external onHostDocumentChanged racing with in-f
   assert.equal(revertedBack.cancelDebounce, true);
   const revertSettlement = sync.finishApply(false, 'external-edit', true);
   assert.deepEqual(revertSettlement, {
-    action: { type: 'setText', text: 'external-edit', editable: true },
+    action: { type: 'setText', text: 'external-edit', editable: true, rev: 4 },
     continueLoop: false,
   });
 });
@@ -282,7 +282,7 @@ test('LiveSessionSync reverts webview and clears queue when applyEdit is rejecte
 
   const settlement = sync.finishApply(false, 'read-only', false);
   assert.deepEqual(settlement, {
-    action: { type: 'setText', text: 'read-only', editable: false },
+    action: { type: 'setText', text: 'read-only', editable: false, rev: 1 },
     continueLoop: false,
   });
   assert.equal(sync.hasPendingChanges, false);
@@ -459,7 +459,7 @@ test('LiveSessionSync dispose(), beginApply/finishApply edge branches, and parse
 
   // finishApply(true) with unexpected settledDocText reconciles to host
   assert.deepEqual(sync.finishApply(true, 'host-changed', true), {
-    action: { type: 'setText', text: 'host-changed', editable: true },
+    action: { type: 'setText', text: 'host-changed', editable: true, rev: 1 },
     continueLoop: false,
   });
   assert.equal(sync.isApplying, false);
@@ -685,7 +685,7 @@ test('mountWebviewClient handles init, commands, diagnostics, writing systems, f
 
   assert.deepEqual(h.posted, [{ type: 'ready' }]);
   h.send({ type: 'flushRequest', id: 1 });
-  assert.deepEqual(h.posted.at(-1), { type: 'flushDone', id: 1, text: '' });
+  assert.deepEqual(h.posted.at(-1), { type: 'flushDone', id: 1, text: '', rev: 0 });
 
   h.send({
     type: 'init',
@@ -753,6 +753,7 @@ test('mountWebviewClient handles init, commands, diagnostics, writing systems, f
     type: 'flushDone',
     id: 42,
     text: '---\nfwmd: 1\n---\nHello',
+    rev: 0,
   });
 
   h.handle.dispose();
@@ -1066,10 +1067,10 @@ test('mountWebviewClient reports the view state on its text version and marks th
   ed.opts.onChange({ text: 'helos', changes: [{ from: 4, to: 4, insert: 's' }], version: 3 });
   ed.opts.onViewStateChange();
   await new Promise((resolve) => setTimeout(resolve, 80));
-  assert.deepEqual(h.posted.at(-1), { type: 'viewState', version: 3, ...view });
+  assert.deepEqual(h.posted.at(-1), { type: 'viewState', version: 3, rev: 0, ...view });
 
   h.root.querySelector('[data-vscode-context]').dispatchEvent(new h.dom.window.Event('contextmenu', { bubbles: true }));
-  assert.deepEqual(h.posted.at(-1), { type: 'viewState', version: 3, ...view, flush: true });
+  assert.deepEqual(h.posted.at(-1), { type: 'viewState', version: 3, rev: 0, ...view, flush: true });
 
   ed.opts.runCodeAction('4');
   assert.deepEqual(h.posted.at(-1), { type: 'runCodeAction', id: '4' });

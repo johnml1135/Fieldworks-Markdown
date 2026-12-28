@@ -115,7 +115,7 @@ test('an outside edit in the middle drops the older report and keeps positions f
   assert.deepEqual(take(), [], 'the report measured on the replaced text is never published');
 
   panel.send({ type: 'versionSync', version: 2 });
-  panel.send(report(2, 4));
+  panel.send({ ...report(2, 4), rev: 1 });
   await settle();
   const selection = take().find((e) => e[0] === 'selection');
   assert.deepEqual(pos(selection[1].selection.active), [1, 0]);
@@ -484,7 +484,7 @@ test('a report from a webview that is still one outside edit behind is dropped',
   await settle();
   assert.deepEqual(h.take(), []);
   h.panel.send({ type: 'versionSync', version: 2 });
-  h.panel.send(report(2, 14));
+  h.panel.send({ ...report(2, 14), rev: 2 });
   await settle();
   const selection = h.take().find((e) => e[0] === 'selection');
   assert.deepEqual(pos(selection[1].selection.active), [5, 2]);
