@@ -58,6 +58,40 @@ export interface Run {
   group: number;
 }
 
+export interface SourceRange {
+  /** UTF-16 offsets in the file of the source that writes the stretch of text. */
+  from: number;
+  to: number;
+  /**
+   * Whether writing other text over `from`..`to` changes only those characters. False when the range also holds
+   * markup or line prefixes (`ki**tap**lar`), or when the stretch cuts an entity or a CRLF in two.
+   */
+  replaceable: boolean;
+}
+
+/**
+ * The source of `run.text.slice(from, to)`, such as a word found in the run. An entity or an escape counts whole.
+ * Null when the stretch is empty or not in the text, or holds a character whose position is not known.
+ */
+export function sourceRange(run: Pick<Run, 'map'>, from: number, to: number): SourceRange | null {
+  let start = -1;
+  let end = -1;
+  let covered = from;
+  let replaceable = true;
+  for (const [index, source, length, size] of run.map) {
+    if (index + length <= from || index >= to) continue;
+    if (source < 0) return null;
+    const literal = length === size;
+    const at = literal ? source + Math.max(0, from - index) : source;
+    if (start < 0) start = at;
+    else if (at !== end) replaceable = false;
+    if (!literal && (from > index || to < index + length)) replaceable = false;
+    end = literal ? source + Math.min(length, to - index) : source + size;
+    covered = Math.min(to, index + length);
+  }
+  return from >= 0 && from < to && covered === to && start >= 0 ? { from: start, to: end, replaceable } : null;
+}
+
 export interface DocContext {
   /** Whether FWMD syntax is read. */
   fwmd: boolean;
