@@ -371,7 +371,10 @@ describe('issue #178 row 2: empty links and empty spans are preserved', () => {
   });
 
   test('inline HTML, a link or a span over two lines in an underlined heading stays in the heading', () => {
-    for (const inline of ['[](u\n"t")', '[]{k="x\ny"}', '<!--x\ny-->', '<span\nclass="q"></span>']) {
+    for (const inline of [
+      '[](u\n"t")', '[]{k="x\ny"}', '<!--x\ny-->', '<span\nclass="q"></span>',
+      '[b](u "t\nu")', '![b](i.png "t\nu")', '![b\nd](i.png)', '[b]{k="x\ny"}',
+    ]) {
       const { text, rewrites, doc } = editBlockEnd(`a ${inline} c\n===\n`);
       assert.equal(text, `# a ${inline.replace('\n', ' ')} c!\n`, inline);
       assert.equal(doc.childCount, 1, inline);
