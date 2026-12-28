@@ -8,6 +8,10 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 - A click or tap on an underlined word opens its fixes in the Rich Text Editor. You can go on typing: typing, Escape or a click elsewhere closes the list. Right-click works as before. (#234)
 
+**Fixed**
+
+- Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
+
 ## [0.8.0] - 2026-12-25
 
 **Added**
