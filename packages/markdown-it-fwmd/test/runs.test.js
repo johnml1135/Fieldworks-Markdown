@@ -1024,7 +1024,12 @@ test('sourceRange gives a word its place in the file and says whether it can be 
   assert.strictEqual('x &#x1D11E; y\n'.slice(one.from, one.to), '&#x1D11E;');
   assert.strictEqual(one.replaceable, false);
 
-  const unplaced = { map: [[0, 4, 2, 2], [2, -1, 3, 0], [5, 9, 2, 2]] };
+  const pair = of('x \u{1D11E}y\n', '\u{1D11E}y');
+  assert.strictEqual(runs.sourceRange(pair.run, pair.at, pair.at + 3).replaceable, true);
+  assert.strictEqual(runs.sourceRange(pair.run, pair.at, pair.at + 1).replaceable, false);
+  assert.strictEqual(runs.sourceRange(pair.run, pair.at + 1, pair.at + 3).replaceable, false);
+
+  const unplaced = { text: 'abcdefg', map: [[0, 4, 2, 2], [2, -1, 3, 0], [5, 9, 2, 2]] };
   assert.strictEqual(runs.sourceRange(unplaced, 1, 3), null);
   assert.strictEqual(runs.sourceRange(unplaced, 0, 7), null);
   assert.deepStrictEqual(runs.sourceRange(unplaced, 5, 7), { from: 9, to: 11, replaceable: true });

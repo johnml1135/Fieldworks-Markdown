@@ -64,7 +64,7 @@ export interface SourceRange {
   to: number;
   /**
    * Whether writing other text over `from`..`to` changes only those characters. False when the range also holds
-   * markup or line prefixes (`ki**tap**lar`), or when the stretch cuts an entity or a CRLF in two.
+   * markup or line prefixes (`ki**tap**lar`), or when the stretch cuts a character, an entity or a CRLF in two.
    */
   replaceable: boolean;
 }
@@ -73,11 +73,13 @@ export interface SourceRange {
  * The source of `run.text.slice(from, to)`, such as a word found in the run. An entity or an escape counts whole.
  * Null when the stretch is empty or not in the text, or holds a character whose position is not known.
  */
-export function sourceRange(run: Pick<Run, 'map'>, from: number, to: number): SourceRange | null {
+export function sourceRange(run: Pick<Run, 'map' | 'text'>, from: number, to: number): SourceRange | null {
+  // Between the two halves of a surrogate pair.
+  const halves = (at: number) => (run.text.codePointAt(at - 1) ?? 0) > 0xffff;
   let start = -1;
   let end = -1;
   let covered = from;
-  let replaceable = true;
+  let replaceable = !halves(from) && !halves(to);
   for (const [index, source, length, size] of run.map) {
     if (index + length <= from || index >= to) continue;
     if (source < 0) return null;
