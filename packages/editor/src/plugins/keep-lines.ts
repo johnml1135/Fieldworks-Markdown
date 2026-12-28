@@ -103,13 +103,18 @@ export function keepBlocks(): Plugin {
   });
   return new Plugin({
     props: {
-      handleKeyPress: (view, event) => insert(view, String.fromCodePoint(event.charCode)),
       handleDOMEvents: {
         keydown(view, event) {
           // 229 is a key an input method takes. The caret has to move before it starts to compose: moving it
           // under a composition already started leaves the composed text twice.
           if (event.keyCode === 229) move(view);
-          if (!view.editable || !shiftEnter(view, event)) return false;
+          // A character is put in here, not at keypress: by then Chromium can have moved the caret from a
+          // selected example to the start of the text. AltGr arrives as Ctrl+Alt.
+          const typed =
+            [...event.key].length === 1 &&
+            (event.getModifierState('AltGraph') || !(event.ctrlKey || event.metaKey)) &&
+            insert(view, event.key);
+          if (!typed && !(view.editable && shiftEnter(view, event))) return false;
           event.preventDefault();
           return true;
         },

@@ -31,11 +31,13 @@ function select(source, type) {
   });
   h.view.dispatch(h.view.state.tr.setSelection(NodeSelection.create(h.view.state.doc, at)));
   const block = h.view.state.doc.nodeAt(at);
-  const keypress = (key) =>
-    h.view.dom.dispatchEvent(
-      new h.window.KeyboardEvent('keypress', { key, charCode: key.charCodeAt(0), bubbles: true, cancelable: true }),
-    );
-  return { ...h, at, block, keypress };
+  // As a browser does: keypress follows only a keydown nothing took.
+  const typeKey = (key) => {
+    const send = (type, init) =>
+      h.view.dom.dispatchEvent(new h.window.KeyboardEvent(type, { key, bubbles: true, cancelable: true, ...init }));
+    if (send('keydown')) send('keypress', { charCode: key.charCodeAt(0) });
+  };
+  return { ...h, at, block, typeKey };
 }
 
 /** The block is as it was, and the paragraph right after it holds `text`. */
@@ -50,7 +52,7 @@ function keptWithAfter(h, text) {
 for (const [what, [type, markdown]] of Object.entries(BLOCKS)) {
   for (const [where, place] of Object.entries(PLACES)) {
     test(`typing and pasting at a selected block go after it: ${what}, ${where}`, () => {
-      for (const input of [(h) => h.keypress('q'), (h) => h.pasteText(h.view.dom, 'q')]) {
+      for (const input of [(h) => h.typeKey('q'), (h) => h.pasteText(h.view.dom, 'q')]) {
         const h = select(place(markdown), type);
         const before = h.view.state.doc;
         input(h);
@@ -66,7 +68,7 @@ for (const [what, [type, markdown]] of Object.entries(BLOCKS)) {
 test('typing at selected front matter goes after it', () => {
   for (const source of ['---\nfwmd: 1\n---\n', '---\nfwmd: 1\n---\n\nTail.\n']) {
     const h = select(source, 'front_matter');
-    h.keypress('q');
+    h.typeKey('q');
     keptWithAfter(h, 'q');
     h.destroy();
   }
@@ -78,7 +80,7 @@ test('typing at a selected {...} line goes to the text it marks, or after the la
     ['{lang=fr}\n', '{lang=fr}\n\nq\n'],
   ]) {
     const h = select(source, 'attr_line');
-    h.keypress('q');
+    h.typeKey('q');
     assert.equal(h.text(), typed);
     h.destroy();
   }
@@ -108,12 +110,12 @@ test('Shift+Enter and Enter keep a selected block; Backspace, Delete and Cut rem
 test('read-only, and a selected picture or other inline piece, are as before', () => {
   const locked = select('<div>x</div>\n', 'raw_html_block');
   locked.editor.setEditable(false);
-  locked.keypress('q');
+  locked.typeKey('q');
   locked.pasteText(locked.view.dom, 'q');
   assert.equal(locked.text(), '<div>x</div>\n');
   locked.destroy();
   const picture = select('a ![p](p.png) b\n', 'image');
-  picture.keypress('q');
+  picture.typeKey('q');
   assert.equal(picture.text(), 'a q b\n');
   picture.destroy();
 });
