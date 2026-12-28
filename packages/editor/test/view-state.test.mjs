@@ -361,19 +361,6 @@ test('scrollToSource leaves the caret where it was', () => {
   h.destroy();
 });
 
-test('revealRange to a whole block selects no node, which the next key would replace', () => {
-  const text = 'Say.\n\n<div>x</div>\n\n---\n';
-  const h = open(text);
-  for (const needle of ['<div>x</div>', '---']) {
-    const from = text.indexOf(needle);
-    h.editor.revealRange(from, from + needle.length);
-    sameNode(h.container.querySelector('.ProseMirror-selectednode'), null);
-    const { anchor, head } = h.editor.getViewState();
-    assert.deepEqual([anchor, head], [from, from + needle.length]);
-  }
-  h.destroy();
-});
-
 for (const [what, block] of [
   ['raw HTML', '<div>x</div>'],
   ['an example', '```{.gloss}\n\\tx  a\n```'],

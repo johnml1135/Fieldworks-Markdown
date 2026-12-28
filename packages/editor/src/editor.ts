@@ -51,7 +51,7 @@ import { pickElementAttrs } from './attrs.js';
 import { fwmdParser, parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal, scrollToTop } from './reveal.js';
 import { edgeBreaksPlugin } from './plugins/edge-breaks.js';
-import { headingsOnOneLine, keepLines } from './plugins/keep-lines.js';
+import { headingsOnOneLine, keepBlocks, keepLines } from './plugins/keep-lines.js';
 import { separateLists } from './plugins/separate-lists.js';
 import { attrSpacePlugin } from './plugins/attr-space.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
@@ -85,7 +85,6 @@ import {
 import {
   focusDroppedSurface,
   forgetSurface,
-  holdRevealed,
   readViewState,
   selectInSurface,
   sourceOffsetAtPoint,
@@ -101,7 +100,7 @@ import {
 } from './serialize.js';
 import { SourceStep } from './history-source.js';
 import { APPLY_EDITS_META, loadCountPlugin } from './meta.js';
-import { caretBeside, offLine } from './first-caret.js';
+import { offLine } from './first-caret.js';
 import { replaceDocument } from './replace-document.js';
 import { computeMinimalChanges } from './text-change.js';
 
@@ -354,6 +353,7 @@ export function createFwmdEditorState(
       : []),
     buildFwmdInputRules(),
     attrSpacePlugin(),
+    keepBlocks(),
     buildFwmdKeymap(),
     keepLines(),
     keymap(baseKeymap),
@@ -885,12 +885,6 @@ export function createFwmdEditor(
       } else {
         sel = Selection.near($from);
       }
-      // A selected block is replaced by the next letter, so the caret goes beside it.
-      let block: number | null = null;
-      if (sel instanceof NodeSelection && !sel.node.isInline) {
-        block = sel.from;
-        sel = caretBeside(view.state.doc, sel.from, sel.to) ?? view.state.selection;
-      }
       forgetSurface(view);
       view.dispatch(view.state.tr.setSelection(sel));
       const focus = options?.focus !== false;
@@ -903,13 +897,6 @@ export function createFwmdEditor(
       }
       const ctx = viewStateContext();
       if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus })) return;
-      if (block !== null) {
-        // The caret is not where the range is, so the range asked for is what gets reported.
-        const target = view.nodeDOM(block) as Element | null;
-        holdRevealed(view, { anchor: mdFrom, head: mdTo ?? mdFrom }, target);
-        scrollToReveal(target);
-        return;
-      }
       if (sel instanceof NodeSelection) {
         scrollToReveal(view.nodeDOM(sel.from) as Element | null);
         return;
