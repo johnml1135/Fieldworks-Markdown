@@ -34,7 +34,6 @@ function setup({ pickers, maxRichEditorFileSizeKB, onOpenAsText } = {}) {
     getWritingSystems: () => ({}),
     ...(maxRichEditorFileSizeKB !== undefined ? { getMaxRichEditorFileSizeKB: () => maxRichEditorFileSizeKB } : {}),
     pickerRegistry: { kinds: () => [], onDidChange: () => ({ dispose() {} }), ...(pickers ?? { resolve: async () => null }) },
-    customBlockRegistry: { onDidChange: () => ({ dispose() {} }), languages: () => [] },
     statusBarItem: { show() {}, hide() {} },
     onOpenAsText: onOpenAsText ?? (() => {}),
   });
@@ -488,17 +487,6 @@ test('a report from a webview that is still one outside edit behind is dropped',
   await settle();
   const selection = h.take().find((e) => e[0] === 'selection');
   assert.deepEqual(pos(selection[1].selection.active), [5, 2]);
-});
-
-test('a rebuilt webview that counts from zero again is followed', async () => {
-  const { panel, take } = await loaded();
-  panel.send({ type: 'change', text: 'hello!\nworld\n', changes: [{ from: 5, to: 5, insert: '!' }], version: 1 });
-  await sleep(300);
-  take();
-  panel.send({ type: 'versionSync', version: 0, remounted: true });
-  panel.send(report(0, 2));
-  await settle();
-  assert.deepEqual(pos(take().find((e) => e[0] === 'selection')[1].selection.active), [0, 2]);
 });
 
 test('revealRange resolves once the new selection has been published', async () => {

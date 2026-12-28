@@ -44,8 +44,7 @@ suite('FWMD VS Code Electron smoke', () => {
     assert.strictEqual(typeof api.extendMarkdownIt, 'function');
     assert.strictEqual(typeof api.registerWritingSystems, 'function');
     assert.strictEqual(typeof api.registerPicker, 'function');
-    assert.strictEqual(typeof api.registerCustomBlockRenderer, 'function');
-    assert.strictEqual(typeof api.getVisibleLiveDocuments, 'function');
+    assert.strictEqual(typeof api.revealRange, 'function');
     assert.strictEqual(api.hasFwmdMarker(doc.getText()), true);
 
     const plainDoc = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(workspaceRoot, 'plain.md')));
@@ -100,17 +99,15 @@ suite('FWMD VS Code Electron smoke', () => {
     assert.strictEqual(activeCustom.uri.fsPath, uri.fsPath);
 
     const visible = await waitFor(() =>
-      api.getVisibleLiveDocuments().find((d) => d.uri.fsPath === uri.fsPath),
+      api.visibleLiveEditors.find((e) => e.document.uri.fsPath === uri.fsPath),
     );
-    assert.ok(visible, 'expected sample.fw.md in getVisibleLiveDocuments()');
+    assert.ok(visible, 'expected sample.fw.md in visibleLiveEditors');
 
     // Companion API registrations dispose cleanly
     const d1 = api.registerWritingSystems({ getWritingSystems: () => ({ seh: { font: 'Gentium Plus' } }) });
     const d2 = api.registerPicker('gloss', async () => null);
-    const d3 = api.registerCustomBlockRenderer('motif-query', () => ({ text: 'ok' }));
     d1.dispose();
     d2.dispose();
-    d3.dispose();
   });
 
   test('draws a relative picture in the live editor and refuses one outside the local resource roots', async () => {

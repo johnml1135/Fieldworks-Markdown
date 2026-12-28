@@ -62,18 +62,11 @@ export async function twoSides(text, body) {
   const saving = [];
   fake.vscode.workspace.onWillSaveTextDocument = (listener) => (saving.push(listener), { dispose() {} });
 
-  const languages = [];
-  const languageListeners = [];
   const host = loadHost({ vscode: fake.vscode, '@fwmd/editor': fwmdEditor }, timers);
   const provider = new host.FwmdCustomEditorProvider({
     extensionUri: fake.vscode.Uri.file('/ext'),
     getWritingSystems: () => ({}),
     pickerRegistry: { kinds: () => [], onDidChange: () => ({ dispose() {} }), resolve: async () => null },
-    customBlockRegistry: {
-      onDidChange: (listener) => (languageListeners.push(listener), { dispose() {} }),
-      languages: () => [...languages],
-      resolve: async () => null,
-    },
     statusBarItem: { show() {}, hide() {} },
     onOpenAsText: () => {},
   });
@@ -130,12 +123,6 @@ export async function twoSides(text, body) {
       while (b < doc.text.length - a && b < next.length - a && doc.text.at(-1 - b) === next.at(-1 - b)) b++;
       doc.edit([{ from: a, to: doc.text.length - b, insert: next.slice(a, next.length - b) }]);
       await tick();
-    },
-    /** A companion registers or drops a renderer, which remounts an editor that has such a fence. */
-    changeLanguages() {
-      if (languages.length) languages.length = 0;
-      else languages.push('mermaid');
-      for (const listener of languageListeners) listener();
     },
     /** Saving asks the webview for its text. The promise ends once the messages have been delivered. */
     save() {

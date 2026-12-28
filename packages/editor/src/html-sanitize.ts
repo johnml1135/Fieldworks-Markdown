@@ -33,21 +33,12 @@ const HOVER_ALLOWED_TAGS = new Set([
   'hr', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
 ]);
 
-const CUSTOM_BLOCK_ALLOWED_TAGS = new Set([
-  'a', 'abbr', 'b', 'blockquote', 'br', 'caption', 'code', 'col', 'colgroup', 'dd', 'del',
-  'details', 'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5',
-  'h6', 'hr', 'i', 'img', 'ins', 'kbd', 'li', 'mark', 'ol', 'p', 'pre', 'q', 's', 'samp',
-  'small', 'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th',
-  'thead', 'tr', 'u', 'ul',
-]);
-
 const BASE_DROP_TAGS = [
   'script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'textarea', 'input',
   'select', 'button', 'form', 'meta', 'link', 'base', 'template', 'noscript',
 ];
 
 const HOVER_DROP_TAGS = new Set([...BASE_DROP_TAGS, 'img']);
-const CUSTOM_BLOCK_DROP_TAGS = new Set(BASE_DROP_TAGS);
 
 /** Policy for VS Code hover HTML payloads (supports safe color vars and optional `command:` links). */
 export const HOVER_HTML_POLICY: HtmlSanitizePolicy = {
@@ -64,20 +55,8 @@ export const HOVER_HTML_POLICY: HtmlSanitizePolicy = {
   targetBlankLinks: true,
 };
 
-/** Policy for host-rendered custom block HTML (supports images, classes, lang/dir, and relative/# links). */
-export const CUSTOM_BLOCK_HTML_POLICY: HtmlSanitizePolicy = {
-  allowedTags: CUSTOM_BLOCK_ALLOWED_TAGS,
-  dropTags: CUSTOM_BLOCK_DROP_TAGS,
-  allowClass: true,
-  allowStyle: false,
-  allowLangAndDir: true,
-  allowTableAttrs: true,
-  allowImages: true,
-  allowDataImageSrc: true,
-  allowRelativeUrls: true,
-  allowCommandLinks: false,
-  targetBlankLinks: false,
-};
+/** Which addresses a link or picture in a document may have: http(s), mail links, relative ones, data images. */
+export const DOCUMENT_URL_POLICY = { allowDataImageSrc: true, allowRelativeUrls: true };
 
 const TABLE_CELL_OR_GROUP_TAGS = new Set(['th', 'td', 'tr', 'table']);
 const SAFE_COLOR_VALUE_RE =
@@ -98,7 +77,7 @@ const RELATIVE_COMMAND_URI_RE = /^(?:(?:https?|mailto|command):|[^a-z]|[a-z+.-]+
 export function sanitizeUrl(
   raw: string,
   attrName: 'href' | 'src',
-  policy: HtmlSanitizePolicy,
+  policy: Pick<HtmlSanitizePolicy, 'allowDataImageSrc' | 'allowRelativeUrls' | 'allowCommandLinks'>,
 ): string | null {
   const trimmed = raw.trim();
   if (!trimmed || CONTROL_CHAR_RE.test(trimmed)) return null;
@@ -126,13 +105,13 @@ export function sanitizeUrl(
 
 /**
  * Validates an FWMD link destination, permitting `silfw:` FieldWorks links (without control
- * characters) alongside `CUSTOM_BLOCK_HTML_POLICY` URLs while blocking unsafe schemes.
+ * characters) alongside `DOCUMENT_URL_POLICY` URLs while blocking unsafe schemes.
  */
 export function sanitizeFwmdLinkHref(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (SILFW_URL_RE.test(trimmed)) return trimmed;
-  return sanitizeUrl(trimmed, 'href', CUSTOM_BLOCK_HTML_POLICY);
+  return sanitizeUrl(trimmed, 'href', DOCUMENT_URL_POLICY);
 }
 
 function sanitizeStyle(raw: string): string | null {

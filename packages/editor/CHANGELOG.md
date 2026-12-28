@@ -6,7 +6,11 @@ All notable changes to this package. It is versioned with the repository release
 
 **Removed**
 
+Published names that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.
+
+- Custom block renderers: `FwmdEditorHost.renderCustomBlock`, the types `CustomBlockContext`, `CustomBlockInstance` and `CustomBlockRenderer`, `CUSTOM_BLOCK_HTML_POLICY`, and the CSS class `fwmd-custom-block`. (#247)
 - The `'compact'` value of `ToolbarMode` (`FwmdEditorHost.toolbar`) and the CSS class `is-compact`. (#247)
+- From `@fwmd/editor/vscode-api`: the types `CustomBlockRenderRequest`, `CustomBlockRenderResult` and `CustomBlockRenderer`, and the `FwmdApi` members `registerCustomBlockRenderer`, `getActiveWritingSystem`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments`, `onDidChangeVisibleLiveDocuments` and `onDidChangeWritingSystems`. (#247)
 
 **Fixed**
 

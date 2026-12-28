@@ -11,14 +11,12 @@ import { sameNode } from '../../editor/test/_same-node.mjs';
 
 const {
   PickerRegistry,
-  CustomBlockRegistry,
   getCustomTabUri,
   isFwmdCustomViewType,
   pickLiveViewType,
   isDiagnosticRevealSelection,
 } = loadTs('src/live-registries.ts');
 const { LiveSessionSync } = loadTs('src/live-session-sync.ts');
-const { hasMatchingCodeBlockFence } = loadTs('src/webview/custom-block-match.ts');
 
 function loadWebviewClient() {
   const absPath = resolve(pkgDir, 'src/webview/client.ts');
@@ -84,43 +82,6 @@ test('PickerRegistry register, resolve, dispose, and a throwing provider', async
   sub3.dispose();
   sub1.dispose();
   assert.equal(reg.has('link'), false);
-  reg.dispose();
-});
-
-test('CustomBlockRegistry register, resolve, languages, and throwing renderer isolation', async () => {
-  const reg = new CustomBlockRegistry();
-  let changes = 0;
-  reg.onDidChange(() => {
-    changes++;
-  });
-
-  const sub1 = reg.register('Motif', (req) => ({
-    text: `motif:${req.body.trim()}`,
-  }));
-  assert.equal(changes, 1);
-  assert.deepEqual(reg.languages(), ['motif']);
-
-  const sub2 = reg.register('motif', () => {
-    throw new Error('renderer crashed');
-  });
-  assert.equal(changes, 2);
-
-  // Throwing renderer is skipped and falls back to earlier renderer
-  assert.deepEqual(
-    await reg.resolve({
-      language: 'MOTIF',
-      info: 'motif',
-      body: '  hello  ',
-      editable: true,
-      documentUri: 'file:///a.fw.md',
-    }),
-    { text: 'motif:hello' },
-  );
-
-  sub2.dispose();
-  sub1.dispose();
-  assert.deepEqual(reg.languages(), []);
-  assert.equal(changes, 4);
   reg.dispose();
 });
 
@@ -411,31 +372,6 @@ test('getCustomTabUri, isFwmdCustomViewType, and pickLiveViewType support fw.md 
     ),
     undefined,
   );
-});
-
-test('hasMatchingCodeBlockFence detects fenced blocks matching newly registered languages', () => {
-  const langs = new Set(['motif', 'chart']);
-  assert.equal(hasMatchingCodeBlockFence('# Title\n\n```Motif\nbody\n```', langs), true);
-  assert.equal(hasMatchingCodeBlockFence('~~~{.chart #c1}\ndata\n~~~', langs), true);
-  assert.equal(hasMatchingCodeBlockFence('```javascript\nconsole.log(1)\n```', langs), false);
-  assert.equal(hasMatchingCodeBlockFence('Inline `motif` code only', langs), false);
-});
-
-test('hasMatchingCodeBlockFence uses markdown-it-fwmd rules rather than line/attribute regexes', () => {
-  const langs = new Set(['motif', 'chart']);
-  // Fence syntax nested inside a longer outer code fence is content, not a fence.
-  assert.equal(hasMatchingCodeBlockFence('````markdown\n```motif\nbody\n```\n````', langs), false);
-  // Quoted attribute value containing `.motif` is not a class.
-  assert.equal(hasMatchingCodeBlockFence('```{data=".motif"}\nbody\n```', langs), false);
-  // First class wins over a quoted `.motif` value.
-  assert.equal(hasMatchingCodeBlockFence('~~~{#c1 .chart data=".motif"}\ndata\n~~~', new Set(['motif'])), false);
-  assert.equal(hasMatchingCodeBlockFence('~~~{#c1 .chart data=".motif"}\ndata\n~~~', new Set(['chart'])), true);
-  // Explicit info word wins over trailing class attribute (matches CustomBlockNodeView).
-  assert.equal(hasMatchingCodeBlockFence('~~~python {.chart}\npass\n~~~', new Set(['chart'])), false);
-  assert.equal(hasMatchingCodeBlockFence('~~~python {.chart}\npass\n~~~', new Set(['python'])), true);
-  // Fences inside fenced divs and blockquotes still match.
-  assert.equal(hasMatchingCodeBlockFence('::: {.note}\n```motif\nbody\n```\n:::', langs), true);
-  assert.equal(hasMatchingCodeBlockFence('> ```chart\n> data\n> ```', langs), true);
 });
 
 test('LiveSessionSync dispose(), beginApply/finishApply edge branches, and parseCommandUri edge cases', async () => {
@@ -759,29 +695,13 @@ test('mountWebviewClient handles init, commands, diagnostics, writing systems, f
   h.handle.dispose();
 });
 
-test('mountWebviewClient forwards init.controls and preserves controls across custom-block remount', () => {
+test('mountWebviewClient forwards init.controls and later changes to it', () => {
   const h = createWebviewHarness();
-  h.send({
-    type: 'init',
-    text: '---\nfwmd: 1\n---\n\n```motif-query\nSELECT *\n```\n',
-    editable: true,
-    writingSystems: {},
-    diagnostics: [],
-    diagnosticsVersion: 0,
-    customBlockLanguages: [],
-    controls: 'more',
-  });
-  const first = h.latestEditor();
-  assert.equal(first.getControls(), 'more');
-
-  h.send({ type: 'setCustomBlockLanguages', languages: ['motif-query'] });
-  const second = h.latestEditor();
-  assert.notEqual(second, first);
-  assert.equal(second.getControls(), 'more');
-
+  h.send({ ...INIT, controls: 'more' });
+  const editor = h.latestEditor();
+  assert.equal(editor.getControls(), 'more');
   h.send({ type: 'setControls', controls: 'fewer' });
-  assert.equal(second.getControls(), 'fewer');
-
+  assert.equal(editor.getControls(), 'fewer');
   h.handle.dispose();
 });
 
@@ -920,72 +840,6 @@ test('mountWebviewClient manages non-fwmd banner show/dismiss, error recovery vi
   sameNode(h.root.querySelector('.fwmd-host-banner'), null);
   h.send({ type: 'setEditable', editable: true });
   assert.equal(ed.isEditable(), true);
-
-  h.handle.dispose();
-});
-
-test('mountWebviewClient handles setCustomBlockLanguages remounts and custom block rendering lifecycle', async () => {
-  const h = createWebviewHarness();
-
-  h.send({
-    type: 'init',
-    text: '---\nfwmd: 1\n---\n\n```motif\nverb\n```\n',
-    editable: true,
-    writingSystems: {},
-    diagnostics: [],
-    diagnosticsVersion: 0,
-    customBlockLanguages: [],
-  });
-  assert.equal(h.mountCalls.length, 1);
-
-  // Unmatched language does not trigger remount
-  h.send({ type: 'setCustomBlockLanguages', languages: ['other'] });
-  assert.equal(h.mountCalls.length, 1);
-
-  // Matching language triggers remount and emits versionSync: 0
-  h.send({ type: 'setCustomBlockLanguages', languages: ['Motif'] });
-  assert.equal(h.mountCalls.length, 2);
-  assert.equal(h.mountCalls[0].destroyed, true);
-  assert.deepEqual(h.posted.at(-1), { type: 'versionSync', version: 0, remounted: true });
-
-  const ed = h.latestEditor();
-  assert.equal(
-    ed.opts.renderCustomBlock({ language: 'unknown', info: 'unknown', body: 'x', editable: true }),
-    null,
-  );
-
-  // Render custom block with text reply then update with html reply
-  const block = ed.opts.renderCustomBlock({
-    language: 'Motif',
-    info: 'motif',
-    body: 'verb',
-    editable: true,
-  });
-  assert.ok(block);
-  assert.equal(block.dom.textContent, 'verb');
-
-  const req1 = h.posted.at(-1);
-  assert.equal(req1.type, 'customBlockRequest');
-  h.send({ type: 'customBlockReply', id: req1.id, rendered: { text: 'Rendered text' } });
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(block.dom.textContent, 'Rendered text');
-
-  block.update('verb2', false);
-  const req2 = h.posted.at(-1);
-  h.send({ type: 'customBlockReply', id: req2.id, rendered: { html: '<b>HTML</b>' } });
-  await Promise.resolve();
-  await Promise.resolve();
-  assert.equal(h.htmlRenderCalls.length, 1);
-  assert.equal(block.dom.innerHTML, '<b>HTML</b>');
-
-  // Destroyed block ignores late replies
-  block.update('verb3');
-  const req3 = h.posted.at(-1);
-  block.destroy();
-  h.send({ type: 'customBlockReply', id: req3.id, rendered: { text: 'Should be ignored' } });
-  await Promise.resolve();
-  assert.equal(block.dom.innerHTML, '<b>HTML</b>');
 
   h.handle.dispose();
 });

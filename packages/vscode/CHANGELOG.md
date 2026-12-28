@@ -4,6 +4,13 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+**Removed**
+
+Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.
+
+- `FwmdApi.registerCustomBlockRenderer`, with the types `CustomBlockRenderRequest`, `CustomBlockRenderResult` and `CustomBlockRenderer`. The Rich Text Editor no longer reloads itself, which lost undo history and the caret. (#247)
+- `FwmdApi.getActiveWritingSystem`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments`, `onDidChangeVisibleLiveDocuments` and `onDidChangeWritingSystems`. The status bar still shows the writing system at the caret. (#247)
+
 **Added**
 
 - A click or tap on an underlined word opens its fixes in the Rich Text Editor. You can go on typing: typing, Escape or a click elsewhere closes the list. Right-click works as before. (#234)
@@ -13,7 +20,6 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 - Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
 - Typing in the Rich Text Editor at the moment something else changes the file (a companion's fix, git, another editor, format on save) no longer puts text in the wrong place or undoes that change. The outside change is kept, and what was typed in that instant is dropped. (#244)
-- A companion adding or removing a custom block renderer while typing is still being saved no longer stops the extension from reporting the caret to other extensions.
 - A list of fixes left open closes when the text changes in a way that does not show, such as an added blank line, so a fix picked there no longer lands in the wrong place.
 
 ## [0.8.0] - 2026-12-25

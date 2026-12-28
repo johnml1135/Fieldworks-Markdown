@@ -780,132 +780,24 @@ test('gloss-nodeview: picker click writes the picked sense into \\sn with one di
 });
 
 // ============================================================================
-// 4b. CustomBlockNodeView (custom-block-nodeview.ts) & FrontMatterNodeView
+// 4b. CodeBlockNodeView (code-block-nodeview.ts) & FrontMatterNodeView
 // ============================================================================
 
-test('custom-block-nodeview: host.renderCustomBlock lifecycle, editability, stopEvent, and fallback', () => {
-  const src = 'Intro paragraph.\n\n```motif-query\nSELECT *\n```\n';
-  const renderCalls = [];
-  const updateCalls = [];
-  let destroyCalls = 0;
-  let customClicks = 0;
-  let capturedCtx = null;
-
-  const h = mountTestEditor(src, {
-    renderCustomBlock(ctx) {
-      renderCalls.push({
-        info: ctx.info,
-        language: ctx.language,
-        body: ctx.body,
-        editable: ctx.editable,
-      });
-      capturedCtx = ctx;
-      const box = document.createElement('div');
-      box.className = 'test-custom-widget';
-      const label = document.createElement('span');
-      label.className = 'test-custom-body';
-      label.textContent = ctx.body;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = 'Run query';
-      btn.addEventListener('click', () => {
-        customClicks++;
-      });
-      box.appendChild(label);
-      box.appendChild(btn);
-      return {
-        dom: box,
-        update(body, editable) {
-          updateCalls.push({ body, editable });
-          label.textContent = body;
-        },
-        destroy() {
-          destroyCalls++;
-        },
-      };
-    },
-  });
-
-  try {
-    assert.equal(renderCalls.length, 1);
-    assert.deepEqual(renderCalls[0], {
-      info: 'motif-query',
-      language: 'motif-query',
-      body: 'SELECT *',
-      editable: true,
-    });
-
-    const customWrap = h.pmEl().querySelector('.fwmd-custom-block');
-    assert.ok(customWrap);
-    assert.equal(customWrap.getAttribute('data-language'), 'motif-query');
-    assert.ok(customWrap.querySelector('.test-custom-widget'));
-    sameNode(h.pmEl().querySelector('.fwmd-code-block-wrap'), null);
-
-    // ctx.updateBody updates doc & emits onChange
-    const changesBefore = h.changes.length;
-    capturedCtx.updateBody('SELECT 1');
-    assert.ok(h.editor.getText().includes('SELECT 1'));
-    assert.equal(h.changes.length, changesBefore + 1);
-    assert.deepEqual(updateCalls.at(-1), { body: 'SELECT 1', editable: true });
-
-    // stopEvent lets Mod+Z / Mod+Y through to ProseMirror
-    const widgetBtn = customWrap.querySelector('button');
-    h.pressKey(widgetBtn, 'z', { ctrlKey: true });
-    assert.ok(h.editor.getText().includes('SELECT *'));
-    assert.deepEqual(updateCalls.at(-1), { body: 'SELECT *', editable: true });
-
-    h.pressKey(widgetBtn, 'y', { ctrlKey: true });
-    assert.ok(h.editor.getText().includes('SELECT 1'));
-    assert.deepEqual(updateCalls.at(-1), { body: 'SELECT 1', editable: true });
-
-    // stopEvent stops normal clicks inside custom block (widget handles click; PM doesn't select node)
-    h.setCursorAt('Intro', 2);
-    h.clickButton(widgetBtn);
-    assert.equal(customClicks, 1);
-    assert.equal(customWrap.classList.contains('ProseMirror-selectednode'), false);
-
-    // setEditable(false) invokes update(body, false) and blocks subsequent updateBody mutations
-    h.editor.setEditable(false);
-    assert.deepEqual(updateCalls.at(-1), { body: 'SELECT 1', editable: false });
-    const changesRoBefore = h.changes.length;
-    capturedCtx.updateBody('SELECT 2');
-    assert.equal(h.changes.length, changesRoBefore);
-    assert.ok(h.editor.getText().includes('SELECT 1'));
-    assert.equal(h.editor.getText().includes('SELECT 2'), false);
-
-    // editor.destroy() invokes custom renderer destroy()
-    assert.equal(destroyCalls, 0);
-    h.editor.destroy();
-    assert.equal(destroyCalls, 1);
-    assert.deepEqual(h.uncaughtErrors, []);
-  } finally {
-    h.destroy();
-  }
-
-  // Fallback renderer when renderCustomBlock returns null
-  const hNull = mountTestEditor('```motif-query\nSELECT *\n```', {
-    renderCustomBlock: () => null,
-  });
-  try {
-    sameNode(hNull.pmEl().querySelector('.fwmd-custom-block'), null);
-    const fallback = hNull.pmEl().querySelector('.fwmd-code-block-wrap');
-    assert.ok(fallback);
-    assert.equal(fallback.querySelector('.fwmd-code-badge')?.textContent, 'motif-query');
-    assert.equal(fallback.querySelector('pre.fwmd-code-pre code')?.textContent, 'SELECT *');
-    assert.deepEqual(hNull.uncaughtErrors, []);
-  } finally {
-    hNull.destroy();
-  }
-
-  // Fallback renderer when renderCustomBlock is omitted
-  const hOmit = mountTestEditor('```motif-query\nSELECT *\n```');
-  try {
-    const fallback = hOmit.pmEl().querySelector('.fwmd-code-block-wrap');
-    assert.ok(fallback);
-    assert.equal(fallback.querySelector('pre.fwmd-code-pre code')?.textContent, 'SELECT *');
-    assert.deepEqual(hOmit.uncaughtErrors, []);
-  } finally {
-    hOmit.destroy();
+test('code-block-nodeview: a code block in any language keeps its text and names the language in a badge', () => {
+  for (const [src, badge] of [
+    ['```motif-query\nSELECT *\n```', 'motif-query'],
+    ['~~~{#c1 .chart}\nSELECT *\n~~~', 'chart'],
+    ['```\nSELECT *\n```', undefined],
+  ]) {
+    const h = mountTestEditor(src);
+    try {
+      const block = h.pmEl().querySelector('.fwmd-code-block-wrap');
+      assert.equal(block.querySelector('.fwmd-code-badge')?.textContent, badge);
+      assert.equal(block.querySelector('pre.fwmd-code-pre code').textContent, 'SELECT *');
+      assert.deepEqual(h.uncaughtErrors, []);
+    } finally {
+      h.destroy();
+    }
   }
 });
 

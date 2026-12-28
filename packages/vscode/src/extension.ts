@@ -7,16 +7,13 @@ import {
   FWMD_LIVE_VIEW_TYPE,
   FwmdCustomEditorProvider,
 } from './live-editor.js';
-import { CustomBlockRegistry, PickerRegistry } from './live-registries.js';
+import { PickerRegistry } from './live-registries.js';
 import { hasFwmdMarker } from './marker.js';
 import { createFwmdMarkdownExtender } from './preview.js';
 import { applyFontSizeScales, WsRegistry } from './ws-registry.js';
 
 export type {
   ActiveSpanInfo,
-  CustomBlockRenderRequest,
-  CustomBlockRenderResult,
-  CustomBlockRenderer,
   ExternalDecorationStyle,
   FwmdApi,
   LiveDecorationRange,
@@ -71,8 +68,6 @@ function getMaxRichEditorFileSizeKB(): number {
 export function activate(context: vscode.ExtensionContext): FwmdApi {
   const registry = new WsRegistry();
   const pickerRegistry = new PickerRegistry();
-  const customBlockRegistry = new CustomBlockRegistry();
-  const wsChanged = new vscode.EventEmitter<void>();
   const diagnostics = new FwmdDiagnostics(context.extensionPath);
 
   const statusBarItem = vscode.window.createStatusBarItem(
@@ -98,13 +93,11 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     getControls: getControlsMode,
     getMaxRichEditorFileSizeKB,
     pickerRegistry,
-    customBlockRegistry,
     statusBarItem,
     onOpenAsText: openAsText,
   });
 
   const registrySub = registry.onDidChange(() => {
-    wsChanged.fire();
     liveEditor.refreshWritingSystems();
     void vscode.commands.executeCommand('markdown.preview.refresh').then(
       undefined,
@@ -194,10 +187,8 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
   context.subscriptions.push(
     registry,
     pickerRegistry,
-    customBlockRegistry,
     registrySub,
     configSub,
-    wsChanged,
     diagnostics,
     statusBarItem,
     liveEditor,
@@ -218,18 +209,10 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
     registerWritingSystems(provider) {
       return new vscode.Disposable(registry.registerWritingSystems(provider).dispose);
     },
-    onDidChangeWritingSystems: wsChanged.event,
     hasFwmdMarker,
     registerPicker(kind, provider) {
       return new vscode.Disposable(pickerRegistry.register(kind, provider).dispose);
     },
-    registerCustomBlockRenderer(language, renderer) {
-      return new vscode.Disposable(customBlockRegistry.register(language, renderer).dispose);
-    },
-    getActiveWritingSystem: () => liveEditor.getActiveWritingSystem(),
-    onDidChangeActiveWritingSystem: liveEditor.onDidChangeActiveWritingSystem,
-    getVisibleLiveDocuments: () => liveEditor.getVisibleLiveDocuments(),
-    onDidChangeVisibleLiveDocuments: liveEditor.onDidChangeVisibleLiveDocuments,
     get visibleLiveEditors() {
       return liveEditor.getVisibleLiveEditors();
     },

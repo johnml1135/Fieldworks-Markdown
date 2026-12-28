@@ -17,7 +17,6 @@ import type { LiveDecorationRange, LiveEditor, RevealRangeOptions } from './api.
 import {
   FWMD_LIVE_MARKDOWN_VIEW_TYPE,
   FWMD_LIVE_VIEW_TYPE,
-  type CustomBlockRegistry,
   type PickerRegistry,
   getCustomTabUri,
   isDiagnosticRevealSelection,
@@ -247,19 +246,6 @@ function sameRanges(a: readonly vscode.Range[], b: readonly vscode.Range[]): boo
   return a.length === b.length && a.every((r, i) => r.isEqual(b[i]));
 }
 
-function sameActiveWs(a: ActiveSpanInfo | null, b: ActiveSpanInfo | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.lang === b.lang &&
-    a.via === b.via &&
-    a.dir === b.dir &&
-    a.name === b.name &&
-    a.font === b.font &&
-    a.keyboard === b.keyboard
-  );
-}
-
 function replacesDirtyTextTab(version: string): boolean {
   const [major, minor] = version.split('.').map((n) => Number.parseInt(n, 10));
   if (major === undefined || minor === undefined || Number.isNaN(major) || Number.isNaN(minor)) {
@@ -340,7 +326,6 @@ class LiveSession {
         uriKey: string,
       ) => ReadonlyMap<string, readonly LiveDecorationRange[]> | undefined;
       pickerRegistry: PickerRegistry;
-      customBlockRegistry: CustomBlockRegistry;
       onActiveWsUpdate: (session: LiveSession) => void;
       onVisibilityUpdate: () => void;
       onLiveEditorUpdate: () => void;
@@ -474,7 +459,6 @@ class LiveSession {
       writingSystems: this.deps.getWritingSystems(this.uriKey),
       diagnostics: mapDiagnostics(this.document, this.#diagnostics),
       diagnosticsVersion: 0,
-      customBlockLanguages: this.deps.customBlockRegistry.languages(),
       pickerKinds: this.deps.pickerRegistry.kinds(),
       ignoreDiagnosticSourcesInVernacular:
         this.deps.getIgnoreDiagnosticSourcesInVernacular?.() ?? ['cSpell'],
@@ -646,18 +630,6 @@ class LiveSession {
         break;
       }
 
-      case 'customBlockRequest': {
-        const rendered = await this.deps.customBlockRegistry.resolve({
-          language: msg.language,
-          info: msg.info,
-          body: msg.body,
-          editable: msg.editable,
-          documentUri: this.uriKey,
-        });
-        this.post({ type: 'customBlockReply', id: msg.id, rendered });
-        break;
-      }
-
       case 'pictureStatus': {
         this.pictureStatus.set(msg.src, { loaded: msg.loaded, naturalWidth: msg.naturalWidth });
         break;
@@ -690,7 +662,7 @@ class LiveSession {
       }
 
       case 'versionSync': {
-        this.#sync.syncWebviewVersion(msg.version, msg.remounted);
+        this.#sync.syncWebviewVersion(msg.version);
         this.sendDiagnostics();
         this.#publishView();
         break;
@@ -735,14 +707,6 @@ class LiveSession {
   sendPickerKinds(): void {
     if (!this.ready || this.disposed) return;
     this.post({ type: 'setPickerKinds', kinds: this.deps.pickerRegistry.kinds() });
-  }
-
-  sendCustomBlockLanguages(): void {
-    if (!this.ready || this.disposed) return;
-    this.post({
-      type: 'setCustomBlockLanguages',
-      languages: this.deps.customBlockRegistry.languages(),
-    });
   }
 
   sendIgnoreDiagnosticSources(): void {
@@ -972,7 +936,6 @@ export interface FwmdLiveEditorDeps {
   getControls?: () => ControlsMode;
   getMaxRichEditorFileSizeKB?: () => number;
   pickerRegistry: PickerRegistry;
-  customBlockRegistry: CustomBlockRegistry;
   statusBarItem: vscode.StatusBarItem;
   onOpenAsText: (uri: vscode.Uri) => Promise<void> | void;
 }
@@ -983,8 +946,6 @@ export class FwmdCustomEditorProvider
   readonly #deps: FwmdLiveEditorDeps;
   readonly #sessions = new Map<string, LiveSession[]>();
   readonly #externalDecorations = new Map<string, Map<string, readonly LiveDecorationRange[]>>();
-  readonly #activeWsChanged = new vscode.EventEmitter<ActiveSpanInfo | null>();
-  readonly #visibleDocsChanged = new vscode.EventEmitter<readonly vscode.TextDocument[]>();
   readonly #subs: vscode.Disposable[] = [];
   readonly #textAllowed = new Map<string, number>();
   readonly #activeLiveChanged = new vscode.EventEmitter<LiveEditor | undefined>();
@@ -996,11 +957,7 @@ export class FwmdCustomEditorProvider
   #visibleLive: LiveSession[] = [];
 
   #knownTextEditors = new Set<vscode.TextEditor>(vscode.window.visibleTextEditors);
-  #currentActiveWs: ActiveSpanInfo | null = null;
-  #visibleUrisKey = '';
 
-  readonly onDidChangeActiveWritingSystem = this.#activeWsChanged.event;
-  readonly onDidChangeVisibleLiveDocuments = this.#visibleDocsChanged.event;
   readonly onDidChangeActiveLiveEditor = this.#activeLiveChanged.event;
   readonly onDidChangeVisibleLiveEditors = this.#visibleLiveChanged.event;
   readonly onDidChangeLiveEditorSelection = this.#selectionChanged.event;
@@ -1009,8 +966,6 @@ export class FwmdCustomEditorProvider
   constructor(deps: FwmdLiveEditorDeps) {
     this.#deps = deps;
     this.#subs.push(
-      this.#activeWsChanged,
-      this.#visibleDocsChanged,
       this.#activeLiveChanged,
       this.#visibleLiveChanged,
       this.#selectionChanged,
@@ -1040,15 +995,12 @@ export class FwmdCustomEditorProvider
         for (const editor of fresh) {
           void this.#redirectProblemsReveal(editor);
         }
-        this.#updateStatusBarAndActiveWs();
+        this.#updateStatusBar();
       }),
       deps.pickerRegistry.onDidChange(() => {
         for (const list of this.#sessions.values()) {
           for (const session of list) session.sendPickerKinds();
         }
-      }),
-      deps.customBlockRegistry.onDidChange(() => {
-        this.refreshCustomBlockLanguages();
       }),
     );
   }
@@ -1085,16 +1037,12 @@ export class FwmdCustomEditorProvider
       getMaxRichEditorFileSizeKB: this.#deps.getMaxRichEditorFileSizeKB,
       getExternalDecorations: (uriKey) => this.#externalDecorations.get(uriKey),
       pickerRegistry: this.#deps.pickerRegistry,
-      customBlockRegistry: this.#deps.customBlockRegistry,
       onActiveWsUpdate: (s) => {
         if (s.panel.active) {
-          this.#updateStatusBarAndActiveWs();
+          this.#updateStatusBar();
         }
       },
-      onVisibilityUpdate: () => {
-        this.#updateVisibleDocs();
-        this.#updateStatusBarAndActiveWs();
-      },
+      onVisibilityUpdate: () => this.#updateStatusBar(),
       onLiveEditorUpdate: () => this.#updateLiveEditors(),
       onSelectionChange: (editor) => this.#selectionChanged.fire(editor),
       onVisibleRangesChange: (editor) => this.#visibleRangesChanged.fire(editor),
@@ -1127,8 +1075,7 @@ export class FwmdCustomEditorProvider
         } else {
           void session.flush(false, SAVE_FLUSH_TIMEOUT_MS);
         }
-        this.#updateVisibleDocs();
-        this.#updateStatusBarAndActiveWs();
+        this.#updateStatusBar();
         session.announce();
       }),
     ];
@@ -1144,13 +1091,11 @@ export class FwmdCustomEditorProvider
           vscode.workspace.textDocuments?.some((d) => d.uri.toString() === key) ?? false;
         if (!stillOpen) this.#externalDecorations.delete(key);
       }
-      this.#updateVisibleDocs();
-      this.#updateStatusBarAndActiveWs();
+      this.#updateStatusBar();
       this.#updateLiveEditors();
     });
 
-    this.#updateVisibleDocs();
-    this.#updateStatusBarAndActiveWs();
+    this.#updateStatusBar();
   }
 
   getActiveLiveEditor(): LiveEditor | undefined {
@@ -1277,10 +1222,6 @@ export class FwmdCustomEditorProvider
     }
   }
 
-  getActiveWritingSystem(): ActiveSpanInfo | null {
-    return this.#currentActiveWs;
-  }
-
   /** Smoke test only: performs a gesture inside the visible live editor of a document. */
   testDrive(uri: vscode.Uri, step: TestDriveStep): void {
     this.#sessions.get(uri.toString())?.find((s) => s.panel.visible)?.post({ type: 'testDrive', step });
@@ -1295,32 +1236,10 @@ export class FwmdCustomEditorProvider
     return out;
   }
 
-  getVisibleLiveDocuments(): readonly vscode.TextDocument[] {
-    const docs: vscode.TextDocument[] = [];
-    const seen = new Set<string>();
-    for (const list of this.#sessions.values()) {
-      for (const session of list) {
-        if (session.panel.visible && !seen.has(session.uriKey)) {
-          seen.add(session.uriKey);
-          docs.push(session.document);
-        }
-      }
-    }
-    return docs;
-  }
-
   refreshWritingSystems(): void {
     for (const list of this.#sessions.values()) {
       for (const session of list) {
         session.sendWritingSystems();
-      }
-    }
-  }
-
-  refreshCustomBlockLanguages(): void {
-    for (const list of this.#sessions.values()) {
-      for (const session of list) {
-        session.sendCustomBlockLanguages();
       }
     }
   }
@@ -1382,18 +1301,7 @@ export class FwmdCustomEditorProvider
     return undefined;
   }
 
-  #updateVisibleDocs(): void {
-    const docs = this.getVisibleLiveDocuments();
-    const key = docs
-      .map((d) => d.uri.toString())
-      .sort()
-      .join('\n');
-    if (key === this.#visibleUrisKey) return;
-    this.#visibleUrisKey = key;
-    this.#visibleDocsChanged.fire(docs);
-  }
-
-  #updateStatusBarAndActiveWs(): void {
+  #updateStatusBar(): void {
     let activeSession: LiveSession | undefined;
     for (const list of this.#sessions.values()) {
       for (const session of list) {
@@ -1406,11 +1314,6 @@ export class FwmdCustomEditorProvider
     }
 
     const nextWs = activeSession ? activeSession.activeWs : null;
-    if (!sameActiveWs(this.#currentActiveWs, nextWs)) {
-      this.#currentActiveWs = nextWs;
-      this.#activeWsChanged.fire(nextWs);
-    }
-
     const bar = this.#deps.statusBarItem;
     if (!activeSession) {
       bar.hide();

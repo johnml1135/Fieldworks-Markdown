@@ -162,8 +162,7 @@ function buildHarnessHtml({ editable = true, text = SAMPLE_DOC, style = '', cont
             editable: ${editable},
             writingSystems: { ar: { fontSizeScale: 1.2 } },
             diagnostics: [],
-            diagnosticsVersion: 0,
-            customBlockLanguages: []${controls ? `,\n            controls: ${JSON.stringify(controls)}` : ''}
+            diagnosticsVersion: 0${controls ? `,\n            controls: ${JSON.stringify(controls)}` : ''}
           }, '*');
           setTimeout(() => { window.__ready = true; }, 120);
         }, 10);

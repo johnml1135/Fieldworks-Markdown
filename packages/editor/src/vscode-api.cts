@@ -48,23 +48,6 @@ export type PickerProvider = (
   context: PickerContext,
 ) => Promise<PickerResult | null | undefined> | PickerResult | null | undefined;
 
-export interface CustomBlockRenderRequest {
-  language: string;
-  info: string;
-  body: string;
-  editable: boolean;
-  documentUri: string;
-}
-
-export type CustomBlockRenderer = (
-  request: CustomBlockRenderRequest,
-) => Promise<CustomBlockRenderResult | null | undefined> | CustomBlockRenderResult | null | undefined;
-
-export interface CustomBlockRenderResult {
-  text?: string;
-  html?: string;
-}
-
 /**
  * One Rich editor panel, shaped like `vscode.TextEditor`. An immutable snapshot: a later change makes a new
  * object. Positions always fit the current text of `document`.
@@ -98,14 +81,8 @@ export interface FwmdApi {
   /** Adds FWMD to `md`, a markdown-it instance, and returns it. */
   extendMarkdownIt<T extends MarkdownItCjs | MarkdownItEsm>(md: T): T;
   registerWritingSystems(provider: WritingSystemProvider): vscode.Disposable;
-  readonly onDidChangeWritingSystems: vscode.Event<void>;
   hasFwmdMarker(text: string): boolean;
   registerPicker(kind: PickerKind, provider: PickerProvider): vscode.Disposable;
-  registerCustomBlockRenderer(language: string, renderer: CustomBlockRenderer): vscode.Disposable;
-  getActiveWritingSystem(): ActiveSpanInfo | null;
-  readonly onDidChangeActiveWritingSystem: vscode.Event<ActiveSpanInfo | null>;
-  getVisibleLiveDocuments(): readonly vscode.TextDocument[];
-  readonly onDidChangeVisibleLiveDocuments: vscode.Event<readonly vscode.TextDocument[]>;
   /**
    * The visible Rich editor panels that have reported a caret. One document in two panels gives two entries.
    */

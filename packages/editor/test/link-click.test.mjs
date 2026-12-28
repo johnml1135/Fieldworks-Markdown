@@ -61,30 +61,6 @@ test('a click in a link is kept from the browser and the host; Ctrl+click is not
   }
 });
 
-test('a custom block takes every click as before, on its links and beside them', () => {
-  const heard = [];
-  const t = mountTestEditor(TEXT, {
-    renderCustomBlock: ({ language }) => {
-      if (language !== 'motif') return null;
-      const dom = document.createElement('div');
-      dom.innerHTML = '<a href="https://example.org/b"><b>block</b></a> <span>beside</span>';
-      for (const type of ['click', 'auxclick']) dom.addEventListener(type, (e) => heard.push(e.target.textContent));
-      return { dom };
-    },
-  });
-  try {
-    const block = t.container.querySelector('.fwmd-custom-block');
-    for (const target of [block.querySelector('a b'), block.querySelector('span')]) {
-      assert.deepEqual(click(target), free);
-      assert.deepEqual(click(target, 'click', { detail: 0 }), free, 'Enter on a focused link');
-      assert.deepEqual(click(target, 'auxclick', { button: 1 }), free, 'middle click');
-    }
-    assert.deepEqual(heard, ['block', 'block', 'block', 'beside', 'beside', 'beside']);
-  } finally {
-    t.destroy();
-  }
-});
-
 test('on macOS it is ⌘+click that opens', () => {
   const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   const t = mountTestEditor(TEXT);
