@@ -6,6 +6,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 **Added**
 
+- `scriptOfTag(tag)` from `markdown-it-fwmd/ws` gives the script of a language tag: the one written in it, else the likely script of its language and region. (#241)
 - `sourceRange(run, from, to)` from `markdown-it-fwmd/runs` gives the place in the file of a word found in a run, and says whether a suggestion can simply be typed over it without losing formatting. (#237)
 
 ## [0.8.1] - 2026-12-25

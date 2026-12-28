@@ -1,4 +1,4 @@
-import { parseFrontMatter } from 'markdown-it-fwmd/ws';
+import { parseFrontMatter, scriptOfTag } from 'markdown-it-fwmd/ws';
 import type { Mark, Node as PmNode } from 'prosemirror-model';
 import { type EditorState, Plugin, PluginKey } from 'prosemirror-state';
 import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
@@ -346,25 +346,15 @@ function normalizeIgnoreSources(sources?: readonly string[]): string[] {
   return out;
 }
 
-const NON_LATIN_LANG_RE =
-  /^(?:ar|fa|ur|he|yi|ta|hi|bn|pa|gu|mr|ne|kn|ml|te|si|th|lo|km|my|zh|ja|ko|ru|uk|bg|el|am|ti)(?:-|$)/i;
-const NON_LATIN_FONT_RE =
-  /(?:Tamil|Arabic|Devanagari|Annapurna|Scheherazade|Naskh|Nastaliq|Padauk|Abyssinica|Ezra|Galatia|Bengali|Telugu|Kannada|Malayalam|Ethiopic|Hebrew|Greek|Thai|Lao|Khmer|Myanmar|Tibetan|CJK|Tai Heritage)/i;
 const UNICODE_LETTER_RE = /\p{L}/gu;
 const LATIN_SCRIPT_RE = /^\p{Script=Latin}$/u;
 
 function isAnalysisLatin(analysisTag: string | null, resolver: WsResolver | null): boolean {
   if (!analysisTag) return true;
-  const scriptSubtag = /(?:^|-)([a-z]{4})(?:-|$)/i.exec(analysisTag);
-  if (scriptSubtag) {
-    return scriptSubtag[1].toLowerCase() === 'latn';
-  }
-  if (resolver) {
-    const resolved = resolver.resolve(analysisTag);
-    if (resolved.direction === 'rtl') return false;
-    if (resolved.font && NON_LATIN_FONT_RE.test(resolved.font)) return false;
-  }
-  return !NON_LATIN_LANG_RE.test(analysisTag);
+  // Latf and Latg are Fraktur and Gaelic Latin. A language the data does not know is taken as Latin.
+  if (!/^Lat[nfg]$/.test(scriptOfTag(analysisTag) ?? 'Latn')) return false;
+  // A written -Latn decides; otherwise a declared right-to-left direction does.
+  return /-latn(?:-|$)/i.test(analysisTag) || resolver?.resolve(analysisTag).direction !== 'rtl';
 }
 
 function isNonAnalysisWsAttrs(
