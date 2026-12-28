@@ -372,6 +372,9 @@ function carry(was: string, now: string, a: Unpadded, b: Unpadded, at: Stretch):
   if (boundary(a.text, old.to) && !boundary(b.text, next.to)) return null;
   const from = b.at[next.from] ?? now.length;
   const to = next.to > next.from ? b.at[next.to - 1] + 1 : from;
+  // Only the joiner of the marked letters is left, which is a neighbour's too.
+  const letters = /[^-=\s]/;
+  if (letters.test(was.slice(at.from, at.to)) && !letters.test(now.slice(from, to))) return null;
   // More words than before: a word was replaced by several, up to the whole tier.
   return wordCount(now.slice(from, to)) > wordCount(was.slice(at.from, at.to)) ? null : { from, to };
 }

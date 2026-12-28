@@ -302,6 +302,20 @@ describe('findings in an interlinear example', () => {
     e.destroy();
   });
 
+  test('deleting the letters of a morpheme beside a joiner never leaves the mark on the joiner', async () => {
+    const text = '```{.gloss}\n\\tx ab\n\\mb -x-b\n\\ge p\n```\n';
+    const e = mount({}, text);
+    const at = text.indexOf('-x-');
+    e.set({ severity: 'info', message: 'x', from: at, to: at + 3 });
+    e.editor.setText(text.replace('-x-b', '-b'));
+    assert.deepEqual(e.marked(), []);
+    assert.equal(e.block(), true);
+    e.click(e.$('[data-fwmd-cell="mb"]'));
+    await wait();
+    assert.deepEqual(e.asked, []);
+    e.destroy();
+  });
+
   test('a mark covers the text it was reported for, edited in place, or else the block', { timeout: 120_000 }, () => {
     let seed = 7;
     const random = (n) => {
