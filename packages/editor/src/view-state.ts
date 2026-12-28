@@ -515,6 +515,8 @@ function letterSide(node: Text, offset: number, x: number, y: number): -1 | 0 | 
  */
 export function sourceOffsetAtPoint(ctx: ViewStateContext, x: number, y: number): number | null {
   const { view, serialized } = ctx;
+  // The browser's lookup throws on NaN and Infinity.
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   const caret = caretAtPoint(view.dom.ownerDocument, x, y);
   if (!caret || !view.dom.contains(caret.node)) return null;
   const { node, offset } = caret;

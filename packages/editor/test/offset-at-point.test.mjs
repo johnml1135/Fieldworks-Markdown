@@ -34,6 +34,15 @@ test('the offset under a point in prose and in a gloss cell, and null off the te
 
     assert.equal(at(textNode(pm, 'bold'), 2, 5, 5), null, 'a point beside the text');
     assert.equal(at(null, 0), null, 'no text there');
+    // As the browser does for a point that is no number.
+    document.caretPositionFromPoint = () => {
+      throw new TypeError('non-finite');
+    };
+    for (const bad of [NaN, Infinity]) {
+      assert.equal(editor.sourceOffsetAtPoint(bad, 1), null);
+      assert.equal(editor.sourceOffsetAtPoint(1, bad), null);
+    }
+    document.caretPositionFromPoint = () => caret;
     assert.equal(at(document.body.appendChild(document.createTextNode('outside')), 1), null, 'outside the editor');
     // A cell that no longer shows its source: the offset cannot be told.
     cell.textContent = 'ndi-bukux';
