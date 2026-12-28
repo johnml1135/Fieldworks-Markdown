@@ -1879,6 +1879,14 @@ async function openForTyping(text, name) {
         const last = window.__sent.filter((m) => m.type === 'viewState').at(-1);
         return [last.anchor, last.head];
       `),
+    marked: () => page.eval(`return !!document.querySelector('.fwmd-revealed');`),
+    async key(key) {
+      const code = { Backspace: 8, Delete: 46, Enter: 13 }[key];
+      for (const type of ['keyDown', 'keyUp']) {
+        const text = key === 'Enter' && type === 'keyDown' ? { text: '\r' } : {};
+        await page.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, ...text });
+      }
+    },
     focused: () => page.eval(`return !!document.querySelector('.fwmd-editor').contains(document.activeElement);`),
   };
 }
@@ -1912,11 +1920,11 @@ test('typing after revealRange into the source of a valid example changes only t
   }
 });
 
-// What has no text box to put the caret in: the block stays, and typing goes on a new line above it.
-for (const [what, needle, block] of [
-  ['raw HTML', 'htmltarget', '<div>htmltarget</div>'],
-  ['more than one cell of an example', 'two\n\\mb-seh  goodword', GOOD_EXAMPLE],
-  ['a horizontal rule', '---\n\nTail', '---\n\nTail'],
+// What has no text box to put the caret in: the block stays, and typing goes to the end of the text before it.
+for (const [what, needle] of [
+  ['raw HTML', 'htmltarget'],
+  ['more than one cell of an example', 'two\n\\mb-seh  goodword'],
+  ['a horizontal rule', '---\n\nTail'],
 ]) {
   test(`typing after revealRange to ${what} replaces nothing`, { skip: skipReason }, async () => {
     const h = await openForTyping(REVEAL_DOC, 'reveal-block');
@@ -1924,11 +1932,15 @@ for (const [what, needle, block] of [
       const range = what === 'a horizontal rule' ? [REVEAL_DOC.indexOf(needle), REVEAL_DOC.indexOf(needle) + 3] : rangeOf(needle);
       await h.reveal(...range);
       assert.deepEqual(await h.reported(), range);
+      assert.ok(await h.marked(), 'the target is outlined');
+      const typed = (ch) => REVEAL_DOC.replace('Alpha omega.', `Alpha omega.${ch}`);
       await h.type('q');
-      const text = await h.text();
-      assert.equal(text, REVEAL_DOC.replace(block, `q\n\n${block}`));
+      assert.equal(await h.text(), typed('q'));
+      assert.equal(await h.marked(), false, 'the outline goes with the next key');
       await h.undo();
       assert.equal(await h.text(), REVEAL_DOC);
+      await h.type('r');
+      assert.equal(await h.text(), typed('r'));
     } finally {
       await h.close();
     }
@@ -1943,6 +1955,7 @@ test('revealRange with focus: false to an unmatched example or raw HTML reports 
       await h.reveal(...rangeOf(needle), false);
       assert.equal(await h.focused(), false, `${needle}: focus moved`);
       assert.deepEqual(await h.reported(), rangeOf(needle), needle);
+      assert.ok(await h.marked(), `${needle}: the target is outlined`);
       // The keyboard comes back to the text without a click.
       await h.page.eval(`document.querySelector('.fwmd-pm').focus(); await new Promise((r) => setTimeout(r, 50));`);
       await h.type('q');
@@ -1985,6 +1998,88 @@ test('an outside change after revealRange to raw HTML does not leave the block s
     await h.type('q');
     const text = await h.text();
     assert.ok(text.includes('<div>htmltarget</div>'), text);
+  } finally {
+    await h.close();
+  }
+});
+
+// The block revealed is raw HTML. `text` is what ends before it, where the caret goes; with none, it goes above.
+for (const [where, above, text, below = '\n\nTail.\n'] of [
+  ['text', 'Alpha.', 'Alpha.'],
+  ['a list', '- one\n- two', 'two'],
+  ['a table', '| a | b |\n| --- | --- |\n| one | two |', 'two'],
+  ['a heading', '## Head', 'Head'],
+  ['a code block', '```\ncode\n```', 'code'],
+  ['text, the block last', 'Alpha.', 'Alpha.', '\n'],
+  ['nothing', '', ''],
+  ['nothing, the block alone', '', '', '\n'],
+  ['front matter', '---\nfwmd: 1\n---', '', '\n'],
+]) {
+  test(`keys after revealRange to raw HTML below ${where} keep it`, { skip: skipReason }, async () => {
+    const block = '<div>x</div>';
+    const doc = `${above ? `${above}\n\n` : ''}${block}${below}`;
+    const end = text ? doc.indexOf(text) + text.length : 0;
+    const typed = (ch) => {
+      if (text) return doc.slice(0, end) + ch + doc.slice(end);
+      return doc.replace(block, `${ch}\n\n${block}`);
+    };
+    const h = await openForTyping(doc, 'reveal-keys');
+    const at = doc.indexOf('>x<') + 1;
+    const reveal = async () => {
+      // A document between, so that the next is loaded again.
+      for (const next of ['zz', doc]) {
+        await h.page.eval(`
+          window.postMessage({ type: 'setText', text: ${JSON.stringify(next)} }, '*');
+          await new Promise((r) => setTimeout(r, 80));
+        `);
+      }
+      await h.reveal(at, at + 1);
+    };
+    try {
+      await reveal();
+      assert.deepEqual(await h.reported(), [at, at + 1]);
+      await h.type('q');
+      assert.equal(await h.text(), typed('q'));
+      await h.undo();
+      assert.equal(await h.text(), doc);
+      await h.type('r');
+      assert.equal(await h.text(), typed('r'));
+
+      await reveal();
+      await h.key('Backspace');
+      await h.type('q');
+      // One letter of the text before may go.
+      assert.equal(await h.text(), text ? doc.slice(0, end - 1) + 'q' + doc.slice(end) : typed('q'));
+
+      await reveal();
+      await h.key('Enter');
+      assert.ok((await h.text()).includes(block), await h.text());
+      await h.type('q');
+      assert.ok((await h.text()).includes(block), await h.text());
+
+      // Delete may select the block, as at any block beside the text, but never removes it.
+      await reveal();
+      await h.key('Delete');
+      assert.ok((await h.text()).includes(block), await h.text());
+    } finally {
+      await h.close();
+    }
+  });
+}
+
+test('revealRange to a block whose caret goes far away still shows the block', { skip: skipReason }, async () => {
+  const rules = Array.from({ length: 60 }, () => '<div>r</div>').join('\n\n');
+  const doc = `Alpha.\n\n${rules}\n\n<div>far</div>\n\n${rules}\n`;
+  const h = await openForTyping(doc, 'reveal-far');
+  try {
+    const at = doc.indexOf('far');
+    await h.reveal(at, at + 3);
+    const [top, bottom, height] = await h.page.eval(`
+      const r = document.querySelector('.fwmd-revealed').getBoundingClientRect();
+      return [r.top, r.bottom, innerHeight];
+    `);
+    assert.ok(top >= 0 && bottom <= height, `not on screen: ${top} ${bottom} ${height}`);
+    assert.deepEqual(await h.reported(), [at, at + 3]);
   } finally {
     await h.close();
   }

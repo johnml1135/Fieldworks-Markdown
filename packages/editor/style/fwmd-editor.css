@@ -2000,3 +2000,8 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
   outline: 1px solid var(--fwmd-accent);
   outline-offset: 1px;
 }
+
+/* Where a reveal points while no selection shows it. */
+.fwmd-pm .fwmd-revealed {
+  outline: 2px solid var(--fwmd-accent);
+}

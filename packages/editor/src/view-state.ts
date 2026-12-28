@@ -145,13 +145,19 @@ interface Revealed extends Offsets {
 
 const revealed = new WeakMap<EditorView, Revealed>();
 
-export function holdRevealed(view: EditorView, offsets: Offsets): void {
+export function holdRevealed(view: EditorView, offsets: Offsets, target?: Element | null): void {
   revealed.get(view)?.release();
+  // No selection shows where the range is, so its place is outlined until the writer does something.
+  target?.classList.add('fwmd-revealed');
+  const unmark = () => target?.classList.remove('fwmd-revealed');
   const events = ['focusin', 'mousedown'] as const;
   const release = () => {
     revealed.delete(view);
+    unmark();
+    view.dom.removeEventListener('keydown', unmark, true);
     for (const name of events) view.dom.removeEventListener(name, release, true);
   };
+  view.dom.addEventListener('keydown', unmark, true);
   for (const name of events) view.dom.addEventListener(name, release, true);
   revealed.set(view, { ...offsets, doc: view.state.doc, selection: view.state.selection, release });
 }
@@ -609,7 +615,7 @@ export function selectInSurface(
   const to = lineIndex.origToNorm(mdTo);
   let done = false;
   const hold = (el: Element | null | undefined) => {
-    holdRevealed(view, { anchor: mdFrom, head: mdTo });
+    holdRevealed(view, { anchor: mdFrom, head: mdTo }, el);
     scrollToReveal(el);
     done = true;
     return false;

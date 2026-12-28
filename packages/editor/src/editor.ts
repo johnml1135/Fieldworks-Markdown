@@ -1,6 +1,6 @@
 import { baseKeymap, chainCommands, exitCode } from 'prosemirror-commands';
 import { dropCursor } from 'prosemirror-dropcursor';
-import { GapCursor, gapCursor } from 'prosemirror-gapcursor';
+import { gapCursor } from 'prosemirror-gapcursor';
 import { closeHistory, history, isHistoryTransaction, redo, undo } from 'prosemirror-history';
 import {
   InputRule,
@@ -101,7 +101,7 @@ import {
 } from './serialize.js';
 import { SourceStep } from './history-source.js';
 import { APPLY_EDITS_META, loadCountPlugin } from './meta.js';
-import { offLine } from './first-caret.js';
+import { caretBeside, offLine } from './first-caret.js';
 import { replaceDocument } from './replace-document.js';
 import { computeMinimalChanges } from './text-change.js';
 
@@ -885,12 +885,11 @@ export function createFwmdEditor(
       } else {
         sel = Selection.near($from);
       }
-      // A selected block is replaced by the next letter. A caret in the gap beside it replaces nothing.
+      // A selected block is replaced by the next letter, so the caret goes beside it.
       let block: number | null = null;
       if (sel instanceof NodeSelection && !sel.node.isInline) {
         block = sel.from;
-        // Before the block, but after front matter, which has to stay first.
-        sel = new GapCursor(view.state.doc.resolve(sel.node.type.name === 'front_matter' ? sel.to : sel.from));
+        sel = caretBeside(view.state.doc, sel.from, sel.to) ?? view.state.selection;
       }
       forgetSurface(view);
       view.dispatch(view.state.tr.setSelection(sel));
@@ -905,9 +904,10 @@ export function createFwmdEditor(
       const ctx = viewStateContext();
       if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus })) return;
       if (block !== null) {
-        // The gap is not where the range is, so the range asked for is what gets reported.
-        holdRevealed(view, { anchor: mdFrom, head: mdTo ?? mdFrom });
-        scrollToReveal(view.nodeDOM(block) as Element | null);
+        // The caret is not where the range is, so the range asked for is what gets reported.
+        const target = view.nodeDOM(block) as Element | null;
+        holdRevealed(view, { anchor: mdFrom, head: mdTo ?? mdFrom }, target);
+        scrollToReveal(target);
         return;
       }
       if (sel instanceof NodeSelection) {

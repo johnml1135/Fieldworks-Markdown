@@ -920,11 +920,18 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(isBtnActive(h.findToolbarButton('Table')), false);
       h.assertValidMarkdown('7b tablecell-middle');
 
-      // 5. gap-gloss: a reveal of the whole block leaves a gap caret, Bold no-op, Insert gloss + Undo/Redo
-      resetAndOpen(GLOSS_MD, () => h.editor.revealRange(0, 0));
+      // 5. nodesel-gloss: NodeSelection preserved, Bold no-op, Insert gloss + Undo/Redo
+      // jsdom has no layout: the click is told what is under it.
+      resetAndOpen(GLOSS_MD, () => {
+        const gloss = h.container.querySelector('.fwmd-gloss');
+        h.document.elementFromPoint = () => gloss;
+        for (const type of ['mousedown', 'mouseup']) {
+          gloss.dispatchEvent(new h.window.MouseEvent(type, { bubbles: true, button: 0 }));
+        }
+      });
       assert.ok(
-        h.container.querySelector('.ProseMirror-gapcursor'),
-        'a reveal of a whole gloss_block should put the gap cursor beside it',
+        h.container.querySelector('.fwmd-gloss.ProseMirror-selectednode'),
+        'nodesel-gloss should select gloss_block node',
       );
       h.clickToolbar('Bold');
       assert.equal(h.editor.getText(), GLOSS_MD);
@@ -934,14 +941,11 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 1);
       h.clickToolbar('Redo');
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 2);
-      h.assertValidMarkdown('7b gap-gloss');
+      h.assertValidMarkdown('7b nodesel-gloss');
 
-      // 6. gap-frontmatter: a reveal leaves a gap caret after it, WS dropdown no-op, Section Example group + Undo/Redo
+      // 6. reveal-frontmatter: front matter cannot be selected, so a reveal of it leaves a caret in the body; WS dropdown no-op, Section Example group + Undo/Redo
       resetAndOpen(FM_BODY_MD, () => h.editor.revealRange(0, 0));
-      assert.ok(
-        h.container.querySelector('.ProseMirror-gapcursor'),
-        'a reveal of front matter should put the gap cursor after it',
-      );
+      sameNode(h.container.querySelector('.ProseMirror-selectednode'), null);
       h.clickToolbar('Writing system');
       h.clickDropdownItem(/^ta|^Vernacular|^Tamil|^French/);
       assert.equal(h.editor.getText(), FM_BODY_MD);
@@ -953,7 +957,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.editor.getText(), FM_BODY_MD);
       h.clickToolbar('Redo');
       assert.match(h.editor.getText(), /:::\s*\{\.example\}/);
-      h.assertValidMarkdown('7b gap-frontmatter');
+      h.assertValidMarkdown('7b reveal-frontmatter');
 
       sameNode(h.document.querySelector('.fwmd-link-popover'), null);
       assert.equal(h.document.querySelector('.fwmd-dropdown')?.hidden, true);

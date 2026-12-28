@@ -1,11 +1,15 @@
-/** Keeps a `{...}`, whether a line or one that marks only a space, from being deleted by a key aimed at the text beside it. */
+/** Keeps a `{...}`, raw HTML, an example and front matter from being deleted by a key aimed at the text beside them. */
 import { keymap } from 'prosemirror-keymap';
 import { type Command, NodeSelection, Plugin, TextSelection } from 'prosemirror-state';
 import { changedRanges, skipInvariantTransactions } from './changed-ranges.js';
 
+/** The blocks that one key at the edge of the text beside them must not remove. */
+const KEPT = new Set(['attr_line', 'raw_html_block', 'gloss_block']);
+
 /**
- * At the edge of a block with text, Backspace and Delete would remove the line beside it, which the
- * reader may not have noticed. They select it instead, so that the next press removes it on purpose.
+ * At the edge of a block with text, Backspace and Delete would remove the block beside it, a `{...}` line
+ * the reader may not have noticed or all of an example. They select it instead, so that the next press
+ * removes it on purpose.
  */
 const selectLine =
   (dir: -1 | 1): Command =>
@@ -19,12 +23,14 @@ const selectLine =
       dispatch?.(state.tr.setSelection(NodeSelection.create(state.doc, from)).scrollIntoView());
       return true;
     }
-    if (!$at.depth || !$at.parent.content.size) return false;
+    if (!$at.depth) return false;
     if ($at.parentOffset !== (dir < 0 ? 0 : $at.parent.content.size)) return false;
     const pos = dir < 0 ? $at.before() : $at.after();
     const $pos = state.doc.resolve(pos);
     const beside = dir < 0 ? $pos.nodeBefore : $pos.nodeAfter;
-    if (beside?.type.name !== 'attr_line') return false;
+    // Front matter cannot be selected, and is often out of sight: the key does nothing.
+    if (beside?.type.name === 'front_matter') return true;
+    if (!$at.parent.content.size || !beside || !KEPT.has(beside.type.name)) return false;
     // An empty paragraph above the line, as Enter before the block leaves one, goes first.
     const above = dir < 0 ? state.doc.resolve(pos - beside.nodeSize).nodeBefore : null;
     if (above?.type.name === 'paragraph' && !above.content.size) {

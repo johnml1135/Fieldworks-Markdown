@@ -11,7 +11,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 **Fixed**
 
-- Going to a word in an example whose lines do not match, or in raw HTML, no longer lets the next letter replace the whole block. In such an example the word is selected in its source box; for raw HTML and other blocks with no box of their own, the caret goes just above the block. A document that starts with such a block no longer opens with it ready to be typed over. (#245)
+- Going to a word in an example whose lines do not match, or in raw HTML, no longer lets the next letter replace the whole block. In such an example the word is selected in its source box; for raw HTML and other blocks with no box of their own, the block is outlined and the caret goes to the end of the text before it, or above the block where there is none. Backspace and Delete at the edge of text beside raw HTML or an example now select it instead of removing it, and do nothing beside front matter. A document that starts with such a block no longer opens with it ready to be typed over. (#245)
 - Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
 
 ## [0.8.0] - 2026-12-25

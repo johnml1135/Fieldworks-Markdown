@@ -360,3 +360,31 @@ test('scrollToSource leaves the caret where it was', () => {
   assert.equal(h.caret(), at);
   h.destroy();
 });
+
+test('revealRange to a whole block selects no node, which the next key would replace', () => {
+  const text = 'Say.\n\n<div>x</div>\n\n---\n';
+  const h = open(text);
+  for (const needle of ['<div>x</div>', '---']) {
+    const from = text.indexOf(needle);
+    h.editor.revealRange(from, from + needle.length);
+    sameNode(h.container.querySelector('.ProseMirror-selectednode'), null);
+    const { anchor, head } = h.editor.getViewState();
+    assert.deepEqual([anchor, head], [from, from + needle.length]);
+  }
+  h.destroy();
+});
+
+for (const [what, block] of [
+  ['raw HTML', '<div>x</div>'],
+  ['an example', '```{.gloss}\n\\tx  a\n```'],
+  ['front matter', '---\nfwmd: 1\n---'],
+]) {
+  test(`Backspace at the start of the text after ${what} does not remove it`, () => {
+    const text = `${block}\n\nTail.\n`;
+    const h = open(text);
+    h.editor.revealRange(text.indexOf('Tail'));
+    h.pressKey(null, 'Backspace');
+    assert.equal(h.source(), text);
+    h.destroy();
+  });
+}
