@@ -136,7 +136,7 @@ export function standsFor(
   return kind === 'free' ? s.free === free : s.morph >= morph && s.morph < morph + pieces;
 }
 
-/** A range revealed inside a surface that was not given the focus, held until the caret next moves. */
+/** A range revealed where no caret stands for it, or without the focus, held until the caret next moves. */
 interface Revealed extends Offsets {
   doc: PmNode;
   selection: Selection;
@@ -145,7 +145,7 @@ interface Revealed extends Offsets {
 
 const revealed = new WeakMap<EditorView, Revealed>();
 
-function holdRevealed(view: EditorView, offsets: Offsets): void {
+export function holdRevealed(view: EditorView, offsets: Offsets): void {
   revealed.get(view)?.release();
   const events = ['focusin', 'mousedown'] as const;
   const release = () => {
@@ -651,6 +651,24 @@ export function selectInSurface(
     if (node.type.name === 'gloss_block') {
       const raw = String(node.attrs.raw || '');
       const starts = glossLineStarts(lineIndex.norm, normStart(serialized, pos), raw);
+      // Shown as source: unmatched lines, or the Source button.
+      const box = (view.nodeDOM(pos) as Element | null)?.querySelector<HTMLTextAreaElement>('textarea.fwmd-gloss-raw');
+      if (box) {
+        const lines = raw.split('\n');
+        const lineStarts = computeLfLineStarts(raw);
+        const last = lines.length - 1;
+        if (from < starts[0] || to > starts[last] + lines[last].length) return true;
+        if (!focus) return hold(box);
+        const at = (md: number) => {
+          const line = upperBound(starts, md);
+          return lineStarts[line] + Math.max(0, Math.min(lines[line].length, md - starts[line]));
+        };
+        box.focus({ preventScroll: true });
+        box.setSelectionRange(at(from), at(to));
+        scrollToReveal(box);
+        done = true;
+        return false;
+      }
       const span = glossSpans(raw).find(
         (s) => from >= starts[s.line] + s.from && to <= starts[s.line] + s.to,
       );

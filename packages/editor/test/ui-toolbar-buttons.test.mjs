@@ -920,11 +920,11 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(isBtnActive(h.findToolbarButton('Table')), false);
       h.assertValidMarkdown('7b tablecell-middle');
 
-      // 5. nodesel-gloss: NodeSelection preserved, Bold no-op, Insert gloss + Undo/Redo
+      // 5. gap-gloss: a reveal of the whole block leaves a gap caret, Bold no-op, Insert gloss + Undo/Redo
       resetAndOpen(GLOSS_MD, () => h.editor.revealRange(0, 0));
       assert.ok(
-        h.container.querySelector('.fwmd-gloss.ProseMirror-selectednode'),
-        'nodesel-gloss should select gloss_block node',
+        h.container.querySelector('.ProseMirror-gapcursor'),
+        'a reveal of a whole gloss_block should put the gap cursor beside it',
       );
       h.clickToolbar('Bold');
       assert.equal(h.editor.getText(), GLOSS_MD);
@@ -934,13 +934,13 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 1);
       h.clickToolbar('Redo');
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 2);
-      h.assertValidMarkdown('7b nodesel-gloss');
+      h.assertValidMarkdown('7b gap-gloss');
 
-      // 6. nodesel-frontmatter: NodeSelection preserved, WS dropdown no-op, Section Example group + Undo/Redo
+      // 6. gap-frontmatter: a reveal leaves a gap caret after it, WS dropdown no-op, Section Example group + Undo/Redo
       resetAndOpen(FM_BODY_MD, () => h.editor.revealRange(0, 0));
       assert.ok(
-        h.container.querySelector('.fwmd-frontmatter.ProseMirror-selectednode'),
-        'nodesel-frontmatter should select front_matter node',
+        h.container.querySelector('.ProseMirror-gapcursor'),
+        'a reveal of front matter should put the gap cursor after it',
       );
       h.clickToolbar('Writing system');
       h.clickDropdownItem(/^ta|^Vernacular|^Tamil|^French/);
@@ -953,7 +953,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.editor.getText(), FM_BODY_MD);
       h.clickToolbar('Redo');
       assert.match(h.editor.getText(), /:::\s*\{\.example\}/);
-      h.assertValidMarkdown('7b nodesel-frontmatter');
+      h.assertValidMarkdown('7b gap-frontmatter');
 
       sameNode(h.document.querySelector('.fwmd-link-popover'), null);
       assert.equal(h.document.querySelector('.fwmd-dropdown')?.hidden, true);

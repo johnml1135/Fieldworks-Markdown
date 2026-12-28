@@ -6,6 +6,7 @@ All notable changes to this package. It is versioned with the repository release
 
 **Fixed**
 
+- Going to a word in an example whose lines do not match, or in raw HTML, no longer lets the next letter replace the whole block. In such an example the word is selected in its source box; for raw HTML and other blocks with no box of their own, the caret goes just above the block. A document that starts with such a block no longer opens with it ready to be typed over. (#245)
 - Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
 - Editing an underlined (`===` or `---`) heading no longer splits it in two when it holds HTML, a link or picture title, a picture description or a `{...}` that runs over two lines. (#238)
 - The missing-font notice now notices when a language is set on a whole block that already has text. (#238)

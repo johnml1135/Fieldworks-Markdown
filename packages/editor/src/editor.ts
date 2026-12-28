@@ -1,6 +1,6 @@
 import { baseKeymap, chainCommands, exitCode } from 'prosemirror-commands';
 import { dropCursor } from 'prosemirror-dropcursor';
-import { gapCursor } from 'prosemirror-gapcursor';
+import { GapCursor, gapCursor } from 'prosemirror-gapcursor';
 import { closeHistory, history, isHistoryTransaction, redo, undo } from 'prosemirror-history';
 import {
   InputRule,
@@ -85,6 +85,7 @@ import {
 import {
   focusDroppedSurface,
   forgetSurface,
+  holdRevealed,
   readViewState,
   selectInSurface,
   sourceOffsetAtPoint,
@@ -884,6 +885,13 @@ export function createFwmdEditor(
       } else {
         sel = Selection.near($from);
       }
+      // A selected block is replaced by the next letter. A caret in the gap beside it replaces nothing.
+      let block: number | null = null;
+      if (sel instanceof NodeSelection && !sel.node.isInline) {
+        block = sel.from;
+        // Before the block, but after front matter, which has to stay first.
+        sel = new GapCursor(view.state.doc.resolve(sel.node.type.name === 'front_matter' ? sel.to : sel.from));
+      }
       forgetSurface(view);
       view.dispatch(view.state.tr.setSelection(sel));
       const focus = options?.focus !== false;
@@ -896,6 +904,12 @@ export function createFwmdEditor(
       }
       const ctx = viewStateContext();
       if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus })) return;
+      if (block !== null) {
+        // The gap is not where the range is, so the range asked for is what gets reported.
+        holdRevealed(view, { anchor: mdFrom, head: mdTo ?? mdFrom });
+        scrollToReveal(view.nodeDOM(block) as Element | null);
+        return;
+      }
       if (sel instanceof NodeSelection) {
         scrollToReveal(view.nodeDOM(sel.from) as Element | null);
         return;

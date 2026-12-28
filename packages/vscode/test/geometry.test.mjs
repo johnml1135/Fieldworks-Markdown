@@ -1837,3 +1837,155 @@ test('a shortcut of the editor stops before the window, in the text, a caption, 
     await close();
   }
 });
+
+const BAD_EXAMPLE = ['```{.gloss}', '\\tx-seh  rawtarget two', '\\mb-seh  a- b- c-', '\\ge-en   only', '```'].join('\n');
+const GOOD_EXAMPLE = ['```{.gloss}', '\\tx-seh  goodword two', '\\mb-seh  goodword two', '\\ge-en   one one', '```'].join('\n');
+const REVEAL_DOC = ['Alpha omega.', '', BAD_EXAMPLE, '', GOOD_EXAMPLE, '', '<div>htmltarget</div>', '', '---', '', 'Tail.', ''].join('\n');
+
+/** Opens `text` and gives a way to reveal in it, type and read it back. */
+async function openForTyping(text, name) {
+  const file = join(tmpDir, `${name}.html`);
+  writeFileSync(file, buildHarnessHtml({ text }));
+  const opened = await openPage(browserWsUrl, pathToFileURL(file).href, 1120, 820);
+  const { page } = opened;
+  await page.send('Page.bringToFront');
+  let id = 0;
+  return {
+    ...opened,
+    async reveal(from, to, focus = true) {
+      await page.eval(`
+        window.postMessage({ type: 'revealRange', from: ${from}, to: ${to}, focus: ${focus}, id: 1 }, '*');
+        await new Promise((r) => setTimeout(r, 300));
+      `);
+    },
+    async type(ch) {
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
+    },
+    async undo() {
+      for (const type of ['keyDown', 'keyUp']) {
+        await page.send('Input.dispatchKeyEvent', { type, key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 2 });
+      }
+    },
+    text: () =>
+      page.eval(`
+        window.postMessage({ type: 'flushRequest', id: ${++id} }, '*');
+        await new Promise((r) => setTimeout(r, 50));
+        return window.__sent.find((m) => m.type === 'flushDone' && m.id === ${id}).text;
+      `),
+    /** The caret or selection the host was last told of. */
+    reported: () =>
+      page.eval(`
+        const last = window.__sent.filter((m) => m.type === 'viewState').at(-1);
+        return [last.anchor, last.head];
+      `),
+    focused: () => page.eval(`return !!document.querySelector('.fwmd-editor').contains(document.activeElement);`),
+  };
+}
+
+const rangeOf = (needle) => [REVEAL_DOC.indexOf(needle), REVEAL_DOC.indexOf(needle) + needle.length];
+const without = (needle) => REVEAL_DOC.replace(needle, 'q');
+
+test('typing after revealRange into an example with unmatched lines changes only the word', { skip: skipReason }, async () => {
+  const h = await openForTyping(REVEAL_DOC, 'reveal-raw');
+  try {
+    await h.reveal(...rangeOf('rawtarget'));
+    assert.deepEqual(await h.reported(), rangeOf('rawtarget'));
+    await h.type('q');
+    assert.equal(await h.text(), without('rawtarget'));
+    await h.undo();
+    assert.equal(await h.text(), REVEAL_DOC);
+  } finally {
+    await h.close();
+  }
+});
+
+test('typing after revealRange into the source of a valid example changes only the word', { skip: skipReason }, async () => {
+  const h = await openForTyping(REVEAL_DOC, 'reveal-source');
+  try {
+    await h.page.eval(`[...document.querySelectorAll('.fwmd-gloss-raw-toggle')].find((b) => !b.hidden).click();`);
+    await h.reveal(...rangeOf('goodword'));
+    await h.type('q');
+    assert.equal(await h.text(), without('goodword'));
+  } finally {
+    await h.close();
+  }
+});
+
+// What has no text box to put the caret in: the block stays, and typing goes on a new line above it.
+for (const [what, needle, block] of [
+  ['raw HTML', 'htmltarget', '<div>htmltarget</div>'],
+  ['more than one cell of an example', 'two\n\\mb-seh  goodword', GOOD_EXAMPLE],
+  ['a horizontal rule', '---\n\nTail', '---\n\nTail'],
+]) {
+  test(`typing after revealRange to ${what} replaces nothing`, { skip: skipReason }, async () => {
+    const h = await openForTyping(REVEAL_DOC, 'reveal-block');
+    try {
+      const range = what === 'a horizontal rule' ? [REVEAL_DOC.indexOf(needle), REVEAL_DOC.indexOf(needle) + 3] : rangeOf(needle);
+      await h.reveal(...range);
+      assert.deepEqual(await h.reported(), range);
+      await h.type('q');
+      const text = await h.text();
+      assert.equal(text, REVEAL_DOC.replace(block, `q\n\n${block}`));
+      await h.undo();
+      assert.equal(await h.text(), REVEAL_DOC);
+    } finally {
+      await h.close();
+    }
+  });
+}
+
+test('revealRange with focus: false to an unmatched example or raw HTML reports the range and arms nothing', { skip: skipReason }, async () => {
+  const h = await openForTyping(REVEAL_DOC, 'reveal-quiet');
+  try {
+    for (const needle of ['rawtarget', 'htmltarget']) {
+      await h.page.eval('document.activeElement.blur(); window.__sent.length = 0;');
+      await h.reveal(...rangeOf(needle), false);
+      assert.equal(await h.focused(), false, `${needle}: focus moved`);
+      assert.deepEqual(await h.reported(), rangeOf(needle), needle);
+      // The keyboard comes back to the text without a click.
+      await h.page.eval(`document.querySelector('.fwmd-pm').focus(); await new Promise((r) => setTimeout(r, 50));`);
+      await h.type('q');
+      const text = await h.text();
+      assert.ok(text.includes(BAD_EXAMPLE) && text.includes('<div>htmltarget</div>'), `${needle}: ${text}`);
+      await h.undo();
+      assert.equal(await h.text(), REVEAL_DOC);
+    }
+  } finally {
+    await h.close();
+  }
+});
+
+for (const [what, block] of [
+  ['raw HTML', '<div>first</div>'],
+  ['an example', BAD_EXAMPLE],
+]) {
+  test(`typing in a document just opened, which starts with ${what}, replaces nothing`, { skip: skipReason }, async () => {
+    const doc = `${block}\n\nTail.\n`;
+    const h = await openForTyping(doc, 'open-block');
+    try {
+      await h.page.eval(`document.querySelector('.fwmd-pm').focus(); await new Promise((r) => setTimeout(r, 50));`);
+      await h.type('q');
+      const text = await h.text();
+      assert.ok(text.includes(block), text);
+    } finally {
+      await h.close();
+    }
+  });
+}
+
+test('an outside change after revealRange to raw HTML does not leave the block selected', { skip: skipReason }, async () => {
+  const h = await openForTyping(REVEAL_DOC, 'reveal-outside');
+  try {
+    await h.reveal(...rangeOf('htmltarget'));
+    await h.page.eval(`
+      window.postMessage({ type: 'setText', text: ${JSON.stringify(REVEAL_DOC.replace('Tail.', 'Tail end.'))} }, '*');
+      await new Promise((r) => setTimeout(r, 100));
+    `);
+    await h.type('q');
+    const text = await h.text();
+    assert.ok(text.includes('<div>htmltarget</div>'), text);
+  } finally {
+    await h.close();
+  }
+});
