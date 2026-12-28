@@ -150,9 +150,13 @@ export function prepare(written: PmNode): PmNode {
   if (node.type.spec.code || node.isLeaf) return node;
   if (node.isTextblock) {
     let inline = node.content.content as PmNode[];
-    // A heading is one line.
+    // A heading is one line, also inside what is written as it was read, such as inline HTML.
     if (node.type.name === 'heading') {
-      inline = inline.map((c) => (c.type.name === 'hard_break' ? c.type.schema.text(' ', c.marks) : c));
+      inline = inline.map((c) => {
+        if (c.type.name === 'hard_break') return c.type.schema.text(' ', c.marks);
+        const raw = c.attrs.raw as string | undefined;
+        return raw?.includes('\n') ? c.type.create({ ...c.attrs, raw: raw.replace(/\n/g, ' ') }, null, c.marks) : c;
+      });
     }
     return node.type.create(node.attrs, nested(trimmed(inline)));
   }

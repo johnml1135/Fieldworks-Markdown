@@ -88,7 +88,10 @@ export interface MergeConflictError {
 }
 
 export interface ParseOptions {
-  /** Whether to run `trackPositions` and record per-block `OffsetRun[]` for `sourceMap`. Defaults to `true`. */
+  /**
+   * Whether to run `trackPositions` and record per-block `OffsetRun[]` for `sourceMap`. Defaults to `true`; text
+   * with `[]` in it is always read with positions, which an empty link or span is kept by.
+   */
   positions?: boolean;
 }
 
@@ -1222,7 +1225,7 @@ export const fwmdParser = () => getParser();
 
 /** `references` are definitions found elsewhere in the document that `src` is a piece of. */
 export function parseFwmd(src: string, references?: References, options?: ParseOptions): ParseResult {
-  const track = options?.positions !== false;
+  const track = options?.positions !== false || src.includes('[]');
   const conflictLine = detectMergeConflict(src);
   if (conflictLine !== null) {
     return {

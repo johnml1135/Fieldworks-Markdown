@@ -4,6 +4,12 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+**Fixed**
+
+- Editing an underlined (`===` or `---`) heading that holds HTML, a link or a `{...}` running over two lines no longer splits the heading in two. (#238)
+- The missing-font notice now notices when a language is set on a whole block that already has text. (#238)
+- `parseFwmd(..., { positions: false })` keeps empty links, as the default does. (#238)
+
 **Added**
 
 - A click or tap on an underlined word opens its fixes. You can go on typing: typing, Escape or a click elsewhere closes the list. Dragging, double-clicking and Shift+clicking still select text. Words in interlinear examples are not offered this way yet. (#234)
