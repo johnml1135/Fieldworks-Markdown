@@ -142,8 +142,18 @@ interface PendingCodeAction {
   command?: vscode.Command;
   /** The webview applies some text, so an edit that is left empty is no failure. */
   hasText: boolean;
-  /** A change was dropped since the fix was listed, so its text may not be in the document. */
-  dropped?: boolean;
+  /** Equal for two fixes that do the same; absent where that cannot be told. */
+  same?: string;
+}
+
+/** What a fix does, when its title, its text edits and its command say all of it. */
+function fixKey(title: string, edits: TextChange[], command: vscode.Command | undefined): string | undefined {
+  if (!command && edits.length === 0) return undefined;
+  try {
+    return JSON.stringify([title, edits, command?.command, command?.arguments]);
+  } catch {
+    return undefined;
+  }
 }
 
 let nextCodeActionId = 1;
@@ -151,9 +161,10 @@ let nextCodeActionId = 1;
 function extractCodeActions(
   items: readonly (vscode.CodeAction | vscode.Command)[],
   document: vscode.TextDocument,
-): { actions: EditorCodeAction[]; pending: Map<string, PendingCodeAction> } {
+  // The fixes the menu already has, to which these are added.
+  pending: Map<string, PendingCodeAction>,
+): EditorCodeAction[] {
   const actions: EditorCodeAction[] = [];
-  const pending = new Map<string, PendingCodeAction>();
   const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
   for (const item of items) {
     const plain = typeof item.command === 'string';
@@ -172,8 +183,15 @@ function extractCodeActions(
     if (textEdits.length > 0) edit?.set(document.uri, undefined as unknown as vscode.TextEdit[]);
     // `size` counts text edits only, so what is left may still create, rename or delete a file.
     if (edits.length === 0 && !edit && !command) continue;
-    const id = edit || command ? String(nextCodeActionId++) : undefined;
-    if (id) pending.set(id, { title: item.title, edit, command, hasText: edits.length > 0 });
+    let id: string | undefined;
+    if (edit || command) {
+      // An edit left for other files may differ where the key cannot see it.
+      const same = edit?.size ? undefined : fixKey(item.title, edits, command);
+      // One id for a fix that two findings both have, so that the menu lists it once.
+      id = same === undefined ? undefined : [...pending].find(([, p]) => p.same === same)?.[0];
+      id ??= String(nextCodeActionId++);
+      pending.set(id, { title: item.title, edit, command, hasText: edits.length > 0, same });
+    }
     actions.push({
       title: item.title,
       ...(action?.kind ? { kind: action.kind.value } : {}),
@@ -181,7 +199,7 @@ function extractCodeActions(
       ...(id ? { id } : {}),
     });
   }
-  return { actions, pending };
+  return actions;
 }
 
 const SAFE_EXTERNAL_SCHEME_RE = /^(?:https?|mailto|silfw):/i;
@@ -293,8 +311,9 @@ class LiveSession {
   readonly #sync: LiveSessionSync;
   #debounceTimer: ReturnType<typeof setTimeout> | undefined;
   #applyQueue: Promise<void> = Promise.resolve();
+  /** What is left to do for the fixes of the menu last asked for, until the document changes. */
   #codeActions = new Map<string, PendingCodeAction>();
-  #codeActionRequests = 0;
+  #codeActionMenu: number | undefined;
   #revealWaiters: { id: number; done: () => void }[] = [];
   #revealSeq = 0;
   /** The newest reveal the webview has reported on; its waiters end once that report is published. */
@@ -507,7 +526,8 @@ class LiveSession {
       case 'change': {
         // Made on a text that has been replaced: applying it would undo or garble that. The outside edit wins.
         if ((msg.rev ?? 0) !== this.#sync.rev) {
-          for (const action of this.#codeActions.values()) action.dropped = true;
+          // A quick fix picked there may be what is dropped, so none of those listed may run its other half.
+          this.#codeActions = new Map();
           break;
         }
         this.#sync.onWebviewChange(msg.text, msg.changes, msg.version);
@@ -572,8 +592,11 @@ class LiveSession {
 
       case 'codeActionsRequest': {
         let actions: EditorCodeAction[] | null = null;
-        this.#codeActions = new Map();
-        const request = ++this.#codeActionRequests;
+        // One menu asks once for each finding it covers.
+        if (msg.menu !== this.#codeActionMenu) {
+          this.#codeActionMenu = msg.menu;
+          this.#codeActions = new Map();
+        }
         try {
           // The providers read the document, so it must hold the text the offsets were measured on.
           await this.#applyPendingEdits();
@@ -589,10 +612,9 @@ class LiveSession {
               undefined,
               CODE_ACTION_RESOLVE_COUNT,
             )) ?? [];
-          const extracted = extractCodeActions(raw, this.document);
-          actions = extracted.actions;
-          // A slower earlier reply must not replace the ids of the menu now shown.
-          if (request === this.#codeActionRequests) this.#codeActions = extracted.pending;
+          // A late reply for an earlier menu adds nothing to the one now shown.
+          const pending = msg.menu === this.#codeActionMenu ? this.#codeActions : new Map();
+          actions = extractCodeActions(raw, this.document, pending);
         } catch {
           actions = null;
         }
@@ -678,6 +700,7 @@ class LiveSession {
 
   onDidChangeDocument(e: vscode.TextDocumentChangeEvent): void {
     if (e.document !== this.document || e.contentChanges.length === 0) return;
+    this.#codeActions = new Map();
     if (this.#tooLarge) {
       const text = this.document.getText();
       const tooLarge = this.#checkTooLarge(text);
@@ -812,13 +835,16 @@ class LiveSession {
 
   async #runCodeAction(id: string): Promise<void> {
     const action = this.#codeActions.get(id);
-    if (!action) return;
+    if (!action) {
+      notify('warning', 'FWMD: That quick fix is no longer available. Open the list again.');
+      return;
+    }
     const fail = (why: string) => notify('error', `${action.title}: ${why}`);
     try {
       // Typing during the apply is applied too, so only text that was thrown away means the edit is missing.
       const discards = this.#sync.discards;
       await this.#applyPendingEdits();
-      if (this.#sync.discards !== discards || (action.hasText && action.dropped)) {
+      if (this.#sync.discards !== discards) {
         fail('the edit did not reach the document.');
         return;
       }

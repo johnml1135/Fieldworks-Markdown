@@ -17,6 +17,9 @@ import type { FwmdEditorHost, PickerKind, PickerResult } from '../host.js';
 import { getExampleNumber } from '../plugins/example-numbers.js';
 import { escapeCssFontName, getWsResolverFromState } from '../plugins/ws-decorations.js';
 import type { WsResolver } from '../ws-resolve.js';
+import { diagClass } from '../plugins/diagnostics.js';
+import { type GlossMark, glossBody, markedSpans, standsFor } from '../view-state.js';
+import type { EditorDiagnostic } from '../host.js';
 
 interface SavedFocus {
   mode: 'raw' | 'cell';
@@ -94,6 +97,8 @@ interface CellEntry {
   freeIdx: number;
   container: HTMLElement;
   wordEl: HTMLElement | null;
+  /** The finding classes on the cell. */
+  painted?: string;
   /**
    * The model when typing in this cell began: each keystroke divides an `mb` morpheme from there, and a cell
    * left blank goes back to it.
@@ -163,6 +168,10 @@ export class GlossNodeView implements NodeView {
   /** Set while the text has more morphemes in one column than the grid shows, until the cell is left. */
   private divided: { wordIdx: number; morphIdx: number; added: number } | null = null;
   private unsubscribeEditable?: () => void;
+  private decorations: readonly Decoration[];
+  /** What the underlines on screen were drawn from; empty when there are none. */
+  private paintedFor = '';
+  private renders = 0;
 
   constructor(
     node: PmNode,
@@ -175,6 +184,7 @@ export class GlossNodeView implements NodeView {
     private readonly hasPicker: (kind: PickerKind) => boolean = () => true,
   ) {
     this.node = node;
+    this.decorations = decorations;
     this.lastCommittedRaw = String(node.attrs.raw || '');
     this.lastEditable = isEditable();
     this.lastResolver = getWsResolverFromState(view.state);
@@ -223,6 +233,58 @@ export class GlossNodeView implements NodeView {
     this.renderBody();
   }
 
+  /**
+   * Underlines the cells the findings are on, by class alone, so the cell being typed in is not redrawn. The
+   * block is underlined when a finding's cells are not on screen.
+   */
+  private paintMarks(): void {
+    const marks: { severity: EditorDiagnostic['severity']; gloss: GlossMark }[] = [];
+    for (const d of this.decorations) {
+      const { diagnostic, gloss } = d.spec as { diagnostic?: EditorDiagnostic; gloss?: GlossMark };
+      if (diagnostic && gloss) marks.push({ severity: diagnostic.severity, gloss });
+    }
+    if (marks.length === 0 && !this.paintedFor) return;
+    const raw = String(this.node.attrs.raw || '');
+    const at = marks.map((m) => [m.severity, m.gloss.raw === raw ? m.gloss.at : null] as const);
+    // Findings sent again, or a second call for one edit, leave the page alone.
+    const key = marks.length > 0 ? JSON.stringify([this.renders, this.divided, raw, at]) : '';
+    if (key === this.paintedFor) return;
+    this.paintedFor = key;
+
+    const body = glossBody(raw);
+    const classes = this.cells.map(() => new Set<string>());
+    const block = new Set<EditorDiagnostic['severity']>();
+    for (const [severity, stretch] of at) {
+      const marked = stretch ? markedSpans(body, stretch) : [];
+      let shown = false;
+      this.cells.forEach((c, i) => {
+        const on = marked.some((s) => {
+          if (s.kind !== c.kind || s.word !== c.wordIdx) return false;
+          const d = this.divided;
+          const pieces = d && d.wordIdx === c.wordIdx && d.morphIdx === c.morphIdx ? d.added + 1 : 1;
+          const morph = c.morphIdx < 0 ? c.morphIdx : this.modelMorph(c.wordIdx, c.morphIdx);
+          return standsFor(s, c.kind, c.wordIdx, morph, c.freeIdx, pieces);
+        });
+        if (!on) return;
+        classes[i].add(diagClass(severity));
+        shown = true;
+      });
+      if (!shown) block.add(severity);
+    }
+    this.cells.forEach((cell, i) => {
+      const wanted = [...classes[i]].sort().join(' ');
+      if (wanted === (cell.painted ?? '')) return;
+      if (cell.painted) cell.el.classList.remove(...cell.painted.split(' '));
+      if (wanted) cell.el.classList.add(...classes[i]);
+      cell.painted = wanted;
+    });
+    // Not the classes themselves, which ProseMirror puts on the block for its own findings.
+    const worst = (['error', 'warning', 'info'] as const).find((s) => block.has(s));
+    if ((this.dom.getAttribute('data-fwmd-diag') ?? undefined) === worst) return;
+    if (worst) this.dom.setAttribute('data-fwmd-diag', worst);
+    else this.dom.removeAttribute('data-fwmd-diag');
+  }
+
   private updateNumber(decorations: readonly Decoration[]): void {
     let label: string | null = null;
     for (const d of decorations) {
@@ -238,8 +300,9 @@ export class GlossNodeView implements NodeView {
         label = getExampleNumber(this.view.state, pos);
       }
     }
-    this.numEl.textContent = label ?? '';
-    this.numEl.hidden = !label;
+    // An update that only brings findings writes nothing.
+    if (this.numEl.textContent !== (label ?? '')) this.numEl.textContent = label ?? '';
+    if (this.numEl.hidden !== !label) this.numEl.hidden = !label;
   }
 
   private applyTierStyle(
@@ -378,6 +441,7 @@ export class GlossNodeView implements NodeView {
       if (added > 0) c.el.setAttribute('data-pieces', String(added + 1));
       else c.el.removeAttribute('data-pieces');
     }
+    this.paintMarks();
   }
 
   private captureFocus(doc: Document): SavedFocus | null {
@@ -479,6 +543,7 @@ export class GlossNodeView implements NodeView {
     this.lastEditable = editable;
     this.divided = null;
     this.cells = [];
+    this.renders++;
     this.rawBox?.destroy();
     this.rawBox = null;
     this.invalidNoteEl = null;
@@ -531,6 +596,7 @@ export class GlossNodeView implements NodeView {
       // After it is in the page, where its height can be measured.
       box.setValue(raw);
       this.rawBox = box;
+      this.paintMarks();
       this.restoreFocus(savedFocus, doc);
       return;
     }
@@ -735,6 +801,7 @@ export class GlossNodeView implements NodeView {
     }
 
     this.bodyEl.appendChild(wrap);
+    this.paintMarks();
     this.restoreFocus(savedFocus, doc);
   }
 
@@ -1047,6 +1114,7 @@ export class GlossNodeView implements NodeView {
   update(node: PmNode, decorations: readonly Decoration[]): boolean {
     if (node.type !== this.node.type) return false;
     this.node = node;
+    this.decorations = decorations;
     this.updateNumber(decorations);
 
     const editable = this.isEditable();
@@ -1071,6 +1139,7 @@ export class GlossNodeView implements NodeView {
         this.renderBody();
       }
     }
+    this.paintMarks();
     return true;
   }
 

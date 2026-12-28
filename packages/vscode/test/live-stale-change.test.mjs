@@ -141,19 +141,20 @@ test('a quick fix whose edit was dropped does not run its command', () =>
       edit.replace(uri, new s.fake.vscode.Range(s.doc.positionAt(T.indexOf('two')), s.doc.positionAt(T.indexOf('two') + 3)), '2');
       return [{ title: 'Use a digit', edit, command: { command: 'learn' } }];
     });
-    s.toHost.push({ type: 'codeActionsRequest', id: 99, from: T.indexOf('two'), to: T.indexOf('two') });
-    await s.host();
+    s.toHost.push({ type: 'codeActionsRequest', id: 99, menu: 1, from: T.indexOf('two'), to: T.indexOf('two') });
     await s.drain();
-    const listed = s.fake.log.commands.includes('vscode.executeCodeActionProvider');
-    assert.ok(listed);
-    // What the webview does when the writer picks the fix: change its text, then ask the host for the rest.
+    // VS Code refuses an edit, so the file's text is sent again, with the document unchanged.
+    s.type('x', 'one');
+    await s.host(s.toHost.length);
+    await s.timers();
+    await s.settleApply({ refuse: true });
+    // Before that text arrives the writer picks the fix: the webview changes its text, then asks for the rest.
     s.type('2', 'Bravo ', 3);
     s.toHost.push({ type: 'runCodeAction', id: s.actionId() });
-    await s.outside(insertBefore);
     await s.drain();
-    agree(s, insertBefore(T));
+    agree(s, T);
     assert.deepEqual(ran, []);
-    assert.equal(s.fake.log.errors.length, 1);
+    assert.equal(s.fake.log.warnings.length, 1, 'the writer is told');
   }));
 
 test('a remount while a keystroke waits to be applied does not stop caret reports', () => {
