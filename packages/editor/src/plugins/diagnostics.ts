@@ -14,13 +14,17 @@ import { upperBound } from '../lines.js';
 import type { TextChange } from '../serialize.js';
 import type { SourceMap } from '../source-map.js';
 import {
+  type GlossBody,
   type GlossMark,
+  carryGlossMarks,
   cellSelector,
   cellSpans,
+  glossBody,
   glossMarkAt,
   glossMarkRange,
-  glossMarkSpans,
   glossSpans,
+  glossStarts,
+  markedSpans,
 } from '../view-state.js';
 import { createWsResolver, type WsResolver } from '../ws-resolve.js';
 import { createFloatingOverlay, type FloatingOverlayHandle } from './floating-overlay.js';
@@ -48,7 +52,19 @@ export const setIgnoreDiagnosticSourcesMeta = 'fwmd-set-ignore-diag-sources';
 const quickFixHandlers = new WeakMap<EditorView, () => void>();
 const clickHandlers = new WeakMap<EditorView, (pos: number, event: MouseEvent) => void>();
 
-type Finding = ReturnType<typeof getDiagnosticsAtPos>[number] & { md?: { from: number; to: number } };
+interface Range {
+  from: number;
+  to: number;
+}
+
+type Finding = ReturnType<typeof getDiagnosticsAtPos>[number] & {
+  /** A gloss finding's own source range. */
+  md?: Range;
+  /** The ranges to ask fixes for, where a cell has several findings. */
+  mds?: Range[];
+  /** Its words can no longer be told: it has no fixes until the host sends it again. */
+  lost?: boolean;
+};
 
 /** What a gloss decoration keeps beside its finding when it marks cells. */
 interface FindingSpec {
@@ -85,10 +101,10 @@ function glossFindings(view: EditorView, target: Element, sourceMap: SourceMap |
   const at = glossAt(view, target);
   if (!at) return null;
   const { gloss, pos, raw } = at;
-  const spans = glossSpans(raw);
+  const body = glossBody(raw);
   const cells = Array.from(gloss.querySelectorAll<HTMLElement>('[data-fwmd-cell]'), (el) => ({
     el,
-    own: cellSpans(gloss, el, spans),
+    own: cellSpans(gloss, el, body.spans),
   }));
   const under = target.closest('[data-fwmd-cell]');
   const inCell: Finding[] = [];
@@ -96,14 +112,20 @@ function glossFindings(view: EditorView, target: Element, sourceMap: SourceMap |
   for (const d of diagnosticsPluginKey.getState(view.state)?.decorations.find(pos, pos + 1) ?? []) {
     const { diagnostic, gloss: mark } = d.spec as FindingSpec;
     if (!diagnostic || d.from !== pos || d.to !== pos + 1) continue;
-    const marked = mark ? glossMarkSpans(mark, raw) : [];
-    const shown = cells.filter(({ own }) => own.some((o) => marked.some((m) => m.line === o.line && m.from === o.from)));
-    const md = mark && sourceMap ? glossMarkRange(sourceMap, pos, raw, mark) : null;
-    const finding = { from: d.from, to: d.to, diagnostic, ...(md ? { md } : {}) };
+    const marked = mark?.at && mark.raw === raw ? markedSpans(body, mark.at) : [];
+    const shown = cells.filter(({ own }) => own.some((o) => marked.includes(o)));
+    const md = mark && sourceMap ? glossMarkRange(sourceMap, pos, mark) : null;
+    const finding = { from: d.from, to: d.to, diagnostic, ...(md ? { md } : {}), ...(mark && !mark.at ? { lost: true } : {}) };
     if (shown.length === 0) onBlock.push(finding);
     else if (shown.some(({ el }) => el === under)) inCell.push(finding);
   }
   return { inCell, onBlock };
+}
+
+/** The first finding of a cell, asking for the fixes of them all. */
+function together(findings: Finding[]): Finding | undefined {
+  const [first] = findings;
+  return first && { ...first, mds: findings.flatMap((f) => (f.md ? [f.md] : [])) };
 }
 
 /** Whether the step draws one example anew in its place, as typing in a cell does. */
@@ -115,26 +137,34 @@ function redrawsGloss(step: Transaction['steps'][number], pos?: number): boolean
 
 /** ProseMirror drops a node's decorations when the node is replaced; an example's findings stay with it. */
 function keepOnRedrawnGlosses(tr: Transaction, before: DecorationSet, after: DecorationSet): DecorationSet {
-  if (before === DecorationSet.empty || !tr.steps.some((step) => redrawsGloss(step))) return after;
+  if (before === DecorationSet.empty) return after;
   const kept: Decoration[] = [];
-  for (const d of before.find()) {
-    if (d.to !== d.from + 1 || tr.docs[0].nodeAt(d.from)?.type.name !== 'gloss_block') continue;
-    let pos = d.from;
-    let redrawn = false;
-    let gone = false;
-    for (let i = 0; i < tr.steps.length && !gone; i++) {
-      if (redrawsGloss(tr.steps[i], pos)) {
-        redrawn = true;
-        continue;
-      }
-      const at = tr.mapping.maps[i].mapResult(pos, 1);
-      gone = at.deleted;
+  const seen = new Set<number>();
+  tr.steps.forEach((step, i) => {
+    if (!redrawsGloss(step)) return;
+    // Where the example was before this transaction.
+    const start = tr.mapping.slice(0, i).invert().map((step as ReplaceStep).from, 1);
+    if (seen.has(start) || tr.docs[0].nodeAt(start)?.type.name !== 'gloss_block') return;
+    seen.add(start);
+    const found = before.find(start, start + 1).filter((d) => d.from === start && d.to === start + 1);
+    if (found.length === 0) return;
+    let pos = start;
+    for (let k = 0; k < tr.steps.length; k++) {
+      if (redrawsGloss(tr.steps[k], pos)) continue;
+      const at = tr.mapping.maps[k].mapResult(pos, 1);
+      if (at.deleted) return;
       pos = at.pos;
     }
-    if (!redrawn || gone) continue;
-    const spec = d.spec as FindingSpec;
-    kept.push(Decoration.node(pos, pos + 1, spec.gloss ? {} : { class: diagClass(spec.diagnostic.severity) }, spec));
-  }
+    const raw = String(tr.doc.nodeAt(pos)!.attrs.raw || '');
+    const specs = found.map((d) => d.spec as FindingSpec);
+    const marks = carryGlossMarks(specs.flatMap((s) => s.gloss ?? []), raw);
+    let next = 0;
+    for (const spec of specs) {
+      const { diagnostic, gloss } = spec;
+      if (!gloss) kept.push(Decoration.node(pos, pos + 1, { class: diagClass(diagnostic.severity) }, spec));
+      else kept.push(Decoration.node(pos, pos + 1, {}, { diagnostic, gloss: marks[next++] }));
+    }
+  });
   return kept.length > 0 ? after.add(tr.doc, kept) : after;
 }
 
@@ -672,11 +702,23 @@ function buildRawDiagnosticsDecorations(
   payload: SetDiagnosticsPayload,
 ): DecorationSet {
   const decos: Decoration[] = [];
+  // An example with many findings is read once.
+  const bodies = new Map<number, { body: GlossBody; starts: number[] }>();
+  const read = (pos: number, node: PmNode) => {
+    let found = bodies.get(pos);
+    if (!found) {
+      const raw = String(node.attrs.raw || '');
+      bodies.set(pos, (found = { body: glossBody(raw), starts: glossStarts(payload.sourceMap, pos, raw) }));
+    }
+    return found;
+  };
   for (const diag of payload.diagnostics) {
     const range = payload.sourceMap.mdRangeToPm(diag.from, diag.to);
     const glossMark = payload.glossCells
-      ? (pos: number, node: PmNode) =>
-          glossMarkAt(payload.sourceMap, pos, String(node.attrs.raw || ''), diag.from, diag.to)
+      ? (pos: number, node: PmNode) => {
+          const { body, starts } = read(pos, node);
+          return glossMarkAt(payload.sourceMap, pos, body, starts, diag.from, diag.to);
+        }
       : undefined;
     const deco = makeDiagnosticDecoration(index, range.from, range.to, diag, glossMark);
     if (deco && !marksWholeBlock(index, deco, diag)) decos.push(deco);
@@ -861,6 +903,8 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       let pointerTimer: ReturnType<typeof setTimeout> | null = null;
       /** Where the button or finger went down: a click that ends elsewhere was a drag. */
       let pressed: { x: number; y: number } | null = null;
+      /** The document the latest menu was asked for. */
+      let askedIn: PmNode | null = null;
 
       const clearLeaveTimer = () => {
         if (leaveTimer !== null) {
@@ -970,7 +1014,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         // Asked for with the pointer. A click shows nothing unless there is a fix.
         pointer?: PointerAsk,
         // A gloss finding's own source range, and the cell the menu was asked from.
-        md?: { from: number; to: number },
+        mds?: Range[],
         from?: CellPlace | null,
       ) => {
         if (options.isEditable && !options.isEditable()) return;
@@ -984,15 +1028,19 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
           clearHoverState();
           heldFor = seq;
         } else if (!pointer) hideTooltip();
-        const mdRange = md ?? sm.pmRangeToMd(pmFrom, pmTo);
+        const ranges = mds?.length ? mds : [sm.pmRangeToMd(pmFrom, pmTo)];
+        askedIn = editorView.state.doc;
         let actions: EditorCodeAction[] | undefined;
         let failed = false;
         try {
-          actions = await options.getCodeActions(mdRange.from, mdRange.to);
+          const replies = await Promise.all(ranges.map((r) => options.getCodeActions!(r.from, r.to)));
+          // Two findings may be given the same fix.
+          actions = [...new Map(replies.flat().map((a) => [JSON.stringify([a.title, a.id, a.edits]), a])).values()];
         } catch {
           failed = true;
         }
-        if (seq !== actionSeq) return;
+        // Its edits are offsets in the text it was asked for.
+        if (seq !== actionSeq || editorView.state.doc !== askedIn) return;
         if (pointer && ((!pointer.menu && !actions?.length) || (options.isEditable && !options.isEditable()))) {
           pointerAsk = null;
           return;
@@ -1073,7 +1121,8 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             return;
           }
           ask.at = editorView.state;
-          void openQuickFix(word.from, word.to, undefined, false, ask, word.md, from);
+          const mds = word.mds ?? (word.md ? [word.md] : undefined);
+          void openQuickFix(word.from, word.to, undefined, false, ask, mds, from);
         }, 20);
       };
 
@@ -1090,7 +1139,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       /** The finding to fix for a pointer in a gloss cell; one that marks the whole block is not one. */
       const markedCellAt = (target: Element) => {
         const cell = cellAt(editorView, target);
-        const word = cell && glossFindings(editorView, cell.cell, options.getSourceMap?.())?.inCell[0];
+        const word = cell && together(glossFindings(editorView, cell.cell, options.getSourceMap?.())?.inCell ?? []);
         return word ? { word, cell } : null;
       };
 
@@ -1173,9 +1222,14 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
           }
 
           const gloss = glossAt(editorView, target) ? glossFindings(editorView, target, options.getSourceMap?.()) : null;
-          const diags: Finding[] = gloss
-            ? [...gloss.inCell, ...gloss.onBlock]
-            : getDiagnosticsAtPos(editorView.state, hit.pos, hit.pos);
+          let diags: Finding[] = getDiagnosticsAtPos(editorView.state, hit.pos, hit.pos);
+          if (gloss) {
+            // Those of the blocks around the example stay: only the example's own are told apart by cell.
+            const own = glossAt(editorView, target)!.pos;
+            diags = [...gloss.inCell, ...gloss.onBlock, ...diags.filter((d) => d.from !== own || d.to !== own + 1)];
+          }
+          const hovered = editorView.state.doc;
+          const fixable = diags.filter((d) => !d.lost);
           let hoverInfo: EditorHover | null = null;
           // Over a whole block there is only the block's edge to ask about, which is not what is pointed at.
           if (options.getHover && options.getSourceMap && !wholeBlock) {
@@ -1230,7 +1284,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             tip.appendChild(hoverEl);
           }
 
-          if (diags.length > 0 && options.getCodeActions && (!options.isEditable || options.isEditable())) {
+          if (fixable.length > 0 && options.getCodeActions && (!options.isEditable || options.isEditable())) {
             const fixBtn = doc.createElement('button');
             fixBtn.type = 'button';
             fixBtn.className = 'fwmd-tooltip-action';
@@ -1238,8 +1292,13 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             fixBtn.addEventListener('click', (ev) => {
               ev.preventDefault();
               ev.stopPropagation();
+              // The hover is about the text as it was.
+              if (editorView.state.doc !== hovered) return hideTooltip();
               const cell = cellAt(editorView, target);
-              void openQuickFix(diags[0].from, diags[0].to, { x: clientX, y: clientY }, true, undefined, diags[0].md, cell);
+              const inCell = gloss?.inCell.filter((d) => !d.lost) ?? [];
+              const word = together(inCell) ?? fixable[0];
+              const mds = word.mds ?? (word.md ? [word.md] : undefined);
+              void openQuickFix(word.from, word.to, { x: clientX, y: clientY }, true, undefined, mds, cell);
             });
             tip.appendChild(fixBtn);
           }
@@ -1277,21 +1336,32 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
 
       quickFixHandlers.set(editorView, () => {
         const cell = cellAt(editorView, doc.activeElement);
-        if (cell) {
-          const sm = options.getSourceMap?.();
-          const at = glossFindings(editorView, cell.cell, sm)!;
-          let finding: Finding | undefined = at.inCell[0] ?? at.onBlock[0];
-          if (!finding) {
-            // Nothing is marked here: ask about the cell's own text.
-            const own = cellSpans(cell.gloss, cell.cell, glossSpans(cell.raw))[0];
-            const md = own && sm ? glossMarkRange(sm, cell.pos, cell.raw, { raw: cell.raw, ...own }) : null;
-            if (!md) return;
-            finding = { from: cell.pos, to: cell.pos + 1, md } as Finding;
-          }
-          void openQuickFix(finding.from, finding.to, undefined, false, undefined, finding.md, cell);
-          return;
-        }
         const { from, to } = editorView.state.selection;
+        const selected = editorView.state.doc.nodeAt(from)?.type.name === 'gloss_block';
+        const dom = cell ? cell.cell : selected ? (editorView.nodeDOM(from) as Element | null) : null;
+        const sm = options.getSourceMap?.();
+        const at = dom ? glossFindings(editorView, dom, sm) : null;
+        if (at) {
+          const all = [...at.inCell, ...at.onBlock];
+          let finding = together(at.inCell) ?? at.onBlock.find((d) => !d.lost);
+          if (!finding && cell) {
+            // Nothing is marked here: ask about the cell's own text.
+            const body = glossBody(cell.raw);
+            const own = cellSpans(cell.gloss, cell.cell, body.spans)[0];
+            if (!own || !sm) return;
+            const start = body.lineStarts[own.line];
+            const stretch = { from: start + own.from, to: start + own.to };
+            const md = glossMarkRange(sm, cell.pos, { origin: { raw: cell.raw, ...stretch }, raw: cell.raw, at: stretch });
+            finding = { from: cell.pos, to: cell.pos + 1, md: md! } as Finding;
+          }
+          // A finding that lost its words must not turn into a request about the whole example.
+          if (!finding && all.length > 0) return;
+          if (finding) {
+            const mds = finding.mds ?? (finding.md ? [finding.md] : undefined);
+            void openQuickFix(finding.from, finding.to, undefined, false, undefined, mds, cell);
+            return;
+          }
+        }
         const diags = getDiagnosticsAtPos(editorView.state, from, to);
         const targetFrom = diags.length > 0 ? diags[0].from : from;
         const targetTo = diags.length > 0 ? diags[0].to : to;
@@ -1300,6 +1370,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
 
       return {
         update() {
+          if (quickFixOpen() && editorView.state.doc !== askedIn) hidePopover();
           if (!pointerAsk) return;
           if ((pointerAsk.at && moved(pointerAsk.at)) || !stillMarked(editorView.state, pointerAsk.word)) hidePopover();
         },

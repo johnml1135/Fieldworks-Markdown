@@ -18,7 +18,7 @@ import { getExampleNumber } from '../plugins/example-numbers.js';
 import { escapeCssFontName, getWsResolverFromState } from '../plugins/ws-decorations.js';
 import type { WsResolver } from '../ws-resolve.js';
 import { diagClass } from '../plugins/diagnostics.js';
-import { type GlossMark, cellSpans, glossMarkSpans, glossSpans } from '../view-state.js';
+import { type GlossMark, glossBody, markedSpans, standsFor } from '../view-state.js';
 import type { EditorDiagnostic } from '../host.js';
 
 interface SavedFocus {
@@ -97,6 +97,8 @@ interface CellEntry {
   freeIdx: number;
   container: HTMLElement;
   wordEl: HTMLElement | null;
+  /** The finding classes on the cell. */
+  painted?: string;
   /**
    * The model when typing in this cell began: each keystroke divides an `mb` morpheme from there, and a cell
    * left blank goes back to it.
@@ -167,7 +169,9 @@ export class GlossNodeView implements NodeView {
   private divided: { wordIdx: number; morphIdx: number; added: number } | null = null;
   private unsubscribeEditable?: () => void;
   private decorations: readonly Decoration[];
-  private painted = false;
+  /** What the underlines on screen were drawn from; empty when there are none. */
+  private paintedFor = '';
+  private renders = 0;
 
   constructor(
     node: PmNode,
@@ -234,27 +238,49 @@ export class GlossNodeView implements NodeView {
    * block is underlined when a finding's cells are not on screen.
    */
   private paintMarks(): void {
-    const marks = this.decorations.filter((d) => (d.spec as { gloss?: GlossMark }).gloss);
-    if (marks.length === 0 && !this.painted) return;
-    this.painted = marks.length > 0;
+    const marks: { severity: EditorDiagnostic['severity']; gloss: GlossMark }[] = [];
+    for (const d of this.decorations) {
+      const { diagnostic, gloss } = d.spec as { diagnostic?: EditorDiagnostic; gloss?: GlossMark };
+      if (diagnostic && gloss) marks.push({ severity: diagnostic.severity, gloss });
+    }
+    if (marks.length === 0 && !this.paintedFor) return;
     const raw = String(this.node.attrs.raw || '');
-    const spans = glossSpans(raw);
-    const cells = this.cells.map((c) => ({ el: c.el, own: cellSpans(this.dom, c.el, spans), classes: new Set<string>() }));
+    const at = marks.map((m) => [m.severity, m.gloss.raw === raw ? m.gloss.at : null] as const);
+    // Findings sent again, or a second call for one edit, leave the page alone.
+    const key = marks.length > 0 ? JSON.stringify([this.renders, this.divided, raw, at]) : '';
+    if (key === this.paintedFor) return;
+    this.paintedFor = key;
+
+    const body = glossBody(raw);
+    const classes = this.cells.map(() => new Set<string>());
     const block = new Set<EditorDiagnostic['severity']>();
-    for (const d of marks) {
-      const { gloss, diagnostic } = d.spec as { gloss: GlossMark; diagnostic: EditorDiagnostic };
-      const marked = glossMarkSpans(gloss, raw);
-      const hit = cells.filter(({ own }) => own.some((o) => marked.some((m) => m.line === o.line && m.from === o.from)));
-      for (const cell of hit) cell.classes.add(diagClass(diagnostic.severity));
-      if (hit.length === 0) block.add(diagnostic.severity);
+    for (const [severity, stretch] of at) {
+      const marked = stretch ? markedSpans(body, stretch) : [];
+      let shown = false;
+      this.cells.forEach((c, i) => {
+        const on = marked.some((s) => {
+          if (s.kind !== c.kind || s.word !== c.wordIdx) return false;
+          const d = this.divided;
+          const pieces = d && d.wordIdx === c.wordIdx && d.morphIdx === c.morphIdx ? d.added + 1 : 1;
+          const morph = c.morphIdx < 0 ? c.morphIdx : this.modelMorph(c.wordIdx, c.morphIdx);
+          return standsFor(s, c.kind, c.wordIdx, morph, c.freeIdx, pieces);
+        });
+        if (!on) return;
+        classes[i].add(diagClass(severity));
+        shown = true;
+      });
+      if (!shown) block.add(severity);
     }
-    for (const { el, classes } of cells) {
-      for (const severity of ['error', 'warning', 'info'] as const) {
-        el.classList.toggle(diagClass(severity), classes.has(diagClass(severity)));
-      }
-    }
+    this.cells.forEach((cell, i) => {
+      const wanted = [...classes[i]].sort().join(' ');
+      if (wanted === (cell.painted ?? '')) return;
+      if (cell.painted) cell.el.classList.remove(...cell.painted.split(' '));
+      if (wanted) cell.el.classList.add(...classes[i]);
+      cell.painted = wanted;
+    });
     // Not the classes themselves, which ProseMirror puts on the block for its own findings.
     const worst = (['error', 'warning', 'info'] as const).find((s) => block.has(s));
+    if ((this.dom.getAttribute('data-fwmd-diag') ?? undefined) === worst) return;
     if (worst) this.dom.setAttribute('data-fwmd-diag', worst);
     else this.dom.removeAttribute('data-fwmd-diag');
   }
@@ -516,6 +542,7 @@ export class GlossNodeView implements NodeView {
     this.lastEditable = editable;
     this.divided = null;
     this.cells = [];
+    this.renders++;
     this.rawBox?.destroy();
     this.rawBox = null;
     this.invalidNoteEl = null;

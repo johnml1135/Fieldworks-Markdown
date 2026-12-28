@@ -150,12 +150,6 @@ describe('findings in an interlinear example', () => {
     assert.match(e.editor.getText(), /\\tx wrod  dos/);
     assert.deepEqual(e.marked(), ['tx 1 -1', 'tx 2 -1']);
     assert.equal(e.block(), false);
-    // A morpheme divided in one word moves the later ones along its tier.
-    e.set(e.on('dos', 1));
-    const mb = e.cell('mb', 0, 1);
-    e.focus(mb);
-    e.type(mb, 'od-x');
-    assert.deepEqual(e.marked(), ['mb 1 0']);
     e.destroy();
   });
 
@@ -167,10 +161,215 @@ describe('findings in an interlinear example', () => {
     assert.deepEqual(e.marked(), ['tx 2 -1']);
     e.editor.applyEdits([{ from: e.editor.getText().indexOf('zz'), to: at() + 3, insert: '' }]);
     assert.deepEqual(e.marked(), ['tx 0 -1']);
-    // With the marked word gone the finding is not dropped: it marks the block until the host sends again.
-    e.editor.applyEdits([{ from: e.editor.getText().indexOf('bb'), to: e.editor.getText().indexOf('cc'), insert: '' }]);
+    e.destroy();
+  });
+
+  const EXAMPLE = '```{.gloss}\n\\tx aa bb cc dd\n\\mb aa bb cc dd\n\\ge a b c d\n```\n';
+  const gloss = (tx) => '```{.gloss}\n\\tx ' + tx + '\n```\n';
+
+  test('dividing one morpheme and typing in another does not underline the ones between', async () => {
+    const e = mount({}, EXAMPLE);
+    const mb = e.editor.getText().indexOf('\\mb ') + 4;
+    e.set({ severity: 'info', message: 'bb', from: mb + 3, to: mb + 5 });
+    const first = e.cell('mb', 0);
+    e.focus(first);
+    e.type(first, 'a-a');
+    const last = e.$('[data-fwmd-cell="mb"][data-word="3"]');
+    e.focus(last);
+    e.type(last, 'ddx');
+    for (const text of e.marked()) assert.equal(text, 'mb 1 0');
+    if (!e.marked().length) assert.equal(e.block(), true);
+    e.click(e.$('[data-fwmd-cell="mb"][data-word="2"]'));
+    await wait();
+    assert.ok(e.asked.every((asked) => asked === 'bb'), JSON.stringify(e.asked));
+    e.destroy();
+  });
+
+  test('new text that moves or replaces the word marks the block, never another word', () => {
+    for (const [was, part, now] of [
+      ['aa bb cc', 'bb', 'zz aa bb'],
+      ['aa bb cc', 'bb', 'bb aa cc'],
+      ['aa bb', 'bb', 'xx yy'],
+      ['aa bb', 'bb', 'aa bbq bb'],
+      ['aa bb cc', 'bb', 'aa cc'],
+      ['aa bb', 'bb', 'aa yy zz'],
+    ]) {
+      const e = mount({}, gloss(was));
+      e.set(e.on(part));
+      e.editor.setText(gloss(now));
+      assert.deepEqual(e.marked(), [], now);
+      assert.equal(e.block(), true, now);
+      e.destroy();
+    }
+  });
+
+  test('a removed tier does not hand its finding to the next one', () => {
+    const e = mount({}, "```{.gloss}\n\\tx aa\n\\lt 'one'\n\\ft 'two'\n```\n");
+    e.set(e.on('one'));
+    e.editor.setText("```{.gloss}\n\\tx aa\n\\ft 'two'\n```\n");
     assert.deepEqual(e.marked(), []);
     assert.equal(e.block(), true);
+    e.destroy();
+  });
+
+  test('a finding that lost its place offers no fixes, narrow or wide', async () => {
+    const e = mount({}, gloss('aa bb cc'));
+    e.set(e.on('bb'));
+    e.editor.setText(gloss('aa cc'));
+    const cell = e.cell('tx', 1);
+    e.click(cell);
+    await wait();
+    assert.deepEqual(e.asked, []);
+    e.fire(cell, 'mousemove');
+    await wait(320);
+    assert.equal(e.$('.fwmd-tooltip-action'), null);
+    e.destroy();
+  });
+
+  test('a finding on part of a cell keeps its own range after edits elsewhere and in it', async () => {
+    const e = mount({}, "```{.gloss}\n\\tx aa bb\n\\ft 'teh quikc fox'\n```\n");
+    e.set(e.on('teh'));
+    const tx = e.cell('tx', 0);
+    e.focus(tx);
+    e.type(tx, 'aaaaaaaa');
+    e.click(e.cell('free'));
+    await wait();
+    const free = e.cell('free');
+    e.type(free, "'teeh quikc fox'");
+    e.click(free);
+    await wait();
+    assert.deepEqual(e.asked, ['teh', 'teeh']);
+    e.destroy();
+  });
+
+  test('two findings in one cell offer the fixes of both', async () => {
+    const e = mount({}, "```{.gloss}\n\\tx aa\n\\ft 'teh quikc fox'\n```\n");
+    e.set(e.on('teh'), e.on('quikc'));
+    e.click(e.cell('free'));
+    await wait();
+    assert.deepEqual(e.asked, ['teh', 'quikc']);
+    assert.equal(e.menu().querySelectorAll('button').length, 2);
+    e.destroy();
+  });
+
+  test('a Ctrl+. menu closes when the text changes, in a cell and in ordinary text', async () => {
+    for (const where of ['cell', 'text']) {
+      const e = mount();
+      e.set(where === 'cell' ? e.on('dos') : e.on('Before'));
+      const target = where === 'cell' ? e.cell('tx', 1) : e.$('.fwmd-pm');
+      e.focus(target);
+      e.key(target, '.', { ctrlKey: true });
+      await wait();
+      assert.ok(e.menu(), where);
+      const other = e.cell('tx', 0);
+      e.focus(other);
+      e.type(other, 'longer');
+      assert.equal(e.menu(), null, where);
+      e.destroy();
+    }
+  });
+
+  test('hover over a cell also shows a finding on the block around the example', async () => {
+    const e = mount({}, '::: {.x}\n```{.gloss}\n\\tx aa bb\n```\n:::\n');
+    e.set({ severity: 'info', message: 'around', from: 0, to: e.editor.getText().length }, e.on('bb', 0, 'word'));
+    e.fire(e.cell('tx', 1), 'mousemove');
+    await wait(320);
+    const shown = [...e.document.querySelectorAll('.fwmd-tooltip-diag span:first-child')].map((n) => n.textContent);
+    assert.deepEqual(shown.sort(), ['around', 'word']);
+    e.destroy();
+  });
+
+  test('a mark covers the text it was reported for, edited in place, or else the block', { timeout: 120_000 }, () => {
+    let seed = 7;
+    const random = (n) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    let used = new Set();
+    const spelling = () => {
+      for (;;) {
+        const w = Array.from({ length: 1 + random(3) }, () => 'ab'[random(2)]).join('') + (random(3) ? '' : 'c');
+        if (!used.has(w)) return used.add(w), w;
+      }
+    };
+    let ids = 0;
+    const fresh = () => ({ id: ids++, text: spelling(), morphs: Array.from({ length: 1 + random(2) }, () => ({ id: ids++, text: spelling() })) });
+    const build = (words) => {
+      const pad = () => ' '.repeat(1 + random(2));
+      const line = (of) => words.map(of).join(pad());
+      return `\`\`\`{.gloss}\n\\tx ${line((w) => w.text)}\n\\mb ${line((w) => w.morphs.map((m) => m.text).join('-'))}\n\\ge ${line((w) => w.morphs.map(() => 'g').join('-'))}\n\`\`\`\n`;
+    };
+    const kept = { marked: 0, block: 0 };
+    for (let run = 0; run < 200; run++) {
+      used = new Set();
+      let words = Array.from({ length: 3 + random(3) }, fresh);
+      const e = mount({}, build(words));
+      const word = words[random(words.length)];
+      const tier = random(2) ? 'tx' : 'mb';
+      const target = tier === 'tx' ? word : word.morphs[random(word.morphs.length)];
+      const line = e.editor.getText().indexOf(`\\${tier} `);
+      const at = line + e.editor.getText().slice(line).search(new RegExp(`(?<=[ -])${target.text}(?=[ \\n-])`));
+      e.set({ severity: 'info', message: 'm', from: at, to: at + target.text.length });
+      const all = () => words.flatMap((w) => (tier === 'tx' ? [w] : w.morphs));
+      const trail = [build(words)];
+      for (let step = 0; step < 6; step++) {
+        const i = random(words.length);
+        const op = random(7);
+        if (op < 3) {
+          // Typing in a cell: a letter in or out, or a mark that divides a morpheme.
+          const kind = random(2) ? 'tx' : 'mb';
+          const j = kind === 'tx' ? -1 : random(words[i].morphs.length);
+          const piece = kind === 'tx' ? words[i] : words[i].morphs[j];
+          const cell = e.$(`[data-fwmd-cell="${kind}"][data-word="${i}"][data-morph="${j}"]`);
+          const shown = cell.textContent;
+          const k = random(shown.length + 1);
+          const typed =
+            op === 1 && shown.length > 1 ? shown.slice(0, k) + shown.slice(k + 1) : shown.slice(0, k) + (op === 2 && kind === 'mb' ? '-' : 'xyz'[random(3)]) + shown.slice(k);
+          const text = typed;
+          if (!text || /^-|-$|--/.test(text) || used.has(text)) continue;
+          used.add(text);
+          e.focus(cell);
+          e.type(cell, typed);
+          cell.blur();
+          // Draws the columns of a morpheme just divided.
+          e.fire(e.$('.fwmd-gloss-raw-toggle'), 'click');
+          e.fire(e.$('.fwmd-gloss-raw-toggle'), 'click');
+          const parts = text.split('-');
+          if (kind === 'tx') piece.text = text;
+          else {
+            piece.text = parts[0];
+            words[i].morphs.splice(j + 1, 0, ...parts.slice(1).map((t) => ({ id: ids++, text: t, of: piece })));
+          }
+          trail.push(`type ${kind} ${i} ${j} ${typed}`);
+        } else {
+          if (op === 3) words.splice(i, 0, fresh());
+          else if (op === 4 && words.length > 1) words.splice(i, 1);
+          else if (op === 5) words.push(...words.splice(i, 1));
+          else words[i] = { ...fresh(), id: words[i].id };
+          const src = build(words);
+          e.editor.setText(src);
+          trail.push(src);
+        }
+        const now = all().filter((w) => w.id === target.id || w.of === target).map((w) => w.text).join('');
+        const marked = [...e.document.querySelectorAll('[data-fwmd-cell].fwmd-diag-info')];
+        const shown = marked.map((c) => c.textContent.replace(/-/g, '')).join('');
+        kept[marked.length ? 'marked' : 'block']++;
+        // A replaced word has new morphemes: the marked one is then no longer known, and only one cell may stand in.
+        const replaced = tier === 'mb' && !all().some((w) => w.id === target.id);
+        // Divided in place, the reported letters may be the first part alone or all of it.
+        if (marked.length && !replaced) assert.ok([now, target.text].includes(shown), JSON.stringify([shown, now, trail]));
+        if (marked.length && replaced) assert.equal(marked.length, 1, JSON.stringify(trail));
+      }
+      e.destroy();
+    }
+    assert.ok(kept.marked > 100 && kept.block > 100, JSON.stringify(kept));
+  });
+
+  test('a morpheme whose letters are also in the one before it is told from it', () => {
+    const e = mount({}, '```{.gloss}\n\\tx babcbc\n\\mb babc-bc\n\\ge a-b\n```\n');
+    const at = e.editor.getText().indexOf('babc-');
+    e.set({ severity: 'info', message: 'first', from: at, to: at + 4 });
+    assert.deepEqual(e.marked(), ['mb 0 0']);
     e.destroy();
   });
 
