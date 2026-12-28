@@ -279,6 +279,29 @@ describe('findings in an interlinear example', () => {
     e.destroy();
   });
 
+  test('a hover whose fixes arrive after the text changed closes, and the next hover opens', async () => {
+    let reply;
+    const e = mount({ getCodeActions: () => new Promise((resolve) => (reply = resolve)) });
+    e.set(e.on('dos', 0, 'second'), e.on('wrod', 0, 'first'));
+    const shown = () => {
+      const tip = e.$('.fwmd-tooltip');
+      return tip && !tip.hidden ? [...tip.querySelectorAll('.fwmd-tooltip-diag span:first-child')].map((n) => n.textContent) : [];
+    };
+    e.fire(e.cell('tx', 1), 'mousemove');
+    await wait(320);
+    e.$('.fwmd-tooltip-action').click();
+    e.editor.setText(e.editor.getText().replace('translatoin', 'translation'));
+    reply([{ title: 'Replace', edits: [] }]);
+    await wait(20);
+    assert.equal(e.menu(), null);
+    assert.deepEqual(shown(), []);
+    e.set(e.on('wrod', 0, 'first'));
+    e.fire(e.cell('tx', 0), 'mousemove');
+    await wait(320);
+    assert.deepEqual(shown(), ['first']);
+    e.destroy();
+  });
+
   test('a mark covers the text it was reported for, edited in place, or else the block', { timeout: 120_000 }, () => {
     let seed = 7;
     const random = (n) => {

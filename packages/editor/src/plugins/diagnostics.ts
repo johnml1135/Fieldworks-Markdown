@@ -1040,7 +1040,15 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
           failed = true;
         }
         // Its edits are offsets in the text it was asked for.
-        if (seq !== actionSeq || editorView.state.doc !== askedIn) return;
+        if (seq !== actionSeq) return;
+        if (editorView.state.doc !== askedIn) {
+          // A hover waiting for this menu is let go, or no other hover would open.
+          if (heldFor === seq) {
+            actionSeq++;
+            hideTooltip();
+          }
+          return;
+        }
         if (pointer && ((!pointer.menu && !actions?.length) || (options.isEditable && !options.isEditable()))) {
           pointerAsk = null;
           return;
