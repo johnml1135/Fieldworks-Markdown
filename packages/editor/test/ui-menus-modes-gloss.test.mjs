@@ -333,18 +333,15 @@ test('slash-menu: triggers at empty start & after whitespace, ignores mid-word/c
 
 test('Source button: only with the host callback and the full toolbar, and hidden when read-only', () => {
   const button = (h) => h.container.querySelector('.fwmd-tb-source');
-  for (const options of [{}, { toolbar: 'compact', onRequestNativeSource: () => {} }]) {
-    const h = mountTestEditor('Text.', options);
-    try {
-      sameNode(button(h), null);
-      if (options.toolbar === 'compact') continue;
-      h.pressKey(h.pmEl(), '/', { altKey: true });
-      h.typeIn(h.document.querySelector('.fwmd-menu-search-input'), 'source');
-      const titles = [...h.document.querySelectorAll('.fwmd-menu-search-title')].map((el) => el.textContent);
-      assert.equal(titles.includes('Edit Markdown'), Boolean(options.onRequestNativeSource));
-    } finally {
-      h.destroy();
-    }
+  const without = mountTestEditor('Text.');
+  try {
+    sameNode(button(without), null);
+    without.pressKey(without.pmEl(), '/', { altKey: true });
+    without.typeIn(without.document.querySelector('.fwmd-menu-search-input'), 'source');
+    const titles = [...without.document.querySelectorAll('.fwmd-menu-search-title')].map((el) => el.textContent);
+    assert.equal(titles.includes('Edit Markdown'), false);
+  } finally {
+    without.destroy();
   }
 
   const texts = [];

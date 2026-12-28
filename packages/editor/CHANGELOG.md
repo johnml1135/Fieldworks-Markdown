@@ -4,6 +4,10 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+**Removed**
+
+- The `'compact'` value of `ToolbarMode` (`FwmdEditorHost.toolbar`) and the CSS class `is-compact`. (#247)
+
 **Fixed**
 
 - Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)

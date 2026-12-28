@@ -70,7 +70,7 @@ export interface EditorChangeEvent {
   version: number;
 }
 
-export type ToolbarMode = 'full' | 'compact' | 'none';
+export type ToolbarMode = 'full' | 'none';
 
 export type ControlsMode = 'fewer' | 'more';
 
