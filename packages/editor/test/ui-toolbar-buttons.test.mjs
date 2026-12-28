@@ -936,14 +936,16 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 2);
       h.assertValidMarkdown('7b nodesel-gloss');
 
-      // 6. nodesel-frontmatter: NodeSelection preserved, WS dropdown no-op, Section Example group + Undo/Redo
+      // 6. nodesel-frontmatter: NodeSelection preserved, WS dropdown disabled, Section Example group + Undo/Redo
       resetAndOpen(FM_BODY_MD, () => h.editor.revealRange(0, 0));
       assert.ok(
         h.container.querySelector('.fwmd-frontmatter.ProseMirror-selectednode'),
         'nodesel-frontmatter should select front_matter node',
       );
+      // The reveal put the keyboard in the front matter box, so what acts on the text is disabled.
+      assert.equal(h.findToolbarButton('Writing system').getAttribute('aria-disabled'), 'true');
       h.clickToolbar('Writing system');
-      h.clickDropdownItem(/^ta|^Vernacular|^Tamil|^French/);
+      assert.equal(h.document.querySelector('.fwmd-dropdown').hidden, true);
       assert.equal(h.editor.getText(), FM_BODY_MD);
       h.clickToolbar('Section');
       h.clickDropdownItem('Example group (:::)');
