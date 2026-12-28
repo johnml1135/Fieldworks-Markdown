@@ -94,7 +94,8 @@ const canonical = (doc, written = '') => {
     // Keep a `lost` attr_line detached in `canonical()` only when the real text still has a refdef right below it.
     text = doc.content.content
       .map((n) => {
-        const raw = serializeBlock(n);
+        // The real text holds nothing for an empty paragraph, not even its own `{...}` line.
+        const raw = isBlank(n) ? '' : serializeBlock(n);
         if (!raw || !hasLost(n)) return raw;
         const at = written.indexOf(raw);
         const after = at >= 0 ? written.slice(at + raw.length).replace(/^\s+/, '') : '';
@@ -334,6 +335,25 @@ test('long runs of edits keep definitions, comments and front matter, once each'
     if (failure) failures.push(failure);
   }
   assert.deepEqual(failures.slice(0, 3), [], `${failures.length} of ${runs} runs: ${failures.map((f) => f.seed)}`);
+});
+
+test('an emptied paragraph with a {...} line, beside a line that marks nothing, is expected to say nothing', () => {
+  const source = '{lang=fr}\nbonjour\n\nalpha\n\nun\n\n{.v}\n- deux\n\n{lang=q0}\n\n<!-- z2 -->\n';
+  const h = open(source);
+  h.editor.revealRange(source.indexOf('alpha') + 'alpha'.length);
+  h.pressKey(h.pmEl(), 'Enter');
+  let empty = null;
+  h.view.state.doc.forEach((node, pos) => {
+    if (isBlank(node)) empty ??= [pos, node];
+  });
+  const [pos, node] = empty;
+  h.view.dispatch(h.view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, lang: 'e33', lineAbove: true }));
+  h.editor.revealRange(h.text().indexOf('deux'));
+  h.pressKey(h.pmEl(), 'Backspace');
+  const written = h.text();
+  assert.equal(written, '{lang=fr}\nbonjour\n\nalpha\n\nun\n\n[deux]{.v}\n\n{lang=q0}\n\n<!-- z2 -->\n');
+  assert.equal(meaning(parseFwmd(written).doc), canonical(h.view.state.doc, written));
+  h.destroy();
 });
 
 test('typing beside an empty paragraph does not add blank lines', () => {
