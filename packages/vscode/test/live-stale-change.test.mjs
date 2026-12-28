@@ -172,3 +172,33 @@ test('a remount while a keystroke waits to be applied does not stop caret report
     agree(s, fenced.replace('two', 'twoXY').replace('Bravo', 'BravoZ'));
   });
 });
+
+test('an open fix menu closes when an outside edit only moves the text', () =>
+  twoSides(T, async (s) => {
+    const range = () => {
+      const at = s.doc.text.indexOf('two');
+      return new s.fake.vscode.Range(s.doc.positionAt(at), s.doc.positionAt(at + 3));
+    };
+    s.fake.vscode.languages.getDiagnostics = () => [{ range: range(), message: 'bad', severity: 0, source: 'x' }];
+    s.fake.commands.set('vscode.executeCodeActionProvider', (uri) => {
+      const edit = new s.fake.vscode.WorkspaceEdit();
+      edit.replace(uri, range(), '2');
+      return [{ title: 'Use a digit', edit }];
+    });
+    s.panel.send({ type: 'ready' });
+    await s.drain();
+    const at = T.indexOf('two') + 1;
+    s.editor.revealRange(at, at);
+    const key = { key: '.', code: 'Period', ctrlKey: true, bubbles: true, cancelable: true };
+    document.querySelector('.fwmd-pm').dispatchEvent(new window.KeyboardEvent('keydown', key));
+    await s.drain();
+    const item = () => [...document.querySelectorAll('.fwmd-quickfix-item')].find((el) => !el.closest('[hidden]'));
+    assert.ok(item(), 'the menu is open');
+    // One more blank line: the editor shows the same document, and every later offset has moved.
+    const spaced = T.replace('Alpha one.\n\n', 'Alpha one.\n\n\n');
+    await s.outside(() => spaced);
+    await s.drain();
+    item()?.click();
+    await s.drain();
+    agree(s, spaced);
+  }));
