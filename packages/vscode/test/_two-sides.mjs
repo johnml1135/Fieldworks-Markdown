@@ -14,11 +14,11 @@ const bundle = (rel) => {
   const path = resolve(pkgDir, rel);
   const code = buildSync({ entryPoints: [path], bundle: true, platform: 'node', format: 'cjs', target: 'node22',
     packages: 'external', write: false }).outputFiles[0].text;
-  const fn = new Function('exports', 'require', 'module', 'setTimeout', 'clearTimeout', code);
+  const fn = new Function('exports', 'require', 'module', 'setTimeout', 'clearTimeout', 'Date', code);
   const req = createRequire(path);
   return (modules, timers) => {
     const mod = { exports: {} };
-    fn(mod.exports, (id) => modules[id] ?? req(id), mod, timers.set, timers.clear);
+    fn(mod.exports, (id) => modules[id] ?? req(id), mod, timers.set, timers.clear, timers.Date);
     return mod.exports;
   };
 };
@@ -44,9 +44,15 @@ export async function twoSides(text, body) {
 
   const waiting = new Map();
   let timerId = 0;
+  let now = 0; // moves only in `advance`
   const timers = {
-    set: (fn) => (waiting.set(++timerId, fn), timerId),
+    set: (fn, ms = 0) => (waiting.set(++timerId, { fn, due: now + ms }), timerId),
     clear: (id) => waiting.delete(id),
+    Date: class extends Date {
+      static now() {
+        return now;
+      }
+    },
   };
 
   const fake = fakeVscode();
@@ -112,6 +118,10 @@ export async function twoSides(text, body) {
     get editor() {
       return editor;
     },
+    /** The editor's ProseMirror view. */
+    get view() {
+      return view;
+    },
     /** A keystroke: `insert` replaces the `remove` characters that follow the first `after`. */
     type(insert, after, remove = 0) {
       const at = editor.getText().indexOf(after);
@@ -163,12 +173,23 @@ export async function twoSides(text, body) {
     async timers() {
       for (let i = waiting.size; i > 0; i--) await sides.timer();
     },
-    async timer() {
-      const [id, fn] = waiting.entries().next().value ?? [];
+    async timer(id = waiting.keys().next().value) {
       if (id === undefined) return;
+      const { fn } = waiting.get(id);
       waiting.delete(id);
       fn();
       await tick();
+    },
+    /** Lets `ms` pass, firing what falls due on the way. */
+    async advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        const [id, next] = [...waiting].sort((a, b) => a[1].due - b[1].due)[0] ?? [];
+        if (id === undefined || next.due > end) break;
+        now = next.due;
+        await sides.timer(id);
+      }
+      now = end;
     },
     /** Delivers everything, fires every timer and lets every apply through until nothing is left to do. */
     async drain() {

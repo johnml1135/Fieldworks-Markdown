@@ -12,6 +12,7 @@ import type {
   WritingSystemOverride,
 } from '@fwmd/editor';
 import * as vscode from 'vscode';
+import { MaxWaitDebouncer } from './debounce-max-wait.js';
 import { notify } from './notify.js';
 import type { LiveDecorationRange, LiveEditor, RevealRangeOptions } from './api.js';
 import {
@@ -46,6 +47,8 @@ function documentFileName(document: vscode.TextDocument): string {
 }
 
 const DEBOUNCE_MS = 250;
+/** Typing without a pause reaches the file at least this often (#254). */
+const MAX_WAIT_MS = 500;
 const SAVE_FLUSH_TIMEOUT_MS = 1_000;
 const REVEAL_READY_TIMEOUT_MS = 5_000;
 const CODE_ACTION_RESOLVE_COUNT = 50;
@@ -309,7 +312,7 @@ class LiveSession {
   activatedAt = 0;
 
   readonly #sync: LiveSessionSync;
-  #debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  readonly #debouncer = new MaxWaitDebouncer(() => void this.#applyPendingEdits(), MAX_WAIT_MS);
   #applyQueue: Promise<void> = Promise.resolve();
   /** What is left to do for the fixes of the menu last asked for, until the document changes. */
   #codeActions = new Map<string, PendingCodeAction>();
@@ -531,7 +534,7 @@ class LiveSession {
           break;
         }
         this.#sync.onWebviewChange(msg.text, msg.changes, msg.version);
-        this.#scheduleApply();
+        this.#debouncer.schedule(DEBOUNCE_MS);
         break;
       }
 
@@ -716,8 +719,7 @@ class LiveSession {
       isDocumentWritable(this.document),
     );
     if (result.cancelDebounce) {
-      clearTimeout(this.#debounceTimer);
-      this.#debounceTimer = undefined;
+      this.#debouncer.cancel();
     }
     if (result.action) {
       this.post(result.action);
@@ -867,8 +869,7 @@ class LiveSession {
   }
 
   async flush(requestFromWebview = true, timeoutMs = SAVE_FLUSH_TIMEOUT_MS): Promise<void> {
-    clearTimeout(this.#debounceTimer);
-    this.#debounceTimer = undefined;
+    this.#debouncer.cancel();
 
     const work = async () => {
       if (this.#sync.shouldRequestFlush(requestFromWebview, this.panel.active)) {
@@ -885,20 +886,11 @@ class LiveSession {
 
   dispose(): void {
     if (this.disposed) return;
-    clearTimeout(this.#debounceTimer);
-    this.#debounceTimer = undefined;
+    this.#debouncer.cancel();
     this.#endRevealWaits(this.#revealSeq);
     if (this.#sync.dispose()) {
       void this.#applyPendingEdits();
     }
-  }
-
-  #scheduleApply(): void {
-    clearTimeout(this.#debounceTimer);
-    this.#debounceTimer = setTimeout(() => {
-      this.#debounceTimer = undefined;
-      void this.#applyPendingEdits();
-    }, DEBOUNCE_MS);
   }
 
   #requestWebviewText(timeoutMs: number): Promise<string | undefined> {

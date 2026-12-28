@@ -113,11 +113,15 @@ export class Document {
   version = 1;
   constructor(uri, text, changed) {
     this.uri = uri;
-    this.text = text;
+    this.ending = text.includes('\r\n') ? '\r\n' : '\n'; // kept for the document's life, as VS Code does
+    this.text = this.normalize(text);
     this.changed = changed;
   }
   get eol() {
-    return this.text.includes('\r\n') ? 2 : 1;
+    return this.ending === '\r\n' ? 2 : 1;
+  }
+  normalize(text) {
+    return text.replace(/\r\n|\r|\n/g, this.ending);
   }
   getText() {
     return this.text;
@@ -138,7 +142,7 @@ export class Document {
   edit(edits) {
     const contentChanges = [...edits]
       .sort((a, b) => b.from - a.from)
-      .map((e) => ({ rangeOffset: e.from, rangeLength: e.to - e.from, text: e.insert }));
+      .map((e) => ({ rangeOffset: e.from, rangeLength: e.to - e.from, text: this.normalize(e.insert) }));
     for (const c of contentChanges) {
       this.text = this.text.slice(0, c.rangeOffset) + c.text + this.text.slice(c.rangeOffset + c.rangeLength);
     }
@@ -202,9 +206,7 @@ export function fakeVscode() {
         for (const e of edit.all()) {
           const doc = documents.get(e.uri.toString());
           const list = byDoc.get(doc) ?? [];
-          // The document keeps one line ending, whatever the inserted text uses.
-          const insert = e.newText.replace(/\r\n|\r|\n/g, doc.eol === 2 ? '\r\n' : '\n');
-          list.push({ from: doc.offsetAt(e.range.start), to: doc.offsetAt(e.range.end), insert });
+          list.push({ from: doc.offsetAt(e.range.start), to: doc.offsetAt(e.range.end), insert: doc.normalize(e.newText) });
           byDoc.set(doc, list);
         }
         for (const [doc, edits] of byDoc) {
