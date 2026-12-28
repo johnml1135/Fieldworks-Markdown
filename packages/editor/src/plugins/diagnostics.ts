@@ -895,6 +895,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       let pressed: { x: number; y: number } | null = null;
       /** The document the latest menu was asked for. */
       let askedIn: PmNode | null = null;
+      let askedSource: unknown;
 
       const clearLeaveTimer = () => {
         if (leaveTimer !== null) {
@@ -996,6 +997,9 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       const moved = (at: EditorState) =>
         editorView.state.doc !== at.doc || !editorView.state.selection.eq(at.selection);
 
+      /** Also true where the document looks the same but its source differs, which moves the offsets. */
+      const sourceChanged = () => editorView.state.doc !== askedIn || options.getSourceMap?.() !== askedSource;
+
       const openQuickFix = async (
         pmFrom: number,
         pmTo: number,
@@ -1020,6 +1024,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         } else if (!pointer) hideTooltip();
         const ranges = mds?.length ? mds : [sm.pmRangeToMd(pmFrom, pmTo)];
         askedIn = editorView.state.doc;
+        askedSource = sm;
         let actions: EditorCodeAction[] | undefined;
         let failed = false;
         try {
@@ -1031,7 +1036,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         }
         // Its edits are offsets in the text it was asked for.
         if (seq !== actionSeq) return;
-        if (editorView.state.doc !== askedIn) {
+        if (sourceChanged()) {
           // A hover waiting for this menu is let go, or no other hover would open.
           if (heldFor === seq) {
             actionSeq++;
@@ -1368,7 +1373,7 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
 
       return {
         update() {
-          if (quickFixOpen() && editorView.state.doc !== askedIn) hidePopover();
+          if (quickFixOpen() && sourceChanged()) hidePopover();
           if (!pointerAsk) return;
           if ((pointerAsk.at && moved(pointerAsk.at)) || !stillMarked(editorView.state, pointerAsk.word)) hidePopover();
         },

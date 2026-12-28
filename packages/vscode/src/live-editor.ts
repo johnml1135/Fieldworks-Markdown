@@ -321,7 +321,7 @@ class LiveSession {
   #readyWaiters: (() => void)[] = [];
   #tooLarge = false;
   #bypassSizeLimit = false;
-  #reported: (ViewOffsets & { version: number }) | undefined;
+  #reported: (ViewOffsets & { version: number; rev?: number }) | undefined;
   #offsets: ViewOffsets | undefined;
   readonly #diagnostics = new Map<vscode.Diagnostic, MovedRange>();
   #snapshot: LiveEditor | undefined;
@@ -431,7 +431,10 @@ class LiveSession {
   #publishView(): void {
     const reported = this.#reported;
     if (!reported || this.disposed) return;
-    const state = this.#sync.viewVersionState(reported.version, this.document.getText());
+    const state =
+      (reported.rev ?? 0) === this.#sync.rev
+        ? this.#sync.viewVersionState(reported.version, this.document.getText())
+        : 'stale';
     if (state === 'wait') return;
     this.#reported = undefined;
     if (state !== 'stale') {
@@ -465,6 +468,7 @@ class LiveSession {
     this.#sync.markReady(text);
     this.post({
       type: 'init',
+      rev: this.#sync.rev,
       text,
       editable: isDocumentWritable(this.document),
       writingSystems: this.deps.getWritingSystems(this.uriKey),
@@ -520,6 +524,12 @@ class LiveSession {
       }
 
       case 'change': {
+        // Made on a text that has been replaced: applying it would undo or garble that. The outside edit wins.
+        if ((msg.rev ?? 0) !== this.#sync.rev) {
+          // A quick fix picked there may be what is dropped, so none of those listed may run its other half.
+          this.#codeActions = new Map();
+          break;
+        }
         this.#sync.onWebviewChange(msg.text, msg.changes, msg.version);
         this.#scheduleApply();
         break;
@@ -675,7 +685,7 @@ class LiveSession {
       }
 
       case 'flushDone': {
-        this.#sync.completeFlushRequest(msg.id, msg.text);
+        this.#sync.completeFlushRequest(msg.id, msg.text, msg.rev ?? 0);
         break;
       }
 

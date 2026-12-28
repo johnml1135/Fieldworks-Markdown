@@ -10,6 +10,7 @@ All notable changes to this package. It is versioned with the repository release
 - Editing an underlined (`===` or `---`) heading no longer splits it in two when it holds HTML, a link or picture title, a picture description or a `{...}` that runs over two lines. (#238)
 - The missing-font notice now notices when a language is set on a whole block that already has text. (#238)
 - `parseFwmd(..., { positions: false })` keeps empty links, as the default does. (#238)
+- A list of fixes left open closes when the text changes in a way that does not show, such as an added blank line, so a fix picked there no longer lands in the wrong place.
 
 **Added**
 
