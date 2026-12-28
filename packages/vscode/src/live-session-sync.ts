@@ -10,6 +10,7 @@ export interface QueuedStep {
 
 export type HostSyncAction = {
   readonly type: 'setText';
+  readonly rev: number;
   readonly text: string;
   readonly editable: boolean;
 };
@@ -83,6 +84,11 @@ export class LiveSessionSync {
   #latestWebviewText: string;
   #queuedSteps: QueuedStep[] = [];
   #editorVersion = 0;
+  /**
+   * Numbers the texts that replace the webview's. The webview sends the number of its text back with whatever it
+   * measured or made on it, and anything made on a replaced text is dropped. Never goes back.
+   */
+  #rev = 0;
   #latestWebviewVersion = 0;
   #appliedWebviewVersion = 0;
 
@@ -114,6 +120,10 @@ export class LiveSessionSync {
 
   get disposed(): boolean {
     return this.#disposed;
+  }
+
+  get rev(): number {
+    return this.#rev;
   }
 
   get isApplying(): boolean {
@@ -154,6 +164,7 @@ export class LiveSessionSync {
   }
 
   markReady(currentDocText: string): void {
+    if (this.#ready) this.#rev++;
     this.#ready = true;
     this.#bumpFlushEpoch();
     this.#lastAppliedText = currentDocText;
@@ -211,6 +222,8 @@ export class LiveSessionSync {
       // Track external host changes arriving during an in-flight applyEdit so finishApply
       // does not clobber the external state and emits setText once the apply settles.
       this.#externalChangeDuringApply = true;
+      // Replaced now, though the webview is only told once the apply settles.
+      this.#rev++;
       if (nextText !== this.#latestWebviewText) this.#discards++;
       this.#queuedSteps.length = 0;
       this.#lastAppliedText = nextText;
@@ -319,11 +332,11 @@ export class LiveSessionSync {
     return { id, epoch };
   }
 
-  completeFlushRequest(id: number, text: string): boolean {
+  completeFlushRequest(id: number, text: string, rev = this.#rev): boolean {
     const waiter = this.#flushWaiters.get(id);
     if (!waiter) return false;
     this.#flushWaiters.delete(id);
-    if (waiter.epoch !== this.#flushEpoch) {
+    if (waiter.epoch !== this.#flushEpoch || rev !== this.#rev) {
       waiter.resolve(undefined);
       return false;
     }
@@ -374,7 +387,7 @@ export class LiveSessionSync {
   #setTextAction(text: string, editable: boolean): HostSyncAction | null {
     if (!this.#ready || this.#disposed) return null;
     this.#unansweredSetTexts++;
-    return { type: 'setText', text, editable };
+    return { type: 'setText', text, editable, rev: ++this.#rev };
   }
 
   #bumpFlushEpoch(): void {

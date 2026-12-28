@@ -110,6 +110,8 @@ export function mountWebviewClient(
   let lastControls: ControlsMode = 'fewer';
   const lastDecorationsByOwner = new Map<string, ExternalDecoration[]>();
   let localEditorVersion = 0;
+  /** The host's number for the text the editor holds. */
+  let hostRev = 0;
   let nextRequestId = 1;
 
   const pendingRequests = new Map<number, PendingRequest>();
@@ -121,7 +123,7 @@ export function mountWebviewClient(
     if (disposed) return;
     const state = editor?.getViewState?.();
     if (!state) return;
-    host.postMessage({ type: 'viewState', version: localEditorVersion, ...state, ...flags });
+    host.postMessage({ type: 'viewState', version: localEditorVersion, rev: hostRev, ...state, ...flags });
   }
 
   // Throttled: the first move starts the clock and the report reads where things stand when it ends.
@@ -436,6 +438,7 @@ export function mountWebviewClient(
           text: event.text,
           changes: event.changes,
           version: event.version,
+          rev: hostRev,
         });
       },
       onViewStateChange: scheduleViewState,
@@ -514,9 +517,11 @@ export function mountWebviewClient(
         showTooLarge(msg);
         break;
       case 'init':
+        hostRev = msg.rev ?? 0;
         mountEditor(msg);
         break;
       case 'setText': {
+        hostRev = msg.rev ?? hostRev;
         const prevText = editor?.getText();
         hasActiveError = false;
         clearBanners();
@@ -658,6 +663,7 @@ export function mountWebviewClient(
           type: 'flushDone',
           id: msg.id,
           text: editor?.getText() ?? '',
+          rev: hostRev,
         });
         break;
     }

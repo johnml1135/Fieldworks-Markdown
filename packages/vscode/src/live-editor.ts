@@ -142,6 +142,8 @@ interface PendingCodeAction {
   command?: vscode.Command;
   /** The webview applies some text, so an edit that is left empty is no failure. */
   hasText: boolean;
+  /** A change was dropped since the fix was listed, so its text may not be in the document. */
+  dropped?: boolean;
 }
 
 let nextCodeActionId = 1;
@@ -300,7 +302,7 @@ class LiveSession {
   #readyWaiters: (() => void)[] = [];
   #tooLarge = false;
   #bypassSizeLimit = false;
-  #reported: (ViewOffsets & { version: number }) | undefined;
+  #reported: (ViewOffsets & { version: number; rev?: number }) | undefined;
   #offsets: ViewOffsets | undefined;
   readonly #diagnostics = new Map<vscode.Diagnostic, MovedRange>();
   #snapshot: LiveEditor | undefined;
@@ -410,7 +412,10 @@ class LiveSession {
   #publishView(): void {
     const reported = this.#reported;
     if (!reported || this.disposed) return;
-    const state = this.#sync.viewVersionState(reported.version, this.document.getText());
+    const state =
+      (reported.rev ?? 0) === this.#sync.rev
+        ? this.#sync.viewVersionState(reported.version, this.document.getText())
+        : 'stale';
     if (state === 'wait') return;
     this.#reported = undefined;
     if (state !== 'stale') {
@@ -444,6 +449,7 @@ class LiveSession {
     this.#sync.markReady(text);
     this.post({
       type: 'init',
+      rev: this.#sync.rev,
       text,
       editable: isDocumentWritable(this.document),
       writingSystems: this.deps.getWritingSystems(this.uriKey),
@@ -499,6 +505,11 @@ class LiveSession {
       }
 
       case 'change': {
+        // Made on a text that has been replaced: applying it would undo or garble that. The outside edit wins.
+        if ((msg.rev ?? 0) !== this.#sync.rev) {
+          for (const action of this.#codeActions.values()) action.dropped = true;
+          break;
+        }
         this.#sync.onWebviewChange(msg.text, msg.changes, msg.version);
         this.#scheduleApply();
         break;
@@ -652,7 +663,7 @@ class LiveSession {
       }
 
       case 'flushDone': {
-        this.#sync.completeFlushRequest(msg.id, msg.text);
+        this.#sync.completeFlushRequest(msg.id, msg.text, msg.rev ?? 0);
         break;
       }
 
@@ -807,7 +818,7 @@ class LiveSession {
       // Typing during the apply is applied too, so only text that was thrown away means the edit is missing.
       const discards = this.#sync.discards;
       await this.#applyPendingEdits();
-      if (this.#sync.discards !== discards) {
+      if (this.#sync.discards !== discards || (action.hasText && action.dropped)) {
         fail('the edit did not reach the document.');
         return;
       }

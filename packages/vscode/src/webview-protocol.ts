@@ -24,6 +24,8 @@ export type { CustomBlockRenderResult };
 export type HostToWebview =
   | {
       type: 'init';
+      /** Numbers the text; the webview sends it back with what it makes of that text. */
+      rev?: number;
       text: string;
       editable: boolean;
       writingSystems: Record<string, WritingSystemOverride>;
@@ -36,7 +38,7 @@ export type HostToWebview =
       controls?: ControlsMode;
     }
   | { type: 'tooLarge'; byteLength: number; limitBytes: number; fileName: string }
-  | { type: 'setText'; text: string; editable?: boolean }
+  | { type: 'setText'; text: string; editable?: boolean; rev?: number }
   | { type: 'setEditable'; editable: boolean }
   | { type: 'setControls'; controls: ControlsMode }
   | { type: 'setWritingSystems'; writingSystems: Record<string, WritingSystemOverride> }
@@ -59,7 +61,7 @@ export type HostToWebview =
 
 export type WebviewToHost =
   | { type: 'ready' }
-  | { type: 'change'; text: string; changes: TextChange[]; version: number }
+  | { type: 'change'; text: string; changes: TextChange[]; version: number; rev?: number }
   | { type: 'activeWs'; info: ActiveSpanInfo | null }
   | { type: 'hoverRequest'; id: number; offset: number }
   | { type: 'hoverCommand'; uri: string }
@@ -80,12 +82,13 @@ export type WebviewToHost =
   | { type: 'rewritten'; block: string; line: number; before: string; after: string; message: string }
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }
   | { type: 'error'; reason: string; message: string; line?: number }
-  | { type: 'flushDone'; id: number; text: string }
+  | { type: 'flushDone'; id: number; text: string; rev?: number }
   | { type: 'versionSync'; version: number; remounted?: boolean }
   /** Offsets measured on the webview text of `version`; `flush` asks to apply that text at once. */
   | {
       type: 'viewState';
       version: number;
+      rev?: number;
       anchor: number;
       head: number;
       visible: { from: number; to: number }[];
