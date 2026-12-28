@@ -234,4 +234,83 @@ test('right-click opens the fixes only where the host asks, and only on an under
   assert.deepEqual(on.asked, [[2, 6]]);
   on.view.destroy();
 });
+
+test('a modified click leaves the menu of a right-click open, as Ctrl+click on macOS is one', async () => {
+  for (const held of [0, 60]) {
+    const e = mount({ quickFixOnContextMenu: true });
+    e.mark(e.underline('wrod'));
+    const target = e.marked();
+    target.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, ctrlKey: true }));
+    target.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, ctrlKey: true }));
+    if (held) await wait(held);
+    const up = new window.MouseEvent('mouseup', { bubbles: true, detail: 1, ctrlKey: true });
+    Object.defineProperty(up, 'target', { value: target });
+    e.view.someProp('handleClick', (f) => f(e.view, 4, up));
+    await wait();
+    assert.ok(e.menu(), `held ${held} ms`);
+    e.view.destroy();
+  }
+});
+
+test('a finding that is removed or changed takes its menu back; the same one sent again does not', async () => {
+  const same = (e) => e.underline('wrod');
+  for (const [name, send, stays] of [
+    ['same', (e) => e.mark(same(e)), true],
+    ['same, with another', (e) => e.mark(same(e), e.underline('here')), true],
+    ['removed', (e) => e.mark(), false],
+    ['changed', (e) => e.mark({ ...same(e), message: 'Other.' }), false],
+    ['moved', (e) => e.mark(e.underline('here')), false],
+  ]) {
+    for (const when of ['pending', 'open']) {
+      const replies = [];
+      const e = mount({ actions: () => new Promise((resolve) => replies.push(resolve)) });
+      await open(e);
+      if (when === 'open') {
+        replies[0](FIX);
+        await wait();
+        assert.ok(e.menu());
+      }
+      send(e);
+      replies[0](FIX);
+      await wait();
+      assert.equal(!!e.menu(), stays, `${name}, ${when}`);
+      e.view.destroy();
+    }
+  }
+});
+
+test('a press on a fix does not take the keyboard from the text', async () => {
+  const e = mount();
+  await open(e);
+  const press = new window.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  e.menu().querySelector('.fwmd-quickfix-item').dispatchEvent(press);
+  assert.equal(press.defaultPrevented, true);
+  assert.ok(e.menu());
+  e.view.destroy();
+});
+
+test('where two findings touch, the one whose words were clicked wins', async () => {
+  const e = mount();
+  const word = e.underline('wrod');
+  e.mark({ ...word, to: word.from + 2 }, { ...word, from: word.from + 2, message: 'Second.' });
+  e.click(e.marked(0), 5);
+  await wait();
+  assert.deepEqual(e.asked, [[word.from, word.from + 2]]);
+  e.view.destroy();
+});
+
+test('a right-click with no fix says so, and closes like the rest; a click still shows nothing', async () => {
+  const e = mount({ quickFixOnContextMenu: true, actions: () => [] });
+  e.mark(e.underline('wrod'));
+  e.marked().dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  await wait();
+  assert.equal(e.menu().textContent, 'No suggestions');
+  assert.equal(e.menu().querySelector('button'), null);
+  assert.equal(e.key('Escape').defaultPrevented, true);
+  assert.equal(e.menu(), null);
+  e.click(e.marked(), 4);
+  await wait();
+  assert.equal(e.menu(), null);
+  e.view.destroy();
+});
 });
