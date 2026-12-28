@@ -89,7 +89,8 @@ describe('findings in an interlinear example', () => {
     const od = e.editor.getText().indexOf('wr-od') + 3;
     e.set({ severity: 'info', message: 'od', from: od, to: od + 2 });
     assert.deepEqual(e.marked(), ['mb 0 1']);
-    e.set(e.on('-b'));
+    const b = e.editor.getText().indexOf('a-b') + 2;
+    e.set({ severity: 'info', message: 'b', from: b, to: b + 1 });
     assert.deepEqual(e.marked(), ['ge 0 1']);
     e.set(e.on('translatoin'));
     assert.deepEqual(e.marked(), ['free -1 -1']);
@@ -159,13 +160,17 @@ describe('findings in an interlinear example', () => {
   });
 
   test('words added or removed before the marked one do not move the mark to another word', () => {
-    const e = mount();
-    e.set(e.on('dos'));
-    const body = e.editor.getText();
-    e.editor.applyEdits([{ from: body.indexOf('wrod'), to: body.indexOf('dos'), insert: '' }]);
-    const marks = e.marked();
-    if (marks.length) assert.deepEqual(marks, ['tx 0 -1']);
-    else assert.equal(e.block(), true);
+    const e = mount({}, '```{.gloss}\n\\tx aa bb cc\n```\n');
+    e.set(e.on('bb'));
+    const at = () => e.editor.getText().indexOf('aa');
+    e.editor.applyEdits([{ from: at(), to: at(), insert: 'zz ' }]);
+    assert.deepEqual(e.marked(), ['tx 2 -1']);
+    e.editor.applyEdits([{ from: e.editor.getText().indexOf('zz'), to: at() + 3, insert: '' }]);
+    assert.deepEqual(e.marked(), ['tx 0 -1']);
+    // With the marked word gone the finding is not dropped: it marks the block until the host sends again.
+    e.editor.applyEdits([{ from: e.editor.getText().indexOf('bb'), to: e.editor.getText().indexOf('cc'), insert: '' }]);
+    assert.deepEqual(e.marked(), []);
+    assert.equal(e.block(), true);
     e.destroy();
   });
 

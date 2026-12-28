@@ -967,6 +967,120 @@ test('quick fix by pointer: click and tap open the fixes; drag and double-click 
   }
 });
 
+test('quick fix in a gloss cell: click and tap open the fixes and keep the caret; drag and double-click select', { skip: skipReason }, async () => {
+  const { page, close } = await openPage(browserWsUrl, editUrl, 1120, 820);
+  const mouse = (type, x, y, clickCount = 1, buttons = 0) =>
+    page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount });
+  const click = async ({ x, y }, clickCount = 1) => {
+    await mouse('mousePressed', x, y, clickCount, 1);
+    await mouse('mouseReleased', x, y, clickCount);
+  };
+  const key = async (name, code) => {
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: name, windowsVirtualKeyCode: code });
+  };
+  const settle = () =>
+    page.eval(`
+      ${HELPERS}
+      await wait(200);
+      const cell = document.querySelector('[data-fwmd-cell].fwmd-diag-info');
+      return {
+        menu: isVisible(document.querySelector('.fwmd-quickfix-popover')),
+        focused: !!cell && document.activeElement === cell,
+        marked: document.querySelectorAll('[data-fwmd-cell].fwmd-diag-info').length,
+        selected: String(getSelection()),
+        cell: cell?.textContent,
+      };
+    `);
+  try {
+    const word = await page.eval(`
+      ${HELPERS}
+      const doc = ${JSON.stringify(SAMPLE_DOC)};
+      const from = doc.indexOf('yesterday');
+      window.__mockActions = [{ title: 'Replace', edits: [{ from, to: from + 9, insert: 'today' }] }];
+      window.postMessage({
+        type: 'setDiagnostics',
+        version: 0,
+        diagnostics: [{ severity: 'info', message: 'Unknown word.', from, to: from + 9 }],
+      }, '*');
+      await wait(40);
+      const cell = document.querySelector('[data-fwmd-cell].fwmd-diag-info');
+      cell.scrollIntoView({ block: 'center' });
+      await wait(60);
+      const r = cell.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left + 1, right: r.right - 1,
+        line: getComputedStyle(cell).textDecorationLine };
+    `);
+    assert.equal(word.line, 'underline');
+    const away = { x: 5, y: 800 };
+
+    await click(word);
+    let state = await settle();
+    assert.equal(state.marked, 1);
+    assert.equal(state.menu, true, 'a click opens the fixes');
+    assert.equal(state.focused, true, 'the keyboard stays in the cell');
+    await key('Escape', 27);
+    state = await settle();
+    assert.equal(state.menu, false, 'Escape closes the menu');
+    assert.equal(state.focused, true, 'and leaves the keyboard in the cell');
+
+    await click(away);
+    await click(word);
+    await settle();
+    await page.send('Input.insertText', { text: 'Q' });
+    state = await settle();
+    assert.equal(state.menu, false, 'typing closes the menu');
+    assert.equal(state.focused, true);
+    assert.match(state.cell, /^[a-z]+Q[a-z]+$/, 'and types at the caret that was clicked');
+    // The mock's fix is for the text as it was.
+    for (const type of ['keyDown', 'keyUp']) {
+      await page.send('Input.dispatchKeyEvent', { type, key: 'z', code: 'KeyZ', windowsVirtualKeyCode: 90, modifiers: 2 });
+    }
+    state = await settle();
+    assert.equal(state.cell, 'yesterday', 'undo keeps the mark');
+
+    await click(away);
+    await mouse('mousePressed', word.left, word.y, 1, 1);
+    await mouse('mouseMoved', word.right, word.y, 1, 1);
+    await mouse('mouseReleased', word.right, word.y);
+    state = await settle();
+    assert.notEqual(state.selected, '', 'a drag selects');
+    assert.equal(state.menu, false, 'and opens nothing');
+
+    await click(away);
+    await settle();
+    await click(word);
+    await click(word, 2);
+    state = await settle();
+    assert.notEqual(state.selected, '', 'a double-click selects the word');
+    assert.equal(state.menu, false, 'and leaves no menu');
+
+    await click(away);
+    await settle();
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: word.x, y: word.y }] });
+    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    state = await settle();
+    assert.equal(state.menu, true, 'a tap opens the fixes');
+
+    const fix = await page.eval(`
+      const r = document.querySelector('.fwmd-quickfix-item').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    `);
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await click(fix);
+    const after = await page.eval(`
+      ${HELPERS}
+      await wait(200);
+      const active = document.activeElement;
+      return { kind: active.getAttribute('data-fwmd-cell'), text: active.textContent };
+    `);
+    assert.deepEqual(after, { kind: 'ge', text: 'today' }, 'the fix is made and the caret stays in the cell');
+    assert.deepEqual(await page.eval('return window.__errors;'), []);
+  } finally {
+    await close();
+  }
+});
+
 /** Sends `revealRange` as the extension does and reads what is then on screen. */
 async function reveal(page, needle, focus) {
   const from = LONG_DOC.indexOf(needle);
