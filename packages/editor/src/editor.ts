@@ -814,6 +814,7 @@ export function createFwmdEditor(
           diagnostics,
           version: diagVersion ?? version,
           sourceMap: prevSerialize.sourceMap,
+          glossCells: true,
         }),
       );
     },

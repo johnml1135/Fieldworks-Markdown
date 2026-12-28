@@ -11,6 +11,7 @@ import { glossCellText, glossMorphPieces, isSep, morphsOfToken } from './gloss-m
 import { parseFwmd } from './parse.js';
 import { scrollToReveal } from './reveal.js';
 import type { SerializePrev } from './serialize.js';
+import type { SourceMap } from './source-map.js';
 
 export interface EditorViewState {
   /** Offsets in the text `getText()` returns; `head` is the caret. */
@@ -40,7 +41,7 @@ export interface GlossSpan {
   to: number;
 }
 
-const cellSelector = (s: GlossSpan): string =>
+export const cellSelector = (s: GlossSpan): string =>
   `[data-fwmd-cell="${s.kind}"][data-word="${s.word}"][data-morph="${s.morph}"][data-free="${s.free}"]`;
 
 export function glossSpans(raw: string): GlossSpan[] {
@@ -90,7 +91,7 @@ export function glossSpans(raw: string): GlossSpan[] {
  * The spans a cell stands for: one, or each morpheme it was divided into while the grid still shows one column
  * (`data-pieces`). The cell's other indexes hold, as no other edit splits or joins words or morphemes.
  */
-function cellSpans(gloss: Element, cell: HTMLElement, spans: GlossSpan[]): GlossSpan[] {
+export function cellSpans(gloss: Element, cell: HTMLElement, spans: GlossSpan[]): GlossSpan[] {
   const kind = cell.getAttribute('data-fwmd-cell');
   const word = cell.getAttribute('data-word');
   const pieces = (el: Element) => Number(el.getAttribute('data-pieces') ?? 1);
@@ -186,6 +187,80 @@ export function focusDroppedSurface(view: EditorView): boolean {
     sel!.setBaseAndExtent(anchorNode, anchorOffset!, focusNode, focusOffset!);
   }
   return true;
+}
+
+/** A finding's place in a gloss body: a stretch of one line of `raw`, the body it was made for. */
+export interface GlossMark {
+  raw: string;
+  line: number;
+  from: number;
+  to: number;
+}
+
+/** The place of a source range in the gloss block at `pos`; null unless it is on cells of one line. */
+export function glossMarkAt(sourceMap: SourceMap, pos: number, raw: string, mdFrom: number, mdTo: number): GlossMark | null {
+  const { lineIndex } = sourceMap;
+  const from = lineIndex.origToNorm(Math.min(mdFrom, mdTo));
+  let to = lineIndex.origToNorm(Math.max(mdFrom, mdTo));
+  if (to > from && lineIndex.norm[to - 1] === '\n') to--;
+  const starts = glossLineStarts(lineIndex.norm, lineIndex.origToNorm(sourceMap.pmToMd(pos, 1)), raw);
+  let line = starts.length - 1;
+  while (line >= 0 && starts[line] > from) line--;
+  if (line < 0 || to - starts[line] > raw.split('\n')[line].length) return null;
+  const mark = { raw, line, from: from - starts[line], to: to - starts[line] };
+  return glossMarkSpans(mark, raw).length > 0 ? mark : null;
+}
+
+/**
+ * The spans of `raw` that a mark is on. After an edit of the body they are found again tier by tier, by the
+ * unchanged words before and after; none when the marked words are gone.
+ */
+export function glossMarkSpans(mark: GlossMark, raw: string): GlossSpan[] {
+  const { line, from, to } = mark;
+  const was = glossSpans(mark.raw);
+  let hit = was.filter((s) => s.line === line && (from < to ? s.from < to && s.to > from : s.from <= from && from < s.to));
+  // An empty range at the end of a word stands for its last letter.
+  if (hit.length === 0 && from === to) hit = was.filter((s) => s.line === line && s.to === from);
+  if (raw === mark.raw || hit.length === 0) return hit;
+  const tier = (s: GlossSpan) => s.kind === hit[0].kind && (s.kind !== 'free' || s.free === hit[0].free);
+  const texts = (body: string, spans: GlossSpan[]) => {
+    const lines = body.split('\n');
+    return spans.map((s) => lines[s.line].slice(s.from, s.to));
+  };
+  const old = was.filter(tier);
+  const now = glossSpans(raw).filter(tier);
+  const a = texts(mark.raw, old);
+  const b = texts(raw, now);
+  const shared = Math.min(a.length, b.length);
+  let head = 0;
+  while (head < shared && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < shared - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const found = hit.flatMap((s) => {
+    const i = old.findIndex((o) => o.from === s.from);
+    if (i < head || (a.length === b.length && i < a.length - tail)) return [now[i]];
+    if (i >= a.length - tail) return [now[i + b.length - a.length]];
+    return now.slice(head, b.length - tail);
+  });
+  return [...new Set(found)];
+}
+
+/** The source range, in the text as it is now, of a mark on the gloss block at `pos`. */
+export function glossMarkRange(
+  sourceMap: SourceMap,
+  pos: number,
+  raw: string,
+  mark: GlossMark,
+): { from: number; to: number } | null {
+  const spans = raw === mark.raw ? [mark] : glossMarkSpans(mark, raw);
+  if (spans.length === 0) return null;
+  const { lineIndex } = sourceMap;
+  const starts = glossLineStarts(lineIndex.norm, lineIndex.origToNorm(sourceMap.pmToMd(pos, 1)), raw);
+  const last = spans[spans.length - 1];
+  return {
+    from: lineIndex.normToOrig(starts[spans[0].line] + spans[0].from),
+    to: lineIndex.normToOrig(starts[last.line] + last.to),
+  };
 }
 
 /** LF offsets in `norm` of the start of each body line of the gloss fence that opens at `blockStart`. */
