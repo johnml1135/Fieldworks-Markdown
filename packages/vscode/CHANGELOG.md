@@ -11,6 +11,9 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 **Fixed**
 
+- With the keyboard in a cell of an interlinear example, a caption or another box inside a block, the toolbar and `Alt+/` acted on the paragraph you had last been in. Now a new table, code block, divider, interlinear example, example group or language section goes after that example (inside its example group, though a new group goes after the group) or after the block with the picture (below the whole table, for a picture in one). Headings, lists, quote, footnotes and text formatting are shown disabled there. A `/` left in the text no longer brings its menu back while you type there. (#249)
+- There is one "Language section" entry for each language, by its name, and every menu writes the same thing: `{.v}` or `{.a}` for the document's own two languages and `{lang=...}` for any other. Files you already have are not changed. (#249)
+- The actions are now called "Interlinear example" and "Edit Markdown" everywhere, including the command **FieldWorks Markdown: Edit Markdown** (was Open as Plain Text), the banners and the status bar. (#249)
 - Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
 - Typing in the Rich Text Editor at the moment something else changes the file (a companion's fix, git, another editor, format on save) no longer puts text in the wrong place or undoes that change. The outside change is kept, and what was typed in that instant is dropped. (#244)
 - A companion adding or removing a custom block renderer while typing is still being saved no longer stops the extension from reporting the caret to other extensions.

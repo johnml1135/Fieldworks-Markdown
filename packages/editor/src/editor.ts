@@ -501,7 +501,7 @@ export function createFwmdEditor(
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'fwmd-tb-btn';
-      button.textContent = 'Open source';
+      button.textContent = 'Edit Markdown';
       button.addEventListener('click', () => openSource());
       banner.appendChild(button);
     }

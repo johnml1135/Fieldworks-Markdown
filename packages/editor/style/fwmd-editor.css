@@ -1469,7 +1469,7 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
   cursor: pointer;
 }
 
-.fwmd-tb-btn:hover:not(:disabled) {
+.fwmd-tb-btn:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.14));
 }
 
@@ -1479,8 +1479,15 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
   color: var(--fwmd-accent);
 }
 
-.fwmd-tb-btn:disabled {
+.fwmd-tb-btn:disabled,
+.fwmd-tb-btn[aria-disabled='true'] {
   opacity: 0.4;
+  cursor: default;
+}
+
+.fwmd-dropdown-item[aria-disabled='true'],
+.fwmd-menu-search-item[aria-disabled='true'] {
+  opacity: 0.45;
   cursor: default;
 }
 

@@ -139,8 +139,8 @@ export const ACTIONS = {
     button: { label: 'Plain', orKey: 'Esc' },
   },
   gloss: {
-    id: 'ins-gloss', title: 'Insert interlinear gloss', key: 'Mod-Shift-g', run: insertGlossExample(),
-    button: { label: 'Gloss' },
+    id: 'ins-gloss', title: 'Insert interlinear example', key: 'Mod-Shift-g', run: insertGlossExample(),
+    button: { label: 'Interlinear example' },
   },
 } satisfies Record<string, EditorAction>;
 

@@ -8,6 +8,7 @@ import {
   isInTable,
   isMarkAllowedAtSelection,
 } from '../commands.js';
+import { afterBlock, fieldAt, isBlocked, setBlocked } from '../field.js';
 import { createFrontMatterPanel } from '../front-matter-panel.js';
 import type { ControlsMode, ToolbarMode, WritingSystemOverride } from '../host.js';
 import { getMetaDefaults } from '../ws-resolve.js';
@@ -209,7 +210,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (!options.isEditable()) return;
+          if (!options.isEditable() || isBlocked(btn)) return;
           opts.onClick(btn);
         });
         allButtons.push(btn);
@@ -243,7 +244,18 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         className?: string,
       ) => actionBtn(action, () => runCmd(action.run), className ?? action.button.className);
 
+      /** A button that adds a block: after the one whose field has the keyboard, if any. */
+      const insertingBtn = (
+        action: CommandAction & { button: { label: string; className?: string } },
+        className?: string,
+      ) =>
+        actionBtn(action, () => {
+          const field = fieldAt(editorView);
+          runCmd(field ? afterBlock(field.block, action.run) : action.run);
+        }, className ?? action.button.className);
+
       const getMenuActionContext = () => ({
+        fieldBlock: fieldAt(editorView)?.block,
         hostWs: options.getHostWs?.(),
         openSource: options.onRequestNativeSource,
         toggleFormatRow: isFewer()
@@ -292,6 +304,8 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         for (const action of actions) {
           const item = el('button', action.active ? 'fwmd-dropdown-item is-active' : 'fwmd-dropdown-item');
           item.type = 'button';
+          setBlocked(item, Boolean(action.blocked));
+          // Keeps the keyboard where it is, for an item that does nothing too.
           const lSpan = el('span');
           lSpan.textContent = action.title;
           item.appendChild(lSpan);
@@ -304,6 +318,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           item.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
+            if (action.blocked) return;
             closeDropdown();
             if (!options.isEditable()) return;
             action.run();
@@ -416,12 +431,12 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       const sectionBtn = groupBtn('section', 'fwmd-tb-more-only');
       const vBtn = commandBtn(ACTIONS.vernacular, isCompact ? undefined : 'fwmd-tb-more-only');
       const aBtn = commandBtn(ACTIONS.analysis, isCompact ? undefined : 'fwmd-tb-more-only');
-      const glossBtn = commandBtn(ACTIONS.gloss, isCompact ? undefined : 'fwmd-tb-desktop-only fwmd-tb-more-only');
+      const glossBtn = insertingBtn(ACTIONS.gloss, isCompact ? undefined : 'fwmd-tb-desktop-only fwmd-tb-more-only');
       const insertBtn = isCompact
         ? null
         : makeBtn({
             label: 'Insert ▾',
-            title: 'Insert table, gloss, footnote, or section',
+            title: 'Insert table, interlinear example, footnote, or section',
             ariaLabel: 'Insert',
             className: 'fwmd-tb-dropdown-btn fwmd-tb-fewer-only',
             onClick: (btn) => openInsertMenu(btn),
@@ -444,8 +459,10 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       const inlineBtns = INLINE_FORMAT_ACTIONS.map((a) => commandBtn(a));
       const [boldBtn, italicBtn] = inlineBtns;
       const bulletBtn = commandBtn(ACTIONS.bullet);
-      const fullBlockBtns = isCompact ? [] : FULL_BLOCK_FORMAT_ACTIONS.map((a) => commandBtn(a));
-      const orderedBtn = isCompact ? null : fullBlockBtns[0];
+      const fullBlockBtns = isCompact
+        ? []
+        : FULL_BLOCK_FORMAT_ACTIONS.map((a) => (a === ACTIONS.divider ? insertingBtn(a) : commandBtn(a)));
+      const [orderedBtn = null, quoteBtn = null] = fullBlockBtns;
       const plainBtn = isCompact ? null : commandBtn(ACTIONS.exitSpan);
 
       // Document settings & Edit Markdown buttons (Full mode)
@@ -545,6 +562,11 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           }
         }
       };
+
+      /** What acts on the text's caret, so not while a field has the keyboard. */
+      const textBtns = [
+        ...inlineBtns, linkBtn, bulletBtn, orderedBtn, quoteBtn, plainBtn, vBtn, aBtn, langBtn,
+      ].filter((b): b is HTMLButtonElement => Boolean(b));
 
       const applyResponsivePlacement = (narrow: boolean, sync = true) => {
         if (isCompact || narrow === isNarrowLayout) return;
@@ -665,8 +687,10 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         const fmNode = state.doc.childCount > 0 && state.doc.child(0).type.name === 'front_matter' ? state.doc.child(0) : null;
         metaPanel.sync(fmNode ? String(fmNode.attrs.raw || '') : '', { autoSize: !metaDrawer.hidden });
 
-        if (blockBtn) blockBtn.textContent = `${BLOCK_LABELS[getActiveBlockType(state)]} ▾`;
-        for (const [btn, isActive] of toggles) setPressed(btn, isActive(state));
+        const inField = fieldAt(view) !== null;
+        if (blockBtn) blockBtn.textContent = `${inField ? 'Paragraph' : BLOCK_LABELS[getActiveBlockType(state)]} ▾`;
+        for (const [btn, isActive] of toggles) setPressed(btn, !inField && isActive(state));
+        for (const btn of textBtns) setBlocked(btn, inField);
 
         const defaults = getMetaDefaults(getMetaFromState(state));
         const spanTip = (action: EditorAction, cls: string, tag: string | undefined) =>
@@ -676,8 +700,8 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
 
         wsControl.sync(state, options.getHostWs?.());
 
-        setPressed(tableBtn, isInTable(state));
-        setPressed(insertBtn, isInTable(state));
+        setPressed(tableBtn, !inField && isInTable(state));
+        setPressed(insertBtn, !inField && isInTable(state));
         undoBtn.disabled = !ACTIONS.undo.run(state);
         redoBtn.disabled = !ACTIONS.redo.run(state);
       };
@@ -707,6 +731,11 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         },
       });
 
+      // Moving into a cell or a caption changes nothing in the document, so no update comes of it.
+      const onFocus = () => syncState(editorView);
+      const host = editorView.dom.closest('.fwmd-editor') ?? editorView.dom;
+      host.addEventListener('focusin', onFocus);
+
       const unsubEditable = options.subscribeEditable?.(() => syncState(editorView));
       const unsubControls = options.subscribeControls?.(() => {
         closeDropdown();
@@ -726,6 +755,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         },
         destroy() {
           resizeObserver?.disconnect();
+          host.removeEventListener('focusin', onFocus);
           toolbarControllers.delete(editorView);
           unsubEditable?.();
           unsubControls?.();
