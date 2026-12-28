@@ -155,3 +155,19 @@ test('a quick fix whose edit was dropped does not run its command', () =>
     assert.deepEqual(ran, []);
     assert.equal(s.fake.log.errors.length, 1);
   }));
+
+test('a remount while a keystroke waits to be applied does not stop caret reports', () => {
+  const fenced = `${T}\n\`\`\`mermaid\ngraph\n\`\`\`\n`;
+  return twoSides(fenced, async (s) => {
+    s.type('X', 'two');
+    s.type('Y', 'twoX');
+    await s.host(s.toHost.length);
+    s.changeLanguages();
+    await s.drain();
+    s.carets.length = 0;
+    s.type('Z', 'Bravo');
+    await s.drain();
+    assert.ok(s.carets.length > 0);
+    agree(s, fenced.replace('two', 'twoXY').replace('Bravo', 'BravoZ'));
+  });
+});
