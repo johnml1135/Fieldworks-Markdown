@@ -4,6 +4,11 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+**Added**
+
+- A click or tap on an underlined word opens its fixes. You can go on typing: typing, Escape or a click elsewhere closes the list. Dragging, double-clicking and Shift+clicking still select text. Words in interlinear examples are not offered this way yet. (#234)
+- A new `FwmdEditorHost.quickFixOnContextMenu` setting, off by default, opens the same list on a right-click of an underlined word. (#234)
+
 ## [0.8.0] - 2026-12-25
 
 **Added**

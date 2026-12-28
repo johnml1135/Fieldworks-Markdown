@@ -4,6 +4,10 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+**Added**
+
+- A click or tap on an underlined word opens its fixes in the Rich Text Editor. You can go on typing: typing, Escape or a click elsewhere closes the list. Right-click works as before. (#234)
+
 ## [0.8.0] - 2026-12-25
 
 **Added**

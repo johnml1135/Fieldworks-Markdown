@@ -101,6 +101,11 @@ export interface FwmdEditorHost {
   getHover?(mdOffset: number): Promise<EditorHover | null> | EditorHover | null;
   onHoverCommand?(commandUri: string): void;
   getCodeActions?(mdFrom: number, mdTo: number): Promise<EditorCodeAction[]> | EditorCodeAction[];
+  /**
+   * A right-click on an underlined word opens its fixes and keeps the browser's menu away. Off by default. A
+   * click or tap on an underlined word opens them whatever this says.
+   */
+  quickFixOnContextMenu?: boolean;
   /** Called after the action's edits were applied. */
   runCodeAction?(id: string): void;
   /** The caret or selection may have moved; read it with `FwmdEditor.getViewState()`. */

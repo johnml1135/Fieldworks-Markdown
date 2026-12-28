@@ -55,6 +55,12 @@ interface LinkPreviewController {
 const activePopovers = new WeakMap<Document, LinkPopoverHandle>();
 const activePreviews = new WeakMap<Document, LinkPreviewController>();
 const activePickers = new WeakMap<EditorView, LinkPickerConfig>();
+const previewHolds = new WeakMap<EditorView, (held: boolean) => void>();
+
+/** Keeps the link preview away while something else is open at the caret, and brings it back after. */
+export function holdLinkPreview(view: EditorView, held: boolean): void {
+  previewHolds.get(view)?.(held);
+}
 
 function hasNonZeroRect(el: HTMLElement | null): el is HTMLElement {
   if (!el) return false;
@@ -150,6 +156,7 @@ export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugi
       doc.body.appendChild(previewEl);
 
       let suppressed = false;
+      let held = false;
       let currentHref = '';
       let currentRange: { from: number; to: number } | null = null;
 
@@ -208,6 +215,7 @@ export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugi
         const popoverOpen = Boolean(activePopovers.get(doc)?.isOpen());
         const range =
           !suppressed &&
+          !held &&
           !popoverOpen &&
           isEditable() &&
           sel.empty &&
@@ -238,6 +246,14 @@ export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugi
           hasNonZeroRect(anchorEl) ? anchorEl : getLinkRectAnchor(view, range.from, range.to),
         );
       };
+
+      const hold = (on: boolean) => {
+        if (held === on) return;
+        held = on;
+        if (on) controller.hide();
+        else if (editorView.hasFocus()) updatePreview(editorView);
+      };
+      previewHolds.set(editorView, hold);
 
       const onBlur = (e: FocusEvent) => {
         const next = e.relatedTarget as Node | null;
@@ -270,6 +286,7 @@ export function linkPopoverPlugin(options: LinkPopoverPluginOptions = {}): Plugi
         },
         destroy() {
           unsubEditable?.();
+          previewHolds.delete(editorView);
           editorView.dom.removeEventListener('blur', onBlur);
           if (activePreviews.get(doc) === controller) {
             activePreviews.delete(doc);

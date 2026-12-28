@@ -328,6 +328,7 @@ export interface EditorStateOptions {
   getCodeActions?: FwmdEditorHost['getCodeActions'];
   applyEdits?: (edits: TextChange[]) => boolean;
   runCodeAction?: FwmdEditorHost['runCodeAction'];
+  quickFixOnContextMenu?: boolean;
 }
 
 export function createFwmdEditorState(
@@ -380,6 +381,7 @@ export function createFwmdEditorState(
       getCodeActions: options.getCodeActions,
       applyEdits: options.applyEdits,
       runCodeAction: options.runCodeAction,
+      quickFixOnContextMenu: options.quickFixOnContextMenu,
     }),
     externalDecorationsPlugin({
       getSourceMap: options.getSourceMap,
@@ -598,6 +600,7 @@ export function createFwmdEditor(
       getCodeActions: host.getCodeActions,
       applyEdits: (edits) => editor.applyEdits(edits),
       runCodeAction: host.runCodeAction,
+      quickFixOnContextMenu: host.quickFixOnContextMenu,
     });
     wrapperEl = doc.createElement('div');
     wrapperEl.className = 'fwmd-editor';
