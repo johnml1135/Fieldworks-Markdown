@@ -42,6 +42,15 @@ const TARGETS = {
         target: 'es2022',
         sourcemap: true,
       },
+      {
+        entryPoints: ['src/webview/preview.ts'],
+        outfile: 'dist/fwmd-preview.js',
+        bundle: true,
+        platform: 'browser',
+        format: 'iife',
+        target: 'es2022',
+        sourcemap: true,
+      },
     ],
   },
   'vscode-tests': {

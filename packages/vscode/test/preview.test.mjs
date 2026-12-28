@@ -7,7 +7,7 @@ import MarkdownIt from 'markdown-it';
 import { loadTs, pkgDir } from './_load.mjs';
 
 const { createFwmdMarkdownExtender } = loadTs('src/preview.ts');
-const previewScript = readFileSync(resolve(pkgDir, 'media/fwmd-preview.js'), 'utf8');
+const previewScript = readFileSync(resolve(pkgDir, 'dist/fwmd-preview.js'), 'utf8');
 
 test('ordinary markdown without fwmd: 1 is 100% untouched', () => {
   const plainMd = new MarkdownIt({ html: true });

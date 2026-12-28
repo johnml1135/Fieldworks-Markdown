@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import fwmd, { type Ctx } from 'markdown-it-fwmd';
-import { matchWritingSystem, resolveWs, wsEntries, type WsProps } from 'markdown-it-fwmd/ws';
+import { declaredFontFor, needsDocumentSample } from '@fwmd/editor/font-check';
+import { wsEntries, type WsProps } from 'markdown-it-fwmd/ws';
 import { hasFwmdMarker, stripBom } from './marker.js';
 import { escapeHtmlAttr } from './webview-html.js';
 import type { WritingSystemMap } from './ws-registry.js';
@@ -11,113 +12,6 @@ interface DeclaredFontInfo {
   font: string;
   tag: string;
   name: string;
-}
-
-const GENERIC_FONT_FAMILIES = new Set([
-  'serif',
-  'sans-serif',
-  'monospace',
-  'cursive',
-  'fantasy',
-  'system-ui',
-  'ui-serif',
-  'ui-sans-serif',
-  'ui-monospace',
-  'emoji',
-  'math',
-  'fangsong',
-]);
-
-const NON_LANGUAGE_PRIMARY = new Set(['x', 'und', 'mul', 'mis', 'zxx']);
-const PRIVATE_USE_ISO639 = /^q[a-t][a-z]$/;
-
-let displayNames: Intl.DisplayNames | null | undefined;
-
-function displayNameForTag(tag: string): string | undefined {
-  const trimmed = tag.trim();
-  if (!trimmed) return undefined;
-  const lower = trimmed.toLowerCase();
-  const subtags = lower.split('-');
-  const primary = subtags[0];
-  if (NON_LANGUAGE_PRIMARY.has(primary) || PRIVATE_USE_ISO639.test(primary) || subtags.includes('x')) {
-    return undefined;
-  }
-  if (displayNames === undefined) {
-    try {
-      displayNames =
-        typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
-          ? new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' })
-          : null;
-    } catch {
-      displayNames = null;
-    }
-  }
-  if (!displayNames) return undefined;
-  try {
-    const label = displayNames.of(trimmed);
-    if (typeof label === 'string' && label.length > 0 && label.toLowerCase() !== lower) {
-      return label;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
-
-function escapeCssFontName(font: string): string {
-  return font.replace(/[\u0000-\u001f\u007f'"\\;<>&{}]/g, '');
-}
-
-function stripOuterQuotes(value: string): string {
-  const trimmed = value.trim();
-  if (
-    trimmed.length >= 2 &&
-    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-      (trimmed.startsWith("'") && trimmed.endsWith("'")))
-  ) {
-    return trimmed.slice(1, -1).trim();
-  }
-  return trimmed;
-}
-
-function splitFontList(raw: string): string[] {
-  const out: string[] = [];
-  let cur = '';
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw[i];
-    if (quote) {
-      cur += ch;
-      if (ch === quote && raw[i - 1] !== '\\') quote = null;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-      cur += ch;
-    } else if (ch === ',') {
-      out.push(cur);
-      cur = '';
-    } else {
-      cur += ch;
-    }
-  }
-  out.push(cur);
-  return out;
-}
-
-function primaryFontFamily(raw: string | undefined): string | null {
-  if (!raw) return null;
-  for (const part of splitFontList(raw)) {
-    const unquoted = stripOuterQuotes(part);
-    if (!unquoted || GENERIC_FONT_FAMILIES.has(unquoted.toLowerCase())) continue;
-    const safe = escapeCssFontName(unquoted).trim();
-    if (!safe || GENERIC_FONT_FAMILIES.has(safe.toLowerCase())) continue;
-    return safe;
-  }
-  return null;
-}
-
-function needsDocumentSample(tag: string): boolean {
-  const { font } = resolveWs({}, tag);
-  return font !== undefined && font !== 'Charis SIL';
 }
 
 function collectPreviewDeclaredFonts(
@@ -204,19 +98,10 @@ function collectPreviewDeclaredFonts(
   >();
 
   for (const tag of referenced.values()) {
-    const fmMatch = matchWritingSystem(tag, fmIds);
-    const hostMatch = matchWritingSystem(tag, hostIds);
-    const fmEntry = fmMatch.id !== undefined ? ctx.ws[fmMatch.id] : undefined;
-    const hostEntry = hostMatch.id !== undefined ? hostMap[hostMatch.id] : undefined;
-
-    // Front matter wins over hostWs. Never include built-in SCRIPT_FONT defaults.
-    const rawFont = fmEntry?.font || hostEntry?.font;
-    const font = primaryFontFamily(rawFont);
-    if (!font) continue;
-
-    const fmName = fmMatch.reason !== 'region-ignored' ? fmEntry?.name : undefined;
-    const hostName = hostMatch.reason !== 'region-ignored' ? hostEntry?.name : undefined;
-    const name = fmName || hostName || displayNameForTag(tag) || tag;
+    // Never built-in SCRIPT_FONT defaults: only fonts that were declared.
+    const found = declaredFontFor(tag, ctx.ws, fmIds, hostMap, hostIds);
+    if (!found) continue;
+    const { font, name } = found;
     const tagHasText = tagsWithText.has(tag.toLowerCase());
     const tagLatin = !needsDocumentSample(tag);
 

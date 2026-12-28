@@ -43,6 +43,10 @@
     "./vscode-api": {
       "types": "./dist/vscode-api.d.cts"
     },
+    "./font-check": {
+      "types": "./dist/font-check.d.ts",
+      "default": "./dist/font-check.js"
+    },
     "./style.css": "./style/fwmd-editor.css",
     "./package.json": "./package.json"
   },
