@@ -6,6 +6,7 @@ All notable changes to this package. It is versioned with the repository release
 
 **Fixed**
 
+- Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
 - Editing an underlined (`===` or `---`) heading no longer splits it in two when it holds HTML, a link or picture title, a picture description or a `{...}` that runs over two lines. (#238)
 - The missing-font notice now notices when a language is set on a whole block that already has text. (#238)
 - `parseFwmd(..., { positions: false })` keeps empty links, as the default does. (#238)

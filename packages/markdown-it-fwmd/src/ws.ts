@@ -55,22 +55,29 @@ function likelyScript(lang: string, region = ''): string | undefined {
   return (/^([a-z]{2}|\d{3})$/i.test(region) ? likely.get(`${l}-${region.toUpperCase()}`) : undefined) ?? likely.get(l);
 }
 
-// The script (explicit subtag, else the likely script of language and region, else of language) and whether the tag has the fonipa variant.
-function scriptOf(tag: string): { script?: string; ipa: boolean } {
+/**
+ * The script of a BCP 47 tag: the one written in it, else the likely script of its language and region, else of its
+ * language. Undefined when neither says (an unknown language, or a private-use tag).
+ */
+export function scriptOfTag(tag: string): string | undefined {
   const parts = tag.split('-');
-  if (parts[0].toLowerCase() === 'x') return { ipa: false }; // private use: nothing is known
-  let script: string | undefined;
-  let ipa = false;
-  for (let i = 1; i < parts.length; i++) {
-    const p = parts[i];
+  if (parts[0].toLowerCase() === 'x') return undefined; // private use: nothing is known
+  for (const p of parts.slice(1)) {
     if (p.toLowerCase() === 'x') break;
-    if (!script && /^[A-Za-z]{4}$/.test(p)) script = p[0].toUpperCase() + p.slice(1).toLowerCase();
-    else if (p.toLowerCase() === 'fonipa') ipa = true;
+    if (/^[A-Za-z]{4}$/.test(p)) return p[0].toUpperCase() + p.slice(1).toLowerCase();
   }
+  return likelyScript(parts[0], parts[1]);
+}
+
+// The script of a tag, for its font and direction, and whether the tag has the fonipa variant.
+function scriptOf(tag: string): { script?: string; ipa: boolean } {
+  const parts = tag.toLowerCase().split('-');
+  if (parts[0] === 'x') return { ipa: false };
+  const end = parts.indexOf('x');
+  const ipa = parts.slice(1, end < 0 ? undefined : end).includes('fonipa');
   // a private-use script (Qaaa to Qabx) is no known script, and the language's usual one is not the tag's
-  if (script && /^Qa[ab][a-x]$/i.test(script)) return { ipa };
-  if (!script) script = likelyScript(parts[0], parts[1]);
-  return { script, ipa };
+  const script = scriptOfTag(tag);
+  return { script: script && /^Qa[ab][a-x]$/i.test(script) ? undefined : script, ipa };
 }
 
 export type WsMatchReason = 'exact' | 'implied-script' | 'region-ignored';
