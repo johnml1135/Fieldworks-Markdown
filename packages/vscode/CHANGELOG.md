@@ -16,6 +16,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - Typing in the Rich Text Editor at the moment something else changes the file (a companion's fix, git, another editor, format on save) no longer puts text in the wrong place or undoes that change. The outside change is kept, and what was typed in that instant is dropped. (#244)
 - A companion adding or removing a custom block renderer while typing is still being saved no longer stops the extension from reporting the caret to other extensions.
 - A list of fixes left open closes when the text changes in a way that does not show, such as an added blank line, so a fix picked there no longer lands in the wrong place.
+- Typing without a pause in the Rich Text Editor now reaches the file at least every half second. Before, none of it did until you stopped, so a change to the file from somewhere else could throw all of it away. (#254)
 
 ## [0.8.0] - 2026-12-25
 
