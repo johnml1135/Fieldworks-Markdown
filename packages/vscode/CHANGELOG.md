@@ -7,6 +7,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 **Added**
 
 - A click or tap on an underlined word opens its fixes in the Rich Text Editor. You can go on typing: typing, Escape or a click elsewhere closes the list. Right-click works as before. (#234)
+- In interlinear examples a problem now underlines the word or cell it is about, not the whole example, and a click there offers its fixes. A problem about the example as a whole still underlines all of it. (#235)
 
 **Fixed**
 

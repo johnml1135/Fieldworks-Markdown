@@ -373,9 +373,9 @@ test('a slow earlier code action reply does not take over the newer menu', async
   });
   const ran = [];
   h.commands.set('vern.c2', () => ran.push(2));
-  h.panel.send({ type: 'codeActionsRequest', id: 1, from: 0, to: 4 });
+  h.panel.send({ type: 'codeActionsRequest', id: 1, menu: 1, from: 0, to: 4 });
   await settle();
-  h.panel.send({ type: 'codeActionsRequest', id: 2, from: 0, to: 4 });
+  h.panel.send({ type: 'codeActionsRequest', id: 2, menu: 2, from: 0, to: 4 });
   await settle();
   release();
   await settle();
@@ -383,6 +383,68 @@ test('a slow earlier code action reply does not take over the newer menu', async
   h.panel.send({ type: 'runCodeAction', id: second.actions[0].id });
   await settle();
   assert.deepEqual(ran, [2]);
+});
+
+/** A host asked for the fixes of two findings of one menu; `answer` lets a provider reply. */
+async function twoRequests(list) {
+  const h = await loaded('helo wrld\n');
+  const waiting = [];
+  const ran = [];
+  h.commands.set('vscode.executeCodeActionProvider', () => new Promise((resolve) => waiting.push(resolve)));
+  h.commands.set('vern.fix', (word) => ran.push(word));
+  const ask = async (id, menu) => {
+    h.panel.send({ type: 'codeActionsRequest', id, menu, from: 0, to: 4 });
+    await settle();
+  };
+  await ask(1, 1);
+  await ask(2, 1);
+  const fix = (word) => ({ title: `fix ${word}`, command: { title: 'fix', command: 'vern.fix', arguments: [word] } });
+  const answer = async (i) => {
+    waiting[i](list(i).map(fix));
+    await settle();
+  };
+  const actions = (id) => h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === id).actions;
+  const run = async (action) => {
+    h.panel.send({ type: 'runCodeAction', id: action.id });
+    await settle();
+  };
+  return { ...h, ask, answer, actions, run, ran, waiting };
+}
+
+for (const order of [[0, 1], [1, 0]]) {
+  test(`both findings' command fixes run, when reply ${order[0] + 1} comes first`, async () => {
+    const h = await twoRequests((i) => [['helo', 'wrld'][i]]);
+    for (const i of order) await h.answer(i);
+    await h.run(h.actions(1)[0]);
+    await h.run(h.actions(2)[0]);
+    assert.deepEqual(h.ran, ['helo', 'wrld']);
+  });
+}
+
+test('a fix both findings return has one id; a fix of another command has its own', async () => {
+  const h = await twoRequests((i) => ['add', ['helo', 'wrld'][i]]);
+  await h.answer(0);
+  await h.answer(1);
+  assert.deepEqual(h.actions(2)[0], h.actions(1)[0]);
+  assert.notEqual(h.actions(2)[1].id, h.actions(1)[1].id);
+});
+
+test('a fix of an earlier menu, or of a text since changed, says so instead of doing nothing', async () => {
+  const h = await twoRequests(() => ['helo']);
+  await h.answer(0);
+  await h.ask(3, 2);
+  await h.answer(1);
+  await h.answer(2);
+  const gone = 'FWMD: That quick fix is no longer available. Open the list again.';
+  await h.run(h.actions(1)[0]);
+  assert.deepEqual([h.ran, h.log.warnings], [[], [gone]]);
+  await h.run(h.actions(3)[0]);
+  assert.deepEqual(h.ran, ['helo']);
+  const edit = new h.vscode.WorkspaceEdit();
+  textEdit(h, h.doc.uri, 0, 4, 'hello', edit);
+  await h.vscode.workspace.applyEdit(edit);
+  await h.run(h.actions(3)[0]);
+  assert.deepEqual([h.ran, h.log.warnings], [['helo'], [gone, gone]]);
 });
 
 test('a quick fix whose edit only creates a file is listed and applied before its command', async () => {
