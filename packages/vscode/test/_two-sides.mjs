@@ -118,6 +118,10 @@ export async function twoSides(text, body) {
     get editor() {
       return editor;
     },
+    /** The editor's ProseMirror view. */
+    get view() {
+      return view;
+    },
     /** A keystroke: `insert` replaces the `remove` characters that follow the first `after`. */
     type(insert, after, remove = 0) {
       const at = editor.getText().indexOf(after);
