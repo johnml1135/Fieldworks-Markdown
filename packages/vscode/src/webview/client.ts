@@ -46,7 +46,7 @@ function describeTooLarge(byteLength: number, limitBytes: number): string {
   const sizeLabel = formatByteSize(byteLength);
   const limitLabel = formatByteSize(limitBytes);
   const actual = sizeLabel === limitLabel ? `just over ${limitLabel}` : sizeLabel;
-  return `This file is ${actual}, which is above the ${limitLabel} limit for the Rich Text Editor. Large files are faster to edit as plain text.`;
+  return `This file is ${actual}, which is above the ${limitLabel} limit for the Rich Text Editor. Large files are faster with Edit Markdown.`;
 }
 
 export interface WebviewClientHost {
@@ -252,7 +252,7 @@ export function mountWebviewClient(
     const openTextBtn = doc.createElement('button');
     openTextBtn.type = 'button';
     openTextBtn.className = 'fwmd-host-banner-btn';
-    openTextBtn.textContent = 'Open as Plain Text';
+    openTextBtn.textContent = 'Edit Markdown';
     openTextBtn.addEventListener('click', () => {
       host.postMessage({ type: 'openAsText' });
     });
@@ -299,7 +299,7 @@ export function mountWebviewClient(
     const openTextBtn = doc.createElement('button');
     openTextBtn.type = 'button';
     openTextBtn.className = 'fwmd-host-banner-btn';
-    openTextBtn.textContent = 'Open as Plain Text';
+    openTextBtn.textContent = 'Edit Markdown';
     openTextBtn.addEventListener('click', () => {
       host.postMessage({ type: 'openAsText' });
     });
@@ -331,7 +331,7 @@ export function mountWebviewClient(
     }
     if (!infoBannerDismissed && text.trim().length > 0) {
       showBanner({
-        text: 'This file does not declare `fwmd: 1` front matter. You can still edit visually or switch to plain text.',
+        text: 'This file does not declare `fwmd: 1` front matter. You can still edit visually or use Edit Markdown.',
         isInfo: true,
         dismissible: true,
       });

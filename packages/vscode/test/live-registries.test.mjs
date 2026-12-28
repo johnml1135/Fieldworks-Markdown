@@ -806,7 +806,7 @@ test('mountWebviewClient renders accessible tooLarge prompt without mounting edi
 
   const buttons = [...card.querySelectorAll('button')];
   assert.equal(buttons.length, 2);
-  assert.equal(buttons[0].textContent, 'Open as Plain Text');
+  assert.equal(buttons[0].textContent, 'Edit Markdown');
   assert.equal(buttons[1].textContent, 'Open in Rich Text Editor Anyway');
 
   // Primary button requests plain text editor
@@ -873,7 +873,7 @@ test('mountWebviewClient manages non-fwmd banner show/dismiss, error recovery vi
   assert.ok(banner);
   assert.equal(banner.getAttribute('role'), 'status');
 
-  // Clicking "Open as Plain Text" emits openAsText
+  // Clicking "Edit Markdown" emits openAsText
   const buttons = [...banner.querySelectorAll('button')];
   buttons[0].click();
   assert.deepEqual(h.posted.at(-1), { type: 'openAsText' });
