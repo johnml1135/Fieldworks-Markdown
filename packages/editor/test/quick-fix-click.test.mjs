@@ -166,7 +166,9 @@ test('a whole-block finding opens nothing on click', async () => {
   const e = mount({}, text);
   e.mark(e.underline('wrod'));
   assert.equal(diagnosticsPluginKey.getState(e.view.state).decorations.find().length, 1);
-  const target = e.view.dom.querySelector('[data-fwmd-cell="tx"]');
+  // The findings mark the block itself, so the pointer is on the marked element wherever it is in the block.
+  const target = e.view.dom.querySelector('.fwmd-diag-info');
+  assert.ok(target);
   const event = new window.MouseEvent('mouseup', { detail: 1 });
   Object.defineProperty(event, 'target', { value: target });
   e.view.someProp('handleClick', (f) => f(e.view, 0, event));

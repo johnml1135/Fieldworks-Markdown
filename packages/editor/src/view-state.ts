@@ -472,3 +472,76 @@ export function selectInSurface(
   });
   return done;
 }
+
+/** The text node and offset the browser would put the caret at for a point on screen. */
+function caretAtPoint(doc: Document, x: number, y: number): { node: Text; offset: number } | null {
+  let node: Node | undefined;
+  let offset = 0;
+  if (typeof doc.caretPositionFromPoint === 'function') {
+    const at = doc.caretPositionFromPoint(x, y);
+    node = at?.offsetNode;
+    offset = at?.offset ?? 0;
+  } else {
+    const range = doc.caretRangeFromPoint?.(x, y);
+    node = range?.startContainer;
+    offset = range?.startOffset ?? 0;
+  }
+  return node?.nodeType === 3 ? { node: node as Text, offset } : null;
+}
+
+/**
+ * Whether the point is on a letter beside the caret place, and on which side of it: -1 the one before, 1 the one
+ * after, 0 neither (a margin, or the space after a line's end, where the browser still gives a caret place).
+ */
+function letterSide(node: Text, offset: number, x: number, y: number): -1 | 0 | 1 {
+  const covers = (from: number, to: number) => {
+    const range = node.ownerDocument.createRange();
+    range.setStart(node, Math.max(0, from));
+    range.setEnd(node, Math.min(node.length, to));
+    return Array.from(range.getClientRects()).some(
+      (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom,
+    );
+  };
+  // Two code units where a character has two.
+  const low = (i: number) => /[\udc00-\udfff]/.test(node.data.charAt(i));
+  if (offset > 0 && covers(offset - (low(offset - 1) ? 2 : 1), offset)) return -1;
+  if (offset < node.length && covers(offset, offset + (low(offset + 1) ? 2 : 1))) return 1;
+  return 0;
+}
+
+/**
+ * The source offset of the text at a screen point, leaving the selection, focus and scroll alone. Null off the
+ * text, and wherever the offset cannot be told exactly.
+ */
+export function sourceOffsetAtPoint(ctx: ViewStateContext, x: number, y: number): number | null {
+  const { view, serialized } = ctx;
+  const caret = caretAtPoint(view.dom.ownerDocument, x, y);
+  if (!caret || !view.dom.contains(caret.node)) return null;
+  const { node, offset } = caret;
+  const side = letterSide(node, offset, x, y);
+  if (side === 0) return null;
+  const element = node.parentElement!;
+  const { lineIndex, sourceMap } = serialized;
+
+  const gloss = element.closest('[data-fwmd-gloss]') as PosElement | null;
+  if (gloss) {
+    const cell = element.closest('[data-fwmd-cell]') as HTMLElement | null;
+    const pos = gloss.fwmdGetPos?.();
+    const block = pos === undefined ? null : view.state.doc.nodeAt(pos);
+    if (!cell || pos === undefined || !block) return null;
+    const raw = String(block.attrs.raw || '');
+    const own = cellSpans(gloss, cell, glossSpans(raw));
+    if (own.length !== 1) return null;
+    const line = glossLineStarts(lineIndex.norm, normStart(serialized, pos), raw)[own[0].line];
+    // Exact only while the cell shows its source as it is; an escape or a joiner it leaves out would shift it.
+    if (lineIndex.norm.slice(line + own[0].from, line + own[0].to) !== cell.textContent) return null;
+    return lineIndex.normToOrig(line + own[0].from + textOffset(cell, node, offset));
+  }
+
+  if (element.closest('[contenteditable="false"], .fwmd-caption')) return null;
+  const start = view.posAtDOM(node, 0);
+  const end = start + node.length;
+  // What is drawn in place of a picture, a note or raw HTML is not the document's own text.
+  if (start < 0 || end > view.state.doc.content.size || view.state.doc.textBetween(start, end) !== node.data) return null;
+  return sourceMap.pmToMd(start + offset, side);
+}

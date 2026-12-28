@@ -87,6 +87,7 @@ import {
   forgetSurface,
   readViewState,
   selectInSurface,
+  sourceOffsetAtPoint,
   type ViewStateContext,
 } from './view-state.js';
 import { fwmdSchema } from './schema.js';
@@ -842,6 +843,11 @@ export function createFwmdEditor(
       if (!empty && hit.pos >= from && hit.pos <= to) return;
       view.focus();
       view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(hit.pos))));
+    },
+
+    sourceOffsetAtPoint(clientX: number, clientY: number): number | null {
+      const ctx = viewStateContext();
+      return ctx ? sourceOffsetAtPoint(ctx, clientX, clientY) : null;
     },
 
     revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void {
