@@ -144,15 +144,27 @@ function attributed(node: PmNode): PmNode {
   return node.type.create({ ...node.attrs, ...NO_ATTRS }, node.content.replaceChild(0, inner));
 }
 
+/** `value` with the line breaks in its strings written as spaces. */
+function oneLine(value: unknown): unknown {
+  if (typeof value === 'string') return value.replace(/\n/g, ' ');
+  if (Array.isArray(value)) return value.map(oneLine);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, oneLine(v)]));
+}
+
 /** A block as the writer takes it: the form in which two blocks that say the same are equal. */
 export function prepare(written: PmNode): PmNode {
   const node = attributed(written);
   if (node.type.spec.code || node.isLeaf) return node;
   if (node.isTextblock) {
     let inline = node.content.content as PmNode[];
-    // A heading is one line.
+    // A heading is one line, also inside what is written as it was read: inline HTML, titles, alt text, `{...}`.
     if (node.type.name === 'heading') {
-      inline = inline.map((c) => (c.type.name === 'hard_break' ? c.type.schema.text(' ', c.marks) : c));
+      inline = inline.map((c) => {
+        const marks = c.marks.map((m) => m.type.create(oneLine(m.attrs) as Mark['attrs']));
+        if (c.type.name === 'hard_break') return c.type.schema.text(' ', marks);
+        return c.isText ? c.mark(marks) : c.type.create(oneLine(c.attrs) as PmNode['attrs'], c.content, marks);
+      });
     }
     return node.type.create(node.attrs, nested(trimmed(inline)));
   }

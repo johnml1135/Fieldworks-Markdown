@@ -614,3 +614,32 @@ test('typing plain text does not rescan or re-probe fonts; adding a new hostWs l
     }
   });
 });
+
+test('a language set on a block that already has text is checked with that text', () => {
+  withDom((dom) => {
+    const parsed = parseFwmd('::: {.note}\nவணக்கம்\n:::\n');
+    const probes = [];
+    const base = createFwmdEditorState(parsed.doc, { hostWs: { ta: { font: 'MissingTamil' } } });
+    const state = base.reconfigure({
+      plugins: [
+        ...base.plugins,
+        fontNoticePlugin({
+          dismissed: new Set(),
+          checkFont: (font, sample) => {
+            probes.push({ font, sample });
+            return false;
+          },
+        }),
+      ],
+    });
+    const view = new EditorView(dom.window.document.getElementById('host'), { state });
+    try {
+      assert.equal(probes.length, 0);
+      const block = view.state.doc.child(0);
+      view.dispatch(view.state.tr.setNodeMarkup(0, null, { ...block.attrs, lang: 'ta' }));
+      assert.deepEqual(probes.map((p) => [p.font, p.sample.includes('வணக்கம்')]), [['MissingTamil', true]]);
+    } finally {
+      view.destroy();
+    }
+  });
+});

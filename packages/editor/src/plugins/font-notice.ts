@@ -1,6 +1,7 @@
 import { matchWritingSystem, resolveWs, wsEntries, type Meta, type WsProps } from 'markdown-it-fwmd/ws';
 import type { Node as PmNode } from 'prosemirror-model';
 import { type EditorState, Plugin, PluginKey, type Transaction } from 'prosemirror-state';
+import { ReplaceAroundStep } from 'prosemirror-transform';
 import type { EditorView } from 'prosemirror-view';
 import { languageOf } from '../attrs.js';
 import { parseGlossTiers } from '../gloss-model.js';
@@ -298,6 +299,12 @@ function touchedRanges(tr: Transaction, newState: EditorState): Range[] {
   const clamp = (pos: number) => Math.max(0, Math.min(max, pos));
   const out: Range[] = changedRanges([tr], newState);
   for (const { step, forth } of mapSteps([tr])) {
+    // Its map covers only the wrapper's two ends, but a new `lang` on the wrapper is over all the text inside.
+    if (step instanceof ReplaceAroundStep) {
+      const map = step.getMap();
+      out.push([clamp(forth.map(map.map(step.from, -1), -1)), clamp(forth.map(map.map(step.to, 1), 1))]);
+      continue;
+    }
     let mapped = false;
     step.getMap().forEach(() => { mapped = true; });
     if (mapped) continue;

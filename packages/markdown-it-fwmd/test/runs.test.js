@@ -993,3 +993,47 @@ test('findCuts: a `:::` after list markers or an open code fence in a list reads
     }
   }
 });
+
+test('sourceRange gives a word its place in the file and says whether it can be typed over', () => {
+  const of = (src, word) => {
+    for (const run of whole(src).runs) {
+      const at = run.text.indexOf(word);
+      if (at >= 0) return { run, at, range: runs.sourceRange(run, at, at + word.length) };
+    }
+    assert.fail(`no run holds ${word}`);
+  };
+  const check = (src, word, source, replaceable) => {
+    const { range } = of(src, word);
+    assert.strictEqual(src.slice(range.from, range.to), source, src);
+    assert.strictEqual(range.replaceable, replaceable, src);
+  };
+  check('Some kitaplar here.\n', 'kitaplar', 'kitaplar', true);
+  check('Some ki**tap**lar here.\n', 'kitaplar', 'ki**tap**lar', false);
+  check('Some ki**tap**lar here.\n', 'tap', 'tap', true);
+  check('Some **kitaplar** here.\n', 'kitaplar', 'kitaplar', true);
+  check('Some [kita]{.v}plar here.\n', 'kitaplar', 'kita]{.v}plar', false);
+  check('Bir g&uuml;n.\n', 'gün', 'g&uuml;n', true);
+  check('a\\*b c\n', 'a*b', 'a\\*b', true);
+  check('one\r\ntwo\n', 'one\ntwo', 'one\r\ntwo', true);
+  check('> one\n> two\n', 'one\ntwo', 'one\n> two', false);
+  check('```{.gloss}\n\\tx ndi-buku yao\n```\n', 'yao', 'yao', true);
+
+  // Half of what one reference writes: the whole reference, which is more than was asked for.
+  const half = of('x &#x1D11E; y\n', '\u{1D11E}');
+  const one = runs.sourceRange(half.run, half.at, half.at + 1);
+  assert.strictEqual('x &#x1D11E; y\n'.slice(one.from, one.to), '&#x1D11E;');
+  assert.strictEqual(one.replaceable, false);
+
+  const pair = of('x \u{1D11E}y\n', '\u{1D11E}y');
+  assert.strictEqual(runs.sourceRange(pair.run, pair.at, pair.at + 3).replaceable, true);
+  assert.strictEqual(runs.sourceRange(pair.run, pair.at, pair.at + 1).replaceable, false);
+  assert.strictEqual(runs.sourceRange(pair.run, pair.at + 1, pair.at + 3).replaceable, false);
+
+  const unplaced = { text: 'abcdefg', map: [[0, 4, 2, 2], [2, -1, 3, 0], [5, 9, 2, 2]] };
+  assert.strictEqual(runs.sourceRange(unplaced, 1, 3), null);
+  assert.strictEqual(runs.sourceRange(unplaced, 0, 7), null);
+  assert.deepStrictEqual(runs.sourceRange(unplaced, 5, 7), { from: 9, to: 11, replaceable: true });
+  for (const [from, to] of [[1, 1], [2, 1], [-1, 1], [5, 9], [9, 10]]) {
+    assert.strictEqual(runs.sourceRange(unplaced, from, to), null, `${from}..${to}`);
+  }
+});

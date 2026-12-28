@@ -101,6 +101,11 @@ export interface FwmdEditorHost {
   getHover?(mdOffset: number): Promise<EditorHover | null> | EditorHover | null;
   onHoverCommand?(commandUri: string): void;
   getCodeActions?(mdFrom: number, mdTo: number): Promise<EditorCodeAction[]> | EditorCodeAction[];
+  /**
+   * A right-click on an underlined word opens its fixes and keeps the browser's menu away. Off by default. A
+   * click or tap on an underlined word opens them whatever this says.
+   */
+  quickFixOnContextMenu?: boolean;
   /** Called after the action's edits were applied. */
   runCodeAction?(id: string): void;
   /** The caret or selection may have moved; read it with `FwmdEditor.getViewState()`. */
@@ -150,6 +155,13 @@ export interface FwmdEditor {
   getViewState(): EditorViewState | null;
   /** Moves the caret to a screen point, unless the point is inside the current selection. */
   setCaretAtPoint(clientX: number, clientY: number): void;
+  /**
+   * The UTF-16 offset in the Markdown source of the text at a screen point, without moving the caret, the focus or
+   * the scroll. It is the caret place nearest the point. Null when the point is not on a letter or space of the
+   * text, when there is no Rich view, and where the offset cannot be told exactly: the front matter, picture
+   * captions, custom blocks, and an example cell that does not show its source as it is written.
+   */
+  sourceOffsetAtPoint(clientX: number, clientY: number): number | null;
   /** Scrolls until the text at this offset is at the top of the view. The caret does not move. */
   scrollToSource(mdOffset: number): void;
   /** False when the edits could not be applied. */

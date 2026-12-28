@@ -70,7 +70,7 @@ function makeRect(left, top, width, height) {
 
 let sharedRealm = null;
 
-function createRealm() {
+export function createRealm() {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: 'http://localhost/',
     pretendToBeVisual: true,
@@ -153,7 +153,7 @@ function createRealm() {
   return { dom, window, document, resizeCallbacks, rafQueue };
 }
 
-function installGlobals(window) {
+export function installGlobals(window) {
   const prevGlobals = new Map();
   for (const key of SAVED_GLOBALS) {
     prevGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -168,7 +168,7 @@ function installGlobals(window) {
   return prevGlobals;
 }
 
-function restoreGlobals(prevGlobals) {
+export function restoreGlobals(prevGlobals) {
   for (const [key, desc] of prevGlobals.entries()) {
     if (desc) {
       Object.defineProperty(globalThis, key, desc);

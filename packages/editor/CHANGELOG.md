@@ -4,6 +4,18 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+**Fixed**
+
+- Editing an underlined (`===` or `---`) heading no longer splits it in two when it holds HTML, a link or picture title, a picture description or a `{...}` that runs over two lines. (#238)
+- The missing-font notice now notices when a language is set on a whole block that already has text. (#238)
+- `parseFwmd(..., { positions: false })` keeps empty links, as the default does. (#238)
+
+**Added**
+
+- A click or tap on an underlined word opens its fixes. You can go on typing: typing, Escape or a click elsewhere closes the list. Dragging, double-clicking and Shift+clicking still select text. Words in interlinear examples are not offered this way yet. (#234)
+- A new `FwmdEditorHost.quickFixOnContextMenu` setting, off by default, opens the same list on a right-click of an underlined word; with no fix to offer it says "No suggestions". (#234)
+- A new `FwmdEditor.sourceOffsetAtPoint(x, y)` method tells a host where in the Markdown text a point on screen is, without moving the caret. It answers nothing (`null`) off the text and where it cannot be exact. (#236)
+
 ## [0.8.0] - 2026-12-25
 
 **Added**

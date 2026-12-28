@@ -87,6 +87,7 @@ import {
   forgetSurface,
   readViewState,
   selectInSurface,
+  sourceOffsetAtPoint,
   type ViewStateContext,
 } from './view-state.js';
 import { fwmdSchema } from './schema.js';
@@ -328,6 +329,7 @@ export interface EditorStateOptions {
   getCodeActions?: FwmdEditorHost['getCodeActions'];
   applyEdits?: (edits: TextChange[]) => boolean;
   runCodeAction?: FwmdEditorHost['runCodeAction'];
+  quickFixOnContextMenu?: boolean;
 }
 
 export function createFwmdEditorState(
@@ -380,6 +382,7 @@ export function createFwmdEditorState(
       getCodeActions: options.getCodeActions,
       applyEdits: options.applyEdits,
       runCodeAction: options.runCodeAction,
+      quickFixOnContextMenu: options.quickFixOnContextMenu,
     }),
     externalDecorationsPlugin({
       getSourceMap: options.getSourceMap,
@@ -598,6 +601,7 @@ export function createFwmdEditor(
       getCodeActions: host.getCodeActions,
       applyEdits: (edits) => editor.applyEdits(edits),
       runCodeAction: host.runCodeAction,
+      quickFixOnContextMenu: host.quickFixOnContextMenu,
     });
     wrapperEl = doc.createElement('div');
     wrapperEl.className = 'fwmd-editor';
@@ -839,6 +843,11 @@ export function createFwmdEditor(
       if (!empty && hit.pos >= from && hit.pos <= to) return;
       view.focus();
       view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(hit.pos))));
+    },
+
+    sourceOffsetAtPoint(clientX: number, clientY: number): number | null {
+      const ctx = viewStateContext();
+      return ctx ? sourceOffsetAtPoint(ctx, clientX, clientY) : null;
     },
 
     revealRange(mdFrom: number, mdTo?: number, options?: { focus?: boolean }): void {

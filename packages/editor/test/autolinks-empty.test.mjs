@@ -362,6 +362,26 @@ describe('issue #178 row 2: empty links and empty spans are preserved', () => {
     }
   });
 
+  test('parseFwmd({ positions: false }) keeps the empty links and spans the default keeps', () => {
+    for (const src of ['a [](u) b', 'a [](u){.a}{.b} b', 'a [][ref] b\n\n[ref]: u', 'a []{.v} b']) {
+      const read = (options) => rawInlineAtoms(parseFwmd(src, undefined, options).doc).map((a) => a.raw);
+      assert.equal(read().length, 1, src);
+      assert.deepEqual(read({ positions: false }), read(), src);
+    }
+  });
+
+  test('inline HTML, a link or a span over two lines in an underlined heading stays in the heading', () => {
+    for (const inline of [
+      '[](u\n"t")', '[]{k="x\ny"}', '<!--x\ny-->', '<span\nclass="q"></span>',
+      '[b](u "t\nu")', '![b](i.png "t\nu")', '![b\nd](i.png)', '[b]{k="x\ny"}',
+    ]) {
+      const { text, rewrites, doc } = editBlockEnd(`a ${inline} c\n===\n`);
+      assert.equal(text, `# a ${inline.replace('\n', ' ')} c!\n`, inline);
+      assert.equal(doc.childCount, 1, inline);
+      assert.deepEqual(rewrites, [], inline);
+    }
+  });
+
   test('parseFwmd({ positions: false }) never emits an empty raw_html_inline atom', () => {
     const parsed = parseFwmd('a [](u) b []{.v} c', undefined, { positions: false });
     assert.ok(parsed.ok);

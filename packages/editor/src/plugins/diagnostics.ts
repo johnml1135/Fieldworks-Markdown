@@ -14,6 +14,7 @@ import type { TextChange } from '../serialize.js';
 import type { SourceMap } from '../source-map.js';
 import { createWsResolver, type WsResolver } from '../ws-resolve.js';
 import { createFloatingOverlay, type FloatingOverlayHandle } from './floating-overlay.js';
+import { holdLinkPreview } from './link-popover.js';
 import { setWritingSystemsMeta, wsDecorationsPluginKey } from './ws-decorations.js';
 
 export interface DiagnosticsState {
@@ -33,6 +34,46 @@ export const diagnosticsPluginKey = new PluginKey<DiagnosticsState>('fwmd-diagno
 export const setDiagnosticsMeta = 'fwmd-set-diagnostics';
 export const setIgnoreDiagnosticSourcesMeta = 'fwmd-set-ignore-diag-sources';
 const quickFixHandlers = new WeakMap<EditorView, () => void>();
+const clickHandlers = new WeakMap<EditorView, (pos: number, event: MouseEvent) => void>();
+
+type Finding = ReturnType<typeof getDiagnosticsAtPos>[number];
+
+/** A menu asked for with the pointer. `at` is the state it was asked in, once the caret is placed. */
+interface PointerAsk {
+  word: Finding;
+  /** A right-click, which has taken the browser's menu away and so answers even with no fix. */
+  menu: boolean;
+  at?: EditorState;
+}
+
+/** Whether the finding is still marked where it was, saying the same: a host may send its findings again. */
+function stillMarked(state: EditorState, { from, to, diagnostic: was }: Finding): boolean {
+  return getDiagnosticsAtPos(state, from, to).some(
+    ({ diagnostic: now, ...at }) =>
+      at.from === from &&
+      at.to === to &&
+      (['id', 'code', 'severity', 'message', 'source'] as const).every((key) => now[key] === was[key]),
+  );
+}
+
+const UNDERLINE = '.fwmd-diag-error, .fwmd-diag-warning, .fwmd-diag-info';
+/** Surfaces with their own text inside one block of the document: a click there is not on an underlined word. */
+const NO_POINTER_FIX = '[data-fwmd-gloss], [data-fwmd-front-matter], .fwmd-caption, textarea';
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
+
+/** The finding whose underlined words are under the pointer; a whole marked block is not one. */
+function underlinedAt(view: EditorView, target: Element, pos?: number) {
+  const mark = target.closest(UNDERLINE);
+  if (!mark || target.closest(NO_POINTER_FIX)) return null;
+  const { state } = view;
+  // Where the underlined element starts: at the seam of two findings, the position alone names both.
+  const start = view.posAtDOM(mark, 0);
+  const words = getDiagnosticsAtPos(state, pos ?? start).filter((d) => {
+    const node = state.doc.nodeAt(d.from);
+    return !node || node.isInline || d.to !== d.from + node.nodeSize;
+  });
+  return words.find((d) => d.from <= start && start < d.to) ?? words[0] ?? null;
+}
 
 function diagClass(severity: EditorDiagnostic['severity']): string {
   if (severity === 'error') return 'fwmd-diag-error';
@@ -597,6 +638,8 @@ export interface DiagnosticsPluginOptions {
   ) => Promise<EditorCodeAction[]> | EditorCodeAction[];
   applyEdits?: (edits: TextChange[]) => boolean | void;
   runCodeAction?: (id: string) => void;
+  /** A right-click on an underlined word opens its fixes in place of the browser's menu. */
+  quickFixOnContextMenu?: boolean;
 }
 
 export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugin<DiagnosticsState> {
@@ -671,6 +714,11 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       },
     },
     props: {
+      // ProseMirror calls this for a plain single click or tap, not after a drag; false leaves the caret to it.
+      handleClick(view, pos, event) {
+        clickHandlers.get(view)?.(pos, event);
+        return false;
+      },
       decorations(state) {
         return diagnosticsPluginKey.getState(state)?.decorations ?? null;
       },
@@ -700,6 +748,9 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       let popoverEl: HTMLDivElement | null = null;
       let tooltipOverlay: FloatingOverlayHandle | null = null;
       let popoverOverlay: FloatingOverlayHandle | null = null;
+      /** A menu asked for with the pointer, pending or open. It has not the keyboard, so writing closes it. */
+      let pointerAsk: PointerAsk | null = null;
+      let pointerTimer: ReturnType<typeof setTimeout> | null = null;
 
       const clearLeaveTimer = () => {
         if (leaveTimer !== null) {
@@ -781,6 +832,8 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             blurTargets: [editorView.dom],
             onClose: () => {
               actionSeq++;
+              pointerAsk = null;
+              holdLinkPreview(editorView, false);
             },
           });
         }
@@ -789,14 +842,23 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
 
       const hidePopover = () => {
         actionSeq++;
+        pointerAsk = null;
+        if (pointerTimer !== null) clearTimeout(pointerTimer);
+        pointerTimer = null;
         popoverOverlay?.close('programmatic');
       };
+
+      /** True when the text or the caret is not what it was when the menu was asked for. */
+      const moved = (at: EditorState) =>
+        editorView.state.doc !== at.doc || !editorView.state.selection.eq(at.selection);
 
       const openQuickFix = async (
         pmFrom: number,
         pmTo: number,
         coords?: { x: number; y: number },
         fromHover = false,
+        // Asked for with the pointer. A click shows nothing unless there is a fix.
+        pointer?: PointerAsk,
       ) => {
         if (options.isEditable && !options.isEditable()) return;
         if (!options.getCodeActions || !options.getSourceMap) return;
@@ -804,10 +866,11 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         if (!sm) return;
 
         const seq = ++actionSeq;
+        pointerAsk = pointer ?? null;
         if (fromHover) {
           clearHoverState();
           heldFor = seq;
-        } else hideTooltip();
+        } else if (!pointer) hideTooltip();
         const mdRange = sm.pmRangeToMd(pmFrom, pmTo);
         let actions: EditorCodeAction[] | undefined;
         let failed = false;
@@ -817,13 +880,18 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
           failed = true;
         }
         if (seq !== actionSeq) return;
+        if (pointer && ((!pointer.menu && !actions?.length) || (options.isEditable && !options.isEditable()))) {
+          pointerAsk = null;
+          return;
+        }
 
         const { el: pop, overlay } = ensurePopover();
         pop.textContent = '';
         if (!actions || actions.length === 0) {
           const empty = doc.createElement('div');
           empty.className = 'fwmd-quickfix-empty';
-          empty.textContent = failed ? 'Quick fixes could not be loaded' : 'No code actions available';
+          const none = pointer ? 'No suggestions' : 'No code actions available';
+          empty.textContent = failed ? 'Quick fixes could not be loaded' : none;
           pop.appendChild(empty);
         } else {
           for (const action of actions) {
@@ -831,6 +899,8 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             btn.type = 'button';
             btn.className = 'fwmd-quickfix-item';
             btn.textContent = action.title;
+            // Where a press does not focus a button (Safari), the editor's blur would close the menu before the click.
+            btn.addEventListener('mousedown', (e) => e.preventDefault());
             btn.addEventListener('click', (e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -852,7 +922,62 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
             })();
         // A hover may have started while the actions were being fetched.
         hideTooltip();
+        holdLinkPreview(editorView, true);
         overlay.open(anchor);
+      };
+
+      const canPointerFix = () =>
+        !!options.getCodeActions && !!options.getSourceMap && (!options.isEditable || options.isEditable());
+
+      /** Opens the fixes of `word` once the browser has placed the caret, which it does after a tap's events. */
+      const askByPointer = (word: Finding, menu: boolean) => {
+        const ask: PointerAsk = { word, menu };
+        pointerAsk = ask;
+        pointerTimer = setTimeout(() => {
+          pointerTimer = null;
+          if (!menu && !editorView.state.selection.empty) {
+            pointerAsk = null;
+            return;
+          }
+          ask.at = editorView.state;
+          void openQuickFix(word.from, word.to, undefined, false, ask);
+        }, 20);
+      };
+
+      clickHandlers.set(editorView, (pos, event) => {
+        // A modified click leaves a menu alone: on macOS, Ctrl+click is the right-click that has just asked for one.
+        if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+        // Before asking: an open menu's own outside click would take back what is asked for here.
+        hidePopover();
+        if (event.detail > 1 || !canPointerFix()) return;
+        const word = underlinedAt(editorView, event.target as Element, pos);
+        if (word) askByPointer(word, false);
+      });
+
+      const onFixContextMenu = (e: Event) => {
+        if (!options.quickFixOnContextMenu || !canPointerFix()) return;
+        const word = underlinedAt(editorView, e.target as Element);
+        if (!word) return;
+        e.preventDefault();
+        hidePopover();
+        askByPointer(word, true);
+      };
+
+      /** A press, or focus leaving, outside the menu takes back one that is still being fetched. */
+      const dropPointerAsk = (e: Event) => {
+        const next = (e.type === 'blur' ? (e as FocusEvent).relatedTarget : e.target) as Node | null;
+        if (pointerAsk && !(next && popoverEl?.contains(next))) hidePopover();
+      };
+
+      // Ahead of the keymaps, so Escape closes the menu without also selecting the block.
+      const onFixKeyDown = (e: KeyboardEvent) => {
+        if (!pointerAsk || MODIFIER_KEYS.has(e.key)) return;
+        if (e.key === 'Escape' && popoverOverlay?.isOpen()) {
+          e.preventDefault();
+          // Or it would close the link preview that comes back as the menu closes.
+          e.stopPropagation();
+        }
+        hidePopover();
       };
 
       const onMouseMove = (e: MouseEvent) => {
@@ -962,6 +1087,10 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       };
 
       doc.addEventListener('contextmenu', onContextMenu, true);
+      doc.addEventListener('mousedown', dropPointerAsk, true);
+      editorView.dom.addEventListener('blur', dropPointerAsk);
+      editorView.dom.addEventListener('keydown', onFixKeyDown, true);
+      editorView.dom.addEventListener('contextmenu', onFixContextMenu);
       editorView.dom.addEventListener('mousemove', onMouseMove);
       editorView.dom.addEventListener('mouseleave', onMouseLeave);
 
@@ -974,8 +1103,17 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       });
 
       return {
+        update() {
+          if (!pointerAsk) return;
+          if ((pointerAsk.at && moved(pointerAsk.at)) || !stillMarked(editorView.state, pointerAsk.word)) hidePopover();
+        },
         destroy() {
           quickFixHandlers.delete(editorView);
+          clickHandlers.delete(editorView);
+          doc.removeEventListener('mousedown', dropPointerAsk, true);
+          editorView.dom.removeEventListener('blur', dropPointerAsk);
+          editorView.dom.removeEventListener('keydown', onFixKeyDown, true);
+          editorView.dom.removeEventListener('contextmenu', onFixContextMenu);
           hideTooltip();
           hidePopover();
           doc.removeEventListener('contextmenu', onContextMenu, true);
