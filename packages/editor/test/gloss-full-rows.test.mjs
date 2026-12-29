@@ -196,6 +196,26 @@ describe('ADR 0004 stale-ID & approval reset table', () => {
     assert.equal(m.words[0].morphs[0].am, '*');
   });
 
+  test('editing tx on tx+ap+wa or mb:? with populated wg/wc sets ap to unapproved, not none', () => {
+    const txApWa = parseFull(`\\tx  w\n\\ap  approved\n\\wa  ${WA1}`);
+    editWordCell(txApWa, 0, 'tx', 'w2');
+    assert.equal(txApWa.words[0].wa, '*');
+    assert.equal(txApWa.words[0].ap, 'unapproved');
+
+    const wgPopulated = parseFull([
+      '\\tx  w',
+      '\\mb  ?',
+      '\\ge  ?',
+      '\\wg  word',
+      '\\wc  n',
+      '\\ap  approved',
+      `\\wa  ${WA1}`,
+    ].join('\n'));
+    editWordCell(wgPopulated, 0, 'tx', 'w2');
+    assert.equal(wgPopulated.words[0].wa, '*');
+    assert.equal(wgPopulated.words[0].ap, 'unapproved');
+  });
+
   test('editing mb resets morpheme am/ms/sn to *, lc to ?, and word wa to *, ap to unapproved', () => {
     const m = parseFull();
     editMorphCell(m, 2, 0, 'mb', 'vi-');
@@ -436,6 +456,30 @@ describe('node view, clipboard, and font-notice for full interlinear rows', () =
 
       // No "undefined" labels anywhere.
       assert.equal(gloss.textContent.includes('undefined'), false);
+    } finally {
+      h.destroy();
+    }
+  });
+
+  test('clearing a divided mb cell refreshes read-only lc and ap DOM back to base', () => {
+    const h = mountTestEditor(FULL_DOC, { toolbar: 'none' });
+    try {
+      const gloss = h.pmEl().querySelector('.fwmd-gloss');
+      const lc4 = [...gloss.querySelectorAll('.fwmd-flex-lc')][4];
+      const ap3 = [...gloss.querySelectorAll('.fwmd-flex-ap')][3];
+      const mb3 = gloss.querySelector('[data-fwmd-cell="mb"][data-word="3"][data-morph="0"]');
+      assert.equal(lc4.textContent, 'soma-1');
+      assert.equal(ap3.textContent, 'parser');
+
+      mb3.textContent = 'som-a';
+      mb3.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+      assert.equal(lc4.textContent, '?');
+      assert.equal(ap3.textContent, 'unapproved');
+
+      mb3.textContent = '';
+      mb3.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+      assert.equal(lc4.textContent, 'soma-1');
+      assert.equal(ap3.textContent, 'parser');
     } finally {
       h.destroy();
     }

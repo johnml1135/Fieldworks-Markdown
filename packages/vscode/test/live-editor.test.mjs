@@ -890,3 +890,79 @@ test('commandNotApplied warns the writer (#263)', async () => {
   await settle();
   assert.deepEqual(log.warnings, ['FWMD: Move the cursor into the document text.']);
 });
+
+test('a late codeActionsRequest reply cannot overwrite or pollute a new menu with the same number after reload or edit', async () => {
+  // Reload case: request A (menu 1) hangs while webview reloads and request B (menu 1) resolves.
+  {
+    const h = await loaded('helo world\n');
+    const ran = [];
+    let releaseA;
+    let call = 0;
+    h.commands.set('vscode.executeCodeActionProvider', () => {
+      call++;
+      if (call === 1) {
+        return new Promise((resolve) => {
+          releaseA = () =>
+            resolve([
+              { title: 'Fix', command: { title: 'Fix', command: 'vern.old', arguments: [] } },
+              { title: 'Stale only', command: { title: 'Stale only', command: 'vern.stale', arguments: [] } },
+            ]);
+        });
+      }
+      return [{ title: 'Fix', command: { title: 'Fix', command: 'vern.new', arguments: [] } }];
+    });
+    h.commands.set('vern.old', () => ran.push('old'));
+    h.commands.set('vern.stale', () => ran.push('stale'));
+    h.commands.set('vern.new', () => ran.push('new'));
+
+    h.panel.send({ type: 'codeActionsRequest', id: 1, menu: 1, from: 0, to: 4 });
+    await settle();
+
+    h.panel.send({ type: 'ready' });
+    await settle();
+
+    h.panel.send({ type: 'codeActionsRequest', id: 2, menu: 1, from: 0, to: 4 });
+    await settle();
+    const newId = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 2).actions[0].id;
+
+    releaseA();
+    await settle();
+    const oldReply = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 1);
+    const staleOnlyId = oldReply.actions.find((a) => a.title === 'Stale only').id;
+
+    h.panel.send({ type: 'runCodeAction', id: newId });
+    await settle();
+    assert.deepEqual(ran, ['new'], 'stale reply must not overwrite the new menu fix');
+
+    h.panel.send({ type: 'runCodeAction', id: staleOnlyId });
+    await settle();
+    assert.deepEqual(ran, ['new'], 'stale reply must not add actions to the new menu');
+  }
+
+  // Edit case: request A (menu 1) hangs while document changes (clearing #codeActions).
+  {
+    const h = await loaded('helo world\n');
+    const ran = [];
+    let releaseA;
+    h.commands.set('vscode.executeCodeActionProvider', () =>
+      new Promise((resolve) => {
+        releaseA = () => resolve([{ title: 'Old edit fix', command: { title: 'Old', command: 'vern.old', arguments: [] } }]);
+      }),
+    );
+    h.commands.set('vern.old', () => ran.push('old'));
+
+    h.panel.send({ type: 'codeActionsRequest', id: 1, menu: 1, from: 0, to: 4 });
+    await settle();
+
+    h.doc.edit([{ from: 0, to: 4, insert: 'hello' }]);
+    await settle();
+
+    releaseA();
+    await settle();
+    const oldId = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 1).actions[0].id;
+
+    h.panel.send({ type: 'runCodeAction', id: oldId });
+    await settle();
+    assert.deepEqual(ran, [], 'stale reply after edit must not repopulate #codeActions');
+  }
+});

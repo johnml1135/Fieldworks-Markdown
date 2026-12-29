@@ -1156,7 +1156,10 @@ export class GlossNodeView implements NodeView {
     if (kind !== 'free') entry.base ??= this.model ?? undefined;
     if (kind !== 'free' && rawValue.trim() === '') {
       // Leaving puts back what the cell held; a morpheme divided on the way here is made whole at once.
-      if (this.divided && entry.base && this.applyEdit(() => {}, entry.base)) this.setDivided(entry, 0);
+      if (this.divided && entry.base && this.applyEdit(() => {}, entry.base)) {
+        this.setDivided(entry, 0);
+        this.syncReadOnlyRows();
+      }
       return;
     }
     if (kind === 'mb') {

@@ -11,6 +11,7 @@ import type {
 } from '../host.js';
 import { renderHoverContent } from '../hover-sanitize.js';
 import { upperBound } from '../lines.js';
+import { parseFwmd } from '../parse.js';
 import type { TextChange } from '../serialize.js';
 import type { SourceMap } from '../source-map.js';
 import {
@@ -71,10 +72,18 @@ type Finding = ReturnType<typeof getDiagnosticsAtPos>[number] & {
   lost?: boolean;
 };
 
-/** What a gloss decoration keeps beside its finding when it marks cells. */
+/** A finding that lies inside a picture's caption (`alt`), with offsets relative to `alt`. */
+interface CaptionMark {
+  alt: string;
+  from: number;
+  to: number;
+}
+
+/** What a gloss or picture decoration keeps beside its finding. */
 interface FindingSpec {
   diagnostic: EditorDiagnostic;
   gloss?: GlossMark;
+  caption?: CaptionMark;
 }
 
 /** A gloss cell, and the example it is in. */
@@ -407,6 +416,7 @@ function makeDiagnosticDecoration(
   rawTo: number,
   diag: EditorDiagnostic,
   glossMark?: (pos: number, node: PmNode) => GlossMark | null,
+  caption?: CaptionMark,
 ): Decoration | null {
   const max = index.doc.content.size;
   if (max === 0) return null;
@@ -414,7 +424,7 @@ function makeDiagnosticDecoration(
   let from = Math.max(0, Math.min(max, Math.min(rawFrom, rawTo)));
   let to = Math.max(0, Math.min(max, Math.max(rawFrom, rawTo)));
   const cls = diagClass(diag.severity);
-  const spec = { diagnostic: diag };
+  const spec: FindingSpec = caption ? { diagnostic: diag, caption } : { diagnostic: diag };
 
   // Check if from lies on or inside an atom/leaf block node (e.g., front_matter, gloss_block)
   const nodeAtFrom = nodeAtInIndex(index, from);
@@ -545,6 +555,7 @@ function shouldSuppressDiagnostic(
   diag: EditorDiagnostic,
   ignoreSet: ReadonlySet<string>,
   resolver: WsResolver | null,
+  caption?: CaptionMark,
 ): boolean {
   const src = diag.source?.trim().toLowerCase();
   if (!src || ignoreSet.size === 0 || !ignoreSet.has(src)) return false;
@@ -640,6 +651,23 @@ function shouldSuppressDiagnostic(
     if (suppressedByRange) return true;
   }
 
+  // A picture's caption follows the same rule as ordinary text, without reading its leafText.
+  if (caption) {
+    const parsed = parseFwmd(caption.alt);
+    if (!parsed.ok || parsed.doc.childCount !== 1 || parsed.doc.firstChild?.type.name !== 'paragraph') {
+      return false;
+    }
+    const capRange = parsed.sourceMap.mdRangeToPm(caption.from, caption.to);
+    return shouldSuppressDiagnostic(
+      buildTopBlockIndex(parsed.doc),
+      capRange.from,
+      capRange.to,
+      diag,
+      ignoreSet,
+      resolver,
+    );
+  }
+
   if (isAnalysisLatin(analysisTag, resolver)) {
     let spannedText = '';
     if (from < to) {
@@ -715,7 +743,25 @@ function buildRawDiagnosticsDecorations(
           return glossMarkAt(payload.sourceMap, pos, body, starts, diag.from, diag.to);
         }
       : undefined;
-    const deco = makeDiagnosticDecoration(index, range.from, range.to, diag, glossMark);
+    let caption: CaptionMark | undefined;
+    const node = nodeAtInIndex(index, range.from);
+    if (node?.type.name === 'image' && range.to === range.from + 1) {
+      const alt = String(node.attrs.alt || '');
+      if (alt) {
+        const { lineIndex } = payload.sourceMap;
+        const altStart = lineIndex.origToNorm(payload.sourceMap.pmToMd(range.from, 1)) + 2;
+        const mdFrom = lineIndex.origToNorm(diag.from);
+        const mdTo = lineIndex.origToNorm(diag.to);
+        if (
+          mdFrom >= altStart &&
+          mdTo <= altStart + alt.length &&
+          lineIndex.norm.slice(altStart, altStart + alt.length) === alt
+        ) {
+          caption = { alt, from: mdFrom - altStart, to: mdTo - altStart };
+        }
+      }
+    }
+    const deco = makeDiagnosticDecoration(index, range.from, range.to, diag, glossMark, caption);
     if (deco && !marksWholeBlock(index, deco, diag)) decos.push(deco);
   }
   return createDecorationSetByBlock(index, decos);
@@ -736,8 +782,9 @@ function filterDiagnosticDecorations(
 
   const kept: Decoration[] = [];
   for (const d of all) {
-    const diag = (d.spec as { diagnostic?: EditorDiagnostic } | undefined)?.diagnostic;
-    if (!diag || !shouldSuppressDiagnostic(index, d.from, d.to, diag, ignoreSet, resolver)) {
+    const spec = d.spec as FindingSpec | undefined;
+    const diag = spec?.diagnostic;
+    if (!diag || !shouldSuppressDiagnostic(index, d.from, d.to, diag, ignoreSet, resolver, spec?.caption)) {
       kept.push(d);
     }
   }

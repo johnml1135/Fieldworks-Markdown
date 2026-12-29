@@ -13,6 +13,7 @@ import { createFrontMatterPanel } from '../front-matter-panel.js';
 import type { ControlsMode, ToolbarMode, WritingSystemOverride } from '../host.js';
 import { getMetaDefaults } from '../ws-resolve.js';
 import { createFloatingOverlay } from './floating-overlay.js';
+import { getDiagnosticsAtPos } from './diagnostics.js';
 import { type LinkPopoverHandle, openLinkPopover } from './link-popover.js';
 import { buildMenuActions, getMenuGroupActions, type MenuGroup } from './menu-actions.js';
 import { createMenuSearchController, type MenuSearchController } from './menu-search.js';
@@ -480,6 +481,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       });
       metaBtn.setAttribute('aria-expanded', 'false');
 
+      let metaSummaryTitle = 'Document settings';
       const metaPanel = createFrontMatterPanel({
         doc,
         view: editorView,
@@ -489,7 +491,8 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         textareaClassName: 'fwmd-meta-textarea',
         placeholder: '---\nfwmd: 1\nvernacular: \nanalysis: \n---',
         onSummaryChange: ({ vernacular, analysis }) => {
-          metaBtn.title = `Document settings · Vernacular: ${vernacular} · Analysis: ${analysis}`;
+          metaSummaryTitle = `Document settings · Vernacular: ${vernacular} · Analysis: ${analysis}`;
+          metaBtn.title = metaSummaryTitle;
         },
       });
       appendAll(metaDrawer, [metaPanel.headerEl, metaPanel.textarea]);
@@ -660,6 +663,26 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         const state = view.state;
         const fmNode = state.doc.childCount > 0 && state.doc.child(0).type.name === 'front_matter' ? state.doc.child(0) : null;
         metaPanel.sync(fmNode ? String(fmNode.attrs.raw || '') : '', { autoSize: !metaDrawer.hidden });
+        const fmDiags = fmNode
+          ? getDiagnosticsAtPos(state, 0, fmNode.nodeSize)
+              .filter((d) => d.from === 0 && d.to === fmNode.nodeSize)
+              .map((d) => d.diagnostic)
+          : [];
+        const fmSeverity = fmDiags.some((d) => d.severity === 'error')
+          ? 'error'
+          : fmDiags.some((d) => d.severity === 'warning')
+            ? 'warning'
+            : fmDiags.length > 0
+              ? 'info'
+              : null;
+        if (fmSeverity) {
+          metaBtn.setAttribute('data-fwmd-diag', fmSeverity);
+          const messages = fmDiags.map((d) => d.message).filter(Boolean).join('; ');
+          metaBtn.title = messages ? `${metaSummaryTitle} · ${messages}` : metaSummaryTitle;
+        } else {
+          metaBtn.removeAttribute('data-fwmd-diag');
+          metaBtn.title = metaSummaryTitle;
+        }
 
         const inField = fieldAt(view) !== null;
         blockBtn.textContent = `${inField ? 'Paragraph' : BLOCK_LABELS[getActiveBlockType(state)]} ▾`;

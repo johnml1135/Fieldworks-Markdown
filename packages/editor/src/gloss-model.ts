@@ -298,10 +298,13 @@ function blankMorpheme(model: GlossModel, mb = '?'): GlossMorpheme {
 
 function wordHasNoAnalysis(model: GlossModel, word: GlossWord): boolean {
   if (word.ap === 'none') return true;
-  if (model.hasMorphemes) {
-    return word.morphs.length === 0 || word.morphs.every((m) => m.mb === '?');
-  }
-  return (!model.hasWg || word.wg === '?') && (!model.hasWc || word.wc === '?');
+  if (model.hasWa && word.wa !== undefined && word.wa !== '*') return false;
+  if (model.hasWg && word.wg !== undefined && word.wg !== '?') return false;
+  if (model.hasWc && word.wc !== undefined && word.wc !== '?') return false;
+  if (model.hasMorphemes && word.morphs.some((m) => m.mb !== '?')) return false;
+  return !model.hasMorphemes && !model.hasWg && !model.hasWc && !model.hasWa
+    ? true
+    : word.ap !== 'approved' && word.ap !== 'parser' && word.ap !== 'unapproved';
 }
 
 function resetWordIdsAndAp(model: GlossModel, word: GlossWord, ap: GlossApproval): void {
