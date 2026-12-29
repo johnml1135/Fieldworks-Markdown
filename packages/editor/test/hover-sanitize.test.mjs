@@ -2,12 +2,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import {
-  CUSTOM_BLOCK_HTML_POLICY,
   HOVER_HTML_POLICY,
   renderHoverContent,
   renderSanitizedHtml,
   sanitizeHtmlToFragment,
 } from '../dist/index.js';
+
+// A policy with classes, images, data images and relative links, which the sanitizer still offers its callers.
+const RICH_HTML_POLICY = {
+  allowedTags: new Set(['a', 'b', 'br', 'code', 'div', 'img', 'p', 'span', 'table', 'tbody', 'td', 'th', 'thead', 'tr']),
+  dropTags: new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'textarea', 'input', 'select', 'button', 'form', 'meta', 'link', 'base', 'template', 'noscript']),
+  allowClass: true,
+  allowLangAndDir: true,
+  allowTableAttrs: true,
+  allowImages: true,
+  allowDataImageSrc: true,
+  allowRelativeUrls: true,
+};
 
 const newDoc = () => new JSDOM('<!doctype html><body></body>').window.document;
 const findAll = (root, tag) => Array.from(root.querySelectorAll(tag));
@@ -144,7 +155,7 @@ test('sanitizeHtmlToFragment: out-of-range and lone-surrogate numeric entities n
     `<img src="data:image/png;base64,iVBORw0KGgo=" alt="img &#xD800; &#x9999999;"></p>`;
 
   for (const engine of createSanitizeEngines()) {
-    for (const policy of [HOVER_HTML_POLICY, CUSTOM_BLOCK_HTML_POLICY]) {
+    for (const policy of [HOVER_HTML_POLICY, RICH_HTML_POLICY]) {
       let frag;
       assert.doesNotThrow(
         () => {
@@ -159,7 +170,7 @@ test('sanitizeHtmlToFragment: out-of-range and lone-surrogate numeric entities n
 
     const target = engine.createTarget();
     assert.doesNotThrow(() => {
-      renderSanitizedHtml(target, html, CUSTOM_BLOCK_HTML_POLICY);
+      renderSanitizedHtml(target, html, RICH_HTML_POLICY);
     }, `${engine.name}: renderSanitizedHtml must not throw RangeError`);
     assert.ok(target.textContent.includes('text '), `${engine.name}: surrounding text preserved`);
   }
@@ -180,22 +191,22 @@ test('sanitizeHtmlToFragment: control-char URL obfuscation is strictly rejected 
 
   for (const engine of createSanitizeEngines()) {
     for (const badUrl of obfuscatedUrls) {
-      // Test with CUSTOM_BLOCK_HTML_POLICY (allows both <img> and relative URLs)
+      // Test with RICH_HTML_POLICY (allows both <img> and relative URLs)
       const customHtml = `<a href="${badUrl}">click</a><img src="${badUrl}" alt="pic">`;
-      const customFrag = sanitizeHtmlToFragment(engine.doc, customHtml, CUSTOM_BLOCK_HTML_POLICY);
+      const customFrag = sanitizeHtmlToFragment(engine.doc, customHtml, RICH_HTML_POLICY);
       const customA = engine.queryAll(customFrag, 'a')[0];
       const customImg = engine.queryAll(customFrag, 'img')[0];
       assert.ok(customA, `${engine.name}: <a> element present for ${JSON.stringify(badUrl)}`);
       assert.equal(
         customA.getAttribute('href'),
         null,
-        `${engine.name} (CUSTOM_BLOCK): must reject obfuscated a[href] ${JSON.stringify(badUrl)}`,
+        `${engine.name} (RICH): must reject obfuscated a[href] ${JSON.stringify(badUrl)}`,
       );
       assert.ok(customImg, `${engine.name}: <img> element present for ${JSON.stringify(badUrl)}`);
       assert.equal(
         customImg.getAttribute('src'),
         null,
-        `${engine.name} (CUSTOM_BLOCK): must reject obfuscated img[src] ${JSON.stringify(badUrl)}`,
+        `${engine.name} (RICH): must reject obfuscated img[src] ${JSON.stringify(badUrl)}`,
       );
       assert.equal(engine.queryAll(customFrag, 'script').length, 0);
 
@@ -213,7 +224,7 @@ test('sanitizeHtmlToFragment: control-char URL obfuscation is strictly rejected 
   }
 });
 
-test('CUSTOM_BLOCK_HTML_POLICY and renderSanitizedHtml allow safe media/links and strip dangerous tags/attrs', () => {
+test('RICH_HTML_POLICY and renderSanitizedHtml allow safe media/links and strip dangerous tags/attrs', () => {
   const html =
     '<div class="chart-wrap" lang="ta" dir="ltr" onclick="alert(1)" onmouseover="alert(2)">' +
     '<img src="data:image/png;base64,iVBORw0KGgo=" alt="chart" onerror="alert(3)">' +
@@ -233,7 +244,7 @@ test('CUSTOM_BLOCK_HTML_POLICY and renderSanitizedHtml allow safe media/links an
     target.appendChild(engine.doc.createElement('span'));
     assert.equal(engine.childCount(target), 1);
 
-    renderSanitizedHtml(target, html, CUSTOM_BLOCK_HTML_POLICY);
+    renderSanitizedHtml(target, html, RICH_HTML_POLICY);
 
     // Dangerous tags completely dropped
     assert.equal(engine.queryAll(target, 'svg').length, 0, `${engine.name}: drops <svg>`);
@@ -260,7 +271,7 @@ test('CUSTOM_BLOCK_HTML_POLICY and renderSanitizedHtml allow safe media/links an
     assert.equal(imgs[1].getAttribute('src'), null, `${engine.name}: rejects data:text/html,<script>1</script>`);
     assert.equal(imgs[2].getAttribute('src'), null, `${engine.name}: rejects data:text/html,evil`);
 
-    // Links: https: and #section allowed, command: rejected under CUSTOM_BLOCK_HTML_POLICY
+    // Links: https: and #section allowed, command: rejected under RICH_HTML_POLICY
     const links = engine.queryAll(target, 'a');
     assert.equal(links.length, 3);
     assert.equal(links[0].getAttribute('href'), 'https://example.com/docs');
@@ -384,7 +395,7 @@ test('DOMPurify adapter isolates interleaved/re-entrant policies, var(--fwmd-*),
   const doc = newDoc();
   let nestedCalled = false;
   const reentrantPolicy = {
-    ...CUSTOM_BLOCK_HTML_POLICY,
+    ...RICH_HTML_POLICY,
     get allowClass() {
       if (!nestedCalled) {
         nestedCalled = true;
@@ -407,7 +418,7 @@ test('DOMPurify adapter isolates interleaved/re-entrant policies, var(--fwmd-*),
     },
   };
 
-  // Outer call must restore CUSTOM_BLOCK_HTML_POLICY after re-entrant hover call returns
+  // Outer call must restore RICH_HTML_POLICY after re-entrant hover call returns
   const outer = sanitizeHtmlToFragment(
     doc,
     '<div class="keep-me" style="color:red" dir="RTL">' +
@@ -439,7 +450,7 @@ test('DOMPurify adapter isolates interleaved/re-entrant policies, var(--fwmd-*),
   const links = findAll(outer, 'a');
   assert.equal(links[0].getAttribute('href'), 'mailto:hi@example.com');
   assert.equal(links[1].getAttribute('href'), null, 'silfw: is only allowed by schema pastedUrl');
-  assert.equal(links[2].getAttribute('href'), null, 'command: is rejected under CUSTOM_BLOCK_HTML_POLICY');
+  assert.equal(links[2].getAttribute('href'), null, 'command: is rejected under RICH_HTML_POLICY');
 
   // Subsequent hover call still honors HOVER_HTML_POLICY and var(--fwmd-*) without leakage
   const hoverAfter = sanitizeHtmlToFragment(

@@ -9,6 +9,12 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 - Opening a file, or going to a place in it, no longer selects a block without text (raw HTML, an example, a rule, front matter) that the next letter would replace: the caret goes to the text after it. Footnote definitions do not count as that text, and with no other the caret goes to the end of the file, where typing starts a new paragraph. Going to a word in an example shown as source selects the word in that source box. A letter typed at such a block that you did select, now outlined, does nothing. Pasting over it, and some input methods, emoji pickers and dictation, can still replace it; one Undo brings it back. (#245)
 - Text from an input method, begun in a paragraph just made, for example right after Enter on a slow computer, no longer comes twice. (#245)
 
+**Removed**
+
+Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.
+
+- `FwmdApi.registerCustomBlockRenderer`, with the types `CustomBlockRenderRequest`, `CustomBlockRenderResult` and `CustomBlockRenderer`. The Rich Text Editor no longer reloads itself, which lost undo history and the caret. (#247)
+- `FwmdApi.getActiveWritingSystem`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments`, `onDidChangeVisibleLiveDocuments` and `onDidChangeWritingSystems`. The status bar still shows the writing system at the caret. (#247)
 ## [0.9.0] - 2026-12-29
 
 **Added**

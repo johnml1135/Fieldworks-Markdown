@@ -56,18 +56,6 @@ test('an outside edit while an edit is being applied survives keystrokes sent be
     agree(s, insertBefore(T));
   }));
 
-test('a remount with a keystroke on its way keeps the keystroke', () => {
-  const fenced = `${T}\n\`\`\`mermaid\ngraph\n\`\`\`\n`;
-  return twoSides(fenced, async (s) => {
-    s.type('X', 'two');
-    s.changeLanguages();
-    await s.web(s.toWeb.length);
-    s.type('Y', 'twoX');
-    await s.drain();
-    agree(s, fenced.replace('two', 'twoXY'));
-  });
-});
-
 test('a keystroke from before the webview was sent the file again is dropped', () =>
   twoSides(T, async (s) => {
     s.panel.send({ type: 'ready' });
@@ -156,22 +144,6 @@ test('a quick fix whose edit was dropped does not run its command', () =>
     assert.deepEqual(ran, []);
     assert.equal(s.fake.log.warnings.length, 1, 'the writer is told');
   }));
-
-test('a remount while a keystroke waits to be applied does not stop caret reports', () => {
-  const fenced = `${T}\n\`\`\`mermaid\ngraph\n\`\`\`\n`;
-  return twoSides(fenced, async (s) => {
-    s.type('X', 'two');
-    s.type('Y', 'twoX');
-    await s.host(s.toHost.length);
-    s.changeLanguages();
-    await s.drain();
-    s.carets.length = 0;
-    s.type('Z', 'Bravo');
-    await s.drain();
-    assert.ok(s.carets.length > 0);
-    agree(s, fenced.replace('two', 'twoXY').replace('Bravo', 'BravoZ'));
-  });
-});
 
 test('an open fix menu closes when an outside edit only moves the text', () =>
   twoSides(T, async (s) => {

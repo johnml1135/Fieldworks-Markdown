@@ -19,23 +19,14 @@ const manifest = readJson('package.json');
 /** Every member of every type in `@fwmd/editor/vscode-api`. */
 const API_TYPES = {
   ActiveSpanInfo: ['lang', 'via', 'dir', 'name', 'font', 'keyboard'],
-  CustomBlockRenderRequest: ['language', 'info', 'body', 'editable', 'documentUri'],
-  CustomBlockRenderResult: ['text', 'html'],
-  CustomBlockRenderer: 'type',
   ExternalDecoration: ['start', 'end', 'style', 'color', 'hoverMessage'],
   ExternalDecorationStyle: ["'underline'", "'box'"],
   FwmdApi: [
     'apiVersion',
     'extendMarkdownIt',
     'registerWritingSystems',
-    'onDidChangeWritingSystems',
     'hasFwmdMarker',
     'registerPicker',
-    'registerCustomBlockRenderer',
-    'getActiveWritingSystem',
-    'onDidChangeActiveWritingSystem',
-    'getVisibleLiveDocuments',
-    'onDidChangeVisibleLiveDocuments',
     'visibleLiveEditors',
     'onDidChangeVisibleLiveEditors',
     'getActiveLiveEditor',
@@ -204,7 +195,6 @@ test('activate() hands out every member of FwmdApi and of a live editor', async 
   for (const registration of [
     api.registerWritingSystems({ getWritingSystems: () => ({}) }),
     api.registerPicker('gloss', () => null),
-    api.registerCustomBlockRenderer('mermaid', () => null),
   ]) {
     assert.equal(typeof registration.dispose, 'function');
     registration.dispose();

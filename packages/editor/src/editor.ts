@@ -43,7 +43,7 @@ import type {
   ToolbarMode,
   WritingSystemOverride,
 } from './host.js';
-import { CustomBlockNodeView } from './nodeviews/custom-block-nodeview.js';
+import { CodeBlockNodeView } from './nodeviews/code-block-nodeview.js';
 import { FrontMatterNodeView } from './nodeviews/front-matter-nodeview.js';
 import { ImageNodeView } from './nodeviews/image-nodeview.js';
 import { GlossNodeView } from './nodeviews/gloss-nodeview.js';
@@ -651,15 +651,7 @@ export function createFwmdEditor(
           ),
         front_matter: (node, editorView, getPos) =>
           new FrontMatterNodeView(node, editorView, getPos, () => isEditable, subscribeEditable),
-        code_block: (node, editorView, getPos) =>
-          new CustomBlockNodeView(
-            node,
-            editorView,
-            getPos,
-            host,
-            () => isEditable,
-            subscribeEditable,
-          ),
+        code_block: (node, editorView) => new CodeBlockNodeView(node, editorView.dom.ownerDocument),
       },
       dispatchTransaction(tr: Transaction) {
         if (!view || destroyed) return;

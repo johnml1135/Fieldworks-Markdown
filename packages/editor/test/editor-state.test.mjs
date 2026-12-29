@@ -34,7 +34,6 @@ import {
   wsDecorationsPlugin,
   wsDecorationsPluginKey,
 } from '@fwmd/editor';
-import { CustomBlockNodeView } from '../dist/nodeviews/custom-block-nodeview.js';
 import { FrontMatterNodeView } from '../dist/nodeviews/front-matter-nodeview.js';
 import { GlossNodeView } from '../dist/nodeviews/gloss-nodeview.js';
 
@@ -610,29 +609,7 @@ test('regression 2: setEditable(false) updates NodeViews via listener contract a
     subscribeEditable,
   );
 
-  const customUpdates = [];
-  let capturedUpdateBody;
-  const customNv = new CustomBlockNodeView(
-    codeNode,
-    fakeView,
-    () => codePos,
-    {
-      renderCustomBlock(ctx) {
-        capturedUpdateBody = ctx.updateBody;
-        customUpdates.push(ctx.editable);
-        return {
-          dom: doc.createElement('div'),
-          update(_body, nextEditable) {
-            customUpdates.push(nextEditable);
-          },
-        };
-      },
-    },
-    () => editable,
-    subscribeEditable,
-  );
-
-  assert.equal(listeners.size, 3);
+  assert.equal(listeners.size, 2);
   assert.equal(fmNv.dom.querySelectorAll('.fwmd-fm-textarea')[0].readOnly, false);
   assert.equal(glossNv.dom.querySelectorAll('.fwmd-gloss-raw-toggle')[0].hidden, false);
   assert.ok(glossNv.dom.querySelectorAll('.fwmd-flex-cell-input').every((c) => c.contentEditable === 'true'));
@@ -642,17 +619,10 @@ test('regression 2: setEditable(false) updates NodeViews via listener contract a
   assert.equal(fmNv.dom.querySelectorAll('.fwmd-fm-textarea')[0].readOnly, true);
   assert.equal(glossNv.dom.querySelectorAll('.fwmd-gloss-raw-toggle')[0].hidden, true);
   assert.ok(glossNv.dom.querySelectorAll('.fwmd-flex-cell-input').every((c) => c.contentEditable === 'false'));
-  assert.deepEqual(customUpdates, [true, false]);
-
-  // CustomBlockNodeView updateBody is ignored when read-only
-  const beforeDispatches = dispatches.length;
-  capturedUpdateBody('MUTATED');
-  assert.equal(dispatches.length, beforeDispatches);
 
   // Destroy unsubscribes cleanly
   fmNv.destroy();
   glossNv.destroy();
-  customNv.destroy();
   assert.equal(listeners.size, 0);
 
   // FwmdEditor.applyEdits guard when editable: false (using conflict path that avoids DOM EditorView)

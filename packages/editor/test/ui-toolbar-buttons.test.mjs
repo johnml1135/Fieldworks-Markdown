@@ -971,46 +971,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
   }
 });
 
-test('8a. Toolbar variant: compact', () => {
-  const compact = mountTestEditor(`${RICH_FM}Make Compact text.`, { toolbar: 'compact' });
-  try {
-    assert.ok(compact.container.querySelector('.fwmd-toolbar.is-compact'));
-    assert.ok(compact.findToolbarButton('Formatting options'));
-    assert.ok(compact.findToolbarButton('Vernacular writing system'));
-    assert.ok(compact.findToolbarButton('Analysis writing system'));
-    assert.ok(compact.findToolbarButton('Writing system'));
-    assert.ok(compact.findToolbarButton('Insert interlinear gloss'));
-    assert.ok(compact.findToolbarButton('Undo'));
-    assert.ok(compact.findToolbarButton('Redo'));
-
-    assert.equal(compact.findToolbarButton('Block type'), undefined);
-    assert.equal(compact.findToolbarButton('Table'), undefined);
-    assert.equal(compact.findToolbarButton('Section'), undefined);
-    assert.equal(compact.findToolbarButton('Document settings'), undefined);
-
-    openFormatRow(compact);
-    assert.ok(compact.findToolbarButton('Bold'));
-    assert.ok(compact.findToolbarButton('Italic'));
-    assert.ok(compact.findToolbarButton('Strikethrough'));
-    assert.ok(compact.findToolbarButton('Inline code'));
-    assert.ok(compact.findToolbarButton('Link'));
-    assert.ok(compact.findToolbarButton('Bullet list'));
-    assert.equal(compact.findToolbarButton('Numbered list'), undefined);
-    assert.equal(compact.findToolbarButton('Blockquote'), undefined);
-    assert.equal(compact.findToolbarButton('Insert divider'), undefined);
-    assert.equal(compact.findToolbarButton('Exit writing-system span'), undefined);
-
-    compact.selectText('Compact');
-    compact.clickToolbar('Bold');
-    assert.match(compact.editor.getText(), /\*\*Compact\*\*/);
-    compact.assertValidMarkdown('compact bold');
-    assert.deepEqual(compact.uncaughtErrors, []);
-  } finally {
-    compact.destroy();
-  }
-});
-
-test('8b. Toolbar variant: none', () => {
+test('8. Toolbar variant: none', () => {
   const none = mountTestEditor('Plain none mode.', { toolbar: 'none' });
   try {
     sameNode(none.container.querySelector('.fwmd-toolbar'), null);

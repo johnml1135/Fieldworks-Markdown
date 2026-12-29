@@ -1,7 +1,4 @@
 import type {
-  CustomBlockRenderRequest,
-  CustomBlockRenderResult,
-  CustomBlockRenderer,
   PickerContext,
   PickerKind,
   PickerProvider,
@@ -10,7 +7,7 @@ import type {
 } from '@fwmd/editor/vscode-api';
 import type { DisposableLike } from './ws-registry.js';
 
-export type { CustomBlockRenderRequest, CustomBlockRenderer, PickerContext, PickerProvider };
+export type { PickerContext, PickerProvider };
 
 export class PickerRegistry {
   readonly #entries = new Map<PickerKind, PickerProvider[]>();
@@ -71,72 +68,6 @@ export class PickerRegistry {
   dispose(): void {
     this.#entries.clear();
     this.#listeners.clear();
-  }
-}
-
-export class CustomBlockRegistry {
-  readonly #entries = new Map<string, CustomBlockRenderer[]>();
-  readonly #listeners = new Set<() => void>();
-
-  onDidChange(listener: () => void): DisposableLike {
-    this.#listeners.add(listener);
-    return {
-      dispose: () => {
-        this.#listeners.delete(listener);
-      },
-    };
-  }
-
-  register(language: string, renderer: CustomBlockRenderer): DisposableLike {
-    const key = language.trim().toLowerCase();
-    const list = this.#entries.get(key) ?? [];
-    list.push(renderer);
-    this.#entries.set(key, list);
-    this.#emitChange();
-
-    let disposed = false;
-    return {
-      dispose: () => {
-        if (disposed) return;
-        disposed = true;
-        const cur = this.#entries.get(key);
-        if (!cur) return;
-        const idx = cur.lastIndexOf(renderer);
-        if (idx !== -1) cur.splice(idx, 1);
-        if (cur.length === 0) this.#entries.delete(key);
-        this.#emitChange();
-      },
-    };
-  }
-
-  languages(): string[] {
-    return [...this.#entries.keys()];
-  }
-
-  async resolve(request: CustomBlockRenderRequest): Promise<CustomBlockRenderResult | null> {
-    const key = request.language.trim().toLowerCase();
-    const list = this.#entries.get(key);
-    if (!list || list.length === 0) return null;
-    for (let i = list.length - 1; i >= 0; i--) {
-      try {
-        const result = await list[i](request);
-        if (result !== undefined && result !== null) return result;
-      } catch {
-        // Isolate throwing companion renderer
-      }
-    }
-    return null;
-  }
-
-  dispose(): void {
-    this.#entries.clear();
-    this.#listeners.clear();
-  }
-
-  #emitChange(): void {
-    for (const listener of [...this.#listeners]) {
-      listener();
-    }
   }
 }
 

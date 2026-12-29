@@ -10,7 +10,7 @@ import {
   OWN_ATTR,
   readElementDomAttrs,
 } from './attrs.js';
-import { CUSTOM_BLOCK_HTML_POLICY, sanitizeFwmdLinkHref, sanitizeUrl } from './html-sanitize.js';
+import { DOCUMENT_URL_POLICY, sanitizeFwmdLinkHref, sanitizeUrl } from './html-sanitize.js';
 import { isSafePastedNoteDef, isSafePastedNoteRef } from './notes.js';
 
 type DomAttrReader = { getAttribute?: (name: string) => string | null };
@@ -108,7 +108,7 @@ const pastedUrl = (url: string, kind: 'href' | 'src') =>
     ? sanitizeFwmdLinkHref(url)
     : /^silfw:[^\u0000-\u001f\u007f]*$/i.test(url.trim())
       ? url.trim()
-      : sanitizeUrl(url, kind, CUSTOM_BLOCK_HTML_POLICY);
+      : sanitizeUrl(url, kind, DOCUMENT_URL_POLICY);
 
 /** A code or gloss block's fence and info line; from elsewhere only ones that cannot mean markup. */
 function fenceAttrs(dom: unknown) {

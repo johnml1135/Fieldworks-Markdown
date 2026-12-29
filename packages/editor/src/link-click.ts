@@ -2,10 +2,9 @@ import type { EditorView } from 'prosemirror-view';
 import { sanitizeFwmdLinkHref } from './html-sanitize.js';
 import { isMacPlatform } from './plugins/shortcut.js';
 
-/** A link in text that is edited. What a custom block's renderer draws is its own, and takes clicks as it did. */
+/** A link in text that is edited. */
 function inLink(target: EventTarget | null): boolean {
-  const link = (target as Element | null)?.closest?.('a[href]');
-  return !!link && !link.closest('.fwmd-custom-block');
+  return !!(target as Element | null)?.closest?.('a[href]');
 }
 
 /** Ctrl+click, or ⌘+click on macOS: the click that opens a link. */
@@ -35,7 +34,7 @@ export function findLinkElementAtPos(view: EditorView, pos: number): HTMLAnchorE
     const { node } = view.domAtPos(pos);
     const el = node.nodeType === 1 ? (node as Element) : node.parentElement;
     const anchor = el?.closest?.('a[href]') as HTMLAnchorElement | null | undefined;
-    if (!anchor || anchor.closest('.fwmd-custom-block') || !view.dom.contains(anchor)) return null;
+    if (!anchor || !view.dom.contains(anchor)) return null;
     return anchor;
   } catch {
     return null;

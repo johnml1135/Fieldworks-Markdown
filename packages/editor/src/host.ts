@@ -48,29 +48,13 @@ export interface EditorCodeAction {
   id?: string;
 }
 
-export interface CustomBlockContext {
-  info: string;
-  language: string;
-  body: string;
-  editable: boolean;
-  updateBody(next: string): void;
-}
-
-export interface CustomBlockInstance {
-  dom: HTMLElement;
-  update?(body: string, editable?: boolean): void;
-  destroy?(): void;
-}
-
-export type CustomBlockRenderer = (ctx: CustomBlockContext) => CustomBlockInstance | null;
-
 export interface EditorChangeEvent {
   text: string;
   changes: TextChange[];
   version: number;
 }
 
-export type ToolbarMode = 'full' | 'compact' | 'none';
+export type ToolbarMode = 'full' | 'none';
 
 export type ControlsMode = 'fewer' | 'more';
 
@@ -116,7 +100,6 @@ export interface FwmdEditorHost {
   pickerKinds?: readonly PickerKind[];
   /** A picked entry was not written, because the morpheme it was picked for changed or is gone. */
   onPickNotApplied?(message: string): void;
-  renderCustomBlock?: CustomBlockRenderer;
   /** Maps a picture path in the text to the URL the host can load (for example a webview URI). */
   resolveImageSrc?(src: string): string;
   /** Reports whether a drawn picture loaded (for hosts that want to know, and for tests). */

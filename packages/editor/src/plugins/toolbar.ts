@@ -132,15 +132,14 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         return {};
       }
 
-      const isCompact = options.mode === 'compact';
-      const isFewer = () => !isCompact && (options.getControls?.() ?? 'fewer') === 'fewer';
+      const isFewer = () => (options.getControls?.() ?? 'fewer') === 'fewer';
       const el = <K extends 'div' | 'span' | 'button' | 'kbd'>(tag: K, className?: string): HTMLElementTagNameMap[K] => {
         const node = doc.createElement(tag);
         if (className) node.className = className;
         return node;
       };
 
-      const toolbarEl = el('div', isCompact ? 'fwmd-toolbar is-compact' : 'fwmd-toolbar');
+      const toolbarEl = el('div', 'fwmd-toolbar');
       toolbarEl.setAttribute('role', 'toolbar');
       toolbarEl.setAttribute('aria-label', 'Formatting');
 
@@ -148,7 +147,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       const leftGroup = el('div', 'fwmd-toolbar-left');
       const rightGroup = el('div', 'fwmd-toolbar-right');
       mainRow.appendChild(leftGroup);
-      if (!isCompact) mainRow.appendChild(rightGroup);
+      mainRow.appendChild(rightGroup);
 
       const formatRow = el('div', 'fwmd-toolbar-format-row');
       formatRow.hidden = true;
@@ -156,11 +155,11 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       const narrowToolsRow = el('div', 'fwmd-toolbar-narrow-tools');
       narrowToolsRow.hidden = true;
       formatRow.appendChild(formatInlineGroup);
-      if (!isCompact) formatRow.appendChild(narrowToolsRow);
+      formatRow.appendChild(narrowToolsRow);
 
       const metaDrawer = el('div', 'fwmd-toolbar-meta-drawer');
       metaDrawer.hidden = true;
-      appendAll(toolbarEl, [mainRow, formatRow, isCompact ? null : metaDrawer]);
+      appendAll(toolbarEl, [mainRow, formatRow, metaDrawer]);
 
       const dropdownEl = el('div', 'fwmd-dropdown');
       dropdownEl.setAttribute('role', 'menu');
@@ -351,25 +350,22 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           }),
         );
 
-      // Menu search pill (Full mode)
-      let searchBtn: HTMLButtonElement | null = null;
+      // Menu search pill
       let menuSearch: MenuSearchController | null = null;
-      if (!isCompact) {
-        searchBtn = makeBtn({
-          title: 'Search menus (Alt+/)',
-          ariaLabel: 'Search menus',
-          className: 'fwmd-menu-search-trigger',
-          onClick: (btn) => {
-            closeDropdown();
-            menuSearch?.open(btn);
-          },
-        });
-        const lbl = el('span', 'fwmd-menus-label');
-        lbl.textContent = 'Menus';
-        const kbd = el('kbd', 'fwmd-kbd');
-        kbd.textContent = 'Alt+/';
-        appendAll(searchBtn, [createSearchIconSvg(doc), lbl, kbd]);
-      }
+      const searchBtn = makeBtn({
+        title: 'Search menus (Alt+/)',
+        ariaLabel: 'Search menus',
+        className: 'fwmd-menu-search-trigger',
+        onClick: (btn) => {
+          closeDropdown();
+          menuSearch?.open(btn);
+        },
+      });
+      const lbl = el('span', 'fwmd-menus-label');
+      lbl.textContent = 'Menus';
+      const kbd = el('kbd', 'fwmd-kbd');
+      kbd.textContent = 'Alt+/';
+      appendAll(searchBtn, [createSearchIconSvg(doc), lbl, kbd]);
 
       // Primary row buttons
       const undoBtn = commandBtn(ACTIONS.undo, 'fwmd-tb-desktop-only');
@@ -378,7 +374,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         label: 'Aa',
         title: 'Formatting options',
         ariaLabel: 'Formatting options',
-        className: isCompact ? 'fwmd-tb-aa' : 'fwmd-tb-aa fwmd-tb-more-only',
+        className: 'fwmd-tb-aa fwmd-tb-more-only',
         onClick: () => {
           closeDropdown();
           formatRowOpen = !formatRowOpen;
@@ -387,45 +383,39 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       });
       aaBtn.setAttribute('aria-expanded', 'false');
 
-      const moreToolsBtn = isCompact
-        ? null
-        : makeBtn({
-            label: '⋯',
-            title: 'More formatting tools',
-            ariaLabel: 'More formatting tools',
-            className: 'fwmd-tb-narrow-more fwmd-tb-fewer-only',
-            onClick: () => {
-              closeDropdown();
-              narrowToolsOpen = !narrowToolsOpen;
-              syncState(editorView);
-            },
-          });
-      moreToolsBtn?.setAttribute('aria-expanded', 'false');
+      const moreToolsBtn = makeBtn({
+        label: '⋯',
+        title: 'More formatting tools',
+        ariaLabel: 'More formatting tools',
+        className: 'fwmd-tb-narrow-more fwmd-tb-fewer-only',
+        onClick: () => {
+          closeDropdown();
+          narrowToolsOpen = !narrowToolsOpen;
+          syncState(editorView);
+        },
+      });
+      moreToolsBtn.setAttribute('aria-expanded', 'false');
 
       const groupBtn = (group: MenuGroup, extraClass = '') =>
-        isCompact
-          ? null
-          : makeBtn({
-              ...GROUP_MENUS[group],
-              className: `fwmd-tb-dropdown-btn fwmd-tb-desktop-only${extraClass ? ` ${extraClass}` : ''}`,
-              onClick: (btn) => openGroupMenu(group, btn),
-            });
+        makeBtn({
+          ...GROUP_MENUS[group],
+          className: `fwmd-tb-dropdown-btn fwmd-tb-desktop-only${extraClass ? ` ${extraClass}` : ''}`,
+          onClick: (btn) => openGroupMenu(group, btn),
+        });
 
       const blockBtn = groupBtn('block');
       const tableBtn = groupBtn('table', 'fwmd-tb-more-only');
       const sectionBtn = groupBtn('section', 'fwmd-tb-more-only');
-      const vBtn = commandBtn(ACTIONS.vernacular, isCompact ? undefined : 'fwmd-tb-more-only');
-      const aBtn = commandBtn(ACTIONS.analysis, isCompact ? undefined : 'fwmd-tb-more-only');
-      const glossBtn = commandBtn(ACTIONS.gloss, isCompact ? undefined : 'fwmd-tb-desktop-only fwmd-tb-more-only');
-      const insertBtn = isCompact
-        ? null
-        : makeBtn({
-            label: 'Insert ▾',
-            title: 'Insert table, gloss, footnote, or section',
-            ariaLabel: 'Insert',
-            className: 'fwmd-tb-dropdown-btn fwmd-tb-fewer-only',
-            onClick: (btn) => openInsertMenu(btn),
-          });
+      const vBtn = commandBtn(ACTIONS.vernacular, 'fwmd-tb-more-only');
+      const aBtn = commandBtn(ACTIONS.analysis, 'fwmd-tb-more-only');
+      const glossBtn = commandBtn(ACTIONS.gloss, 'fwmd-tb-desktop-only fwmd-tb-more-only');
+      const insertBtn = makeBtn({
+        label: 'Insert ▾',
+        title: 'Insert table, gloss, footnote, or section',
+        ariaLabel: 'Insert',
+        className: 'fwmd-tb-dropdown-btn fwmd-tb-fewer-only',
+        onClick: (btn) => openInsertMenu(btn),
+      });
 
       const wsControl = createWsDropdownButton({
         doc,
@@ -444,14 +434,13 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       const inlineBtns = INLINE_FORMAT_ACTIONS.map((a) => commandBtn(a));
       const [boldBtn, italicBtn] = inlineBtns;
       const bulletBtn = commandBtn(ACTIONS.bullet);
-      const fullBlockBtns = isCompact ? [] : FULL_BLOCK_FORMAT_ACTIONS.map((a) => commandBtn(a));
-      const orderedBtn = isCompact ? null : fullBlockBtns[0];
-      const plainBtn = isCompact ? null : commandBtn(ACTIONS.exitSpan);
+      const fullBlockBtns = FULL_BLOCK_FORMAT_ACTIONS.map((a) => commandBtn(a));
+      const orderedBtn = fullBlockBtns[0];
+      const plainBtn = commandBtn(ACTIONS.exitSpan);
 
-      // Document settings & Edit Markdown buttons (Full mode)
+      // Document settings & Edit Markdown buttons
       const openSource = options.onRequestNativeSource;
-      const sourceBtn =
-        !isCompact && openSource
+      const sourceBtn = openSource
           ? makeBtn({
               label: 'Edit Markdown',
               title: 'Edit Markdown in the text editor',
@@ -463,20 +452,18 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
               },
             })
           : null;
-      const metaBtn = !isCompact
-        ? makeBtn({
-            label: 'Document settings',
-            title: 'Document settings',
-            ariaLabel: 'Document settings',
-            className: 'fwmd-tb-meta',
-            onClick: () => {
-              closeDropdown();
-              metaDrawerOpen = !metaDrawerOpen;
-              syncState(editorView);
-            },
-          })
-        : null;
-      metaBtn?.setAttribute('aria-expanded', 'false');
+      const metaBtn = makeBtn({
+        label: 'Document settings',
+        title: 'Document settings',
+        ariaLabel: 'Document settings',
+        className: 'fwmd-tb-meta',
+        onClick: () => {
+          closeDropdown();
+          metaDrawerOpen = !metaDrawerOpen;
+          syncState(editorView);
+        },
+      });
+      metaBtn.setAttribute('aria-expanded', 'false');
 
       const metaPanel = createFrontMatterPanel({
         doc,
@@ -487,7 +474,7 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         textareaClassName: 'fwmd-meta-textarea',
         placeholder: '---\nfwmd: 1\nvernacular: \nanalysis: \n---',
         onSummaryChange: ({ vernacular, analysis }) => {
-          if (metaBtn) metaBtn.title = `Document settings · Vernacular: ${vernacular} · Analysis: ${analysis}`;
+          metaBtn.title = `Document settings · Vernacular: ${vernacular} · Analysis: ${analysis}`;
         },
       });
       appendAll(metaDrawer, [metaPanel.headerEl, metaPanel.textarea]);
@@ -515,20 +502,19 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       );
 
       const syncSlotPlacement = (narrow: boolean) => {
-        if (isCompact) return;
-        if (moreToolsBtn) moreToolsBtn.hidden = !isFewer() || !narrow;
+        moreToolsBtn.hidden = !isFewer() || !narrow;
         if (narrow) {
           narrowToolsRow.textContent = '';
           if (isFewer()) {
             appendAll(narrowToolsRow, [
               undoBtn, redoBtn,
-              ...(blockBtn ? [narrowSep1, blockBtn] : []),
+              narrowSep1, blockBtn,
               narrowSep2, ...fewerFormatBtns,
             ]);
           } else {
             appendAll(narrowToolsRow, [
               undoBtn, redoBtn,
-              ...(blockBtn ? [narrowSep1, blockBtn] : []),
+              narrowSep1, blockBtn,
               narrowSep2, tableBtn, glossBtn, sectionBtn,
             ]);
           }
@@ -547,14 +533,13 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
       };
 
       const applyResponsivePlacement = (narrow: boolean, sync = true) => {
-        if (isCompact || narrow === isNarrowLayout) return;
+        if (narrow === isNarrowLayout) return;
         isNarrowLayout = narrow;
         syncSlotPlacement(narrow);
         if (sync) syncState(editorView);
       };
 
       const applyControlsPlacement = () => {
-        if (isCompact) return;
         const mode: ControlsMode = isFewer() ? 'fewer' : 'more';
         const fewer = mode === 'fewer';
         toolbarEl.classList.toggle('fwmd-controls-fewer', fewer);
@@ -563,11 +548,11 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         aaBtn.hidden = fewer;
         vBtn.hidden = fewer;
         aBtn.hidden = fewer;
-        if (tableBtn) tableBtn.hidden = fewer;
-        if (glossBtn) glossBtn.hidden = fewer;
-        if (sectionBtn) sectionBtn.hidden = fewer;
+        tableBtn.hidden = fewer;
+        glossBtn.hidden = fewer;
+        sectionBtn.hidden = fewer;
         moreInsertSep.hidden = fewer;
-        if (insertBtn) insertBtn.hidden = !fewer;
+        insertBtn.hidden = !fewer;
         fewerFormatSlot.hidden = !fewer;
         fewerFormatSep.hidden = !fewer;
         fewerInsertSep.hidden = !fewer;
@@ -588,36 +573,31 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
           for (const b of fewerFormatBtns) b.classList.remove('fwmd-tb-desktop-only');
           appendAll(formatInlineGroup, [
             ...inlineBtns, linkBtn, formatSep1, bulletBtn, ...fullBlockBtns,
-            ...(plainBtn ? [formatSep2, plainBtn] : []),
+            formatSep2, plainBtn,
           ]);
         }
       };
 
       // Assemble primary & secondary rows
-      if (isCompact) {
-        appendAll(leftGroup, [aaBtn, makeSep(), vBtn, aBtn, langBtn, makeSep(), glossBtn, makeSep(), undoBtn, redoBtn]);
-        appendAll(formatInlineGroup, [...inlineBtns, linkBtn, formatSep1, bulletBtn]);
-      } else {
-        if (searchBtn) appendAll(leftGroup, [searchBtn, makeSep(true)]);
-        appendAll(desktopHistorySlot, [undoBtn, redoBtn]);
-        appendAll(desktopBlockSlot, [blockBtn]);
-        appendAll(desktopInsertSlot, [tableBtn, glossBtn, sectionBtn]);
-        appendAll(leftGroup, [
-          desktopHistorySlot, makeSep(true), aaBtn, moreToolsBtn, desktopBlockSlot,
-          vBtn, aBtn, langBtn,
-          fewerFormatSep, fewerFormatSlot,
-          fewerInsertSep, insertBtn,
-          moreInsertSep, desktopInsertSlot,
-        ]);
-        appendAll(rightGroup, [metaBtn, sourceBtn]);
-        applyControlsPlacement();
-      }
+      appendAll(leftGroup, [searchBtn, makeSep(true)]);
+      appendAll(desktopHistorySlot, [undoBtn, redoBtn]);
+      appendAll(desktopBlockSlot, [blockBtn]);
+      appendAll(desktopInsertSlot, [tableBtn, glossBtn, sectionBtn]);
+      appendAll(leftGroup, [
+        desktopHistorySlot, makeSep(true), aaBtn, moreToolsBtn, desktopBlockSlot,
+        vBtn, aBtn, langBtn,
+        fewerFormatSep, fewerFormatSlot,
+        fewerInsertSep, insertBtn,
+        moreInsertSep, desktopInsertSlot,
+      ]);
+      appendAll(rightGroup, [metaBtn, sourceBtn]);
+      applyControlsPlacement();
 
       const parent = editorView.dom.parentNode as HTMLElement | null;
       if (parent) parent.insertBefore(toolbarEl, editorView.dom);
 
       let resizeObserver: ResizeObserver | null = null;
-      if (!isCompact && parent && typeof ResizeObserver === 'function') {
+      if (parent && typeof ResizeObserver === 'function') {
         const initialW = parent.getBoundingClientRect?.().width ?? 0;
         if (initialW > 0) applyResponsivePlacement(initialW <= 680, false);
         resizeObserver = new ResizeObserver((entries) => {
@@ -650,22 +630,18 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         formatRow.hidden = fewerNow ? !(isNarrowLayout && narrowToolsOpen) : !formatRowOpen;
         aaBtn.classList.toggle('is-active', formatRowOpen);
         aaBtn.setAttribute('aria-expanded', formatRowOpen ? 'true' : 'false');
-        if (moreToolsBtn) {
-          moreToolsBtn.hidden = !fewerNow || !isNarrowLayout;
-          moreToolsBtn.classList.toggle('is-active', narrowToolsOpen);
-          moreToolsBtn.setAttribute('aria-expanded', narrowToolsOpen ? 'true' : 'false');
-        }
-        if (!isCompact) {
-          metaDrawer.hidden = !metaDrawerOpen;
-          metaBtn?.classList.toggle('is-active', metaDrawerOpen);
-          metaBtn?.setAttribute('aria-expanded', metaDrawerOpen ? 'true' : 'false');
-        }
+        moreToolsBtn.hidden = !fewerNow || !isNarrowLayout;
+        moreToolsBtn.classList.toggle('is-active', narrowToolsOpen);
+        moreToolsBtn.setAttribute('aria-expanded', narrowToolsOpen ? 'true' : 'false');
+        metaDrawer.hidden = !metaDrawerOpen;
+        metaBtn.classList.toggle('is-active', metaDrawerOpen);
+        metaBtn.setAttribute('aria-expanded', metaDrawerOpen ? 'true' : 'false');
 
         const state = view.state;
         const fmNode = state.doc.childCount > 0 && state.doc.child(0).type.name === 'front_matter' ? state.doc.child(0) : null;
         metaPanel.sync(fmNode ? String(fmNode.attrs.raw || '') : '', { autoSize: !metaDrawer.hidden });
 
-        if (blockBtn) blockBtn.textContent = `${BLOCK_LABELS[getActiveBlockType(state)]} ▾`;
+        blockBtn.textContent = `${BLOCK_LABELS[getActiveBlockType(state)]} ▾`;
         for (const [btn, isActive] of toggles) setPressed(btn, isActive(state));
 
         const defaults = getMetaDefaults(getMetaFromState(state));
@@ -682,19 +658,17 @@ export function toolbarPlugin(options: ToolbarPluginOptions): Plugin {
         redoBtn.disabled = !ACTIONS.redo.run(state);
       };
 
-      if (!isCompact) {
-        menuSearch = createMenuSearchController({
-          doc,
-          view: editorView,
-          getDefaultAnchor: () => searchBtn,
-          getContext: getMenuActionContext,
-        });
-      }
+      menuSearch = createMenuSearchController({
+        doc,
+        view: editorView,
+        getDefaultAnchor: () => searchBtn,
+        getContext: getMenuActionContext,
+      });
 
       toolbarControllers.set(editorView, {
         openMenuSearch: () => {
           closeDropdown();
-          menuSearch?.open(searchBtn ?? undefined);
+          menuSearch?.open(searchBtn);
         },
         setFormatRowOpen: (open: boolean) => {
           if (isFewer()) return;

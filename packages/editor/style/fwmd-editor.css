@@ -855,10 +855,6 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
   padding: 0;
 }
 
-.fwmd-custom-block {
-  margin: 0.75em 0;
-}
-
 /* Tables (prosemirror-tables) */
 .fwmd-editor .tableWrapper {
   overflow-x: auto;
