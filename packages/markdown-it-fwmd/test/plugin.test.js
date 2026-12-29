@@ -101,13 +101,14 @@ function runPluginSuite(label, load) {
     const html = await render(src);
     assert.match(html, /<div class="example" id="ex-1" aria-label="Gloss 1" data-custom-style="Example" data-keep="yes">/);
     assert.match(html, /<span class="example-number">\(1\)<\/span>/);
+    assert.match(html, /<div class="gloss">\n<table class="gloss">/);
     assert.match(html, /<tr class="tx"><td colspan="4" lang="seh" dir="ltr" style="font-family: 'Charis SIL'">ndapalita<\/td><td colspan="2" lang="seh" dir="ltr" style="font-family: 'Charis SIL'">mwana<\/td><\/tr>/);
     assert.match(html, /<tr class="mb"><td[^>]*>nda-<\/td>/);
     assert.match(html, /<tr class="ge"><td[^>]*>1SG-<\/td>/);
     assert.match(html, /<tr class="ps"><td[^>]*>pro-<\/td>/);
-    assert.match(html, /<tr class="lt"><td colspan="6" lang="en" dir="ltr" style="font-family: 'Charis SIL'">I bought child<\/td><\/tr>/);
-    assert.match(html, /<tr class="ft"><td colspan="6" lang="en" dir="ltr" style="font-family: 'Charis SIL'">I bought the child\.<\/td><\/tr>/);
-    assert.match(html, /<tr class="nt"><td colspan="6">Bad tag note<\/td><\/tr>/);
+    assert.match(html, /<\/table>\n<p class="lt" lang="en" dir="ltr" style="font-family: 'Charis SIL'">I bought child<\/p>/);
+    assert.match(html, /<p class="ft" lang="en" dir="ltr" style="font-family: 'Charis SIL'">I bought the child\.<\/p>/);
+    assert.match(html, /<p class="nt">Bad tag note<\/p>\n<\/div><\/div>/);
   });
 
   test(`${label}: renders separator-only \\mb token with a cell (never 0 morph cells) and tx-only gloss`, async () => {
@@ -135,8 +136,32 @@ function runPluginSuite(label, load) {
     assert.match(html, /<tr class="tx"><td lang="seh"[^>]*>foo<\/td><\/tr>/);
     assert.match(html, /<tr class="mb"><td lang="seh"[^>]*>---<\/td><\/tr>/);
     assert.match(html, /<tr class="ge"><td lang="en"[^>]*>---<\/td><\/tr>/);
-    assert.match(html, /<tr class="ft"><td lang="en"[^>]*>Dash\.<\/td><\/tr>/);
+    assert.match(html, /<tr class="ge"><td lang="en"[^>]*>---<\/td><\/tr>\n<\/table>\n<p class="ft" lang="en"[^>]*>Dash\.<\/p>/);
     assert.match(html, /<tr class="tx"><td lang="seh"[^>]*>bar<\/td><\/tr>/);
+  });
+
+  test(`${label}: interleaved phrase rows stay in file order outside table.gloss inside div.gloss`, async () => {
+    const src = [
+      '---',
+      'fwmd: 1',
+      'vernacular: seh',
+      'analysis: en',
+      '---',
+      '',
+      '```{.gloss #ex-interleaved}',
+      '\\tx  palit',
+      '\\nt  A very long note placed between aligned rows to verify table splitting and file order preservation.',
+      '\\mb  palit',
+      '\\ge  buy',
+      '\\ft  Bought.',
+      '```',
+      '',
+    ].join('\n');
+    const html = await render(src);
+    assert.match(
+      html,
+      /<div class="gloss">\n<table class="gloss">\n<tr class="tx">.*<\/tr>\n<\/table>\n<p class="nt" lang="en" dir="ltr" style="font-family: 'Charis SIL'">A very long note placed between aligned rows to verify table splitting and file order preservation\.<\/p>\n<table class="gloss">\n<tr class="mb">.*<\/tr>\n<tr class="ge">.*<\/tr>\n<\/table>\n<p class="ft" lang="en" dir="ltr" style="font-family: 'Charis SIL'">Bought\.<\/p>\n<\/div><\/div>/,
+    );
   });
 
   test(`${label}: .example groups, invalid glosses, numbering, cross-references, and >26 letters`, async () => {
@@ -529,5 +554,5 @@ test('canonicalizeLang formats rendered lang tags only when enabled', () => {
   assert.match(canon, /<a href="u" lang="ta-Taml-IN"/);
   assert.match(canon, /<div lang="seh-fonipa"/);
   assert.match(canon, /<td lang="sr-Latn-RS"/);
-  assert.match(canon, /<td lang="en-US"/);
+  assert.match(canon, /<p class="ft" lang="en-US"/);
 });

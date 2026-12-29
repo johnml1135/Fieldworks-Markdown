@@ -840,3 +840,7 @@ l2-check-gloss-wq-misaligned:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
+l2-gloss-long-note:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail

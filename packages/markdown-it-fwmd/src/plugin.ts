@@ -118,19 +118,31 @@ export function tierTag(ctx: Ctx, t: Tier): string | undefined {
   return t.tag || (kind ? ctx[kind] : undefined);
 }
 
+const PHRASE = new Set(['ft', 'lt', 'nt']);
+
 // kind 'top' is a numbered example (label "1"); 'member' is a lettered member of an .example group (label "a").
 function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ext: string, canonicalizeLang = false): string {
   const out: string[] = [];
   out.push(`<div${ext}>`);
   out.push(kind === 'member' ? `<span class="example-letter">${label}.</span>` : `<span class="example-number">(${label})</span>`);
-  out.push('<table class="gloss">');
-  let ncols = 0;
-  if (g.mbwords) for (const w of g.mbwords) ncols += Math.max(w.length, 1);
-  else ncols = g.txwords.length;
+  out.push('<div class="gloss">');
+  let inTable = false;
   for (const t of g.tiers) {
     if (HIDDEN.has(t.marker)) continue; // not shown
     if (t.marker === 'ap' && !apVisible(g.apwords)) continue;
     const a = langAttrs(ctx, tierTag(ctx, t), canonicalizeLang);
+    if (PHRASE.has(t.marker)) {
+      if (inTable) {
+        out.push('</table>');
+        inTable = false;
+      }
+      out.push(`<p class="${t.marker}"${a}>${esc(t.text)}</p>`);
+      continue;
+    }
+    if (!inTable) {
+      out.push('<table class="gloss">');
+      inTable = true;
+    }
     let row = `<tr class="${t.marker}">`;
     if (t.marker === 'tx') {
       g.txwords.forEach((w, i) => {
@@ -183,12 +195,11 @@ function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ex
         const v = g.apwords![wi];
         row += `<td${span > 1 ? ` colspan="${span}"` : ''}>${v === 'approved' || v === '*' ? '' : esc(v)}</td>`;
       }
-    } else {
-      row += `<td${ncols > 1 ? ` colspan="${ncols}"` : ''}${a}>${esc(t.text)}</td>`;
     }
     out.push(row + '</tr>');
   }
-  out.push('</table></div>');
+  if (inTable) out.push('</table>');
+  out.push('</div></div>');
   return out.join('\n');
 }
 

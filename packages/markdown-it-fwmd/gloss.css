@@ -82,14 +82,17 @@ table.gloss tr.ap td {
   opacity: 0.75;
 }
 
-table.gloss tr.lt td,
-table.gloss tr.ft td,
-table.gloss tr.nt td {
-  padding-block-start: 0.2em;
+.gloss > p.lt,
+.gloss > p.ft,
+.gloss > p.nt {
+  margin: 0;
+  padding-block: 0.2em 0.15em;
+  padding-inline: 0;
+  text-align: start;
   white-space: normal;
 }
 
-table.gloss tr.nt td {
+.gloss > p.nt {
   font-size: 0.9em;
   font-style: italic;
   opacity: 0.85;

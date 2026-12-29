@@ -901,6 +901,7 @@ local SINGLE = {
 }
 local NO_LANG = { ap = true, wa = true, am = true, ms = true, sn = true, wq = true }
 local HIDDEN = { wa = true, am = true, ms = true, sn = true, wq = true }
+local PHRASE = { ft = true, lt = true, nt = true }
 local GUID_TIERS = { wa = true, am = true, ms = true, sn = true }
 local APPROVAL = { approved = true, unapproved = true, parser = true, none = true, ['*'] = true }
 local GUID_PAT = '^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$'
@@ -1198,76 +1199,82 @@ local function gloss_html(g, id, label, kind, ext)
   else
     out[#out + 1] = '<span class="example-number">(' .. label .. ')</span>'
   end
-  out[#out + 1] = '<table class="gloss">'
-  local ncols = 0
-  if g.mbwords then
-    for _, w in ipairs(g.mbwords) do ncols = ncols + math.max(#w, 1) end
-  else
-    ncols = #g.txwords
-  end
+  out[#out + 1] = '<div class="gloss">'
+  local in_table = false
   for _, t in ipairs(g.tiers) do
    if not HIDDEN[t.marker] and (t.marker ~= 'ap' or ap_visible(g.apwords)) then
     local a = html_lang_attrs(tier_tag(t))
-    local row = '<tr class="' .. t.marker .. '">'
-    if t.marker == 'tx' then
-      local words = g.txwords
-      for i, w in ipairs(words) do
-        local span = g.mbwords and math.max(#g.mbwords[i], 1) or 1
-        local wa = (g.wawords and g.wawords[i] ~= '*') and (' data-analysis="' .. esc(g.wawords[i]) .. '"') or ''
-        row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. wa .. a .. '>' .. esc(w) .. '</td>'
+    if PHRASE[t.marker] then
+      if in_table then
+        out[#out + 1] = '</table>'
+        in_table = false
       end
-    elseif t.marker == 'mb' then
-      local mi = 1
-      for wi, w in ipairs(g.mbwords) do
-        for _, m in ipairs(w) do
-          local blank = g.apwords and g.apwords[wi] == '*' and m == '*'
-          local ids = ''
-          if g.ammorphs and g.ammorphs[mi] ~= '*' then ids = ids .. ' data-allomorph="' .. esc(g.ammorphs[mi]) .. '"' end
-          if g.msmorphs and g.msmorphs[mi] ~= '*' then ids = ids .. ' data-msa="' .. esc(g.msmorphs[mi]) .. '"' end
-          if g.snmorphs and g.snmorphs[mi] ~= '*' then ids = ids .. ' data-sense="' .. esc(g.snmorphs[mi]) .. '"' end
-          row = row .. '<td' .. ids .. a .. '>' .. (blank and '' or esc(m)) .. '</td>'
-          mi = mi + 1
-        end
-      end
-    elseif t.marker == 'lc' then
-      local mi = 1
-      for wi, w in ipairs(g.mbwords) do
-        for _ = 1, #w do
-          local v = g.lcmorphs[mi]
-          local blank = g.apwords and g.apwords[wi] == '*' and v == '*'
-          row = row .. '<td' .. a .. '>' .. (blank and '' or esc(v)) .. '</td>'
-          mi = mi + 1
-        end
-      end
-    elseif t.marker == 'ge' or t.marker == 'ps' then
-      for wi, w in ipairs(t.marker == 'ge' and g.gewords or g.pswords) do
-        for _, m in ipairs(w) do
-          local blank = g.apwords and g.apwords[wi] == '*' and m == '*'
-          row = row .. '<td' .. a .. '>' .. (blank and '' or esc(m)) .. '</td>'
-        end
-      end
-    elseif t.marker == 'wg' or t.marker == 'wc' or t.marker == 'wt' then
-      local words = t.marker == 'wg' and g.wgwords or (t.marker == 'wc' and g.wcwords or g.wtwords)
-      for wi, v in ipairs(words) do
-        local span = g.mbwords and math.max(#g.mbwords[wi], 1) or 1
-        local blank = g.apwords and g.apwords[wi] == '*' and v == '*'
-        local wq = (t.marker == 'wt' and g.wqwords and g.wqwords[wi] ~= '*')
-          and (' data-wt-meta="' .. esc(g.wqwords[wi]) .. '"') or ''
-        row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. wq .. a .. '>' .. (blank and '' or esc(v)) .. '</td>'
-      end
-    elseif t.marker == 'ap' then
-      for wi, v in ipairs(g.apwords) do
-        local span = g.mbwords and math.max(#g.mbwords[wi], 1) or 1
-        row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. '>' ..
-          ((v == 'approved' or v == '*') and '' or esc(v)) .. '</td>'
-      end
+      out[#out + 1] = '<p class="' .. t.marker .. '"' .. a .. '>' .. esc(t.text) .. '</p>'
     else
-      row = row .. '<td' .. (ncols > 1 and (' colspan="' .. ncols .. '"') or '') .. a .. '>' .. esc(t.text) .. '</td>'
+      if not in_table then
+        out[#out + 1] = '<table class="gloss">'
+        in_table = true
+      end
+      local row = '<tr class="' .. t.marker .. '">'
+      if t.marker == 'tx' then
+        local words = g.txwords
+        for i, w in ipairs(words) do
+          local span = g.mbwords and math.max(#g.mbwords[i], 1) or 1
+          local wa = (g.wawords and g.wawords[i] ~= '*') and (' data-analysis="' .. esc(g.wawords[i]) .. '"') or ''
+          row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. wa .. a .. '>' .. esc(w) .. '</td>'
+        end
+      elseif t.marker == 'mb' then
+        local mi = 1
+        for wi, w in ipairs(g.mbwords) do
+          for _, m in ipairs(w) do
+            local blank = g.apwords and g.apwords[wi] == '*' and m == '*'
+            local ids = ''
+            if g.ammorphs and g.ammorphs[mi] ~= '*' then ids = ids .. ' data-allomorph="' .. esc(g.ammorphs[mi]) .. '"' end
+            if g.msmorphs and g.msmorphs[mi] ~= '*' then ids = ids .. ' data-msa="' .. esc(g.msmorphs[mi]) .. '"' end
+            if g.snmorphs and g.snmorphs[mi] ~= '*' then ids = ids .. ' data-sense="' .. esc(g.snmorphs[mi]) .. '"' end
+            row = row .. '<td' .. ids .. a .. '>' .. (blank and '' or esc(m)) .. '</td>'
+            mi = mi + 1
+          end
+        end
+      elseif t.marker == 'lc' then
+        local mi = 1
+        for wi, w in ipairs(g.mbwords) do
+          for _ = 1, #w do
+            local v = g.lcmorphs[mi]
+            local blank = g.apwords and g.apwords[wi] == '*' and v == '*'
+            row = row .. '<td' .. a .. '>' .. (blank and '' or esc(v)) .. '</td>'
+            mi = mi + 1
+          end
+        end
+      elseif t.marker == 'ge' or t.marker == 'ps' then
+        for wi, w in ipairs(t.marker == 'ge' and g.gewords or g.pswords) do
+          for _, m in ipairs(w) do
+            local blank = g.apwords and g.apwords[wi] == '*' and m == '*'
+            row = row .. '<td' .. a .. '>' .. (blank and '' or esc(m)) .. '</td>'
+          end
+        end
+      elseif t.marker == 'wg' or t.marker == 'wc' or t.marker == 'wt' then
+        local words = t.marker == 'wg' and g.wgwords or (t.marker == 'wc' and g.wcwords or g.wtwords)
+        for wi, v in ipairs(words) do
+          local span = g.mbwords and math.max(#g.mbwords[wi], 1) or 1
+          local blank = g.apwords and g.apwords[wi] == '*' and v == '*'
+          local wq = (t.marker == 'wt' and g.wqwords and g.wqwords[wi] ~= '*')
+            and (' data-wt-meta="' .. esc(g.wqwords[wi]) .. '"') or ''
+          row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. wq .. a .. '>' .. (blank and '' or esc(v)) .. '</td>'
+        end
+      elseif t.marker == 'ap' then
+        for wi, v in ipairs(g.apwords) do
+          local span = g.mbwords and math.max(#g.mbwords[wi], 1) or 1
+          row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. '>' ..
+            ((v == 'approved' or v == '*') and '' or esc(v)) .. '</td>'
+        end
+      end
+      out[#out + 1] = row .. '</tr>'
     end
-    out[#out + 1] = row .. '</tr>'
    end
   end
-  out[#out + 1] = '</table></div>'
+  if in_table then out[#out + 1] = '</table>' end
+  out[#out + 1] = '</div></div>'
   return table.concat(out, '\n')
 end
 
