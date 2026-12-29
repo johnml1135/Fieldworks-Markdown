@@ -111,6 +111,7 @@ class WorkspaceEdit {
 
 export class Document {
   version = 1;
+  isDirty = false;
   constructor(uri, text, changed) {
     this.uri = uri;
     this.ending = text.includes('\r\n') ? '\r\n' : '\n'; // kept for the document's life, as VS Code does
@@ -147,6 +148,7 @@ export class Document {
       this.text = this.text.slice(0, c.rangeOffset) + c.text + this.text.slice(c.rangeOffset + c.rangeLength);
     }
     this.version++;
+    this.isDirty = true;
     this.changed.fire({ document: this, contentChanges });
   }
 }

@@ -583,7 +583,13 @@ class LiveSession {
           break;
         }
         this.#sync.onWebviewChange(msg.text, msg.changes, msg.version);
-        this.#debouncer.schedule(DEBOUNCE_MS);
+        // Apply the first edit on a clean doc immediately so closing right after typing sees isDirty (#276).
+        if (!this.document.isDirty && !this.#sync.isApplying) {
+          this.#debouncer.cancel();
+          void this.#applyPendingEdits();
+        } else {
+          this.#debouncer.schedule(DEBOUNCE_MS);
+        }
         break;
       }
 
