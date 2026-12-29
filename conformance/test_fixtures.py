@@ -263,11 +263,20 @@ def _id_row_guids(source):
 
 
 def test_latex_full_rows():
-    """R-L2-9 / R-L2-14: lc, wg, wc and visible ap print as plain lines; hidden IDs and all-approved ap are omitted."""
+    """R-L2-9 / R-L2-14: lc, wg, wc and visible ap print verbatim as plain lines; \\gll keeps \\mb and \\ge adjacent with no consecutive \\\\; hidden IDs and all-approved ap are omitted."""
     source = (FIX / "l2-gloss-full-rows" / "input.md").read_text()
     out = _latex("l2-gloss-full-rows")
     for needle in ("\\begin{exe}", "\\gll ", "soma", "they.are.reading", "unapproved", "parser", "none", "\\trans "):
         assert needle in out, needle
+    # \mb and \ge stay back-to-back inside \gll even when \lc appears between them in the source
+    lines = out.splitlines()
+    gll_idx = next(i for i, line in enumerate(lines) if line.startswith("\\gll "))
+    assert "2-" in lines[gll_idx + 1] and "child" in lines[gll_idx + 1], lines[gll_idx:gll_idx + 4]
+    assert "soma" not in lines[gll_idx + 1], lines[gll_idx:gll_idx + 4]
+    assert "soma" in lines[gll_idx + 2], lines[gll_idx:gll_idx + 4]
+    assert not lines[gll_idx + 2].startswith("\\\\"), lines[gll_idx:gll_idx + 4]
+    # No consecutive \\ line breaks
+    assert not re.search(r"\\\\\s*\\\\", out), out
     for hidden in ["\\wa", "\\am", "\\ms", "\\sn"] + _id_row_guids(source):
         assert hidden not in out, hidden
     hidden_ap = _latex("l2-gloss-ap-hidden")

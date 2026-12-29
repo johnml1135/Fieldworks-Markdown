@@ -364,3 +364,38 @@ test('a new \\sn tier is appended after the existing single tiers (ps) and befor
   assert.deepEqual(lines.map(marker), ['tx', 'mb', 'ge', 'ps', 'sn', 'ft']);
   assert.deepEqual(diags(lines.join('\n')), []);
 });
+
+test('parseGlossTiers keeps the seven new full-interlinear rows in raw source mode until Slice 2', () => {
+  const base = '\\tx-sw  wa\n\\mb-sw  w-a\n\\ge-en  1-FV\n';
+  const cases = [
+    ['lc', 'w- -a'],
+    ['wg', 'they'],
+    ['wc', 'pro'],
+    ['ap', 'approved'],
+    ['wa', G1],
+    ['am', `${G1} *`],
+    ['ms', `* ${G2}`],
+  ];
+  for (const [mk, val] of cases) {
+    const r = parseGlossTiers(`${base}\\${mk}  ${val}`, { vernacular: 'sw', analysis: 'en' });
+    assert.equal(r.ok, false, mk);
+    assert.equal(r.reason, 'unknown-tier', mk);
+    assert.match(r.message, new RegExp(`\\\\${mk}`));
+  }
+  const full = [
+    '\\tx  Watoto',
+    '\\mb  wa- toto',
+    '\\lc  wa- toto',
+    '\\ge  2- child',
+    '\\wg  children',
+    '\\wc  n',
+    '\\ap  approved',
+    `\\wa  ${G1}`,
+    `\\am  ${G1} ${G2}`,
+    `\\ms  ${G2} ${G1}`,
+    `\\sn  ${G1} *`,
+  ].join('\n');
+  const fullRes = parseGlossTiers(full, { vernacular: 'sw', analysis: 'en' });
+  assert.equal(fullRes.ok, false);
+  assert.equal(fullRes.reason, 'unknown-tier');
+});

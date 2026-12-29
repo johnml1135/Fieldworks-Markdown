@@ -1278,29 +1278,56 @@ local function gloss_latex(g, id, kind)
     return table.concat(t, ' ')
   end
   local gll_done = false
+  local awaiting_ge = false
+  local ended_break = false
+  local deferred = {}
+  local function emit_tier(t)
+    local tag = tier_tag(t)
+    if t.marker == 'ps' then
+      local line = join(g.pswords, tag)
+      o[#o + 1] = (ended_break and '' or '\\\\ ') .. line
+      ended_break = false
+    elseif t.marker == 'lc' or t.marker == 'wg' or t.marker == 'wc' or t.marker == 'ap' then
+      local line = latex_lang(tag, t.text)
+      o[#o + 1] = (ended_break and '' or '\\\\ ') .. line
+      ended_break = false
+    elseif t.marker == 'ft' then
+      o[#o + 1] = (gll_done and '\\trans ' or '') .. latex_lang(tag, t.text)
+      ended_break = false
+    elseif t.marker == 'lt' then
+      o[#o + 1] = (ended_break and '' or '\\\\ ') .. latex_lang(tag, t.text)
+      ended_break = false
+    else
+      o[#o + 1] = (ended_break and '' or '\\\\ ') .. '\\textit{' .. latex_lang(tag, t.text) .. '}'
+      ended_break = false
+    end
+  end
   for _, t in ipairs(g.tiers) do
     local tag = tier_tag(t)
     if HIDDEN[t.marker] or (t.marker == 'ap' and not ap_visible(g.apwords)) then
       -- not shown
     elseif t.marker == 'tx' then
       o[#o + 1] = latex_lang(tag, t.text) .. '\\\\'
-    elseif t.marker == 'ps' then
-      o[#o + 1] = '\\\\ ' .. join(g.pswords, tag)
+      ended_break = true
     elseif t.marker == 'mb' then
       o[#o + 1] = '\\gll ' .. join(g.mbwords, tag) .. '\\\\'
       gll_done = true
+      awaiting_ge = true
+      ended_break = true
     elseif t.marker == 'ge' then
       o[#o + 1] = join(g.gewords, tag) .. '\\\\'
-    elseif t.marker == 'lc' or t.marker == 'wg' or t.marker == 'wc' or t.marker == 'ap' then
-      o[#o + 1] = '\\\\ ' .. latex_lang(tag, t.text)
-    elseif t.marker == 'ft' then
-      o[#o + 1] = (gll_done and '\\trans ' or '') .. latex_lang(tag, t.text)
-    elseif t.marker == 'lt' then
-      o[#o + 1] = '\\\\ ' .. latex_lang(tag, t.text)
+      awaiting_ge = false
+      ended_break = true
+      for _, dt in ipairs(deferred) do emit_tier(dt) end
+      deferred = {}
+    elseif awaiting_ge then
+      -- Keep \mb and \ge adjacent for gb4e \gll.
+      deferred[#deferred + 1] = t
     else
-      o[#o + 1] = '\\\\ \\textit{' .. latex_lang(tag, t.text) .. '}'
+      emit_tier(t)
     end
   end
+  for _, dt in ipairs(deferred) do emit_tier(dt) end
   if kind ~= 'member' then o[#o + 1] = '\\end{exe}' end
   return table.concat(o, '\n')
 end
