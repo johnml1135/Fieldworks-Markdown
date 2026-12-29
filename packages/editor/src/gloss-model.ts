@@ -60,6 +60,7 @@ export interface GlossParseError {
 export type GlossParseResult = GlossModel | GlossParseError;
 
 const SINGLE = new Set<string>(['tx', 'mb', 'ge', 'ps', 'sn']);
+const UNSUPPORTED_IN_EDITOR = new Set<string>(['lc', 'wg', 'wc', 'ap', 'wa', 'am', 'ms']);
 export const isSep = (c: string): boolean => c === '-' || c === '=';
 
 /**
@@ -73,6 +74,15 @@ export function parseGlossTiers(
   const res = parseGlossDetailed(raw, defaults);
   if (!res.ok) {
     return { ok: false, reason: res.reason, message: res.message };
+  }
+  const unsupported = res.gloss.tiers.find((t) => UNSUPPORTED_IN_EDITOR.has(t.marker));
+  if (unsupported) {
+    // Keep full-interlinear blocks in raw source view until Slice 2 adds editor support.
+    return {
+      ok: false,
+      reason: 'unknown-tier',
+      message: `\\${unsupported.marker} is not yet editable in the rich editor`,
+    };
   }
 
   const { gloss } = res;

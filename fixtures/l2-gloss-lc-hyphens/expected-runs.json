@@ -1,0 +1,6 @@
+[
+  {"text":"mama        kata","from":63,"to":79,"map":[[0,63,16,16]],"kind":"tx","group":63,"lang":"seh"},
+  {"text":"ma-   ma    ka-   ta","from":85,"to":105,"map":[[0,85,20,20]],"kind":"mb","group":85,"lang":"seh"},
+  {"text":"mother-in-law  -a   kata2  =b","from":111,"to":140,"map":[[0,111,29,29]],"kind":"lc","group":111,"lang":"seh"},
+  {"text":"CL-   mother  CL-  cut","from":146,"to":168,"map":[[0,146,22,22]],"kind":"ge","group":146,"lang":"en"}
+]

@@ -712,3 +712,91 @@ l1-image-alt-escapes:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: untested
+l2-gloss-full-rows:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l2-gloss-ap-hidden:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l2-gloss-ap-punctuation:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l2-gloss-lc-hyphens:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-ap-bad-value:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-ap-suffix:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-wa-bad-guid:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-wa-suffix:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-am-bad-guid:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-ms-bad-guid:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-lc-no-mb:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-am-no-mb:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-ms-no-mb:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-lc-misaligned:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-wg-misaligned:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-wa-misaligned:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail

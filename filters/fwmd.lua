@@ -885,11 +885,39 @@ end
 -- Gloss fences
 ---------------------------------------------------------------------------
 
-local FALLBACK = { tx = 'vernacular', mb = 'vernacular', ge = 'analysis', ps = 'analysis', sn = 'analysis', ft = 'analysis', lt = 'analysis', nt = 'analysis' }
+local FALLBACK = {
+  tx = 'vernacular', mb = 'vernacular', lc = 'vernacular',
+  ge = 'analysis', ps = 'analysis', wg = 'analysis', wc = 'analysis',
+  ft = 'analysis', lt = 'analysis', nt = 'analysis',
+}
 
-local KNOWN = { tx = true, mb = true, ge = true, ps = true, sn = true, ft = true, lt = true, nt = true }
-local SINGLE = { tx = true, mb = true, ge = true, ps = true, sn = true }
+local KNOWN = {
+  tx = true, mb = true, lc = true, ge = true, ps = true, wg = true, wc = true,
+  ap = true, wa = true, am = true, ms = true, sn = true, ft = true, lt = true, nt = true,
+}
+local SINGLE = {
+  tx = true, mb = true, lc = true, ge = true, ps = true, wg = true, wc = true,
+  ap = true, wa = true, am = true, ms = true, sn = true,
+}
+local NO_LANG = { ap = true, wa = true, am = true, ms = true, sn = true }
+local HIDDEN = { wa = true, am = true, ms = true, sn = true }
+local GUID_TIERS = { wa = true, am = true, ms = true, sn = true }
+local APPROVAL = { approved = true, unapproved = true, parser = true, none = true, ['*'] = true }
 local GUID_PAT = '^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$'
+
+local function flat_tokens(text)
+  local out = {}
+  for tok in text:gmatch('%S+') do out[#out + 1] = tok end
+  return out
+end
+
+local function ap_visible(apwords)
+  if not apwords then return false end
+  for _, v in ipairs(apwords) do
+    if v ~= 'approved' and v ~= '*' then return true end
+  end
+  return false
+end
 
 -- tokens -> words -> morphemes. A token joins its neighbour when it ends with
 -- "-" or "=" or the neighbour starts with one. Inside a token, "-" and "=" separate morphemes.
@@ -959,20 +987,33 @@ local function parse_gloss(text, fence_line)
         elseif not KNOWN[mk] then
           report('error', 'fwmd.gloss.unknown-tier', lineno, 'unknown tier marker \\' .. mk, gloss_at(lineno, raw, 1, 4))
           ok = false
-        elseif mk == 'sn' and tag then
-          -- \sn holds sense GUIDs, not language text: it takes no language suffix.
-          report('error', 'fwmd.gloss.bad-line', lineno, '\\sn takes no language suffix', first_tok)
+        elseif NO_LANG[mk] and tag then
+          -- \sn, \wa, \am, \ms hold GUIDs and \ap holds approval tokens, not language text: no language suffix.
+          report('error', 'fwmd.gloss.bad-line', lineno, '\\' .. mk .. ' takes no language suffix', first_tok)
           ok = false
         else
           local invalid = false
-          if mk == 'sn' then
+          if GUID_TIERS[mk] then
             local pos = 4
             while true do
               local a, b = raw:find('%S+', pos)
               if not a then break end
               local tok = raw:sub(a, b)
               if tok ~= '*' and not tok:match(GUID_PAT) then
-                report('error', 'fwmd.gloss.bad-guid', lineno, '\\sn: not a GUID or *: ' .. tok, gloss_at(lineno, raw, a, b + 1))
+                report('error', 'fwmd.gloss.bad-guid', lineno, '\\' .. mk .. ': not a GUID or *: ' .. tok, gloss_at(lineno, raw, a, b + 1))
+                ok = false
+              end
+              pos = b + 1
+            end
+          elseif mk == 'ap' then
+            local pos = 4
+            while true do
+              local a, b = raw:find('%S+', pos)
+              if not a then break end
+              local tok = raw:sub(a, b)
+              if not APPROVAL[tok] then
+                report('error', 'fwmd.gloss.bad-approval', lineno,
+                  '\\ap: not approved, unapproved, parser, none or *: ' .. tok, gloss_at(lineno, raw, a, b + 1))
                 ok = false
               end
               pos = b + 1
@@ -986,7 +1027,7 @@ local function parse_gloss(text, fence_line)
             invalid = true
           elseif tag then
             check_declared(tag, lineno, tag_at)
-          elseif mk ~= 'sn' then
+          elseif not NO_LANG[mk] then
             local def = ctx[FALLBACK[mk]]
             if not def then
               report('error', 'fwmd.gloss.missing-lang', lineno,
@@ -1026,6 +1067,13 @@ local function parse_gloss(text, fence_line)
     report('error', 'fwmd.gloss.missing-tier', by.sn.line, '\\sn needs \\mb and \\ge: it aligns to the morphemes', by.sn.at)
     return nil
   end
+  for _, mk in ipairs({ 'lc', 'am', 'ms' }) do
+    if by[mk] and not by.mb then
+      report('error', 'fwmd.gloss.missing-tier', by[mk].line,
+        '\\' .. mk .. ' needs \\mb and \\ge: it aligns to the morphemes', by[mk].at)
+      return nil
+    end
+  end
   if by.mb then
     g.mbwords = words_of_line(by.mb.text)
     g.gewords = words_of_line(by.ge.text)
@@ -1047,14 +1095,13 @@ local function parse_gloss(text, fence_line)
         return nil
       end
     end
+    local nmorph = 0
+    for _, w in ipairs(g.mbwords) do nmorph = nmorph + #w end
     if by.sn then
-      local nmorph = 0
-      for _, w in ipairs(g.mbwords) do nmorph = nmorph + #w end
-      local nsn = 0
-      for _ in by.sn.text:gmatch('%S+') do nsn = nsn + 1 end
-      if nsn ~= nmorph then
+      g.snmorphs = flat_tokens(by.sn.text)
+      if #g.snmorphs ~= nmorph then
         report('error', 'fwmd.gloss.misaligned', by.sn.line,
-          '\\sn has ' .. nsn .. ' senses, \\mb has ' .. nmorph .. ' morphemes', by.sn.at)
+          '\\sn has ' .. #g.snmorphs .. ' senses, \\mb has ' .. nmorph .. ' morphemes', by.sn.at)
         return nil
       end
     end
@@ -1072,15 +1119,49 @@ local function parse_gloss(text, fence_line)
         end
       end
     end
+    for _, spec in ipairs({
+      { 'lc', 'lcmorphs', 'entries' },
+      { 'am', 'ammorphs', 'allomorphs' },
+      { 'ms', 'msmorphs', 'MSAs' },
+    }) do
+      local mk, field, noun = spec[1], spec[2], spec[3]
+      if by[mk] then
+        local toks = flat_tokens(by[mk].text)
+        g[field] = toks
+        if #toks ~= nmorph then
+          report('error', 'fwmd.gloss.misaligned', by[mk].line,
+            '\\' .. mk .. ' has ' .. #toks .. ' ' .. noun .. ', \\mb has ' .. nmorph .. ' morphemes', by[mk].at)
+          return nil
+        end
+      end
+    end
+  end
+  for _, spec in ipairs({
+    { 'wg', 'wgwords', 'words' },
+    { 'wc', 'wcwords', 'words' },
+    { 'ap', 'apwords', 'words' },
+    { 'wa', 'wawords', 'analyses' },
+  }) do
+    local mk, field, noun = spec[1], spec[2], spec[3]
+    if by[mk] then
+      local toks = flat_tokens(by[mk].text)
+      g[field] = toks
+      if #toks ~= #g.txwords then
+        report('error', 'fwmd.gloss.misaligned', by[mk].line,
+          '\\' .. mk .. ' has ' .. #toks .. ' ' .. noun .. ', \\tx has ' .. #g.txwords, by[mk].at)
+        return nil
+      end
+    end
   end
   return g
 end
 
 
--- The tag a tier is rendered in: its own, else the default for its type; none when the tag is invalid.
+-- The tag a tier is rendered in: its own, else the default for its type; none when the tag is invalid or non-language.
 local function tier_tag(t)
   if t.invalid then return nil end
-  return t.tag or ctx[FALLBACK[t.marker]]
+  local kind = FALLBACK[t.marker]
+  return t.tag or (kind and ctx[kind] or nil)
 end
 
 -- The attributes of a gloss fence, or of a line above it, other than id: its classes besides gloss, lang, dir
@@ -1119,18 +1200,58 @@ local function gloss_html(g, id, label, kind, ext)
     ncols = #g.txwords
   end
   for _, t in ipairs(g.tiers) do
-   if t.marker ~= 'sn' then
+   if not HIDDEN[t.marker] and (t.marker ~= 'ap' or ap_visible(g.apwords)) then
     local a = html_lang_attrs(tier_tag(t))
     local row = '<tr class="' .. t.marker .. '">'
     if t.marker == 'tx' then
       local words = g.txwords
       for i, w in ipairs(words) do
         local span = g.mbwords and math.max(#g.mbwords[i], 1) or 1
-        row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. a .. '>' .. esc(w) .. '</td>'
+        local wa = (g.wawords and g.wawords[i] ~= '*') and (' data-analysis="' .. esc(g.wawords[i]) .. '"') or ''
+        row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. wa .. a .. '>' .. esc(w) .. '</td>'
       end
-    elseif t.marker == 'mb' or t.marker == 'ge' or t.marker == 'ps' then
-      for _, w in ipairs(t.marker == 'mb' and g.mbwords or t.marker == 'ge' and g.gewords or g.pswords) do
-        for _, m in ipairs(w) do row = row .. '<td' .. a .. '>' .. esc(m) .. '</td>' end
+    elseif t.marker == 'mb' then
+      local mi = 1
+      for wi, w in ipairs(g.mbwords) do
+        for _, m in ipairs(w) do
+          local blank = g.apwords and g.apwords[wi] == '*' and m == '*'
+          local ids = ''
+          if g.ammorphs and g.ammorphs[mi] ~= '*' then ids = ids .. ' data-allomorph="' .. esc(g.ammorphs[mi]) .. '"' end
+          if g.msmorphs and g.msmorphs[mi] ~= '*' then ids = ids .. ' data-msa="' .. esc(g.msmorphs[mi]) .. '"' end
+          if g.snmorphs and g.snmorphs[mi] ~= '*' then ids = ids .. ' data-sense="' .. esc(g.snmorphs[mi]) .. '"' end
+          row = row .. '<td' .. ids .. a .. '>' .. (blank and '' or esc(m)) .. '</td>'
+          mi = mi + 1
+        end
+      end
+    elseif t.marker == 'lc' then
+      local mi = 1
+      for wi, w in ipairs(g.mbwords) do
+        for _ = 1, #w do
+          local v = g.lcmorphs[mi]
+          local blank = g.apwords and g.apwords[wi] == '*' and v == '*'
+          row = row .. '<td' .. a .. '>' .. (blank and '' or esc(v)) .. '</td>'
+          mi = mi + 1
+        end
+      end
+    elseif t.marker == 'ge' or t.marker == 'ps' then
+      for wi, w in ipairs(t.marker == 'ge' and g.gewords or g.pswords) do
+        for _, m in ipairs(w) do
+          local blank = g.apwords and g.apwords[wi] == '*' and m == '*'
+          row = row .. '<td' .. a .. '>' .. (blank and '' or esc(m)) .. '</td>'
+        end
+      end
+    elseif t.marker == 'wg' or t.marker == 'wc' then
+      local words = t.marker == 'wg' and g.wgwords or g.wcwords
+      for wi, v in ipairs(words) do
+        local span = g.mbwords and math.max(#g.mbwords[wi], 1) or 1
+        local blank = g.apwords and g.apwords[wi] == '*' and v == '*'
+        row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. a .. '>' .. (blank and '' or esc(v)) .. '</td>'
+      end
+    elseif t.marker == 'ap' then
+      for wi, v in ipairs(g.apwords) do
+        local span = g.mbwords and math.max(#g.mbwords[wi], 1) or 1
+        row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. '>' ..
+          ((v == 'approved' or v == '*') and '' or esc(v)) .. '</td>'
       end
     else
       row = row .. '<td' .. (ncols > 1 and (' colspan="' .. ncols .. '"') or '') .. a .. '>' .. esc(t.text) .. '</td>'
@@ -1157,27 +1278,56 @@ local function gloss_latex(g, id, kind)
     return table.concat(t, ' ')
   end
   local gll_done = false
+  local awaiting_ge = false
+  local ended_break = false
+  local deferred = {}
+  local function emit_tier(t)
+    local tag = tier_tag(t)
+    if t.marker == 'ps' then
+      local line = join(g.pswords, tag)
+      o[#o + 1] = (ended_break and '' or '\\\\ ') .. line
+      ended_break = false
+    elseif t.marker == 'lc' or t.marker == 'wg' or t.marker == 'wc' or t.marker == 'ap' then
+      local line = latex_lang(tag, t.text)
+      o[#o + 1] = (ended_break and '' or '\\\\ ') .. line
+      ended_break = false
+    elseif t.marker == 'ft' then
+      o[#o + 1] = (gll_done and '\\trans ' or '') .. latex_lang(tag, t.text)
+      ended_break = false
+    elseif t.marker == 'lt' then
+      o[#o + 1] = (ended_break and '' or '\\\\ ') .. latex_lang(tag, t.text)
+      ended_break = false
+    else
+      o[#o + 1] = (ended_break and '' or '\\\\ ') .. '\\textit{' .. latex_lang(tag, t.text) .. '}'
+      ended_break = false
+    end
+  end
   for _, t in ipairs(g.tiers) do
     local tag = tier_tag(t)
-    if t.marker == 'sn' then
+    if HIDDEN[t.marker] or (t.marker == 'ap' and not ap_visible(g.apwords)) then
       -- not shown
     elseif t.marker == 'tx' then
       o[#o + 1] = latex_lang(tag, t.text) .. '\\\\'
-    elseif t.marker == 'ps' then
-      o[#o + 1] = '\\\\ ' .. join(g.pswords, tag)
+      ended_break = true
     elseif t.marker == 'mb' then
       o[#o + 1] = '\\gll ' .. join(g.mbwords, tag) .. '\\\\'
       gll_done = true
+      awaiting_ge = true
+      ended_break = true
     elseif t.marker == 'ge' then
       o[#o + 1] = join(g.gewords, tag) .. '\\\\'
-    elseif t.marker == 'ft' then
-      o[#o + 1] = (gll_done and '\\trans ' or '') .. latex_lang(tag, t.text)
-    elseif t.marker == 'lt' then
-      o[#o + 1] = '\\\\ ' .. latex_lang(tag, t.text)
+      awaiting_ge = false
+      ended_break = true
+      for _, dt in ipairs(deferred) do emit_tier(dt) end
+      deferred = {}
+    elseif awaiting_ge then
+      -- Keep \mb and \ge adjacent for gb4e \gll.
+      deferred[#deferred + 1] = t
     else
-      o[#o + 1] = '\\\\ \\textit{' .. latex_lang(tag, t.text) .. '}'
+      emit_tier(t)
     end
   end
+  for _, dt in ipairs(deferred) do emit_tier(dt) end
   if kind ~= 'member' then o[#o + 1] = '\\end{exe}' end
   return table.concat(o, '\n')
 end
@@ -1324,7 +1474,9 @@ local function on_codeblock(el)
   else
     local lines = {}
     for _, t in ipairs(g.tiers) do
-      if t.marker ~= 'sn' then lines[#lines + 1] = { pandoc.Str(t.text) } end
+      if not HIDDEN[t.marker] and (t.marker ~= 'ap' or ap_visible(g.apwords)) then
+        lines[#lines + 1] = { pandoc.Str(t.text) }
+      end
     end
     local classes, attributes = { member and 'example-member' or 'example' }, {}
     for _, c in ipairs(el.classes) do if c ~= 'gloss' then classes[#classes + 1] = c end end

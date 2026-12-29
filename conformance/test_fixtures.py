@@ -254,6 +254,48 @@ def test_export_leaves_out_sense_ids(to):
         assert needle not in out, needle
 
 
+def _id_row_guids(source):
+    guids = []
+    for line in source.splitlines():
+        if re.match(r"^\\(?:wa|am|ms|sn)\s", line):
+            guids.extend(re.findall(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", line))
+    return guids
+
+
+def test_latex_full_rows():
+    """R-L2-9 / R-L2-14: lc, wg, wc and visible ap print verbatim as plain lines; \\gll keeps \\mb and \\ge adjacent with no consecutive \\\\; hidden IDs and all-approved ap are omitted."""
+    source = (FIX / "l2-gloss-full-rows" / "input.md").read_text()
+    out = _latex("l2-gloss-full-rows")
+    for needle in ("\\begin{exe}", "\\gll ", "soma", "they.are.reading", "unapproved", "parser", "none", "\\trans "):
+        assert needle in out, needle
+    # \mb and \ge stay back-to-back inside \gll even when \lc appears between them in the source
+    lines = out.splitlines()
+    gll_idx = next(i for i, line in enumerate(lines) if line.startswith("\\gll "))
+    assert "2-" in lines[gll_idx + 1] and "child" in lines[gll_idx + 1], lines[gll_idx:gll_idx + 4]
+    assert "soma" not in lines[gll_idx + 1], lines[gll_idx:gll_idx + 4]
+    assert "soma" in lines[gll_idx + 2], lines[gll_idx:gll_idx + 4]
+    assert not lines[gll_idx + 2].startswith("\\\\"), lines[gll_idx:gll_idx + 4]
+    # No consecutive \\ line breaks
+    assert not re.search(r"\\\\\s*\\\\", out), out
+    for hidden in ["\\wa", "\\am", "\\ms", "\\sn"] + _id_row_guids(source):
+        assert hidden not in out, hidden
+    hidden_ap = _latex("l2-gloss-ap-hidden")
+    assert "children" in hidden_ap and "approved" not in hidden_ap
+
+
+@pytest.mark.parametrize("to", ["plain", "latex", "docx"])
+def test_export_leaves_out_all_id_rows(to):
+    """R-L2-6 / R-L2-14: wa, am, ms, sn are omitted in plain, docx and LaTeX; all-approved ap is omitted."""
+    source = (FIX / "l2-gloss-full-rows" / "input.md").read_text()
+    out = _export(to, source)
+    for needle in ("Watoto", "they.are.reading", "unapproved"):
+        assert needle in out, needle
+    for hidden in ["\\wa", "\\am", "\\ms", "\\sn"] + _id_row_guids(source):
+        assert hidden not in out, hidden
+    hidden_ap_out = _export(to, (FIX / "l2-gloss-ap-hidden" / "input.md").read_text())
+    assert "children" in hidden_ap_out and "approved" not in hidden_ap_out
+
+
 def test_export_slides_keep_invalid_gloss_as_html():
     """A slide format is HTML, so an invalid gloss stays the <pre> it is in HTML."""
     out = _export("revealjs", (FIX / "l2-check-gloss-misaligned" / "input.md").read_text())

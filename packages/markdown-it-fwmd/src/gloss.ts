@@ -18,6 +18,20 @@ export interface Gloss {
   mbwords?: string[][];
   gewords?: string[][];
   pswords?: string[][];
+  /** One lexical entry headword, `?`, or `*` per morpheme of `\mb`, flat across words. */
+  lcmorphs?: string[];
+  /** One word gloss, `?`, or `*` per word of `\tx`. */
+  wgwords?: string[];
+  /** One word category, `?`, or `*` per word of `\tx`. */
+  wcwords?: string[];
+  /** One approval token (`approved`, `unapproved`, `parser`, `none`, or `*`) per word of `\tx`. */
+  apwords?: string[];
+  /** One analysis GUID or `*` per word of `\tx`. */
+  wawords?: string[];
+  /** One allomorph GUID or `*` per morpheme of `\mb`, flat across words. */
+  ammorphs?: string[];
+  /** One MSA GUID or `*` per morpheme of `\mb`, flat across words. */
+  msmorphs?: string[];
   /** One sense GUID or `*` per morpheme of `\mb`, flat across words. */
   snmorphs?: string[];
 }
@@ -77,6 +91,7 @@ export type GlossFailReason =
   | 'missing-tx'
   | 'missing-tier'
   | 'bad-guid'
+  | 'bad-approval'
   | 'misaligned';
 
 export interface ParseGlossError {
@@ -125,6 +140,12 @@ function alignGloss(tiers: Tier[], fenceLine: number, diag?: GlossDiag): ParseGl
   if (by.sn && !by.mb) {
     return fail('missing-tier', 'fwmd.gloss.missing-tier', by.sn.line, '\\sn needs \\mb and \\ge: it aligns to the morphemes', by.sn.where);
   }
+  for (const mk of ['lc', 'am', 'ms'] as const) {
+    if (by[mk] && !by.mb) {
+      return fail('missing-tier', 'fwmd.gloss.missing-tier', by[mk].line,
+        `\\${mk} needs \\mb and \\ge: it aligns to the morphemes`, by[mk].where);
+    }
+  }
   if (by.mb) {
     g.mbwords = wordsOfLine(by.mb.text);
     g.gewords = wordsOfLine(by.ge.text);
@@ -148,9 +169,9 @@ function alignGloss(tiers: Tier[], fenceLine: number, diag?: GlossDiag): ParseGl
     }
     const geErr = mismatch(by.ge, '\\ge', g.gewords);
     if (geErr) return geErr;
+    const nmorph = g.mbwords.reduce((n, w) => n + w.length, 0);
     if (by.sn) {
       g.snmorphs = by.sn.text.split(/\s+/).filter(Boolean);
-      const nmorph = g.mbwords.reduce((n, w) => n + w.length, 0);
       if (g.snmorphs.length !== nmorph) {
         return fail('misaligned', 'fwmd.gloss.misaligned', by.sn.line,
           `\\sn has ${g.snmorphs.length} senses, \\mb has ${nmorph} morphemes`, by.sn.where);
@@ -159,6 +180,37 @@ function alignGloss(tiers: Tier[], fenceLine: number, diag?: GlossDiag): ParseGl
     if (g.pswords) {
       const psErr = mismatch(by.ps, '\\ps', g.pswords);
       if (psErr) return psErr;
+    }
+    const flatMorphs: [mk: 'lc' | 'am' | 'ms', field: 'lcmorphs' | 'ammorphs' | 'msmorphs', noun: string][] = [
+      ['lc', 'lcmorphs', 'entries'],
+      ['am', 'ammorphs', 'allomorphs'],
+      ['ms', 'msmorphs', 'MSAs'],
+    ];
+    for (const [mk, field, noun] of flatMorphs) {
+      if (by[mk]) {
+        const toks = by[mk].text.split(/\s+/).filter(Boolean);
+        g[field] = toks;
+        if (toks.length !== nmorph) {
+          return fail('misaligned', 'fwmd.gloss.misaligned', by[mk].line,
+            `\\${mk} has ${toks.length} ${noun}, \\mb has ${nmorph} morphemes`, by[mk].where);
+        }
+      }
+    }
+  }
+  const wordTiers: [mk: 'wg' | 'wc' | 'ap' | 'wa', field: 'wgwords' | 'wcwords' | 'apwords' | 'wawords', noun: string][] = [
+    ['wg', 'wgwords', 'words'],
+    ['wc', 'wcwords', 'words'],
+    ['ap', 'apwords', 'words'],
+    ['wa', 'wawords', 'analyses'],
+  ];
+  for (const [mk, field, noun] of wordTiers) {
+    if (by[mk]) {
+      const toks = by[mk].text.split(/\s+/).filter(Boolean);
+      g[field] = toks;
+      if (toks.length !== g.txwords.length) {
+        return fail('misaligned', 'fwmd.gloss.misaligned', by[mk].line,
+          `\\${mk} has ${toks.length} ${noun}, \\tx has ${g.txwords.length}`, by[mk].where);
+      }
     }
   }
   return { ok: true, gloss: g };

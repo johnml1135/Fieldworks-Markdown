@@ -1,0 +1,10 @@
+[
+  {"text":"Watoto        vitabu       .","from":62,"to":90,"map":[[0,62,28,28]],"kind":"tx","group":62,"lang":"sw"},
+  {"text":"wa-    toto   vi-    tabu  *","from":96,"to":124,"map":[[0,96,28,28]],"kind":"mb","group":96,"lang":"sw"},
+  {"text":"wa-    toto   vi-    tabu  *","from":130,"to":158,"map":[[0,130,28,28]],"kind":"lc","group":130,"lang":"sw"},
+  {"text":"2-     child  8-     book  *","from":164,"to":192,"map":[[0,164,28,28]],"kind":"ge","group":164,"lang":"en"},
+  {"text":"n:Any- n      n:Any- n     *","from":198,"to":226,"map":[[0,198,28,28]],"kind":"ps","group":198,"lang":"en"},
+  {"text":"children      books        *","from":232,"to":260,"map":[[0,232,28,28]],"kind":"wg","group":232,"lang":"en"},
+  {"text":"n             n            *","from":266,"to":294,"map":[[0,266,28,28]],"kind":"wc","group":266,"lang":"en"},
+  {"text":"'Children, books.'","from":334,"to":352,"map":[[0,334,18,18]],"kind":"ft","group":334,"lang":"en"}
+]

@@ -6,10 +6,17 @@ export interface PlacedTier extends Tier {
   textStart: number;
 }
 
-const KNOWN = new Set(['tx', 'mb', 'ge', 'ps', 'sn', 'ft', 'lt', 'nt']);
-export const SINGLE = new Set(['tx', 'mb', 'ge', 'ps', 'sn']);
+const KNOWN = new Set(['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'ap', 'wa', 'am', 'ms', 'sn', 'ft', 'lt', 'nt']);
+export const SINGLE = new Set(['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'ap', 'wa', 'am', 'ms', 'sn']);
+export const NO_LANG = new Set(['ap', 'wa', 'am', 'ms', 'sn']);
+export const HIDDEN = new Set(['wa', 'am', 'ms', 'sn']);
+const GUID_TIERS = new Set(['wa', 'am', 'ms', 'sn']);
+const APPROVAL = new Set(['approved', 'unapproved', 'parser', 'none', '*']);
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-const VERNACULAR = new Set(['tx', 'mb']);
+const VERNACULAR = new Set(['tx', 'mb', 'lc']);
+export function apVisible(apwords?: string[]): boolean {
+  return !!apwords && apwords.some((v) => v !== 'approved' && v !== '*');
+}
 export function validTag(tag: string): boolean {
   return /^(?:[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*|[xX](?:-[A-Za-z0-9]{1,8})+)$/.test(tag);
 }
@@ -61,17 +68,27 @@ export function readGlossTiers(
       failLine('unknown-tier', 'fwmd.gloss.unknown-tier', lineno, 'unknown tier marker \\' + mk, { raw, start: 0, end: 3 });
       return;
     }
-    if (mk === 'sn' && tag !== null) {
-      // \sn holds sense GUIDs, not language text: it takes no language suffix.
-      failLine('bad-line', 'fwmd.gloss.bad-line', lineno, '\\sn takes no language suffix', firstTok);
+    if (NO_LANG.has(mk) && tag !== null) {
+      // \sn, \wa, \am, \ms hold GUIDs and \ap holds approval tokens, not language text: no language suffix.
+      failLine('bad-line', 'fwmd.gloss.bad-line', lineno, `\\${mk} takes no language suffix`, firstTok);
       return;
     }
-    if (mk === 'sn') {
+    if (GUID_TIERS.has(mk)) {
       const tokRe = /\S+/g;
       tokRe.lastIndex = 3;
       for (let tm = tokRe.exec(raw); tm; tm = tokRe.exec(raw)) {
         if (tm[0] !== '*' && !GUID.test(tm[0])) {
-          failLine('bad-guid', 'fwmd.gloss.bad-guid', lineno, '\\sn: not a GUID or *: ' + tm[0],
+          failLine('bad-guid', 'fwmd.gloss.bad-guid', lineno, `\\${mk}: not a GUID or *: ` + tm[0],
+            { raw, start: tm.index, end: tm.index + tm[0].length });
+        }
+      }
+    } else if (mk === 'ap') {
+      const tokRe = /\S+/g;
+      tokRe.lastIndex = 3;
+      for (let tm = tokRe.exec(raw); tm; tm = tokRe.exec(raw)) {
+        if (!APPROVAL.has(tm[0])) {
+          failLine('bad-approval', 'fwmd.gloss.bad-approval', lineno,
+            '\\ap: not approved, unapproved, parser, none or *: ' + tm[0],
             { raw, start: tm.index, end: tm.index + tm[0].length });
         }
       }
@@ -86,7 +103,7 @@ export function readGlossTiers(
       invalid = true;
     } else if (tag !== null) {
       diag?.declared(tag, lineno, tagTok);
-    } else if (mk !== 'sn' && !dflt) {
+    } else if (!NO_LANG.has(mk) && !dflt) {
       err('fwmd.gloss.missing-lang', lineno,
         `tier \\${mk} has no language suffix and the front matter has no ${kind}:`, { raw, start: 0, end: 3 });
     }

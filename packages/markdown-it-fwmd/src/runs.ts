@@ -9,7 +9,7 @@ import { canSkipFindCuts } from './cut.js';
 export { canCutBefore, canSkipFindCuts, type CutAnswer, type LineAt } from './cut.js';
 import type { Diagnostic } from './check.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
-import { readGlossTiers } from './gloss-tiers.js';
+import { NO_LANG, readGlossTiers } from './gloss-tiers.js';
 import { WsProps, wsEntries } from './ws.js';
 import { splitFrontMatter } from './yaml.js';
 import {
@@ -31,7 +31,7 @@ type Token = ReturnType<MarkdownIt['parse']>[number];
 
 export type { Diagnostic } from './check.js';
 
-export type RunKind = 'prose' | 'tx' | 'mb' | 'ge' | 'ps' | 'ft' | 'lt' | 'nt';
+export type RunKind = 'prose' | 'tx' | 'mb' | 'lc' | 'ge' | 'ps' | 'wg' | 'wc' | 'ft' | 'lt' | 'nt';
 
 export interface Run {
   /** The text, with entities and escapes decoded. A line break is `\n`. */
@@ -613,7 +613,7 @@ function emitGloss(p: Piece, token: Token, lines: Line[], ctx: Ctx, lang: string
     from += part.length + 1;
   });
   for (const tier of readGlossTiers(content, ctx).tiers) {
-    if (tier.marker === 'sn' || !tier.text) continue; // sense GUIDs, not language text
+    if (NO_LANG.has(tier.marker) || !tier.text) continue; // GUIDs and approval tokens, not language text
     const at = tier.line - 1; // readGlossTiers was given fence line 0
     const start = starts[at] + tier.textStart;
     const line = lines[token.map![0] + 1 + at];

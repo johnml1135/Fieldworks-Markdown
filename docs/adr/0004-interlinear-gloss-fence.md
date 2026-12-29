@@ -39,7 +39,7 @@ Alignment follows Leipzig rule 2: morpheme and gloss counts match, counted by hy
 
 ## Rows for full interlinear texts
 
-Owner decision, 2026-12-28 (#266). PanGloss writes whole FieldWorks texts as gloss blocks, so a block can also hold these rows. All are optional, and a block without them means what it did before. Not built yet: until the parser, the filter and the spec have them, they are `fwmd.gloss.unknown-tier`.
+Owner decision, 2026-12-28 (#266). PanGloss writes whole FieldWorks texts as gloss blocks, so a block can also hold these rows. All are optional, and a block without them means what it did before.
 
 | Marker | Holds | One value per | Language suffix | Shown |
 |---|---|---|---|---|

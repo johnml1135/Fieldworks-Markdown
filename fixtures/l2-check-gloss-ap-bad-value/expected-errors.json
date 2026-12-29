@@ -1,0 +1,23 @@
+[
+  {
+    "severity": "error",
+    "code": "fwmd.gloss.bad-approval",
+    "line": 9,
+    "column": 6,
+    "endColumn": 11
+  },
+  {
+    "severity": "error",
+    "code": "fwmd.gloss.bad-approval",
+    "line": 9,
+    "column": 12,
+    "endColumn": 20
+  },
+  {
+    "severity": "error",
+    "code": "fwmd.gloss.bad-approval",
+    "line": 9,
+    "column": 21,
+    "endColumn": 24
+  }
+]
