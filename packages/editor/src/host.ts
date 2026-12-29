@@ -102,6 +102,8 @@ export interface FwmdEditorHost {
   pickerKinds?: readonly PickerKind[];
   /** A picked entry was not written, because the morpheme it was picked for changed or is gone. */
   onPickNotApplied?(message: string): void;
+  /** A command could not run where the keyboard is (such as an example cell, caption or front matter box). */
+  onCommandNotApplied?(message: string): void;
   /** Maps a picture path in the text to the URL the host can load (for example a webview URI). */
   resolveImageSrc?(src: string): string;
   /** Reports whether a drawn picture loaded (for hosts that want to know, and for tests). */

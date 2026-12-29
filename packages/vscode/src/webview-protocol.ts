@@ -67,6 +67,7 @@ export type WebviewToHost =
   | { type: 'openLink'; href: string }
   | { type: 'openAnyway' }
   | { type: 'pickNotApplied'; message: string }
+  | { type: 'commandNotApplied'; message: string }
   | { type: 'rewritten'; block: string; line: number; before: string; after: string; message: string }
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }
   | { type: 'error'; reason: string; message: string; line?: number }

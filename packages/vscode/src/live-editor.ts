@@ -587,7 +587,8 @@ class LiveSession {
         break;
       }
 
-      case 'pickNotApplied': {
+      case 'pickNotApplied':
+      case 'commandNotApplied': {
         notify('warning', `FWMD: ${msg.message}`);
         break;
       }

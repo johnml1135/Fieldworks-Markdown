@@ -147,3 +147,96 @@ test('from the front matter box of a document without front matter, a new block 
     h.destroy();
   }
 });
+
+// #263: the four host/palette commands go through the same field check as the menus.
+const FIELD_CASES = [
+  {
+    name: 'example cell',
+    doc: '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n[first]{.v} para\n\n```{.gloss}\n\\tx ab\n\\mb ab\n\\ge alone\n```\n\nlast para\n',
+    focusField(h) {
+      const cell = [...h.container.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone');
+      cell.tabIndex = 0;
+      cell.focus();
+      return cell;
+    },
+    glossAfter: '\\ge alone\n```\n\n```{.gloss}',
+  },
+  {
+    name: 'picture caption',
+    doc: '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n[first]{.v} para\n\n![A hut](hut.png)\n\nlast para\n',
+    focusField(h) {
+      const cap = h.container.querySelector('.fwmd-caption');
+      cap.focus();
+      return cap;
+    },
+    glossAfter: '![A hut](hut.png)\n\n```{.gloss}',
+  },
+  {
+    name: 'front matter card box',
+    doc: '---\nfwmd: 1\nvernacular: seh\nanalysis: en\n---\n\n[first]{.v} para\n\nlast para\n',
+    focusField(h) {
+      h.container.querySelector('.fwmd-fm-strip').click();
+      const box = h.container.querySelector('.fwmd-fm-textarea');
+      box.focus();
+      return box;
+    },
+    glossAfter: '---\n\n```{.gloss}',
+  },
+  {
+    name: 'front matter drawer without front matter',
+    doc: '[first]{.v} para\n\nlast para\n',
+    focusField(h) {
+      h.clickToolbar('Document settings');
+      const box = h.container.querySelector('.fwmd-meta-textarea');
+      box.focus();
+      return box;
+    },
+    glossStarts: /^```\{\.gloss\}\n\\tx/,
+  },
+];
+
+for (const fieldCase of FIELD_CASES) {
+  for (const [cmdName, call] of [
+    ['toggleVernacular', (e) => e.toggleWritingSystem({ via: 'v' })],
+    ['toggleAnalysis', (e) => e.toggleWritingSystem({ via: 'a' })],
+    ['exitSpan', (e) => e.exitWritingSystem()],
+  ]) {
+    test(`${cmdName} from ${fieldCase.name} does nothing and says why (#263)`, () => {
+      const notices = [];
+      const h = open(fieldCase.doc, {
+        controls: 'more',
+        onCommandNotApplied: (msg) => notices.push(msg),
+      });
+      // Place the old text caret inside a vernacular span on "first".
+      h.setCursorAt('first', 2);
+      const box = fieldCase.focusField(h);
+      assert.equal(document.activeElement, box);
+      assert.equal(call(h.editor), false);
+      assert.equal(h.text(), fieldCase.doc);
+      assert.equal(notices.length, 1);
+      assert.ok(notices[0].length > 0);
+      assert.equal(document.activeElement, box);
+      h.destroy();
+    });
+  }
+
+  test(`insertGloss from ${fieldCase.name} inserts after that block, not at the old caret (#263)`, () => {
+    const notices = [];
+    const h = open(fieldCase.doc, {
+      controls: 'more',
+      onCommandNotApplied: (msg) => notices.push(msg),
+    });
+    h.setCursorAt('last', 2);
+    fieldCase.focusField(h);
+    assert.equal(h.editor.insertGlossExample(), true);
+    assert.deepEqual(notices, []);
+    if (fieldCase.glossStarts) {
+      assert.match(h.text(), fieldCase.glossStarts);
+      assert.ok(h.text().endsWith(fieldCase.doc));
+    } else {
+      assert.ok(h.text().includes(fieldCase.glossAfter), h.text());
+      assert.ok(h.text().endsWith('last para\n'), h.text());
+    }
+    h.destroy();
+  });
+}

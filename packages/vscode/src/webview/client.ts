@@ -393,6 +393,9 @@ export function mountWebviewClient(
       onPickNotApplied(message) {
         host.postMessage({ type: 'pickNotApplied', message });
       },
+      onCommandNotApplied(message) {
+        host.postMessage({ type: 'commandNotApplied', message });
+      },
       onError(error) {
         hasActiveError = true;
         showBanner({

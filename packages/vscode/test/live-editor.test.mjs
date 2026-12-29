@@ -884,3 +884,9 @@ test('fixes with the same title whose command arguments only serialize alike kee
   assert.equal(id1, id2);
 });
 
+test('commandNotApplied warns the writer (#263)', async () => {
+  const { panel, log } = await loaded();
+  panel.send({ type: 'commandNotApplied', message: 'Move the cursor into the document text.' });
+  await settle();
+  assert.deepEqual(log.warnings, ['FWMD: Move the cursor into the document text.']);
+});
