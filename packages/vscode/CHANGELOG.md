@@ -8,7 +8,7 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.
 
-- `FwmdApi.registerCustomBlockRenderer`, with the types `CustomBlockRenderRequest`, `CustomBlockRenderResult` and `CustomBlockRenderer`. The Rich Text Editor no longer reloads itself, which lost undo history and the caret. (#247)
+- `FwmdApi.registerCustomBlockRenderer`, with the types `CustomBlockRenderRequest`, `CustomBlockRenderResult` and `CustomBlockRenderer`. With them goes the reload of the Rich Text Editor that lost undo history and the caret whenever a renderer was added or removed. (#247)
 - `FwmdApi.getActiveWritingSystem`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments`, `onDidChangeVisibleLiveDocuments` and `onDidChangeWritingSystems`. The status bar still shows the writing system at the caret. (#247)
 
 **Fixed**

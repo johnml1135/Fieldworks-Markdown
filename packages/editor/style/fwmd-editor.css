@@ -607,7 +607,7 @@
   outline: 1px solid var(--fwmd-accent);
 }
 
-/* Code blocks & custom blocks */
+/* Code blocks */
 .fwmd-code-block-wrap {
   margin: 0.75em 0;
   border: 1px solid var(--fwmd-border);
