@@ -21,6 +21,7 @@ Published names that are gone, with nothing to replace them. A code block in any
 
 **Fixed**
 
+- Footnotes are now read by the same rules as the preview. A list indented under a note that itself stands in a list item is shown as a list, not as part of the note. (#248)
 - Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
 - Editing an underlined (`===` or `---`) heading no longer splits it in two when it holds HTML, a link or picture title, a picture description or a `{...}` that runs over two lines. (#238)
 - The missing-font notice now notices when a language is set on a whole block that already has text. (#238)
@@ -29,6 +30,7 @@ Published names that are gone, with nothing to replace them. A code block in any
 
 **Added**
 
+- `@fwmd/editor/font-check`: the missing-font check and its notice, without ProseMirror. The extension's Markdown preview now uses it, so both say the same thing. (#248)
 - A click or tap on an underlined word opens its fixes. You can go on typing: typing, Escape or a click elsewhere closes the list. Dragging, double-clicking and Shift+clicking still select text. (#234)
 - In interlinear examples a problem now underlines the word, morpheme, gloss, category or translation line it is about, not the whole example. Hovering shows that cell's problem, and a click, tap, right-click (where switched on) or Ctrl/Cmd+. there offers its fixes. A problem inside a long free translation underlines the whole line. The whole example is still underlined for a problem about it as a whole, or when its source is shown. Underlines now stay with their words while you type in an example; when an edit leaves it unclear where the words went, the whole example is underlined, with no fixes, until the next check. Coloured underlines added with `setDecorations` are still not shown inside examples. (#235)
 - A new `FwmdEditorHost.quickFixOnContextMenu` setting, off by default, opens the same list on a right-click of an underlined word; with no fix to offer it says "No suggestions". (#234)

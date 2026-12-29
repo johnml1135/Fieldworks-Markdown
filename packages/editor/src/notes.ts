@@ -3,7 +3,15 @@
 // footnote reader (spec R-L0-5): a label holds no line break and no unescaped bracket, and not only spaces.
 import { decodeHTML } from 'entities';
 import MarkdownIt from 'markdown-it';
-import { fwmdSyntax, noteKey, noteLabelEnd } from 'markdown-it-fwmd';
+import {
+  type NoteRef,
+  fwmdSyntax,
+  keepLineEnds,
+  noteDefinitionRule,
+  noteKey,
+  noteLabelEnd,
+  noteReferenceRule,
+} from 'markdown-it-fwmd';
 
 // not MarkdownIt.StateBlock: that namespace does not exist in the ESM types
 type StateBlock = Parameters<Parameters<MarkdownIt['block']['ruler']['push']>[1]>[0];
@@ -31,82 +39,40 @@ export const keyOf = (md: MarkdownIt, label: string): string => '\n' + noteKey(m
 
 type NoteDefHook = (tokens: readonly Token[], addedRefs: readonly string[], md: MarkdownIt, env: unknown) => void;
 
+// markdown-it-fwmd reads the footnotes; what it reads is turned here into one token that holds its source.
 function makeDefinitionRule(onNoteDef?: NoteDefHook) {
   return function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
-    if (state.sCount[startLine] - state.blkIndent >= 4) return false;
-    const start = state.bMarks[startLine] + state.tShift[startLine];
-    const max = state.eMarks[startLine];
-    const close = noteLabelEnd(state.src, start, max);
-    if (close < 0 || state.src[close + 1] !== ':') return false;
-    if (state.level >= (state.md.options as { maxNesting: number }).maxNesting * 0.8) return false;
-    if (silent) return true;
     const env = state.env as { references?: Record<string, unknown> };
-    const refsBefore = onNoteDef ? new Set(Object.keys(env.references ?? {})) : null;
-    (env.references ||= {})[keyOf(state.md, state.src.slice(start + 2, close))] = true;
-
-    // Where the note ends: its content is read with the first line, and the ones below, indented four columns, and
-    // what it reads is thrown away.
-    let pos = close + 2;
-    const column = state.sCount[startLine] + pos - start;
-    let offset = column;
-    for (; pos < max; pos++) {
-      const c = state.src.charCodeAt(pos);
-      if (c === 0x09) offset += 4 - ((offset + state.bsCount[startLine]) % 4);
-      else if (c === 0x20) offset++;
-      else break;
-    }
-    const { blkIndent, parentType, tight } = state;
-    const bMark = state.bMarks[startLine];
-    const tShift = state.tShift[startLine];
-    const sCount = state.sCount[startLine];
+    const refsBefore = new Set(Object.keys(env.references ?? {}));
     const count = state.tokens.length;
-    const indent = blkIndent + 4;
-    const from = Math.max(bMark, close + 2 - indent);
-    state.bMarks[startLine] = from;
-    state.tShift[startLine] = pos - from;
-    state.sCount[startLine] = indent + offset - column;
-    state.blkIndent = indent;
-    (state as { parentType: string }).parentType = 'fwmd_note';
-    state.md.block.tokenize(state, startLine, endLine);
-    if (onNoteDef) {
-      const addedRefs = Object.keys(env.references ?? {}).filter((k) => !refsBefore!.has(k));
-      onNoteDef(state.tokens.slice(count), addedRefs, state.md, env);
-    }
-    state.bMarks[startLine] = bMark;
-    state.tShift[startLine] = tShift;
-    state.sCount[startLine] = sCount;
-    state.blkIndent = blkIndent;
-    state.parentType = parentType;
-    state.tight = tight;
+    // the rule shortens a note's last blank line, which getLines() below must read whole
+    const restoreLines = keepLineEnds(state);
+    if (!noteDefinitionRule(state, startLine, endLine, silent)) return false;
+    if (silent) return true;
+    (env.references ||= {})['\n' + (state.tokens[count].meta as { label: string }).label] = true;
+    onNoteDef?.(state.tokens.slice(count + 1, -1), Object.keys(env.references).filter((k) => !refsBefore.has(k)), state.md, env);
     state.tokens.length = count;
+    restoreLines();
 
     let end = state.line;
     while (end > startLine + 1 && state.isEmpty(end - 1)) end--;
     const token = state.push('fwmd_note_def', '', 0);
     token.block = true;
     token.map = [startLine, end];
-    token.content = state.getLines(startLine, end, blkIndent, false).trimEnd();
+    token.content = state.getLines(startLine, end, state.blkIndent, false).trimEnd();
     return true;
   };
 }
 
 function referenceRule(state: StateInline, silent: boolean): boolean {
-  const bang = state.src.charCodeAt(state.pos) === 0x21; // `![^a]` is `!` and a note, not a picture
-  const at = bang ? state.pos + 1 : state.pos;
-  const close = noteLabelEnd(state.src, at, state.posMax);
-  if (close < 0) return false;
-  // With no definition it is text (R-L0-7), or the link or span that follows, and stays text to be edited.
-  const references = (state.env as { references?: Record<string, unknown> }).references;
-  if (!references?.[keyOf(state.md, state.src.slice(at + 2, close))]) return false;
-  if (silent || bang) {
-    if (!silent) state.pending += '!';
-    state.pos++;
-    return true;
-  }
+  const bang = state.src.charCodeAt(state.pos) === 0x21;
+  if (!noteReferenceRule(state, silent)) return false;
+  if (silent || bang) return true;
   // Attributes on a reference are part of it (R-L1-26).
-  const attrs = /^\{(?:"(?:\\.|[^"\\\n])*"|[^{}"\n])*\}/.exec(state.src.slice(close + 1, state.posMax))?.[0] ?? '';
-  state.push('fwmd_note_ref', '', 0).content = state.src.slice(at, close + 1) + attrs;
-  state.pos = close + 1 + attrs.length;
+  const attrs = /^\{(?:"(?:\\.|[^"\\\n])*"|[^{}"\n])*\}/.exec(state.src.slice(state.pos, state.posMax))?.[0] ?? '';
+  const token = state.tokens[state.tokens.length - 1];
+  token.content = (token.meta as NoteRef).raw + attrs;
+  state.pos += attrs.length;
   return true;
 }
 
@@ -115,6 +81,13 @@ export function keepNotes(md: MarkdownIt, onNoteDef?: NoteDefHook): void {
     alt: ['paragraph', 'reference', 'blockquote', 'list'],
   });
   md.inline.ruler.before('link', 'fwmd_note_ref', referenceRule);
+  // the labels handed in with a piece of a document are defined too
+  md.core.ruler.before('inline', 'fwmd_note_labels', (state) => {
+    const env = state.env as { references?: Record<string, unknown>; fwmdNotes?: Record<string, unknown> };
+    for (const key of Object.keys(env.references ?? {})) {
+      if (key.startsWith('\n^')) (env.fwmdNotes ||= {})[key.slice(1)] = true;
+    }
+  });
 }
 
 type SafeUrlFn = (url: string, kind: 'href' | 'src') => string | null;

@@ -214,3 +214,11 @@ test('a selection across a definition\'s edge, deleted or typed over, joins noth
   assert.equal(across('two', 'here', type), 'one Q\n\nhere\n\nfin end\n');
   assert.equal(across('here', 'end', gone), source.replace('note here\n\nfin end', 'note \n\nend'));
 });
+
+test('a list indented under a note that stands in a list item ends the note, as the preview reads it', () => {
+  const source = '- [^a]: x\n    - l\n\nun[^a]\n';
+  inside(source, (h) => {
+    assert.deepEqual(notes(h).sort(), ['[^a]', '[^a]: x']);
+    assert.equal(h.view.state.doc.child(0).child(0).child(1).type.name, 'bullet_list');
+  });
+});
