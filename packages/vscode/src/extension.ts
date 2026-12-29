@@ -200,7 +200,7 @@ export function activate(context: vscode.ExtensionContext): FwmdApi {
   const extendMarkdownIt = createFwmdMarkdownExtender((docUri) => registry.getOverrides(docUri));
 
   return {
-    apiVersion: 1,
+    apiVersion: 2,
     extendMarkdownIt(md) {
       // Changes `md` in place. The casts bridge the two declarations of MarkdownIt.
       extendMarkdownIt(md as unknown as Parameters<typeof extendMarkdownIt>[0]);

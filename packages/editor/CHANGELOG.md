@@ -4,6 +4,10 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+**Changed**
+
+- Bumped `FwmdApi.apiVersion` from `1` to `2` in `@fwmd/editor/vscode-api` to reflect the breaking removals in #277.
+
 **Removed**
 
 Published names that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.
@@ -21,6 +25,7 @@ Published names that are gone, with nothing to replace them. A code block in any
 
 **Fixed**
 
+- A list starting with a footnote definition followed by a blank line (`- [^a]: x`, blank line, `- two`) is now read as tight in the editor, matching the preview and Pandoc. (#259)
 - Vernacular and non-Latin words in picture captions now follow the same cSpell suppression rule as ordinary text, and an `fwmd` finding in the front matter now marks the **Document settings** toolbar button (with its message in the tooltip). (#250)
 - Clicking and typing at a selected interlinear example or raw HTML block standing after a raw HTML block no longer snaps the caret to the start of the file in Chromium. (#264)
 - When something else changes the file while you type (git, another editor, format on save), the caret and a text selection now stay with their text on `setText` and `applyEdits`, so your next letters no longer go into the changed paragraph. The outside change still wins: what you typed in that instant is still dropped. (#275)
