@@ -90,22 +90,45 @@ function glossTable(
   };
   const addRow = () => body.appendChild(doc.createElement('tr'));
 
+  const blankPunct = (word: GlossModel['words'][number], value: string): string =>
+    word.ap === '*' && value === '*' ? '' : value;
   const words = addRow();
   model.words.forEach((word, i) => tierCell(words, word.tx, 'vernacular', model.txTag, model.txInvalidTag, spans[i]));
   const morphRow = (
-    of: 'mb' | 'ge' | 'ps',
+    of: 'mb' | 'lc' | 'ge' | 'ps',
     kind: 'vernacular' | 'analysis',
     tag: string | null,
     invalid: boolean | undefined,
   ) => {
     const row = addRow();
-    for (const word of model.words) for (const morph of word.morphs) tierCell(row, morph[of] ?? '', kind, tag, invalid);
+    for (const word of model.words) {
+      for (const morph of word.morphs) tierCell(row, blankPunct(word, morph[of] ?? ''), kind, tag, invalid);
+    }
+  };
+  const wordRow = (
+    of: 'wg' | 'wc',
+    kind: 'vernacular' | 'analysis',
+    tag: string | null,
+    invalid: boolean | undefined,
+  ) => {
+    const row = addRow();
+    model.words.forEach((word, i) => tierCell(row, blankPunct(word, word[of] ?? ''), kind, tag, invalid, spans[i]));
   };
   if (model.hasMorphemes) {
     morphRow('mb', 'vernacular', model.mbTag, model.mbInvalidTag);
+    if (model.hasLc) morphRow('lc', 'vernacular', model.lcTag, model.lcInvalidTag);
     morphRow('ge', 'analysis', model.geTag, model.geInvalidTag);
   }
   if (model.hasPs) morphRow('ps', 'analysis', model.psTag, model.psInvalidTag);
+  if (model.hasWg) wordRow('wg', 'analysis', model.wgTag, model.wgInvalidTag);
+  if (model.hasWc) wordRow('wc', 'analysis', model.wcTag, model.wcInvalidTag);
+  if (model.hasAp && model.words.some((w) => w.ap !== 'approved' && w.ap !== '*')) {
+    const row = addRow();
+    model.words.forEach((word, i) => {
+      const text = word.ap === 'approved' || word.ap === '*' ? '' : (word.ap ?? '');
+      cell(row, text, spans[i]);
+    });
+  }
   for (const free of model.freeTiers) {
     tierCell(addRow(), freeLabel(free.marker) + free.text, 'analysis', free.tag, free.invalidTag, columns);
   }
@@ -174,9 +197,12 @@ function glossText(model: GlossModel, label: string | null): string {
   const rows: string[][] = [model.words.map((w) => w.tx)];
   if (model.hasMorphemes) {
     rows.push(model.words.map((w) => joinMorphs(w.morphs.map((m) => m.mb))));
+    if (model.hasLc) rows.push(model.words.map((w) => w.morphs.map((m) => m.lc ?? '').join(' ')));
     rows.push(model.words.map((w) => joinMorphs(w.morphs.map((m) => m.ge))));
   }
   if (model.hasPs) rows.push(model.words.map((w) => joinMorphs(w.morphs.map((m) => m.ps ?? ''))));
+  if (model.hasWg) rows.push(model.words.map((w) => w.wg ?? ''));
+  if (model.hasWc) rows.push(model.words.map((w) => w.wc ?? ''));
   const widths = model.words.map((_, i) => Math.max(...rows.map((row) => width(row[i]))));
   const lines = rows.map((row) =>
     row.map((text, i) => text + ' '.repeat(widths[i] - width(text) + 2)).join('').trimEnd(),

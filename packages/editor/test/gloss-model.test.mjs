@@ -214,7 +214,7 @@ test('parseGlossTiers preserves invalidTag flags, tierOrder, and separator-only 
 const SN_A = '3f2b8c1e-5a7d-4e90-b1c2-0a9d6e4f7b31';
 const SN_B = '7c4d9a02-1b6e-4f38-8d5a-2e1f0c9b6a47';
 
-test('\\sn tier round-trips byte-identical and aligns to the morphemes', () => {
+test('\\sn tier aligns to the morphemes and serializes last (ADR 0004)', () => {
   const raw = [
     '\\tx-seh  ndapalita           bukhu',
     '\\mb-seh  nda- pa-  lit -a    bukhu',
@@ -223,12 +223,20 @@ test('\\sn tier round-trips byte-identical and aligns to the morphemes', () => {
     `\\sn      ${SN_A} * ${SN_B} * ${SN_A}`,
     "\\ft-en   'I bought a book.'",
   ].join('\n');
+  const expected = [
+    '\\tx-seh  ndapalita           bukhu',
+    '\\mb-seh  nda- pa-  lit -a    bukhu',
+    '\\ge-en   1SG- PST- buy -FV   book',
+    '\\ps-en   PRO- TAM- V   -SFX  N',
+    "\\ft-en   'I bought a book.'",
+    `\\sn      ${SN_A} * ${SN_B} * ${SN_A}`,
+  ].join('\n');
   const parsed = parseGlossTiers(raw);
   assert.equal(parsed.ok, true);
   if (!parsed.ok) return;
   assert.equal(parsed.hasSn, true);
   assert.deepEqual(parsed.words.flatMap((w) => w.morphs.map((m) => m.sn)), [SN_A, '*', SN_B, '*', SN_A]);
-  assert.equal(serializeGlossTiers(parsed), raw);
+  assert.equal(serializeGlossTiers(parsed), expected);
 });
 
 test('\\sn survives editing a gloss, mb or ps cell and keeps its alignment', () => {
@@ -277,7 +285,7 @@ function snModel() {
 }
 const sns = (m) => m.words[0].morphs.map((x) => x.sn);
 
-test('editing mb or ge sets that morpheme sn to *; ps and ft leave sn alone', () => {
+test('editing mb, ge or ps sets that morpheme sn to *; ft leaves sn alone (ADR 0004)', () => {
   let m = snModel();
   editMorphCell(m, 0, 2, 'ge', 'purchase');
   assert.deepEqual(sns(m), [SN_A, SN_B, '*', SN_B]);
@@ -286,6 +294,8 @@ test('editing mb or ge sets that morpheme sn to *; ps and ft leave sn alone', ()
   assert.deepEqual(sns(m), ['*', SN_B, SN_A, SN_B]);
   m = snModel();
   editMorphCell(m, 0, 1, 'ps', 'TNS-');
+  assert.deepEqual(sns(m), [SN_A, '*', SN_A, SN_B]);
+  m = snModel();
   m.freeTiers[0].text = 'changed';
   assert.deepEqual(sns(m), [SN_A, SN_B, SN_A, SN_B]);
   assert.equal(parseGlossTiers(serializeGlossTiers(m)).ok, true);
@@ -354,48 +364,47 @@ test('a later hand edit resets the picked sense to *', () => {
   assert.equal(snLine(serializeGlossTiers(m)).split(/\s+/)[1], '*');
 });
 
-test('a new \\sn tier is appended after the existing single tiers (ps) and before the free tiers (ft)', () => {
+test('a new \\sn tier is appended last, after the free tiers (ft) (ADR 0004)', () => {
   const raw = pickRaw.replace('\\ft', '\\ps-en   PRON-TNS-V-FV N\n\\ft');
   const m = parseGlossTiers(raw);
   assert.equal(m.ok, true);
   setMorphSense(m, 0, 0, G1);
   const lines = serializeGlossTiers(m).split('\n');
   const marker = (l) => l.match(/^\\([a-z]+)/)[1];
-  assert.deepEqual(lines.map(marker), ['tx', 'mb', 'ge', 'ps', 'sn', 'ft']);
+  assert.deepEqual(lines.map(marker), ['tx', 'mb', 'ge', 'ps', 'ft', 'sn']);
   assert.deepEqual(diags(lines.join('\n')), []);
 });
 
-test('parseGlossTiers keeps the seven new full-interlinear rows in raw source mode until Slice 2', () => {
-  const base = '\\tx-sw  wa\n\\mb-sw  w-a\n\\ge-en  1-FV\n';
-  const cases = [
-    ['lc', 'w- -a'],
-    ['wg', 'they'],
-    ['wc', 'pro'],
-    ['ap', 'approved'],
-    ['wa', G1],
-    ['am', `${G1} *`],
-    ['ms', `* ${G2}`],
-  ];
-  for (const [mk, val] of cases) {
-    const r = parseGlossTiers(`${base}\\${mk}  ${val}`, { vernacular: 'sw', analysis: 'en' });
-    assert.equal(r.ok, false, mk);
-    assert.equal(r.reason, 'unknown-tier', mk);
-    assert.match(r.message, new RegExp(`\\\\${mk}`));
-  }
+test('parseGlossTiers & serializeGlossTiers support all seven new full-interlinear rows', () => {
   const full = [
-    '\\tx  Watoto',
-    '\\mb  wa- toto',
-    '\\lc  wa- toto',
-    '\\ge  2- child',
-    '\\wg  children',
-    '\\wc  n',
-    '\\ap  approved',
-    `\\wa  ${G1}`,
-    `\\am  ${G1} ${G2}`,
-    `\\ms  ${G2} ${G1}`,
-    `\\sn  ${G1} *`,
+    '\\tx  Watoto        wanasoma',
+    '\\mb  wa-    toto   wa-    na-    som   -a',
+    '\\lc  wa-    toto   wa-    na-    soma  -a',
+    '\\ge  2-     child  2SBJ-  PRS-   read- FV',
+    '\\ps  n:Any- n      v:Any- v:Any- v-    v:Any',
+    '\\wg  children      they.are.reading',
+    '\\wc  n             v',
+    '\\ap  approved      unapproved',
+    "\\ft  'The children are reading.'",
+    `\\wa  ${G1} ${G2}`,
+    `\\am  ${G1} ${G2} ${G1} ${G2} ${G1} ${G2}`,
+    `\\ms  ${G2} ${G1} ${G2} ${G1} ${G2} ${G1}`,
+    `\\sn  ${G1} * ${G2} * ${G1} *`,
   ].join('\n');
-  const fullRes = parseGlossTiers(full, { vernacular: 'sw', analysis: 'en' });
-  assert.equal(fullRes.ok, false);
-  assert.equal(fullRes.reason, 'unknown-tier');
+  const parsed = parseGlossTiers(full, { vernacular: 'sw', analysis: 'en' });
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.hasLc, true);
+  assert.equal(parsed.hasWg, true);
+  assert.equal(parsed.hasWc, true);
+  assert.equal(parsed.hasAp, true);
+  assert.equal(parsed.hasWa, true);
+  assert.equal(parsed.hasAm, true);
+  assert.equal(parsed.hasMs, true);
+  assert.equal(parsed.hasSn, true);
+  assert.equal(parsed.words[0].wg, 'children');
+  assert.equal(parsed.words[1].ap, 'unapproved');
+  assert.equal(parsed.words[0].wa, G1);
+  assert.equal(parsed.words[1].morphs[2].lc, 'soma');
+  assert.equal(serializeGlossTiers(parsed), full);
 });
