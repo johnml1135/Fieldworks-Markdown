@@ -2086,8 +2086,9 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
 /* Keep Chromium from snapping a NodeSelection on a non-editable block with text inside it
    to the start of the document when adjacent blocks are also non-editable (#264). */
 .fwmd-editor:not(.fwmd-readonly) .fwmd-pm pre.fwmd-raw-html,
-.fwmd-editor:not(.fwmd-readonly) .fwmd-pm .fwmd-gloss.ProseMirror-selectednode,
-.fwmd-editor:not(.fwmd-readonly) .fwmd-pm .fwmd-gloss.ProseMirror-selectednode .fwmd-flex-lc {
+.fwmd-editor:not(.fwmd-readonly) .fwmd-pm.fwmd-block-selected pre.fwmd-attr-line,
+.fwmd-editor:not(.fwmd-readonly) .fwmd-pm.fwmd-block-selected .fwmd-gloss,
+.fwmd-editor:not(.fwmd-readonly) .fwmd-pm.fwmd-block-selected .fwmd-gloss .fwmd-flex-lc {
   user-select: none;
 }
 

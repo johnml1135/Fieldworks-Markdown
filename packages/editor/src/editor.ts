@@ -268,6 +268,131 @@ function buildFwmdKeymap() {
   });
 }
 
+const GLOSS_INPUT_SELECTOR = '.fwmd-flex-cell-input, textarea.fwmd-gloss-raw';
+
+function hasBlockAtomSelection(state: EditorState): boolean {
+  const { selection } = state;
+  return selection instanceof NodeSelection && selection.node.isBlock && selection.node.isAtom;
+}
+
+/**
+ * Keeps Chromium from snapping a block-atom NodeSelection to the start of the document
+ * when a preceding gloss block has selectable text or contenteditable cells (#264).
+ */
+function selectedBlockGuard(
+  isEditable: () => boolean,
+  subscribeEditable?: (cb: () => void) => () => void,
+): Plugin {
+  return new Plugin({
+    view(editorView) {
+      const dom = editorView.dom;
+      const doc = dom.ownerDocument;
+      let locked = false;
+      let dropped = false;
+      let pendingMouseUnlock = false;
+      let pendingOutsideSync = false;
+
+      const isGlossInput = (node: EventTarget | null): boolean => {
+        const el = node as Element | null;
+        return Boolean(el && typeof el.closest === 'function' && el.closest(GLOSS_INPUT_SELECTOR) && dom.contains(el));
+      };
+
+      const apply = (next: boolean) => {
+        if (next === locked) return;
+        locked = next;
+        dom.classList.toggle('fwmd-block-selected', next);
+        if (!next && !isEditable()) return;
+        for (const cell of dom.querySelectorAll<HTMLElement>('.fwmd-gloss .fwmd-flex-cell-input')) {
+          cell.contentEditable = next ? 'false' : 'true';
+        }
+      };
+
+      const sync = () => {
+        const blockSelected = hasBlockAtomSelection(editorView.state);
+        if (!blockSelected) dropped = false;
+        const shouldLock =
+          isEditable() && blockSelected && !isGlossInput(doc.activeElement) && !dropped;
+        if (shouldLock && !locked) {
+          const nodeDom = editorView.nodeDOM(editorView.state.selection.from) as Element | null;
+          if (nodeDom && typeof nodeDom.classList?.add === 'function') {
+            nodeDom.classList.add('ProseMirror-selectednode');
+          }
+        }
+        apply(shouldLock);
+      };
+
+      const unlockForInput = () => {
+        if (!locked) return;
+        apply(false);
+        for (const el of dom.querySelectorAll('.ProseMirror-selectednode')) {
+          el.classList.remove('ProseMirror-selectednode');
+        }
+      };
+
+      const onMouseDown = (event: MouseEvent) => {
+        if (event.button !== 0 || !isEditable()) return;
+        if (isGlossInput(event.target)) {
+          if (locked) {
+            dropped = false;
+            pendingMouseUnlock = true;
+            unlockForInput();
+          }
+        } else {
+          dropped = false;
+          pendingOutsideSync = true;
+        }
+      };
+
+      const onMouseUp = () => {
+        const shouldSync = pendingMouseUnlock || pendingOutsideSync;
+        pendingMouseUnlock = false;
+        pendingOutsideSync = false;
+        if (shouldSync && !isGlossInput(doc.activeElement)) {
+          sync();
+        }
+      };
+
+      const onFocusIn = (event: Event) => {
+        dropped = false;
+        if (locked && isEditable() && isGlossInput(event.target)) {
+          unlockForInput();
+        }
+      };
+
+      const onFocusOut = (event: FocusEvent) => {
+        if (!isGlossInput(event.target) || isGlossInput(event.relatedTarget)) return;
+        // Focus leaving the frame (e.g. command palette, sidebar, window switch) keeps the cell
+        // editable so view-state.ts droppedSurface can restore the caret when focus returns.
+        if (!event.relatedTarget) {
+          dropped = true;
+          return;
+        }
+        dropped = false;
+        sync();
+      };
+
+      dom.addEventListener('mousedown', onMouseDown, true);
+      doc.addEventListener('mouseup', onMouseUp, true);
+      dom.addEventListener('focusin', onFocusIn, true);
+      dom.addEventListener('focusout', onFocusOut, true);
+      const unsubscribe = subscribeEditable?.(sync);
+      sync();
+
+      return {
+        update: sync,
+        destroy() {
+          unsubscribe?.();
+          dom.removeEventListener('mousedown', onMouseDown, true);
+          doc.removeEventListener('mouseup', onMouseUp, true);
+          dom.removeEventListener('focusin', onFocusIn, true);
+          dom.removeEventListener('focusout', onFocusOut, true);
+          apply(false);
+        },
+      };
+    },
+  });
+}
+
 /**
  * prosemirror-view prevents Enter, Escape, Mod-B and Mod-I even when nothing uses them. This plugin comes last,
  * so it sees only keys that no handler took, and marks them for a host that asks whether the editor used a key.
@@ -359,6 +484,7 @@ export function createFwmdEditorState(
     buildFwmdKeymap(),
     keepLines(),
     caretBlock(),
+    selectedBlockGuard(editableFn, options.subscribeEditable),
     keymap(baseKeymap),
     dropCursor(),
     gapCursor(),

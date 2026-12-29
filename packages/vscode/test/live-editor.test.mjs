@@ -74,6 +74,7 @@ async function loaded(text = 'hello\nworld\n', options) {
 
 test('a caret reported after typing is held until the document has that text', async () => {
   const { doc, panel, take, provider } = await loaded();
+  doc.isDirty = true;
   panel.send({ type: 'change', text: 'hello there\nworld\n', changes: [{ from: 5, to: 5, insert: ' there' }], version: 1 });
   panel.send(report(1, 11));
   await settle();
@@ -299,6 +300,7 @@ test("a picker provider's error is shown and the picker is answered", async () =
 
 test('a right click publishes the caret without waiting for the typing debounce', async () => {
   const { doc, panel, take } = await loaded();
+  doc.isDirty = true;
   panel.send({ type: 'change', text: 'hello!\nworld\n', changes: [{ from: 5, to: 5, insert: '!' }], version: 1 });
   panel.send({ ...report(1, 6), flush: true });
   await settle();
