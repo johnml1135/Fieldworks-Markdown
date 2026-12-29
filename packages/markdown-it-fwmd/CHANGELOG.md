@@ -11,7 +11,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 **Fixed**
 
-- `filters/fwmd.lua` (in the repository) no longer drops an example that has an error from plain, docx, LaTeX and other non-HTML output: it is written as a code block holding its source. Plain and docx output no longer show the `\sn` IDs. (#267)
+- `filters/fwmd.lua` (in the repository) no longer drops an example that has an error from plain, docx or LaTeX output: it is written as a code block holding its source. Plain and docx output no longer show the `\sn` IDs. (#267)
 
 ## [0.8.1] - 2026-12-25
 

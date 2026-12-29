@@ -258,3 +258,12 @@ def test_export_slides_keep_invalid_gloss_as_html():
     """A slide format is HTML, so an invalid gloss stays the <pre> it is in HTML."""
     out = _export("revealjs", (FIX / "l2-check-gloss-misaligned" / "input.md").read_text())
     assert '<pre id="ex-bad" class="gloss-invalid">' in out
+
+
+@pytest.mark.parametrize("to", ["gfm", "commonmark"])
+def test_export_markdown_keeps_invalid_gloss_id(to):
+    """These writers give a code block no id, so a link to an invalid gloss needs one around it."""
+    source = (FIX / "l2-check-gloss-misaligned" / "input.md").read_text() + "\nSee [the example](#ex-bad).\n"
+    out = _export(to, source)
+    assert '<div id="ex-bad">' in out and "(#ex-bad)" in out
+    assert "```\n%s\n```" % _fences(source)[0] in out

@@ -1302,7 +1302,14 @@ local function on_codeblock(el)
   local html = FORMAT:match('html') or FORMAT:match('epub')
   if not g then
     -- only HTML, slides included, keeps raw HTML. Elsewhere a code block; a class would stop LaTeX's verbatim
-    if not (html or HTML_SLIDES[FORMAT]) then return pandoc.CodeBlock(el.text, pandoc.Attr(el.identifier)) end
+    if not (html or HTML_SLIDES[FORMAT]) then
+      local block = pandoc.CodeBlock(el.text, pandoc.Attr(el.identifier))
+      -- these two writers give a code block no id, so a Div carries it
+      if el.identifier ~= '' and (FORMAT == 'gfm' or FORMAT == 'commonmark') then
+        return pandoc.Div({ block }, pandoc.Attr(el.identifier))
+      end
+      return block
+    end
     return pandoc.RawBlock('html', '<pre' ..
       (el.identifier ~= '' and (' id="' .. esc(el.identifier) .. '"') or '') .. ext .. '><code>' ..
       esc(el.text) .. '</code></pre>')
