@@ -947,6 +947,22 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
   text-decoration: underline wavy var(--fwmd-info);
 }
 
+/* A finding in the front matter, whose card is hidden behind the toolbar (#250). */
+.fwmd-tb-meta[data-fwmd-diag='error'] {
+  text-decoration: underline wavy var(--fwmd-error);
+  text-decoration-skip-ink: none;
+}
+
+.fwmd-tb-meta[data-fwmd-diag='warning'] {
+  text-decoration: underline wavy var(--fwmd-warning);
+  text-decoration-skip-ink: none;
+}
+
+.fwmd-tb-meta[data-fwmd-diag='info'] {
+  text-decoration: underline wavy var(--fwmd-info);
+  text-decoration-skip-ink: none;
+}
+
 /* Floating tooltip & quick-fix popover */
 .fwmd-tooltip,
 .fwmd-quickfix-popover {

@@ -13,6 +13,7 @@ Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace 
 
 **Fixed**
 
+- Vernacular and non-Latin words in picture captions now follow the same cSpell suppression rule as ordinary text, and an `fwmd` finding in the front matter now marks the **Document settings** toolbar button (with its message in the tooltip). (#250)
 - When something else changes the file while you type (git, another editor, format on save), the caret and a text selection now stay with their text in the Rich Text Editor, so your next letters no longer go into the changed paragraph. The outside change still wins: what you typed in that instant is still dropped. (#275)
 - **Toggle Vernacular**, **Toggle Analysis**, **Exit Writing System Span** and **Insert Interlinear Example** now use the same focus check as the menus when run from the palette or a key: writing-system commands do nothing in an example cell, caption or front matter box and show a warning explaining why, and **Insert Interlinear Example** inserts after that block instead of at the last text caret. (#263)
 - In a one-line file with Windows line endings (`CRLF`), the first Enter followed at once by a letter no longer loses the letter. The host now sends the file's line ending when the Rich Text Editor opens. (#260)
