@@ -204,3 +204,54 @@ test('canonicalizeBcp47 formats tags in RFC 5646 canonical case', () => {
     assert.strictEqual(canonicalizeBcp47(input), expected, input);
   }
 });
+
+test('font-files parses cleanly in front matter without diagnostics', () => {
+  const src = [
+    '---',
+    'fwmd: 1',
+    'vernacular: ta',
+    'writing-systems:',
+    '  ta:',
+    '    font: Noto Sans Tamil',
+    '    font-files:',
+    '      path: fonts/',
+    '      regular: NotoSansTamil-Regular.ttf',
+    '      bold: NotoSansTamil-Bold.ttf',
+    '      italic: NotoSansTamil-Italic.ttf',
+    '      bold-italic: NotoSansTamil-BoldItalic.ttf',
+    '    keyboard: keyman:tamil',
+    '  tr:',
+    '    font-files:',
+    '      bold: MissingRegular-Bold.ttf',
+    '---',
+    '',
+    '[தமிழ்]{.v} [evda]{lang=tr}',
+    '',
+  ].join('\n');
+  assert.deepStrictEqual(check(src), []);
+  const { frontMatter } = parseFrontMatter(src);
+  assert.deepStrictEqual(resolveWritingSystem('ta', frontMatter), {
+    tag: 'ta',
+    font: 'Noto Sans Tamil',
+    fontFiles: {
+      path: 'fonts/',
+      regular: 'NotoSansTamil-Regular.ttf',
+      bold: 'NotoSansTamil-Bold.ttf',
+      italic: 'NotoSansTamil-Italic.ttf',
+      'bold-italic': 'NotoSansTamil-BoldItalic.ttf',
+    },
+    direction: 'ltr',
+    keyboard: 'keyman:tamil',
+    keyboardRef: { kind: 'keyman', id: 'tamil' },
+  });
+  // region-ignored borrows fontFiles alongside font, direction and keyboard
+  assert.deepStrictEqual(resolveWritingSystem('ta-IN', frontMatter).fontFiles, {
+    path: 'fonts/',
+    regular: 'NotoSansTamil-Regular.ttf',
+    bold: 'NotoSansTamil-Bold.ttf',
+    italic: 'NotoSansTamil-Italic.ttf',
+    'bold-italic': 'NotoSansTamil-BoldItalic.ttf',
+  });
+  // regular is required: without it, fontFiles is ignored
+  assert.strictEqual(resolveWritingSystem('tr', frontMatter).fontFiles, undefined);
+});

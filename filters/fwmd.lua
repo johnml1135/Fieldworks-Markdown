@@ -360,6 +360,19 @@ local function scan_keyboards(lines)
   return out
 end
 
+local function meta_font_files(m)
+  if not m or type(m) ~= 'table' then return nil end
+  local regular = meta_str(m.regular)
+  if not regular then return nil end
+  return {
+    path = meta_str(m.path),
+    regular = regular,
+    bold = meta_str(m.bold),
+    italic = meta_str(m.italic),
+    bold_italic = meta_str(m['bold-italic']),
+  }
+end
+
 local function read_meta(meta)
   ctx.vernacular = meta_str(meta.vernacular)
   ctx.analysis = meta_str(meta.analysis)
@@ -372,6 +385,7 @@ local function read_meta(meta)
         ctx.ws[tag:lower()] = {
           name = meta_str(props.name),
           font = meta_str(props.font),
+          font_files = meta_font_files(props['font-files']),
           keyboard = meta_str(props.keyboard),
           direction = meta_str(props.direction),
         }
@@ -520,11 +534,11 @@ local function ws_ids()
   return ids
 end
 
--- Returns direction (ltr, rtl or nil when unknown) and font (or nil) for a tag.
+-- Returns direction (ltr, rtl or nil when unknown), font (or nil), and font_files (or nil) for a tag.
 -- Per property: the matching front matter entry first, then the script defaults (step 4).
 local function resolve_ws(tag)
   local id = match_ws(tag, ws_ids())
-  local fm = id and ctx.ws[id] or {} -- only font and direction are read, which a region match gives too
+  local fm = id and ctx.ws[id] or {} -- only font, font_files and direction are read, which a region match gives too
   local script, ipa = script_of(tag)
   local dir = fm.direction
   if dir ~= 'ltr' and dir ~= 'rtl' then
@@ -536,7 +550,7 @@ local function resolve_ws(tag)
   if not font then
     if ipa then font = IPA_FONT elseif script then font = SCRIPT_FONT[script] end
   end
-  return dir, font
+  return dir, font, fm.font_files
 end
 
 -- A font name may only ever set font-family: drop quotes, backslashes, semicolons, angle brackets, braces, ampersands and control characters.
@@ -811,13 +825,19 @@ local function is_latex()
 end
 
 local uses_gb4e = false
-local latex_fonts = {} -- lower-case tag -> font, for the tags that got a switch
+local latex_fonts = {} -- lower-case tag -> font name string, font_files table, or false
 
 local function latex_switch_needed(tag)
   if not tag or not is_latex() then return false end
-  local _, font = resolve_ws(tag)
-  local needed = font ~= nil or not BABEL[split(tag, '-')[1]:lower()]
-  if needed then latex_fonts[tag:lower()] = font or false end
+  local _, font, font_files = resolve_ws(tag)
+  local needed = font_files ~= nil or font ~= nil or not BABEL[split(tag, '-')[1]:lower()]
+  if needed then
+    if font_files then
+      latex_fonts[tag:lower()] = font_files
+    elseif latex_fonts[tag:lower()] == nil then
+      latex_fonts[tag:lower()] = font or false
+    end
+  end
   return needed
 end
 
@@ -1371,6 +1391,25 @@ local function invalid_gloss_latex(text, id, fallback_tag)
   return lab .. '\\begin{flushleft}\\ttfamily\n' .. table.concat(out, '\\\\\n') .. '\n\\end{flushleft}'
 end
 
+local function on_code(el)
+  if not is_latex() then return nil end
+  local has_v, has_a = has_class(el, 'v'), has_class(el, 'a')
+  local tag = el.attributes.lang
+  if not has_v and not has_a and not tag then return nil end
+  if ((has_v or has_a) and tag) or (has_v and has_a) then return nil end
+  if has_v then
+    tag = ctx.vernacular
+  elseif has_a then
+    tag = ctx.analysis
+  end
+  if not tag or not valid_tag(tag) then return nil end
+  local _, font, font_files = resolve_ws(tag)
+  if (font or font_files) and latex_switch_needed(tag) then
+    return pandoc.RawInline('latex', '{\\fwmdswitch{' .. tag:lower() .. '}' .. latex_esc(el.text) .. '}')
+  end
+  return nil
+end
+
 local function gloss_latex(g, id, kind, judgement)
   local lab = id and ('\\label{' .. id .. '}') or ''
   local o = {}
@@ -1385,51 +1424,60 @@ local function gloss_latex(g, id, kind, judgement)
     for _, w in ipairs(words) do for _, m in ipairs(w) do t[#t + 1] = latex_lang(tag, m) end end
     return table.concat(t, ' ')
   end
+  local has_ps = g.by.ps ~= nil
   local gll_done = false
   local awaiting_ge = false
+  local has_prev = false
   local ended_break = false
+  local prev_nonempty = false
   local deferred = {}
+  local function emit_line(text, no_break_before, nonempty)
+    if has_prev and not ended_break and not no_break_before and prev_nonempty then
+      o[#o] = o[#o] .. '\\\\'
+    end
+    o[#o + 1] = text
+    has_prev = true
+    ended_break = false
+    prev_nonempty = nonempty
+  end
   local function emit_tier(t)
     local tag = tier_tag(t)
-    if t.marker == 'ps' then
-      local line = join(g.pswords, tag)
-      o[#o + 1] = (ended_break and '' or '\\\\ ') .. line
-      ended_break = false
-    elseif t.marker == 'lc' or t.marker == 'wg' or t.marker == 'wc' or t.marker == 'wt' or t.marker == 'ap' then
-      local line = latex_lang(tag, t.text)
-      o[#o + 1] = (ended_break and '' or '\\\\ ') .. line
-      ended_break = false
+    if t.marker == 'tx' or t.marker == 'lc' or t.marker == 'wg' or t.marker == 'wc' or t.marker == 'wt' or t.marker == 'ap' or t.marker == 'lt' then
+      emit_line(latex_lang(tag, t.text), false, t.text ~= '')
     elseif t.marker == 'ft' then
-      o[#o + 1] = (gll_done and '\\trans ' or '') .. latex_lang(tag, t.text)
-      ended_break = false
-    elseif t.marker == 'lt' then
-      o[#o + 1] = (ended_break and '' or '\\\\ ') .. latex_lang(tag, t.text)
-      ended_break = false
+      if gll_done then
+        emit_line('\\trans ' .. latex_lang(tag, t.text), true, t.text ~= '')
+      else
+        emit_line(latex_lang(tag, t.text), false, t.text ~= '')
+      end
     else
-      o[#o + 1] = (ended_break and '' or '\\\\ ') .. '\\textit{' .. latex_lang(tag, t.text) .. '}'
-      ended_break = false
+      emit_line('\\textit{' .. latex_lang(tag, t.text) .. '}', false, t.text ~= '')
     end
   end
   for _, t in ipairs(g.tiers) do
     local tag = tier_tag(t)
     if HIDDEN[t.marker] or (t.marker == 'ap' and not ap_visible(g.apwords)) then
       -- not shown
-    elseif t.marker == 'tx' then
-      o[#o + 1] = latex_lang(tag, t.text) .. '\\\\'
-      ended_break = true
+    elseif has_ps and t.marker == 'ps' then
+      -- emitted immediately after \ge inside \glll
     elseif t.marker == 'mb' then
-      o[#o + 1] = '\\gll ' .. join(g.mbwords, tag) .. '\\\\'
+      emit_line((has_ps and '\\glll ' or '\\gll ') .. join(g.mbwords, tag) .. '\\\\', true, true)
       gll_done = true
       awaiting_ge = true
       ended_break = true
     elseif t.marker == 'ge' then
       o[#o + 1] = join(g.gewords, tag) .. '\\\\'
+      if has_ps then
+        o[#o + 1] = join(g.pswords, tier_tag(g.by.ps)) .. '\\\\'
+      end
       awaiting_ge = false
+      has_prev = true
       ended_break = true
+      prev_nonempty = true
       for _, dt in ipairs(deferred) do emit_tier(dt) end
       deferred = {}
     elseif awaiting_ge then
-      -- Keep \mb and \ge adjacent for gb4e \gll.
+      -- Keep \mb, \ge (and \ps for \glll) adjacent for gb4e.
       deferred[#deferred + 1] = t
     else
       emit_tier(t)
@@ -1920,7 +1968,22 @@ local function latex_header()
     lines[#lines + 1] = '\\providecommand{\\fwmdswitch}[1]{\\ifcsname fwmdfont@#1\\endcsname\\csname fwmdfont@#1\\endcsname\\fi}'
   end
   for _, tag in ipairs(tags) do
-    lines[#lines + 1] = '\\expandafter\\newfontfamily\\csname fwmdfont@' .. tag .. '\\endcsname{' .. latex_fonts[tag] .. '}'
+    local entry = latex_fonts[tag]
+    if type(entry) == 'table' then
+      local opts = {}
+      if entry.path then
+        local p = entry.path
+        if p:sub(-1) ~= '/' then p = p .. '/' end
+        opts[#opts + 1] = 'Path=' .. p
+      end
+      if entry.bold then opts[#opts + 1] = 'BoldFont=' .. entry.bold end
+      if entry.italic then opts[#opts + 1] = 'ItalicFont=' .. entry.italic end
+      if entry.bold_italic then opts[#opts + 1] = 'BoldItalicFont=' .. entry.bold_italic end
+      local opt_str = #opts > 0 and ('[' .. table.concat(opts, ',') .. ']') or ''
+      lines[#lines + 1] = '\\expandafter\\newfontfamily\\csname fwmdfont@' .. tag .. '\\endcsname' .. opt_str .. '{' .. entry.regular .. '}'
+    else
+      lines[#lines + 1] = '\\expandafter\\newfontfamily\\csname fwmdfont@' .. tag .. '\\endcsname{' .. entry .. '}'
+    end
   end
   if #lines == 0 then return nil end
   return pandoc.RawBlock('latex', table.concat(lines, '\n'))
@@ -1939,6 +2002,7 @@ function Pandoc(doc)
   local rendering = {
     traverse = 'topdown',
     Span = on_span,
+    Code = on_code,
     Div = on_div,
     CodeBlock = on_codeblock,
     Image = function(el)
