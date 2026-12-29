@@ -255,3 +255,31 @@ test('font-files parses cleanly in front matter without diagnostics', () => {
   // regular is required: without it, fontFiles is ignored
   assert.strictEqual(resolveWritingSystem('tr', frontMatter).fontFiles, undefined);
 });
+
+test('nested inline flow map parses font-files identically to block map', () => {
+  const src = [
+    '---',
+    'fwmd: 1',
+    'vernacular: ta',
+    'writing-systems:',
+    '  ta: { font: Noto Sans Tamil, font-files: { path: fonts/, regular: R.ttf, bold: B.ttf }, keyboard: keyman:tamil }',
+    '---',
+    '',
+    '[தமிழ்]{.v}',
+    '',
+  ].join('\n');
+  assert.deepStrictEqual(check(src), []);
+  const { frontMatter } = parseFrontMatter(src);
+  assert.deepStrictEqual(resolveWritingSystem('ta', frontMatter), {
+    tag: 'ta',
+    font: 'Noto Sans Tamil',
+    fontFiles: {
+      path: 'fonts/',
+      regular: 'R.ttf',
+      bold: 'B.ttf',
+    },
+    direction: 'ltr',
+    keyboard: 'keyman:tamil',
+    keyboardRef: { kind: 'keyman', id: 'tamil' },
+  });
+});

@@ -360,16 +360,30 @@ local function scan_keyboards(lines)
   return out
 end
 
+local function font_file_val(m, is_path)
+  local s = meta_str(m)
+  if not s then return nil, false end
+  if is_path then s = s:gsub('\\', '/') end
+  -- Reject control chars, fontspec option delimiters, and TeX metacharacters.
+  if s:find('[%c,%[%]{}\\%%#$~^&]') then return nil, true end
+  return s, false
+end
+
 local function meta_font_files(m)
   if not m or type(m) ~= 'table' then return nil end
-  local regular = meta_str(m.regular)
-  if not regular then return nil end
+  local regular, bad_r = font_file_val(m.regular, false)
+  if not regular or bad_r then return nil end
+  local path, bad_p = font_file_val(m.path, true)
+  local bold, bad_b = font_file_val(m.bold, false)
+  local italic, bad_i = font_file_val(m.italic, false)
+  local bold_italic, bad_bi = font_file_val(m['bold-italic'], false)
+  if bad_p or bad_b or bad_i or bad_bi then return nil end
   return {
-    path = meta_str(m.path),
+    path = path,
     regular = regular,
-    bold = meta_str(m.bold),
-    italic = meta_str(m.italic),
-    bold_italic = meta_str(m['bold-italic']),
+    bold = bold,
+    italic = italic,
+    bold_italic = bold_italic,
   }
 end
 
@@ -1391,6 +1405,24 @@ local function invalid_gloss_latex(text, id, fallback_tag)
   return lab .. '\\begin{flushleft}\\ttfamily\n' .. table.concat(out, '\\\\\n') .. '\n\\end{flushleft}'
 end
 
+local function break_run(run, ch)
+  if #run <= 1 then return run end
+  return ch .. string.rep('{}' .. ch, #run - 1)
+end
+
+-- Escape LaTeX specials and break TeX ligatures (--, ---, ``, '', <<, >>, ?`, !`) in inline code spans.
+local function latex_esc_code(s)
+  local e = latex_esc(s)
+  e = e:gsub('%-%-+', function(r) return break_run(r, '-') end)
+  e = e:gsub('``+', function(r) return break_run(r, '`') end)
+  e = e:gsub("''+", function(r) return break_run(r, "'") end)
+  e = e:gsub('<<+', function(r) return break_run(r, '<') end)
+  e = e:gsub('>>+', function(r) return break_run(r, '>') end)
+  e = e:gsub('%?`', '?{}`')
+  e = e:gsub('!`', '!{}`')
+  return e
+end
+
 local function on_code(el)
   if not is_latex() then return nil end
   local has_v, has_a = has_class(el, 'v'), has_class(el, 'a')
@@ -1405,7 +1437,7 @@ local function on_code(el)
   if not tag or not valid_tag(tag) then return nil end
   local _, font, font_files = resolve_ws(tag)
   if (font or font_files) and latex_switch_needed(tag) then
-    return pandoc.RawInline('latex', '{\\fwmdswitch{' .. tag:lower() .. '}' .. latex_esc(el.text) .. '}')
+    return pandoc.RawInline('latex', '{\\fwmdswitch{' .. tag:lower() .. '}' .. latex_esc_code(el.text) .. '}')
   end
   return nil
 end
@@ -1424,13 +1456,12 @@ local function gloss_latex(g, id, kind, judgement)
     for _, w in ipairs(words) do for _, m in ipairs(w) do t[#t + 1] = latex_lang(tag, m) end end
     return table.concat(t, ' ')
   end
+  local has_mb = g.by.mb ~= nil
   local has_ps = g.by.ps ~= nil
   local gll_done = false
-  local awaiting_ge = false
   local has_prev = false
   local ended_break = false
   local prev_nonempty = false
-  local deferred = {}
   local function emit_line(text, no_break_before, nonempty)
     if has_prev and not ended_break and not no_break_before and prev_nonempty then
       o[#o] = o[#o] .. '\\\\'
@@ -1458,32 +1489,21 @@ local function gloss_latex(g, id, kind, judgement)
     local tag = tier_tag(t)
     if HIDDEN[t.marker] or (t.marker == 'ap' and not ap_visible(g.apwords)) then
       -- not shown
-    elseif has_ps and t.marker == 'ps' then
-      -- emitted immediately after \ge inside \glll
+    elseif has_mb and (t.marker == 'ge' or t.marker == 'ps') then
+      -- emitted immediately after \mb inside \gll/\glll
     elseif t.marker == 'mb' then
       emit_line((has_ps and '\\glll ' or '\\gll ') .. join(g.mbwords, tag) .. '\\\\', true, true)
-      gll_done = true
-      awaiting_ge = true
-      ended_break = true
-    elseif t.marker == 'ge' then
-      o[#o + 1] = join(g.gewords, tag) .. '\\\\'
+      o[#o + 1] = join(g.gewords, tier_tag(g.by.ge)) .. '\\\\'
       if has_ps then
         o[#o + 1] = join(g.pswords, tier_tag(g.by.ps)) .. '\\\\'
       end
-      awaiting_ge = false
-      has_prev = true
+      gll_done = true
       ended_break = true
       prev_nonempty = true
-      for _, dt in ipairs(deferred) do emit_tier(dt) end
-      deferred = {}
-    elseif awaiting_ge then
-      -- Keep \mb, \ge (and \ps for \glll) adjacent for gb4e.
-      deferred[#deferred + 1] = t
     else
       emit_tier(t)
     end
   end
-  for _, dt in ipairs(deferred) do emit_tier(dt) end
   if judgement then o[#o + 1] = '}' end
   if kind ~= 'member' then o[#o + 1] = '\\end{exe}' end
   return table.concat(o, '\n')
@@ -1972,7 +1992,7 @@ local function latex_header()
     if type(entry) == 'table' then
       local opts = {}
       if entry.path then
-        local p = entry.path
+        local p = entry.path:gsub('\\', '/')
         if p:sub(-1) ~= '/' then p = p .. '/' end
         opts[#opts + 1] = 'Path=' .. p
       end

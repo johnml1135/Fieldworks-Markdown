@@ -76,10 +76,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-dejavu-core
           curl -fsSL https://yihui.org/tinytex/install-bin-unix.sh | sh
-          TEXBIN="$(dirname "$(find "$HOME/.TinyTeX/bin" -maxdepth 2 -name xelatex -type f | head -1)")"
+          TEXBIN="$(dirname "$(find "$HOME/.TinyTeX/bin" -maxdepth 2 -name tlmgr | head -1)")"
+          if [ -z "$TEXBIN" ] || [ ! -x "$TEXBIN/tlmgr" ]; then
+            echo "TinyTeX tlmgr not found under $HOME/.TinyTeX/bin" >&2
+            exit 1
+          fi
           echo "$TEXBIN" >> "$GITHUB_PATH"
           "$TEXBIN/tlmgr" install \
             gb4e fontspec xcolor upquote microtype bookmark hyperref \
             amsmath amsfonts unicode-math lm lm-math xurl parskip iftex etoolbox cancel geometry
+          "$TEXBIN/xelatex" --version | head -1
       - run: pip install -r requirements-test.txt
       - run: pytest conformance -k xelatex
+        env:
+          FWMD_REQUIRE_XELATEX: "1"
