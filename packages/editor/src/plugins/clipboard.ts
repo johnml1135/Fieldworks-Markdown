@@ -106,7 +106,7 @@ function glossTable(
     }
   };
   const wordRow = (
-    of: 'wg' | 'wc',
+    of: 'wg' | 'wc' | 'wt',
     kind: 'vernacular' | 'analysis',
     tag: string | null,
     invalid: boolean | undefined,
@@ -122,6 +122,7 @@ function glossTable(
   if (model.hasPs) morphRow('ps', 'analysis', model.psTag, model.psInvalidTag);
   if (model.hasWg) wordRow('wg', 'analysis', model.wgTag, model.wgInvalidTag);
   if (model.hasWc) wordRow('wc', 'analysis', model.wcTag, model.wcInvalidTag);
+  if (model.hasWt) wordRow('wt', 'analysis', model.wtTag, model.wtInvalidTag);
   if (model.hasAp && model.words.some((w) => w.ap !== 'approved' && w.ap !== '*')) {
     const row = addRow();
     model.words.forEach((word, i) => {
@@ -203,6 +204,7 @@ function glossText(model: GlossModel, label: string | null): string {
   if (model.hasPs) rows.push(model.words.map((w) => joinMorphs(w.morphs.map((m) => m.ps ?? ''))));
   if (model.hasWg) rows.push(model.words.map((w) => w.wg ?? ''));
   if (model.hasWc) rows.push(model.words.map((w) => w.wc ?? ''));
+  if (model.hasWt) rows.push(model.words.map((w) => w.wt ?? ''));
   const widths = model.words.map((_, i) => Math.max(...rows.map((row) => width(row[i]))));
   const lines = rows.map((row) =>
     row.map((text, i) => text + ' '.repeat(widths[i] - width(text) + 2)).join('').trimEnd(),

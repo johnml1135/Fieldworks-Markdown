@@ -107,7 +107,7 @@ function langAttrs(ctx: Ctx, tag: string | null | undefined, canonicalizeLang = 
 
 const FALLBACK: { [m: string]: 'vernacular' | 'analysis' } = {
   tx: 'vernacular', mb: 'vernacular', lc: 'vernacular',
-  ge: 'analysis', ps: 'analysis', wg: 'analysis', wc: 'analysis',
+  ge: 'analysis', ps: 'analysis', wg: 'analysis', wc: 'analysis', wt: 'analysis',
   ft: 'analysis', lt: 'analysis', nt: 'analysis',
 };
 
@@ -168,13 +168,14 @@ function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ex
           row += `<td${a}>${blank ? '' : esc(m)}</td>`;
         }
       }
-    } else if (t.marker === 'wg' || t.marker === 'wc') {
-      const words = (t.marker === 'wg' ? g.wgwords : g.wcwords)!;
+    } else if (t.marker === 'wg' || t.marker === 'wc' || t.marker === 'wt') {
+      const words = (t.marker === 'wg' ? g.wgwords : t.marker === 'wc' ? g.wcwords : g.wtwords)!;
       for (let wi = 0; wi < words.length; wi++) {
         const span = g.mbwords ? Math.max(g.mbwords[wi].length, 1) : 1;
         const v = words[wi];
         const blank = g.apwords?.[wi] === '*' && v === '*';
-        row += `<td${span > 1 ? ` colspan="${span}"` : ''}${a}>${blank ? '' : esc(v)}</td>`;
+        const wq = t.marker === 'wt' && g.wqwords && g.wqwords[wi] !== '*' ? ` data-wt-meta="${esc(g.wqwords[wi])}"` : '';
+        row += `<td${span > 1 ? ` colspan="${span}"` : ''}${wq}${a}>${blank ? '' : esc(v)}</td>`;
       }
     } else if (t.marker === 'ap') {
       for (let wi = 0; wi < g.apwords!.length; wi++) {

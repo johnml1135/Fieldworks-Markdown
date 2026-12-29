@@ -102,7 +102,7 @@ function setCaretOffsetIn(el: HTMLElement, offset: number, doc: Document): void 
   sel.addRange(range);
 }
 
-type EditableGlossCellKind = Extract<GlossCellKind, 'tx' | 'mb' | 'ge' | 'ps' | 'wg' | 'wc' | 'free'>;
+type EditableGlossCellKind = Extract<GlossCellKind, 'tx' | 'mb' | 'ge' | 'ps' | 'wg' | 'wc' | 'wt' | 'free'>;
 
 interface CellEntry {
   el: HTMLElement;
@@ -658,6 +658,7 @@ export class GlossNodeView implements NodeView {
     if (parsed.hasPs) legendParts.push('Category');
     if (parsed.hasWg) legendParts.push('Word Gloss');
     if (parsed.hasWc) legendParts.push('Word Cat.');
+    if (parsed.hasWt) legendParts.push('Word Trans.');
     const legend = doc.createElement('div');
     legend.className = 'fwmd-flex-legend';
     legend.textContent = legendParts.join(' · ');
@@ -697,6 +698,9 @@ export class GlossNodeView implements NodeView {
     }
     if (parsed.hasWc) {
       addLabel('Word Cat.', formatTierTag('wc', parsed.wcTag));
+    }
+    if (parsed.hasWt) {
+      addLabel('Word Trans.', formatTierTag('wt', parsed.wtTag));
     }
     if (parsed.hasAp) {
       this.apLabelEl = addLabel('Approval', '\\ap', 'ap');
@@ -867,6 +871,25 @@ export class GlossNodeView implements NodeView {
         this.applyTierStyle(wcInput, 'analysis', parsed.wcTag, parsed.wcInvalidTag);
         wcCell.appendChild(wcInput);
         wordEl.appendChild(wcCell);
+      }
+
+      // wt (editable word-level free translation)
+      if (parsed.hasWt) {
+        const wtCell = doc.createElement('div');
+        wtCell.className = 'fwmd-flex-wt fwmd-flex-cell';
+        const wtInput = this.createEditableCell(
+          word.wt ?? '',
+          editable,
+          'wt',
+          wIdx,
+          -1,
+          -1,
+          wtCell,
+          wordEl,
+        );
+        this.applyTierStyle(wtInput, 'analysis', parsed.wtTag, parsed.wtInvalidTag);
+        wtCell.appendChild(wtInput);
+        wordEl.appendChild(wtCell);
       }
 
       // ap (read-only indicator, shown only when any word is not approved/*)
@@ -1040,7 +1063,9 @@ export class GlossNodeView implements NodeView {
               ? word?.wg
               : kind === 'wc'
                 ? word?.wc
-                : word?.morphs[morphIdx]?.[kind];
+                : kind === 'wt'
+                  ? word?.wt
+                  : word?.morphs[morphIdx]?.[kind];
         if (span.textContent !== (written ?? '?')) span.textContent = written ?? '?';
       }
       setTimeout(() => {
@@ -1176,7 +1201,7 @@ export class GlossNodeView implements NodeView {
       if (kind === 'free') {
         const ft = model.freeTiers[freeIdx];
         if (ft) ft.text = glossFreeText(rawValue);
-      } else if (kind === 'tx' || kind === 'wg' || kind === 'wc') {
+      } else if (kind === 'tx' || kind === 'wg' || kind === 'wc' || kind === 'wt') {
         editWordCell(model, wordIdx, kind, rawValue);
       } else {
         editMorphCell(model, wordIdx, morphIdx, kind, rawValue);
@@ -1205,6 +1230,7 @@ export class GlossNodeView implements NodeView {
     if (this.model?.hasPs) tiers.push('ps');
     if (this.model?.hasWg) tiers.push('wg');
     if (this.model?.hasWc) tiers.push('wc');
+    if (this.model?.hasWt) tiers.push('wt');
     if (this.model && this.model.freeTiers.length > 0) tiers.push('free');
 
     if (entry.kind === 'free') {
@@ -1231,7 +1257,7 @@ export class GlossNodeView implements NodeView {
       this.focusCell(this.cells.find((c) => c.kind === 'free' && c.freeIdx === 0));
       return;
     }
-    if (nextKind === 'tx' || nextKind === 'wg' || nextKind === 'wc') {
+    if (nextKind === 'tx' || nextKind === 'wg' || nextKind === 'wc' || nextKind === 'wt') {
       this.focusCell(this.cells.find((c) => c.kind === nextKind && c.wordIdx === entry.wordIdx));
       return;
     }

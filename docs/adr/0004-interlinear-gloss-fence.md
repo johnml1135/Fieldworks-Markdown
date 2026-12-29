@@ -1,6 +1,6 @@
 # 0004. Interlinear gloss: a fenced block with tier markers
 
-Status: accepted (draft, 2026-12-14); revised 2026-12-14 with the owner's round-2 decisions; revised 2026-12-28 with the rows for full interlinear texts
+Status: accepted (draft, 2026-12-14); revised 2026-12-14 with the owner's round-2 decisions; revised 2026-12-28 with the rows for full interlinear texts; revised 2026-12-29 with `\wt` and `\wq` word-level free translations
 
 ## Context
 
@@ -50,13 +50,16 @@ Owner decision, 2026-12-28 (#266). PanGloss writes whole FieldWorks texts as glo
 | `wa` | GUID of the analysis | word | none | no |
 | `am` | GUID of the allomorph | morpheme | none | no |
 | `ms` | GUID of the grammatical info (MSA) | morpheme | none | no |
+| `wt` | word-level free translation | word | analysis | yes |
+| `wq` | opaque word-translation metadata (requires `wt`) | word | none | no |
 
 - `lc`, `am` and `ms` are flat lists counted like `sn`; `lc` is not split on hyphens, because a headword has its own.
-- `?` means a value is expected and none is known. `*` means that none applies, or no ID. Punctuation is a word of its own, with `*` in the other rows.
+- `?` means a value is expected and none is known. `*` means that none applies, or no ID/metadata. Punctuation is a word of its own, with `*` in the other rows.
 - `ap` is `approved`, `unapproved`, `parser` or `none`, and `*` for punctuation. `parser` means that the project stores the parser's approval and no person's. With no `ap` row the block says nothing about approval, so a writer that knows it always writes the row.
-- `wg`, `wc`, `ge` and `ps` appear once each, in one language. Repeating them by language can be added later.
-- Writers put `wa`, `am`, `ms` and `sn` last, after the translations and notes.
-- An ID is a claim about the text beside it, and a stale one is worse than none. When a word or morpheme changes, the editor sets the IDs that no longer hold to `*` and the approval to `unapproved`. A reader that has the project checks an ID against the form before it uses it.
+- `wg`, `wc`, `wt`, `ge` and `ps` appear once each, in one language. Repeating them by language can be added later.
+- `wt` holds one whitespace-separated token per `tx` word (`|`-joined readings, `.`-joined spaces per R-L2-13, `?`, or `*`). `wq` is an optional hidden word-level metadata row (requires `wt`, takes no language suffix, opaque non-whitespace tokens with `*` for none). Its internal micro-syntax is intentionally not validated so PanGloss can evolve codes without breaking conformance. Non-`*` `wq` tokens are exposed as `data-wt-meta` on `<tr class="wt">` cells in HTML.
+- Writers put `tx mb lc ge ps wg wc wt ap ft lt nt wa am ms sn wq`, with ID and metadata rows last.
+- An ID or metadata token is a claim about the text beside it, and a stale one is worse than none. When a word or morpheme changes, the editor sets the IDs that no longer hold to `*` and the approval to `unapproved`; editing a word's `tx`, `mb`, `ge`, or `wt` clears that word's `wq` to `*`. A reader that has the project checks an ID against the form before it uses it.
 
 The IDs make a long text about three times as large as its text rows alone. They stay because a file must lead from a morpheme to its rules and Guide sections without a second file.
 

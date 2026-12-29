@@ -21,11 +21,13 @@ export type GlossCellKind =
   | 'ps'
   | 'wg'
   | 'wc'
+  | 'wt'
   | 'ap'
   | 'wa'
   | 'am'
   | 'ms'
   | 'sn'
+  | 'wq'
   | 'free';
 
 type GlossTierLevel = 'word' | 'morpheme' | 'free';
@@ -34,8 +36,10 @@ const TIER_LEVEL: Record<GlossCellKind, GlossTierLevel> = {
   tx: 'word',
   wg: 'word',
   wc: 'word',
+  wt: 'word',
   ap: 'word',
   wa: 'word',
+  wq: 'word',
   mb: 'morpheme',
   lc: 'morpheme',
   ge: 'morpheme',
@@ -46,7 +50,7 @@ const TIER_LEVEL: Record<GlossCellKind, GlossTierLevel> = {
   free: 'free',
 };
 
-const HIDDEN_ID_TIERS = new Set<string>(['wa', 'am', 'ms', 'sn']);
+const HIDDEN_ID_TIERS = new Set<string>(['wa', 'am', 'ms', 'sn', 'wq']);
 
 export const isWordCellKind = (kind: GlossCellKind): boolean => TIER_LEVEL[kind] === 'word';
 export const isMorphemeCellKind = (kind: GlossCellKind): boolean => TIER_LEVEL[kind] === 'morpheme';
@@ -128,7 +132,7 @@ function splitLinesWithStarts(raw: string): { lines: string[]; lineStarts: numbe
 
 function pushWordSpans(
   spans: GlossSpan[],
-  kind: 'tx' | 'wg' | 'wc' | 'ap',
+  kind: 'tx' | 'wg' | 'wc' | 'wt' | 'ap',
   line: number,
   textStart: number,
   text: string,
@@ -244,7 +248,7 @@ export function glossSpans(raw: string): GlossSpan[] {
           from: textStart,
           to: textStart + tier.text.length,
         });
-      } else if (tier.marker === 'tx' || tier.marker === 'wg' || tier.marker === 'wc' || tier.marker === 'ap') {
+      } else if (tier.marker === 'tx' || tier.marker === 'wg' || tier.marker === 'wc' || tier.marker === 'wt' || tier.marker === 'ap') {
         pushWordSpans(spans, tier.marker, line, textStart, tier.text);
       } else if (tier.marker === 'lc') {
         if (gloss.mbwords) pushFlatMorphemeSpans(spans, 'lc', line, textStart, tier.text, gloss.mbwords);
@@ -284,7 +288,7 @@ export function glossSpans(raw: string): GlossSpan[] {
         from: textStart,
         to: textStart + run.text.length,
       });
-    } else if (run.kind === 'tx' || run.kind === 'wg' || run.kind === 'wc') {
+    } else if (run.kind === 'tx' || run.kind === 'wg' || run.kind === 'wc' || run.kind === 'wt') {
       pushWordSpans(spans, run.kind, line, textStart, run.text);
     } else if (run.kind === 'lc') {
       if (mbWords) pushFlatMorphemeSpans(spans, 'lc', line, textStart, run.text, mbWords);

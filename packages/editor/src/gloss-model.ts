@@ -17,11 +17,13 @@ export type SingleTierMarker =
   | 'ps'
   | 'wg'
   | 'wc'
+  | 'wt'
   | 'ap'
   | 'wa'
   | 'am'
   | 'ms'
-  | 'sn';
+  | 'sn'
+  | 'wq';
 export type FreeTierMarker = 'lt' | 'ft' | 'nt';
 export type TierMarker = SingleTierMarker | FreeTierMarker;
 export type GlossApproval = 'approved' | 'unapproved' | 'parser' | 'none' | '*';
@@ -46,10 +48,14 @@ export interface GlossWord {
   wg?: string;
   /** Word category (`\wc`), `?`, or `*`. */
   wc?: string;
+  /** Word-level free translation (`\wt`), `?`, or `*`. */
+  wt?: string;
   /** Approval token (`\ap`): `approved`, `unapproved`, `parser`, `none`, or `*`. */
   ap?: GlossApproval;
   /** Analysis GUID from `\wa`, or `*` for none. Hidden; carried so it is never lost. */
   wa?: string;
+  /** Opaque word-translation metadata from `\wq`, or `*` for none. Hidden; carried so it is never lost. */
+  wq?: string;
   morphs: GlossMorpheme[];
 }
 
@@ -70,11 +76,13 @@ export interface GlossModel {
   hasPs: boolean;
   hasWg: boolean;
   hasWc: boolean;
+  hasWt: boolean;
   hasAp: boolean;
   hasWa: boolean;
   hasAm: boolean;
   hasMs: boolean;
   hasSn: boolean;
+  hasWq: boolean;
   txTag: string | null;
   mbTag: string | null;
   lcTag: string | null;
@@ -82,6 +90,7 @@ export interface GlossModel {
   psTag: string | null;
   wgTag: string | null;
   wcTag: string | null;
+  wtTag: string | null;
   txInvalidTag?: boolean;
   mbInvalidTag?: boolean;
   lcInvalidTag?: boolean;
@@ -89,6 +98,7 @@ export interface GlossModel {
   psInvalidTag?: boolean;
   wgInvalidTag?: boolean;
   wcInvalidTag?: boolean;
+  wtInvalidTag?: boolean;
 }
 
 export interface GlossParseError {
@@ -99,13 +109,13 @@ export interface GlossParseError {
 
 export type GlossParseResult = GlossModel | GlossParseError;
 
-const SINGLE = new Set<string>(['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'ap', 'wa', 'am', 'ms', 'sn']);
-const VISIBLE_SINGLE_ORDER: readonly SingleTierMarker[] = ['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'ap'];
-const ID_TIER_ORDER: readonly SingleTierMarker[] = ['wa', 'am', 'ms', 'sn'];
+const SINGLE = new Set<string>(['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'wt', 'ap', 'wa', 'am', 'ms', 'sn', 'wq']);
+const VISIBLE_SINGLE_ORDER: readonly SingleTierMarker[] = ['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'wt', 'ap'];
+const ID_TIER_ORDER: readonly SingleTierMarker[] = ['wa', 'am', 'ms', 'sn', 'wq'];
 export const isSep = (c: string): boolean => c === '-' || c === '=';
 
 /**
- * Parses raw FWMD gloss fence content (all 15 tier markers defined in `spec/fwmd.md` L2)
+ * Parses raw FWMD gloss fence content (all 17 tier markers defined in `spec/fwmd.md` L2)
  * via `markdown-it-fwmd/gloss`.
  */
 export function parseGlossTiers(
@@ -144,19 +154,23 @@ export function parseGlossTiers(
   const ps = singleByMarker.ps;
   const wg = singleByMarker.wg;
   const wc = singleByMarker.wc;
+  const wt = singleByMarker.wt;
   const ap = singleByMarker.ap;
   const wa = singleByMarker.wa;
   const am = singleByMarker.am;
   const ms = singleByMarker.ms;
   const sn = singleByMarker.sn;
+  const wq = singleByMarker.wq;
 
   let morphIndex = 0;
   const words: GlossWord[] = gloss.txwords.map((txWord, i) => {
     const wordFields: Partial<GlossWord> = {
       ...(gloss.wgwords ? { wg: gloss.wgwords[i] } : {}),
       ...(gloss.wcwords ? { wc: gloss.wcwords[i] } : {}),
+      ...(gloss.wtwords ? { wt: gloss.wtwords[i] } : {}),
       ...(gloss.apwords ? { ap: gloss.apwords[i] as GlossApproval } : {}),
       ...(gloss.wawords ? { wa: gloss.wawords[i] } : {}),
+      ...(gloss.wqwords ? { wq: gloss.wqwords[i] } : {}),
     };
     if (!gloss.mbwords || !gloss.gewords) {
       return { tx: txWord, ...wordFields, morphs: [] };
@@ -189,11 +203,13 @@ export function parseGlossTiers(
     hasPs: !!ps,
     hasWg: !!wg,
     hasWc: !!wc,
+    hasWt: !!wt,
     hasAp: !!ap,
     hasWa: !!wa,
     hasAm: !!am,
     hasMs: !!ms,
     hasSn: !!sn,
+    hasWq: !!wq,
     txTag: tx.tag,
     mbTag: mb ? mb.tag : null,
     lcTag: lc ? lc.tag : null,
@@ -201,6 +217,7 @@ export function parseGlossTiers(
     psTag: ps ? ps.tag : null,
     wgTag: wg ? wg.tag : null,
     wcTag: wc ? wc.tag : null,
+    wtTag: wt ? wt.tag : null,
     ...(tx.invalid ? { txInvalidTag: true } : {}),
     ...(mb?.invalid ? { mbInvalidTag: true } : {}),
     ...(lc?.invalid ? { lcInvalidTag: true } : {}),
@@ -208,10 +225,11 @@ export function parseGlossTiers(
     ...(ps?.invalid ? { psInvalidTag: true } : {}),
     ...(wg?.invalid ? { wgInvalidTag: true } : {}),
     ...(wc?.invalid ? { wcInvalidTag: true } : {}),
+    ...(wt?.invalid ? { wtInvalidTag: true } : {}),
   };
 }
 
-export type GlossCellTier = 'tx' | 'mb' | 'ge' | 'ps' | 'wg' | 'wc';
+export type GlossCellTier = 'tx' | 'mb' | 'ge' | 'ps' | 'wg' | 'wc' | 'wt';
 
 /** The neighbouring words a morpheme's edge mark would join: one before (first morpheme) or after (last). */
 export interface GlossWordEdges {
@@ -267,7 +285,7 @@ export function glossMorphPieces(value: string): string[] {
  */
 export function glossCellText(tier: GlossCellTier, value: string, edges: GlossWordEdges = {}): string {
   const text = clean(value);
-  if (tier === 'tx' || tier === 'wg' || tier === 'wc') return joinParts(text.split(/[\s\u0085]+/u)) || '?';
+  if (tier === 'tx' || tier === 'wg' || tier === 'wc' || tier === 'wt') return joinParts(text.split(/[\s\u0085]+/u)) || '?';
 
   const { lead, body, trail } = atEdges(text);
   const joined = joinParts(body.split(/[-=\s\u0085]+/u));
@@ -309,6 +327,7 @@ function wordHasNoAnalysis(model: GlossModel, word: GlossWord): boolean {
 
 function resetWordIdsAndAp(model: GlossModel, word: GlossWord, ap: GlossApproval): void {
   if (model.hasWa) word.wa = '*';
+  if (model.hasWq) word.wq = '*';
   for (const m of word.morphs) {
     if (model.hasAm) m.am = '*';
     if (model.hasMs) m.ms = '*';
@@ -318,15 +337,16 @@ function resetWordIdsAndAp(model: GlossModel, word: GlossWord, ap: GlossApproval
 }
 
 /**
- * Applies a hand edit to one word-level cell (`tx`, `wg`, `wc`), enforcing the ADR 0004 stale-ID & approval reset table:
- * - changing `tx` resets that word's `wa`, `am`, `ms`, `sn` to `*` and `ap` to `unapproved` (`none` if unanalysed)
- * - changing `wg` resets `ap` to `unapproved` and leaves IDs alone
+ * Applies a hand edit to one word-level cell (`tx`, `wg`, `wc`, `wt`), enforcing the ADR 0004 stale-ID & metadata reset table:
+ * - changing `tx` resets that word's `wa`, `am`, `ms`, `sn`, `wq` to `*` and `ap` to `unapproved` (`none` if unanalysed)
+ * - changing `wg` resets `ap` to `unapproved` and leaves IDs and `wq` alone
  * - changing `wc` resets `wa` to `*` and `ap` to `unapproved`
+ * - changing `wt` resets `wq` to `*`
  */
 export function editWordCell(
   model: GlossModel,
   wordIdx: number,
-  field: 'tx' | 'wg' | 'wc',
+  field: 'tx' | 'wg' | 'wc' | 'wt',
   value: string,
 ): void {
   const word = model.words[wordIdx];
@@ -340,17 +360,21 @@ export function editWordCell(
   } else if (field === 'wg') {
     word.wg = text;
     if (model.hasAp) word.ap = 'unapproved';
-  } else {
+  } else if (field === 'wc') {
     word.wc = text;
     if (model.hasWa) word.wa = '*';
     if (model.hasAp) word.ap = 'unapproved';
+  } else {
+    word.wt = text;
+    if (model.hasWq) word.wq = '*';
   }
 }
 
 /**
  * Applies a hand edit to one morpheme cell, in its written form (`glossCellText`), enforcing the ADR 0004 stale-ID &
  * approval reset table: changing `mb`, `ge` or `ps` resets that morpheme's `am`, `ms`, `sn` to `*` (and `lc` to `?`
- * when `mb` changed), and resets the word's `wa` to `*` and `ap` to `unapproved`.
+ * when `mb` changed), and resets the word's `wa` to `*` and `ap` to `unapproved`. Changing `mb` or `ge` also
+ * resets the word's `wq` to `*`.
  */
 export function editMorphCell(
   model: GlossModel,
@@ -370,13 +394,14 @@ export function editMorphCell(
   if (model.hasMs) morph.ms = '*';
   if (model.hasSn) morph.sn = '*';
   if (model.hasWa) word.wa = '*';
+  if ((field === 'mb' || field === 'ge') && model.hasWq) word.wq = '*';
   if (model.hasAp) word.ap = 'unapproved';
 }
 
 /**
  * Applies what a person typed or pasted into an `mb` cell (R-L2-13): a `-` or `=` between two pieces divides
  * the morpheme. The first piece keeps the gloss and category, each new one gets `?`, all of them reset `am`/`ms`/`sn`
- * to `*` (and `lc` to `?`), and the word resets `wa` to `*` and `ap` to `unapproved`. Without such a mark it is
+ * to `*` (and `lc` to `?`), and the word resets `wa`/`wq` to `*` and `ap` to `unapproved`. Without such a mark it is
  * `editMorphCell`, which a picked form always uses.
  */
 export function splitMorphCell(model: GlossModel, wordIdx: number, morphIdx: number, value: string): void {
@@ -395,6 +420,7 @@ export function splitMorphCell(model: GlossModel, wordIdx: number, morphIdx: num
   if (model.hasMs) morph.ms = '*';
   if (model.hasSn) morph.sn = '*';
   if (model.hasWa) word.wa = '*';
+  if (model.hasWq) word.wq = '*';
   if (model.hasAp) word.ap = 'unapproved';
   pieces.forEach((piece, i) => {
     word.morphs[morphIdx + i].mb = glossCellText('mb', piece, morphEdges(model, wordIdx, morphIdx + i));
@@ -408,8 +434,10 @@ export function insertWord(model: GlossModel, wordIdx: number, tx = '?'): void {
     tx: glossCellText('tx', tx),
     ...(model.hasWg ? { wg: '?' } : {}),
     ...(model.hasWc ? { wc: '?' } : {}),
+    ...(model.hasWt ? { wt: '?' } : {}),
     ...(model.hasAp ? { ap: 'none' } : {}),
     ...(model.hasWa ? { wa: '*' } : {}),
+    ...(model.hasWq ? { wq: '*' } : {}),
     morphs: model.hasMorphemes ? [blankMorpheme(model)] : [],
   };
   model.words.splice(at, 0, word);
@@ -515,6 +543,8 @@ function hasSingleTier(model: GlossModel, mk: SingleTierMarker): boolean {
       return model.hasWg;
     case 'wc':
       return model.hasWc;
+    case 'wt':
+      return model.hasWt;
     case 'ap':
       return model.hasAp;
     case 'wa':
@@ -525,6 +555,8 @@ function hasSingleTier(model: GlossModel, mk: SingleTierMarker): boolean {
       return model.hasMorphemes && model.hasMs;
     case 'sn':
       return model.hasMorphemes && model.hasSn;
+    case 'wq':
+      return model.hasWt && model.hasWq;
   }
 }
 
@@ -544,11 +576,14 @@ function tagForSingle(model: GlossModel, mk: SingleTierMarker): string | null {
       return model.wgTag;
     case 'wc':
       return model.wcTag;
+    case 'wt':
+      return model.wtTag;
     case 'ap':
     case 'wa':
     case 'am':
     case 'ms':
     case 'sn':
+    case 'wq':
       return null; // non-language tiers take no suffix
   }
 }
@@ -559,8 +594,8 @@ const lcToken = (m: GlossMorpheme): string => m.lc?.trim() || '?';
 
 /**
  * Serializes a `GlossModel` in canonical ADR 0004 row order:
- * `\tx`, `\mb`, `\lc`, `\ge`, `\ps`, `\wg`, `\wc`, `\ap`, free tiers (`\ft`, `\lt`, `\nt`),
- * then ID rows (`\wa`, `\am`, `\ms`, `\sn`) last, single-spaced and unpadded.
+ * `\tx`, `\mb`, `\lc`, `\ge`, `\ps`, `\wg`, `\wc`, `\wt`, `\ap`, free tiers (`\ft`, `\lt`, `\nt`),
+ * then ID/metadata rows (`\wa`, `\am`, `\ms`, `\sn`, `\wq`) last, single-spaced and unpadded.
  */
 export function serializeGlossTiers(model: GlossModel): string {
   const activeVisible = VISIBLE_SINGLE_ORDER.filter((mk) => hasSingleTier(model, mk));
@@ -578,6 +613,7 @@ export function serializeGlossTiers(model: GlossModel): string {
   const txTokens: string[] = [];
   const wgTokens: string[] = [];
   const wcTokens: string[] = [];
+  const wtTokens: string[] = [];
   const apTokens: string[] = [];
   const mbWordTokens: string[][] = [];
   const lcWordTokens: string[][] = [];
@@ -585,16 +621,18 @@ export function serializeGlossTiers(model: GlossModel): string {
   const psWordTokens: string[][] = [];
   const wordWidths: number[] = [];
   const morphColWidths: number[][] = [];
-  const alignWords = model.hasMorphemes || model.hasWg || model.hasWc || model.hasAp;
+  const alignWords = model.hasMorphemes || model.hasWg || model.hasWc || model.hasWt || model.hasAp;
 
   for (const [wordIdx, w] of model.words.entries()) {
     const txTok = glossCellText('tx', w.tx);
     txTokens.push(txTok);
     const wgTok = model.hasWg ? glossCellText('wg', w.wg ?? '?') : '';
     const wcTok = model.hasWc ? glossCellText('wc', w.wc ?? '?') : '';
+    const wtTok = model.hasWt ? glossCellText('wt', w.wt ?? '?') : '';
     const apTok = model.hasAp ? apToken(w) : '';
     if (model.hasWg) wgTokens.push(wgTok);
     if (model.hasWc) wcTokens.push(wcTok);
+    if (model.hasWt) wtTokens.push(wtTok);
     if (model.hasAp) apTokens.push(apTok);
 
     let morphSpan = 0;
@@ -625,7 +663,7 @@ export function serializeGlossTiers(model: GlossModel): string {
     }
 
     if (alignWords) {
-      wordWidths.push(Math.max(txTok.length, wgTok.length, wcTok.length, apTok.length, morphSpan));
+      wordWidths.push(Math.max(txTok.length, wgTok.length, wcTok.length, wtTok.length, apTok.length, morphSpan));
     }
   }
 
@@ -672,6 +710,7 @@ export function serializeGlossTiers(model: GlossModel): string {
     else if (mk === 'ps') body = formatMorphLine(psWordTokens);
     else if (mk === 'wg') body = formatWordLine(wgTokens);
     else if (mk === 'wc') body = formatWordLine(wcTokens);
+    else if (mk === 'wt') body = formatWordLine(wtTokens);
     else if (mk === 'ap') body = formatWordLine(apTokens);
     lines.push(`${prefix}${body}`);
   }
@@ -688,6 +727,7 @@ export function serializeGlossTiers(model: GlossModel): string {
     else if (mk === 'am') body = model.words.flatMap((w) => w.morphs.map((m) => idToken(m.am))).join(' ');
     else if (mk === 'ms') body = model.words.flatMap((w) => w.morphs.map((m) => idToken(m.ms))).join(' ');
     else if (mk === 'sn') body = model.words.flatMap((w) => w.morphs.map((m) => idToken(m.sn))).join(' ');
+    else if (mk === 'wq') body = model.words.map((w) => idToken(w.wq)).join(' ');
     lines.push(`${prefix}${body}`);
   }
 
@@ -715,8 +755,10 @@ export function writeGlossTiers(
     if (read.tx !== glossCellText('tx', word.tx)) return differs;
     if (model.hasWg && read.wg !== glossCellText('wg', word.wg ?? '?')) return differs;
     if (model.hasWc && read.wc !== glossCellText('wc', word.wc ?? '?')) return differs;
+    if (model.hasWt && read.wt !== glossCellText('wt', word.wt ?? '?')) return differs;
     if (model.hasAp && read.ap !== apToken(word)) return differs;
     if (model.hasWa && read.wa !== idToken(word.wa)) return differs;
+    if (model.hasWq && read.wq !== idToken(word.wq)) return differs;
     if (!model.hasMorphemes) continue;
     if (read.morphs.length !== word.morphs.length) return differs;
     for (const field of model.hasPs ? (['mb', 'ge', 'ps'] as const) : (['mb', 'ge'] as const)) {
