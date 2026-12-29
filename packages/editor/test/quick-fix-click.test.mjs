@@ -313,4 +313,39 @@ test('a right-click with no fix says so, and closes like the rest; a click still
   assert.equal(e.menu(), null);
   e.view.destroy();
 });
+
+test('requesting a second quick fix menu immediately closes the older one (#246)', async () => {
+  let calls = 0;
+  let releaseSecond;
+  const applied = [];
+  const ran = [];
+  const e = mount({
+    actions: () => {
+      calls++;
+      if (calls === 1) {
+        return [{ title: 'Fix both', id: 'f1', edits: [{ from: 2, to: 6, insert: 'word' }] }];
+      }
+      return new Promise((resolve) => {
+        releaseSecond = () => resolve([{ title: 'Second', id: 'f2', edits: [] }]);
+      });
+    },
+    applyEdits: (edits) => (applied.push(edits), true),
+    runCodeAction: (id) => ran.push(id),
+  });
+  await open(e);
+  assert.ok(e.menu(), 'first menu is open');
+  assert.equal(e.menu().textContent, 'Fix both');
+
+  // Trigger a second menu via Ctrl+. while the second reply is still pending.
+  e.key('.', { ctrlKey: true });
+  assert.equal(e.menu(), null, 'older menu closes immediately before new request completes');
+  assert.deepEqual(applied, []);
+  assert.deepEqual(ran, []);
+
+  releaseSecond();
+  await wait();
+  assert.ok(e.menu(), 'second menu opens when reply arrives');
+  assert.equal(e.menu().textContent, 'Second');
+  e.view.destroy();
+});
 });

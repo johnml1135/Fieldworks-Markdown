@@ -328,6 +328,7 @@ export function mountWebviewClient(
       resolveImageSrc: (src) => resolveImageSrc(src, imageBase),
       onImageLoad: (info) => host.postMessage({ type: 'pictureStatus', ...info }),
       writingSystems: msg.writingSystems,
+      eol: msg.eol,
       editable: msg.editable,
       controls: msg.controls ?? 'fewer',
       pickerKinds: msg.pickerKinds,
@@ -391,6 +392,9 @@ export function mountWebviewClient(
       },
       onPickNotApplied(message) {
         host.postMessage({ type: 'pickNotApplied', message });
+      },
+      onCommandNotApplied(message) {
+        host.postMessage({ type: 'commandNotApplied', message });
       },
       onError(error) {
         hasActiveError = true;

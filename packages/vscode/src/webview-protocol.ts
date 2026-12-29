@@ -24,6 +24,8 @@ export type HostToWebview =
       /** Numbers the text; the webview sends it back with what it makes of that text. */
       rev?: number;
       text: string;
+      /** The document's line ending, used before the text has a line break of its own. */
+      eol?: '\n' | '\r\n';
       editable: boolean;
       writingSystems: Record<string, WritingSystemOverride>;
       diagnostics: EditorDiagnostic[];
@@ -65,6 +67,7 @@ export type WebviewToHost =
   | { type: 'openLink'; href: string }
   | { type: 'openAnyway' }
   | { type: 'pickNotApplied'; message: string }
+  | { type: 'commandNotApplied'; message: string }
   | { type: 'rewritten'; block: string; line: number; before: string; after: string; message: string }
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }
   | { type: 'error'; reason: string; message: string; line?: number }

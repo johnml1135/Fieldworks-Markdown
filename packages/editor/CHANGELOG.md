@@ -15,10 +15,15 @@ Published names that are gone, with nothing to replace them. A code block in any
 **Added**
 
 - `@fwmd/editor/font-check`: the missing-font check and its notice, without ProseMirror. The extension's Markdown preview now uses it, so both say the same thing. (#248)
+- `FwmdEditorHost.eol` (optional, and `ParseOptions.eol`): tells the editor a document's line ending before its text has a line break of its own. (#260)
+- `FwmdEditorHost.onCommandNotApplied` (optional): called when `toggleWritingSystem` or `exitWritingSystem` cannot run because the keyboard is in an example cell, caption or front matter box. (#263)
 
 **Fixed**
 
 - When something else changes the file while you type (git, another editor, format on save), the caret and a text selection now stay with their text on `setText` and `applyEdits`, so your next letters no longer go into the changed paragraph. The outside change still wins: what you typed in that instant is still dropped. (#275)
+- `toggleWritingSystem`, `exitWritingSystem` and `insertGlossExample` now check whether the keyboard is in an example cell, caption or front matter box, like the menus: writing-system commands do nothing there and call `onCommandNotApplied`, and `insertGlossExample` inserts after that block (or at the start of the document from the front matter drawer when there is no front matter). (#263)
+- A single-line document opened with `eol: '\r\n'` keeps Windows line endings on the first Enter instead of writing `\n`. (#260)
+- Opening a new quick fix menu closes an older one immediately, so a fix from the older menu cannot apply its edit after the host replaces that menu's pending commands. (#246)
 - Opening a file, or going to a place in it, no longer selects a block without text (raw HTML, an example, a rule, front matter) that the next letter would replace: the caret goes to the text after it. Footnote definitions do not count as that text, and with no other the caret goes to the end of the file, where typing starts a new paragraph. Going to a word in an example shown as source selects the word in that source box. A letter typed at such a block that you did select, now outlined, does nothing. Pasting over it, and some input methods, emoji pickers and dictation, can still replace it; one Undo brings it back. (#245)
 - Text from an input method, begun in a paragraph just made, for example right after Enter on a slow computer, no longer comes twice. (#245)
 - Footnotes are now read by the same rules as the preview. A list indented under a note that itself stands in a list item is shown as a list, not as part of the note. (#248)

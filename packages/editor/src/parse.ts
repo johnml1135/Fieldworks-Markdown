@@ -93,6 +93,8 @@ export interface ParseOptions {
    * with `[]` in it is always read with positions, which an empty link or span is kept by.
    */
   positions?: boolean;
+  /** Line ending to use when `src` contains no line break yet. Defaults to `'\n'`. */
+  eol?: '\n' | '\r\n';
 }
 
 export type ParseResult = ParsedDoc | MergeConflictError;
@@ -1236,7 +1238,7 @@ export function parseFwmd(src: string, references?: References, options?: ParseO
     };
   }
 
-  const lineIndex = LineIndex.fromOriginal(src);
+  const lineIndex = LineIndex.fromOriginal(src, options?.eol);
   const norm = lineIndex.norm;
   const fmMatch = FM_RE.exec(norm);
 
@@ -1432,7 +1434,7 @@ export function parseFwmd(src: string, references?: References, options?: ParseO
     get sourceMap(): SourceMap {
       if (!cachedSourceMap) {
         if (!track) {
-          const reparsed = parseFwmd(src, references, { positions: true });
+          const reparsed = parseFwmd(src, references, { positions: true, eol: lineIndex.eol });
           if (reparsed.ok) {
             cachedSourceMap = reparsed.sourceMap;
             return cachedSourceMap;

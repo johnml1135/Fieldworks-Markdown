@@ -30,11 +30,11 @@ export class LineIndex {
     this.trivial = !hasBom && eol === '\n' && orig.length === norm.length;
   }
 
-  static fromOriginal(orig: string): LineIndex {
+  static fromOriginal(orig: string, defaultEol: '\n' | '\r\n' = '\n'): LineIndex {
     const hasBom = orig.startsWith('\uFEFF');
     const rawNoBom = hasBom ? orig.slice(1) : orig;
     const hasCrlf = rawNoBom.includes('\r\n');
-    const eol: '\n' | '\r\n' = hasCrlf ? '\r\n' : '\n';
+    const eol: '\n' | '\r\n' = hasCrlf ? '\r\n' : rawNoBom.includes('\n') ? '\n' : defaultEol;
     const norm = hasCrlf ? rawNoBom.replace(/\r\n/g, '\n') : rawNoBom;
     return new LineIndex(orig, norm, hasBom, eol);
   }

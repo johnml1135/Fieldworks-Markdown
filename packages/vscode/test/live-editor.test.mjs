@@ -804,3 +804,89 @@ test('openLink opens safe external schemes (https, http, mailto, silfw) and reje
   await settle();
   assert.deepEqual(log.openedExternal, allowed);
 });
+
+test('init carries the document line ending even for a one-line CRLF file (#260)', async () => {
+  const h = setup();
+  const doc = h.open('/crlf.fw.md', 'hello');
+  doc.ending = '\r\n';
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  await settle();
+  assert.equal(panel.posted[0].type, 'init');
+  assert.equal(panel.posted[0].eol, '\r\n');
+});
+
+test('reloading the webview resets the host menu number and clears old fixes (#246)', async () => {
+  const h = await loaded('helo world\n');
+  let round = 1;
+  const ran = [];
+  h.commands.set('vscode.executeCodeActionProvider', () => [{ title: `fix ${round}`, command: { title: 'fix', command: 'vern.fix', arguments: [round] } }]);
+  h.commands.set('vern.fix', (n) => ran.push(n));
+
+  // Webview opens menu 1 before reload.
+  h.panel.send({ type: 'codeActionsRequest', id: 1, menu: 1, from: 0, to: 4 });
+  await settle();
+  const firstId = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 1).actions[0].id;
+
+  // Webview reloads; its menu counter starts back at 1.
+  round = 2;
+  h.panel.send({ type: 'ready' });
+  await settle();
+
+  // The old fix from before reload is gone.
+  h.panel.send({ type: 'runCodeAction', id: firstId });
+  await settle();
+  assert.deepEqual(ran, []);
+  assert.equal(h.log.warnings.length, 1);
+
+  // Menu 1 after reload is treated as a fresh menu and runs.
+  h.panel.send({ type: 'codeActionsRequest', id: 2, menu: 1, from: 0, to: 4 });
+  await settle();
+  const secondId = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 2).actions[0].id;
+  assert.notEqual(secondId, firstId);
+  h.panel.send({ type: 'runCodeAction', id: secondId });
+  await settle();
+  assert.deepEqual(ran, [2]);
+});
+
+test('fixes with the same title whose command arguments only serialize alike keep distinct ids (#246)', async () => {
+  const cases = [
+    [[Number.NaN], [null]],
+    [[undefined], [null]],
+    [[{ a: 1 }], [{ a: 1, b: undefined }]],
+    [[/a/], [/b/]],
+    [[new Map([['a', 1]])], [new Map([['b', 2]])]],
+  ];
+  for (const [argsA, argsB] of cases) {
+    const h = await loaded('helo wrld\n');
+    let call = 0;
+    h.commands.set('vscode.executeCodeActionProvider', () => [
+      { title: 'Same', command: { title: 'Same', command: 'vern.same', arguments: call++ === 0 ? argsA : argsB } },
+    ]);
+    h.panel.send({ type: 'codeActionsRequest', id: 1, menu: 1, from: 0, to: 4 });
+    h.panel.send({ type: 'codeActionsRequest', id: 2, menu: 1, from: 5, to: 9 });
+    await settle();
+    const id1 = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 1).actions[0].id;
+    const id2 = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 2).actions[0].id;
+    assert.notEqual(id1, id2, JSON.stringify([argsA, argsB]));
+  }
+
+  // Genuinely equal plain arguments still share one id.
+  const h = await loaded('helo wrld\n');
+  h.commands.set('vscode.executeCodeActionProvider', () => [
+    { title: 'Same', command: { title: 'Same', command: 'vern.same', arguments: [1, 'x', { ok: true }] } },
+  ]);
+  h.panel.send({ type: 'codeActionsRequest', id: 1, menu: 1, from: 0, to: 4 });
+  h.panel.send({ type: 'codeActionsRequest', id: 2, menu: 1, from: 5, to: 9 });
+  await settle();
+  const id1 = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 1).actions[0].id;
+  const id2 = h.panel.posted.find((m) => m.type === 'codeActionsReply' && m.id === 2).actions[0].id;
+  assert.equal(id1, id2);
+});
+
+test('commandNotApplied warns the writer (#263)', async () => {
+  const { panel, log } = await loaded();
+  panel.send({ type: 'commandNotApplied', message: 'Move the cursor into the document text.' });
+  await settle();
+  assert.deepEqual(log.warnings, ['FWMD: Move the cursor into the document text.']);
+});

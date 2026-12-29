@@ -29,7 +29,7 @@ const tick = () => new Promise((done) => setImmediate(done));
 let realm;
 
 /** Runs `body` with a loaded live editor on `text`. */
-export async function twoSides(text, body) {
+export async function twoSides(text, body, options = {}) {
   realm ??= createRealm();
   const globals = installGlobals(realm.window);
   realm.document.body.innerHTML = '<div id="root"></div>';
@@ -57,6 +57,7 @@ export async function twoSides(text, body) {
 
   const fake = fakeVscode();
   const doc = fake.open('/a.fw.md', text);
+  if (options.eol) doc.ending = options.eol;
   const applies = [];
   const applyNow = fake.vscode.workspace.applyEdit;
   fake.vscode.workspace.applyEdit = (edit) =>

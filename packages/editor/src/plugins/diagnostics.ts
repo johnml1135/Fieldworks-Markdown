@@ -1016,6 +1016,9 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
         const sm = options.getSourceMap();
         if (!sm) return;
 
+        // Close any older menu before requesting a new one, so a fix from it cannot
+        // apply its edit after the host drops that menu's pending commands (#246).
+        popoverOverlay?.close('programmatic');
         const seq = ++actionSeq;
         pointerAsk = pointer ?? null;
         if (fromHover) {

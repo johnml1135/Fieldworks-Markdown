@@ -29,6 +29,7 @@ import {
 } from './commands.js';
 import { ACTIONS, type EditorAction, isShortcut, keyBindings, keys } from './actions.js';
 import { linkPopoverPlugin } from './plugins/link-popover.js';
+import { afterBlock, fieldAt } from './field.js';
 import { footnoteInputRules } from './footnotes.js';
 import { holdLinkClick, opensLink } from './link-click.js';
 import type {
@@ -703,7 +704,8 @@ export function createFwmdEditor(
     });
   };
 
-  const initialParsed = parseFwmd(initialText);
+  const parseOptions = host.eol ? { eol: host.eol } : undefined;
+  const initialParsed = parseFwmd(initialText, undefined, parseOptions);
   if (!initialParsed.ok) {
     reportError(initialParsed);
   } else {
@@ -726,7 +728,7 @@ export function createFwmdEditor(
     setText(text: string): void {
       if (destroyed || text === currentText) return;
       currentText = text;
-      const parsed = parseFwmd(text);
+      const parsed = parseFwmd(text, undefined, parseOptions);
       if (!parsed.ok) {
         destroyView();
         prevSerialize = null;
@@ -920,7 +922,7 @@ export function createFwmdEditor(
       if (edits.length === 0) return true;
       const nextText = applyTextChanges(currentText, edits);
       if (nextText === currentText) return true;
-      const parsed = parseFwmd(nextText);
+      const parsed = parseFwmd(nextText, undefined, parseOptions);
       if (!parsed.ok) {
         host.onError?.({
           reason: parsed.reason,
@@ -949,6 +951,12 @@ export function createFwmdEditor(
 
     toggleWritingSystem(opts: ToggleWritingSystemOptions): boolean {
       if (!view || !isEditable) return false;
+      if (fieldAt(view)) {
+        host.onCommandNotApplied?.(
+          'Move the cursor into the document text to change writing systems.',
+        );
+        return false;
+      }
       const ok = toggleWritingSystem(opts)(view.state, view.dispatch, view);
       if (ok) view.focus();
       return ok;
@@ -956,6 +964,12 @@ export function createFwmdEditor(
 
     exitWritingSystem(): boolean {
       if (!view || !isEditable) return false;
+      if (fieldAt(view)) {
+        host.onCommandNotApplied?.(
+          'Move the cursor into the document text to leave a writing system span.',
+        );
+        return false;
+      }
       const ok = exitWritingSystem()(view.state, view.dispatch, view);
       if (ok) view.focus();
       return ok;
@@ -963,7 +977,9 @@ export function createFwmdEditor(
 
     insertGlossExample(): boolean {
       if (!view || !isEditable) return false;
-      const ok = insertGlossExample()(view.state, view.dispatch, view);
+      const field = fieldAt(view);
+      const command = field ? afterBlock(field.block, insertGlossExample()) : insertGlossExample();
+      const ok = command(view.state, view.dispatch, view);
       if (ok) view.focus();
       return ok;
     },
