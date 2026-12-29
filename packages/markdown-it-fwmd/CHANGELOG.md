@@ -2,6 +2,17 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
+## [0.11.0] - 2026-12-29
+
+**Added**
+
+- Added `\wt` (visible word-level free translation, `<tr class="wt">`, `\ap *` blanking, LaTeX gb4e + broken-gloss fallback) and optional hidden `\wq` (no-lang metadata, requires `\wt`, opaque tokens, `data-wt-meta` on `<tr class="wt">`, skipped by `runs`). (#292, #293)
+- Added `writers/` cross-tool interlinear fixtures (#266 Slice 3, #289) and updated `conformance/bundle.json` (173 fixtures).
+
+**Fixed**
+
+- Fixed broken-gloss LaTeX export (#271, #290): replaced `\begin{verbatim}` with escaped monospace `flushleft` + per-line `\fwmdswitch` so non-Latin/IPA glyphs compile cleanly in XeLaTeX without missing characters or undefined `Shaded` environments.
+
 ## 0.10.0 - 2026-12-29
 
 **Added**
