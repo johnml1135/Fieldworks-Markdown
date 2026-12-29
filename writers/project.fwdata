@@ -1,0 +1,4974 @@
+<?xml version="1.0" encoding="utf-8"?>
+<languageproject version="7000072">
+<rt class="MoStemAllomorph" guid="00c664cf-6e0b-50e9-8893-95135c4c6305" ownerguid="8f7b7e35-5984-569a-80d5-c3b875cf6fa3">
+<Form>
+<AUni ws="qaa-x-tst">nene</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="MoAffixAllomorph" guid="018b3675-15f3-5cf4-bf26-c7ef8eea0e1c" ownerguid="6d979d68-ec85-5c50-9cb2-692cfc96a3be">
+<Form>
+<AUni ws="qaa-x-tst">pa-</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713db-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="LexEntryInflType" guid="01d4fbc1-3b0c-4f52-9163-7ab0d4f4711c" ownerguid="bb372467-5230-43ef-9cc7-4d40b053fb94">
+<Abbreviation>
+<AUni ws="en">irr. inf. var. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Irregular Inflectional Variant</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiAnalysis" guid="01d67371-8f1f-528c-b7aa-1513630b1ef3" ownerguid="7fccc5c2-1e96-5626-9cbd-6af9ec5d98ed">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="ce090f32-4a60-5731-9612-ca3ae9aada1a" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="8d2b3f7e-94d6-57c7-9150-00418977f93d" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexEntryType" guid="024b62c9-93b3-41a0-ab19-587a0030219a" ownerguid="bb372467-5230-43ef-9cc7-4d40b053fb94">
+<Abbreviation>
+<AUni ws="en">dial. var. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Dialectal Variant</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+<ReverseAbbr>
+<AUni ws="en">dial. var.</AUni>
+</ReverseAbbr>
+</rt>
+<rt class="WfiMorphBundle" guid="029ca0a2-f561-5d2d-986f-17e495ed0d2c" ownerguid="9be2ba3d-7b5b-5997-900d-330ae1ca9b33">
+<Form>
+<AStr ws="qaa-Cyrl-x-tst">
+<Run ws="qaa-Cyrl-x-tst">-а</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="6e373d37-c04a-57d6-97de-88f1831f8f02" t="r" />
+</Morph>
+<Msa>
+<objsur guid="5d38ff6a-7a51-555f-9de1-b15ea06b6404" t="r" />
+</Msa>
+<Sense>
+<objsur guid="bc60d7b4-4b2a-540a-966d-a90da522c8b0" t="r" />
+</Sense>
+</rt>
+<rt class="MoStemAllomorph" guid="02e5465b-184d-5f2e-8edf-0937e549ac91" ownerguid="d5ef7203-0e06-5665-aa1e-944a957e3121">
+<Form>
+<AUni ws="qaa-Cyrl-x-tst">тало</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="CmPossibility" guid="03b4a36f-417c-465f-90c1-8d5ebcb2d115" ownerguid="317d9a42-5676-493b-accc-306366e1c309">
+<Abbreviation>
+<AUni ws="en">Main</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.549" />
+<DateModified val="2026-10-08 18:17:42.549" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Main Dictionary</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoStemMsa" guid="03cc3597-5105-576e-9ca3-db36482cd00e" ownerguid="4f16b204-3811-54d8-87ea-154f63f341d8">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="PunctuationForm" guid="0417939d-a043-5bb1-b7a1-f4719a7e7494">
+<Form>
+<Str>
+<Run ws="qaa-x-tst">"</Run>
+</Str>
+</Form>
+</rt>
+<rt class="WfiGloss" guid="0469cb24-5bce-5c48-89c1-c09b5fbeb21f" ownerguid="2a0a482c-df17-5919-a353-2394b5dec403">
+<Form>
+<AUni ws="en">wait</AUni>
+</Form>
+</rt>
+<rt class="StText" guid="046acf40-5e01-5c63-a7e2-b46b1d3186b2" ownerguid="506055aa-c7d3-5b4c-98db-52748585abba">
+<DateModified val="2026-12-29 12:00:00.000" />
+<Paragraphs>
+<objsur guid="41079056-260f-59e4-9697-a7bbdf7cd7e6" t="o" />
+</Paragraphs>
+<RightToLeft val="False" />
+</rt>
+<rt class="PunctuationForm" guid="067ca008-6baa-5aa3-9e34-a28ec389a637">
+<Form>
+<Str>
+<Run ws="qaa-x-tst">—</Run>
+</Str>
+</Form>
+</rt>
+<rt class="LexSense" guid="08542d3b-430e-52ea-bca4-40459eee7b3b" ownerguid="1a7fccd8-8af4-5156-934e-df377857bf73">
+<Gloss>
+<AUni ws="en">PL</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="e9d565f2-44ff-5ef4-bf5c-fefd21b52150" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="Text" guid="0915983d-a0c0-56dd-9062-996f68c826bd">
+<Contents>
+<objsur guid="1f21446f-a114-59ed-b73d-3f91ec39d737" t="o" />
+</Contents>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<IsTranslated val="False" />
+<Name>
+<AUni ws="en">04 Missing Fields</AUni>
+</Name>
+</rt>
+<rt class="WfiAnalysis" guid="09448c9b-3291-508a-b408-deeb9b05aaa3" ownerguid="7fccc5c2-1e96-5626-9cbd-6af9ec5d98ed">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="bb7f7596-facd-513d-a785-c5a3f3234152" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="84505b71-5b19-5774-abf5-1e8e2651b9d1" t="o" />
+</MorphBundles>
+</rt>
+<rt class="PunctuationForm" guid="09ec972d-a6af-5f58-9db5-6c92bf3d767a">
+<Form>
+<Str>
+<Run ws="qaa-Arab-x-tst">،</Run>
+</Str>
+</Form>
+</rt>
+<rt class="WfiMorphBundle" guid="0a58d3c5-82f4-5c7e-91a4-be95d8931ba0" ownerguid="bc4a8044-4c2a-5e84-85c9-d647e40261c6">
+<Form>
+<AStr ws="qaa-Arab-x-tst">
+<Run ws="qaa-Arab-x-tst">قلم</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="75b52664-36cd-5c16-8488-d9278a74efa6" t="r" />
+</Morph>
+<Msa>
+<objsur guid="42b857a0-8ded-56b8-b69d-622c98dc488a" t="r" />
+</Msa>
+<Sense>
+<objsur guid="376c5ece-481f-5a0b-85e2-0746e4a145e1" t="r" />
+</Sense>
+</rt>
+<rt class="WfiWordform" guid="0b6e928f-bcc4-5e45-8d55-f24f3b9c8242">
+<Form>
+<AUni ws="qaa-x-tst">nena</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="6d911633-1e5b-5c8d-afad-8d88952c41fe" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiAnalysis" guid="0bf19147-b8af-51d2-88c7-ecb7ad5c2966" ownerguid="0e566b45-e0b7-5699-be4a-07d2ea5446af">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="76214fcb-91a1-5b35-bd1d-2d695edf07c8" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="ff12a161-f0f8-5271-9ec6-789a7c98da7d" t="o" />
+<objsur guid="a00d9a28-1243-596b-bb97-033edda26c39" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexEntry" guid="0c2373e7-5a40-57d2-8f57-5dcc40ecf478">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="451440d9-2ded-523b-b807-96eee5f4aae9" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="d0454c50-4ad7-5fed-92d0-52f806bdb3d2" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="d527ae15-3db0-5ec7-a3c1-925f63e82adf" t="o" />
+</Senses>
+</rt>
+<rt class="LexEntryType" guid="0c4663b3-4d9a-47af-b9a1-c8565d8112ed" ownerguid="bb372467-5230-43ef-9cc7-4d40b053fb94">
+<Abbreviation>
+<AUni ws="en">sp. var. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.586" />
+<DateModified val="2026-10-08 18:17:42.586" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Spelling Variant</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="StText" guid="0c6084e8-d5b2-5ad9-acd8-ea0ea9d05d89" ownerguid="409b9356-46a8-5e0a-b5e9-5e3fe1da740f">
+<DateModified val="2026-12-29 12:00:00.000" />
+<Paragraphs>
+<objsur guid="86f83075-e2e2-549c-9f20-4035fcc6328f" t="o" />
+</Paragraphs>
+<RightToLeft val="True" />
+</rt>
+<rt class="WfiGloss" guid="0c67c4a6-e758-5467-8794-5565ed7aabde" ownerguid="16ad722b-ea76-550b-bc62-1a32e3a24711">
+<Form>
+<AUni ws="en">children</AUni>
+</Form>
+</rt>
+<rt class="StText" guid="0cabeca9-7375-502f-bd7c-1a196e341315" ownerguid="550c0ac4-847d-5ef3-a025-3b8e6660b6fb">
+<DateModified val="2026-12-29 12:00:00.000" />
+<Paragraphs>
+<objsur guid="875f8695-8016-58c7-9986-0a128b8593ba" t="o" />
+</Paragraphs>
+<RightToLeft val="False" />
+</rt>
+<rt class="LexSense" guid="0cb5af91-12e8-5b26-9cbe-41e7955ce54a" ownerguid="4f16b204-3811-54d8-87ea-154f63f341d8">
+<Gloss>
+<AUni ws="en">book</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="03cc3597-5105-576e-9ca3-db36482cd00e" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="MoMorphType" guid="0cc8c35a-cee9-434d-be58-5d29130fba5b" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">dis phr</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">discontiguous phrase</AUni>
+</Name>
+<SecondaryOrder val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiWordform" guid="0e566b45-e0b7-5699-be4a-07d2ea5446af">
+<Form>
+<AUni ws="qaa-x-tst">kalo</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="0bf19147-b8af-51d2-88c7-ecb7ad5c2966" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiMorphBundle" guid="0e734403-1cf3-5b9d-9f33-34bd9346d2c7" ownerguid="1a9d04dd-5359-5173-b099-270b1193dd79">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">li-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="711a136a-def0-5f28-aa95-bcba606fc51e" t="r" />
+</Morph>
+<Msa>
+<objsur guid="1da82c96-e84f-5a1e-be7d-8f6edb65e67c" t="r" />
+</Msa>
+<Sense>
+<objsur guid="9b601040-03b7-5a23-a9a4-d00a0951b303" t="r" />
+</Sense>
+</rt>
+<rt class="WfiWordform" guid="0ea6c3ce-0b0c-53ef-8076-e64ac669e6d1">
+<Form>
+<AUni ws="qaa-x-tst">mako</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="d3296bd8-0290-5996-85ef-2900245ca6ba" t="o" />
+<objsur guid="afb8fda9-0089-5018-9fb3-930ee8644f68" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiGloss" guid="0eb37a70-657d-5d88-a27d-50e0eb5bdd59" ownerguid="dc2123fd-1a12-50f2-92eb-d4a576cc4c48">
+<Form>
+<AUni ws="en">reads</AUni>
+</Form>
+</rt>
+<rt class="WfiWordform" guid="0eb79f24-e709-5dc9-b7be-0e5fc001c2e6">
+<Form>
+<AUni ws="qaa-x-tst">kitalo</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="b3b0eede-76cc-5f38-afb8-6f627080ed3c" t="o" />
+</Analyses>
+</rt>
+<rt class="LexSense" guid="0ee697e7-880e-5052-aa11-cc04e6101c96" ownerguid="485c14ee-a58e-59ff-a521-30748adcd4e2">
+<Gloss>
+<AUni ws="en">write</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="ba33dfd7-41a0-56c0-9c3b-783c682cee61" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiGloss" guid="0fb376e9-8059-55b0-9ca1-f1bb9fbfeb6f" ownerguid="9be2ba3d-7b5b-5997-900d-330ae1ca9b33">
+<Form>
+<AUni ws="en">reads</AUni>
+</Form>
+</rt>
+<rt class="WfiAnalysis" guid="12200bad-90e4-56fe-a224-14f1bbf23753" ownerguid="2ab3afc1-683d-589f-93b0-888725003be7">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="7fa06a51-e1ad-5c37-8a66-0d8b20dbb052" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="5e4b6134-a79c-544d-97d0-92497818d78a" t="o" />
+<objsur guid="f48bb6b3-8378-5957-83a7-fe6e040c9a73" t="o" />
+<objsur guid="50e919ee-ff6e-51d8-8f0e-e210286af275" t="o" />
+</MorphBundles>
+</rt>
+<rt class="CmAgent" guid="1257a971-fcef-4f06-a5e2-c289de5aaf72" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<Human val="False" />
+<Version>
+<Uni>Normal</Uni>
+</Version>
+<Approves>
+<objsur guid="fe84db44-36f3-4d77-b7bd-4b0f5e6200f1" t="o" />
+</Approves>
+<Disapproves>
+<objsur guid="68cd31f9-c1f3-46ac-86be-a18e3b31edfb" t="o" />
+</Disapproves>
+<Name>
+<AUni ws="en">M3Parser</AUni>
+</Name>
+</rt>
+<rt class="WfiAnalysis" guid="12656794-0d39-5e3b-a7a1-8c2d585cdf67" ownerguid="516b688d-c6f4-5b13-b882-f379f3bbb2fb">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="50c65f0f-c81b-5898-95c8-b1ced5e232a0" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="a01c90e1-56e0-5bd8-b395-1365bde7c7f7" t="o" />
+</MorphBundles>
+</rt>
+<rt class="MoAffixAllomorph" guid="149ed1bc-ac47-5df1-9dd3-6faaeb8b87d3" ownerguid="c80d54e0-8a0c-5603-a676-a1958104043b">
+<Form>
+<AUni ws="qaa-x-tst">-a</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713dd-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="CmPossibilityList" guid="1662f25a-1468-4852-95f4-ce9562248188" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.531" />
+<DateModified val="2026-10-08 18:17:42.531" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="Text" guid="166e522a-96a1-527a-aeb4-4cec57c217d6">
+<Contents>
+<objsur guid="6efb4ed0-429c-5d84-804e-b7ee88e0d7a7" t="o" />
+</Contents>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<IsTranslated val="False" />
+<Name>
+<AUni ws="en">01 Approved Basic</AUni>
+</Name>
+</rt>
+<rt class="Segment" guid="167cdf06-5434-5605-b9f3-8f93a45f96f7" ownerguid="35681dc3-847d-5cba-92c9-5ce9c1af02e3">
+<Analyses>
+<objsur guid="6bbaf89a-7e47-5398-b5f6-b9b288579b45" t="r" />
+<objsur guid="acb258a6-e861-56b0-9344-70b7d6264473" t="r" />
+<objsur guid="7fa06a51-e1ad-5c37-8a66-0d8b20dbb052" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+</Analyses>
+<BeginOffset val="26" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'Wrote the speaking reading.'</Run>
+</AStr>
+</FreeTranslation>
+</rt>
+<rt class="WfiAnalysis" guid="16ad722b-ea76-550b-bc62-1a32e3a24711" ownerguid="1d7ea42a-06d8-5ad4-921b-5ef293cfcd4e">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="0c67c4a6-e758-5467-8794-5565ed7aabde" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="98964b2f-b7e0-58cf-b733-76507294d308" t="o" />
+<objsur guid="38c62edd-565e-59b9-9284-0dae056cce6b" t="o" />
+</MorphBundles>
+</rt>
+<rt class="WfiMorphBundle" guid="16e9e697-d145-5742-b39f-6aa7b2e84fde" ownerguid="c178a4e2-c9ae-5ebc-8439-c62accded691">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">wa-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="8c8ad9f6-0d91-5981-99ca-4d1146f2c766" t="r" />
+</Morph>
+<Msa>
+<objsur guid="e9d565f2-44ff-5ef4-bf5c-fefd21b52150" t="r" />
+</Msa>
+<Sense>
+<objsur guid="08542d3b-430e-52ea-bca4-40459eee7b3b" t="r" />
+</Sense>
+</rt>
+<rt class="MoStemAllomorph" guid="179aeee8-bbef-5999-9697-ef800523c456" ownerguid="d227ac97-6eeb-56b6-8eb6-3e3d0aa096bb">
+<Form>
+<AUni ws="qaa-x-tst">kalo</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="MoMorphType" guid="18d9b1c3-b5b6-4c07-b92c-2fe1d2281bd4" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">ifxnfx</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">infixing interfix</AUni>
+</Name>
+<Postfix>
+<Uni>-</Uni>
+</Postfix>
+<Prefix>
+<Uni>-</Uni>
+</Prefix>
+<SecondaryOrder val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoStemMsa" guid="19786ab6-06ca-554a-ab25-48bae04ef9e5" ownerguid="e024d89d-e418-5c2e-8869-5cf544d552c3">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="MoAffixAllomorph" guid="1984f264-d37b-550a-a41b-336ab56a06e3" ownerguid="9aacfa03-6c04-5ca9-976d-13f734342d16">
+<Form>
+<AUni ws="qaa-x-tst">-∅</AUni>
+</Form>
+<IsAbstract val="True" />
+<MorphType>
+<objsur guid="d7f713dd-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="PhCode" guid="1a3b452b-99f0-4d43-bdb7-396f0143b591" ownerguid="b03e631a-3928-41f3-a882-43e173819c2d">
+<Representation>
+<AUni ws="en">a</AUni>
+</Representation>
+</rt>
+<rt class="LexEntry" guid="1a7fccd8-8af4-5156-934e-df377857bf73">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="8c8ad9f6-0d91-5981-99ca-4d1146f2c766" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="e9d565f2-44ff-5ef4-bf5c-fefd21b52150" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="08542d3b-430e-52ea-bca4-40459eee7b3b" t="o" />
+</Senses>
+</rt>
+<rt class="WfiMorphBundle" guid="1a94e0b0-c10c-50f5-81ec-75ca1dfa31df" ownerguid="22c37361-dd81-59be-b5ee-a3b358bed839">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">mako</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="7e6ab834-0424-5123-98c1-facca51c9c3f" t="r" />
+</Morph>
+<Msa>
+<objsur guid="03cc3597-5105-576e-9ca3-db36482cd00e" t="r" />
+</Msa>
+<Sense>
+<objsur guid="0cb5af91-12e8-5b26-9cbe-41e7955ce54a" t="r" />
+</Sense>
+</rt>
+<rt class="WfiAnalysis" guid="1a9d04dd-5359-5173-b099-270b1193dd79" ownerguid="28b0cd14-2eb8-59e0-bcb9-ca27d49bc34e">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="fe84db44-36f3-4d77-b7bd-4b0f5e6200f1" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="2456a9ca-53d6-58a2-aab9-ce1ab2f7dd20" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="0e734403-1cf3-5b9d-9f33-34bd9346d2c7" t="o" />
+<objsur guid="b5f42d40-ce48-5972-bc4c-097d6dba4ff7" t="o" />
+<objsur guid="804b37ea-7c7b-5dc7-a6cf-1fc1cd41fbd8" t="o" />
+<objsur guid="de3ea789-1d1d-5ea0-bc1c-1a353c4c123c" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexEntry" guid="1abbf531-4dcc-5f7e-80e5-3158d0db279f">
+<CitationForm>
+<AUni ws="qaa-Cyrl-x-tst">сома</AUni>
+</CitationForm>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="be984b19-f064-5d86-be5b-ae0c8b374484" t="o" />
+</LexemeForm>
+<AlternateForms>
+<objsur guid="5bd4655f-a7a3-5797-b70b-ec04c460fdac" t="o" />
+</AlternateForms>
+<MorphoSyntaxAnalyses>
+<objsur guid="ba328bae-3ce9-5cd5-bbc2-f30ba1e403b6" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="e13210f8-3113-55a8-befa-e88293d1a14b" t="o" />
+</Senses>
+</rt>
+<rt class="Segment" guid="1d6c31a2-e617-505d-860d-a1b70c0d030a" ownerguid="bb2ecfe6-989f-5c48-88a6-2418177a7027">
+<Analyses>
+<objsur guid="0c67c4a6-e758-5467-8794-5565ed7aabde" t="r" />
+<objsur guid="0eb37a70-657d-5d88-a27d-50e0eb5bdd59" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+</Analyses>
+<BeginOffset val="0" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'The children read.'</Run>
+</AStr>
+<AStr ws="fr">
+<Run ws="fr">'Les enfants lisent.'</Run>
+</AStr>
+</FreeTranslation>
+<LiteralTranslation>
+<AStr ws="en">
+<Run ws="en">'Children PRS-read-FV.'</Run>
+</AStr>
+</LiteralTranslation>
+<Notes>
+<objsur guid="79c83f77-c270-5d9e-a82d-4091ed73881d" t="o" />
+</Notes>
+</rt>
+<rt class="WfiWordform" guid="1d7ea42a-06d8-5ad4-921b-5ef293cfcd4e">
+<Form>
+<AUni ws="qaa-x-tst">watalo</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="16ad722b-ea76-550b-bc62-1a32e3a24711" t="o" />
+</Analyses>
+</rt>
+<rt class="MoInflAffMsa" guid="1da82c96-e84f-5a1e-be7d-8f6edb65e67c" ownerguid="cfebfa54-6603-5b10-810d-bfc0f62ad03e">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="CmPossibilityList" guid="1ee09905-63dd-4c7a-a9bd-1d496743ccd6" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="5118" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<Possibilities>
+<objsur guid="fec038ed-6a8c-4fa5-bc96-a4f515a98c50" t="o" />
+<objsur guid="1f6ae209-141a-40db-983c-bee93af0ca3c" t="o" />
+<objsur guid="73266a3a-48e8-4bd7-8c84-91c730340b7d" t="o" />
+<objsur guid="98c273c4-f723-4fb0-80df-eede2204dfca" t="o" />
+<objsur guid="b2276dec-b1a6-4d82-b121-fd114c009c59" t="o" />
+<objsur guid="35cee792-74c8-444e-a9b7-ed0461d4d3b7" t="o" />
+<objsur guid="9466d126-246e-400b-8bba-0703e09bc567" t="o" />
+</Possibilities>
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="StText" guid="1f21446f-a114-59ed-b73d-3f91ec39d737" ownerguid="0915983d-a0c0-56dd-9062-996f68c826bd">
+<DateModified val="2026-12-29 12:00:00.000" />
+<Paragraphs>
+<objsur guid="9f367d54-6b15-5403-8108-b9ce3d8e02ba" t="o" />
+</Paragraphs>
+<RightToLeft val="False" />
+</rt>
+<rt class="LexEntryType" guid="1f6ae209-141a-40db-983c-bee93af0ca3c" ownerguid="1ee09905-63dd-4c7a-a9bd-1d496743ccd6">
+<Abbreviation>
+<AUni ws="en">comp. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Compound</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiMorphBundle" guid="204a99cf-63bc-5bfb-83f1-5d7e0f5e1658" ownerguid="9be2ba3d-7b5b-5997-900d-330ae1ca9b33">
+<Form>
+<AStr ws="qaa-Cyrl-x-tst">
+<Run ws="qaa-Cyrl-x-tst">сом</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="5bd4655f-a7a3-5797-b70b-ec04c460fdac" t="r" />
+</Morph>
+<Msa>
+<objsur guid="ba328bae-3ce9-5cd5-bbc2-f30ba1e403b6" t="r" />
+</Msa>
+<Sense>
+<objsur guid="e13210f8-3113-55a8-befa-e88293d1a14b" t="r" />
+</Sense>
+</rt>
+<rt class="WfiGloss" guid="20eb5973-cd99-5e59-ba7d-3bff1cd6ba04" ownerguid="22c37361-dd81-59be-b5ee-a3b358bed839">
+<Form>
+<AUni ws="en">book</AUni>
+</Form>
+</rt>
+<rt class="MoInflAffMsa" guid="2121e80b-ab35-522c-b043-f411a37043df" ownerguid="c80d54e0-8a0c-5603-a676-a1958104043b">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiMorphBundle" guid="21517af8-856d-53c1-8240-633bdd25f9c4" ownerguid="dc2123fd-1a12-50f2-92eb-d4a576cc4c48">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">na-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="dbc00e1d-af63-5aff-8398-2040083399eb" t="r" />
+</Morph>
+<Msa>
+<objsur guid="50949119-4a02-5a80-b6a2-8602aad07b9a" t="r" />
+</Msa>
+<Sense>
+<objsur guid="4c6ba04f-f8f2-58f9-9c6b-3e5146668c0d" t="r" />
+</Sense>
+</rt>
+<rt class="WfiGloss" guid="21d7f5e1-bcb7-518c-9b46-08cbed0c68a0" ownerguid="5f0f9961-1676-51eb-a173-97eb5d867432">
+<Form>
+<AUni ws="en">child</AUni>
+</Form>
+</rt>
+<rt class="MoInflAffMsa" guid="224d2b46-a0b2-5d27-b929-c1f17dec7605" ownerguid="6d979d68-ec85-5c50-9cb2-692cfc96a3be">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiAnalysis" guid="22c37361-dd81-59be-b5ee-a3b358bed839" ownerguid="d4a99594-6ec0-5991-9881-f53095c97282">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Meanings>
+<objsur guid="20eb5973-cd99-5e59-ba7d-3bff1cd6ba04" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="ba812ea8-7541-510e-bb2f-9ad96cb38285" t="o" />
+<objsur guid="1a94e0b0-c10c-50f5-81ec-75ca1dfa31df" t="o" />
+</MorphBundles>
+</rt>
+<rt class="WfiMorphBundle" guid="23eb1612-0f61-5f2a-9287-ee2e9cd08e09" ownerguid="f5f3ea72-b3a2-5f0b-a3e4-50afdfcef302">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">gola</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="fa4f1368-514d-5822-8159-798af6ac026f" t="r" />
+</Morph>
+<Msa>
+<objsur guid="3e636909-23d0-570a-a9c7-671a96afaf42" t="r" />
+</Msa>
+<Sense>
+<objsur guid="e2e59236-07c0-5622-ad3e-636c89d2af8e" t="r" />
+</Sense>
+<InflType>
+<objsur guid="837ebe72-8c1d-4864-95d9-fa313c499d78" t="r" />
+</InflType>
+</rt>
+<rt class="LexEntryRef" guid="23f7e880-5a10-55eb-a512-f540b8a74e75" ownerguid="f36752ce-6763-5b5a-8e5a-19d76e602214">
+<ComponentLexemes>
+<objsur guid="eafd80cb-74d3-591f-89ca-aad82264b26d" t="r" />
+</ComponentLexemes>
+<HideMinorEntry val="0" />
+<PrimaryLexemes>
+<objsur guid="eafd80cb-74d3-591f-89ca-aad82264b26d" t="r" />
+</PrimaryLexemes>
+<RefType val="0" />
+<VariantEntryTypes>
+<objsur guid="837ebe72-8c1d-4864-95d9-fa313c499d78" t="r" />
+</VariantEntryTypes>
+</rt>
+<rt class="WfiGloss" guid="2456a9ca-53d6-58a2-aab9-ce1ab2f7dd20" ownerguid="1a9d04dd-5359-5173-b099-270b1193dd79">
+<Form>
+<AUni ws="en">it is reading</AUni>
+</Form>
+</rt>
+<rt class="WfiWordform" guid="25371279-439c-5345-a2a0-4e2e52e3d39e">
+<Form>
+<AUni ws="qaa-x-tst">gola</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="f5f3ea72-b3a2-5f0b-a3e4-50afdfcef302" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiWordform" guid="28b0cd14-2eb8-59e0-bcb9-ca27d49bc34e">
+<Form>
+<AUni ws="qaa-x-tst">linasoma</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="1a9d04dd-5359-5173-b099-270b1193dd79" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiAnalysis" guid="2a0a482c-df17-5919-a353-2394b5dec403" ownerguid="c8588330-9bb6-5671-89a6-01f897128fac">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="0469cb24-5bce-5c48-89c1-c09b5fbeb21f" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="c3159f6f-5962-5345-91b3-b4bc4252796d" t="o" />
+</MorphBundles>
+</rt>
+<rt class="WfiWordform" guid="2ab3afc1-683d-589f-93b0-888725003be7">
+<Form>
+<AUni ws="qaa-x-tst">kasoman</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="12200bad-90e4-56fe-a224-14f1bbf23753" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiMorphBundle" guid="2bfcb5a3-511e-55be-af49-d779f6b3ede9" ownerguid="6a0a80ef-2bd8-58b4-a713-3d17228cc045">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">som</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="a30b3b79-ff8a-5ff3-84fe-ed426310e531" t="r" />
+</Morph>
+<Msa>
+<objsur guid="53d5e8ff-9812-5199-9d5d-0f2328368df2" t="r" />
+</Msa>
+<Sense>
+<objsur guid="6d3a7b9e-32ec-56b1-8aff-e38da021b6a2" t="r" />
+</Sense>
+</rt>
+<rt class="MoAffixAllomorph" guid="2c272d03-08fa-5296-a1d3-255f1058e517" ownerguid="7972bd8c-b6c2-5e2a-8054-85e9cb0e46c4">
+<Form>
+<AUni ws="qaa-x-tst">=ka</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e1-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiMorphBundle" guid="2e5bbf4d-db5a-522b-a872-677426509445" ownerguid="906f9c41-fa06-52de-bde6-fc7030a39a0e">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">bepa</Run>
+</AStr>
+</Form>
+</rt>
+<rt class="CmPossibility" guid="2f06d436-b1e0-47ae-a42e-1f7b893c5fc2" ownerguid="ed6b2dcc-e82f-4631-b61a-6b630de332d0">
+<Abbreviation>
+<AUni ws="en">Coll.</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.587" />
+<DateModified val="2026-10-08 18:17:42.587" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Collocation</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmPossibility" guid="30115b33-608a-4506-9f9c-2457cab4f4a8" ownerguid="ed6b2dcc-e82f-4631-b61a-6b630de332d0">
+<Abbreviation>
+<AUni ws="en">Gram.</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.587" />
+<DateModified val="2026-10-08 18:17:42.587" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Grammar</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmPossibilityList" guid="30276d16-2b0d-453d-b722-08414359d497" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.532" />
+<DateModified val="2026-10-08 18:17:42.532" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="CmPossibilityList" guid="317d9a42-5676-493b-accc-306366e1c309" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.532" />
+<DateModified val="2026-10-08 18:17:42.532" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<Name>
+<AUni ws="en">Publications</AUni>
+</Name>
+<Possibilities>
+<objsur guid="03b4a36f-417c-465f-90c1-8d5ebcb2d115" t="o" />
+</Possibilities>
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="MoStemMsa" guid="319f39b5-6e1a-50b8-8670-1f8f33ecb5bd" ownerguid="a1f40710-4f3f-565c-808f-ee4ca99c9c69">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="FsFeatureSystem" guid="31dafec2-0e25-41e9-bd23-74a98fae47dd" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7" />
+<rt class="WfiWordform" guid="31e1210f-9d05-515b-8b1b-f248231474a3">
+<Form>
+<AUni ws="qaa-x-tst">nene</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="95aa9d7f-4e8c-582b-8f63-46f112804445" t="o" />
+</Analyses>
+</rt>
+<rt class="MoStemAllomorph" guid="32edb8c8-8e56-573e-9710-37212ec24679" ownerguid="485c14ee-a58e-59ff-a521-30748adcd4e2">
+<Form>
+<AUni ws="qaa-x-tst">sulat</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="LexSense" guid="33dbfaf4-5c5d-5687-9906-9a8836cfb0b0" ownerguid="6d979d68-ec85-5c50-9cb2-692cfc96a3be">
+<Gloss>
+<AUni ws="en">PST</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="224d2b46-a0b2-5d27-b929-c1f17dec7605" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="MoMorphType" guid="3433683d-08a9-4bae-ae53-2a7798f64068" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">sfxnfx</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">suffixing interfix</AUni>
+</Name>
+<Prefix>
+<Uni>-</Uni>
+</Prefix>
+<SecondaryOrder val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="StTxtPara" guid="35681dc3-847d-5cba-92c9-5ce9c1af02e3" ownerguid="80c06204-dafd-569c-985a-ac6fffdbaea6">
+<Contents>
+<Str>
+<Run ws="qaa-x-tst">kalo kala kala nene gola. sumulat mabuka kasoman.</Run>
+</Str>
+</Contents>
+<ParseIsCurrent val="True" />
+<Segments>
+<objsur guid="95e5e5b2-9be6-5999-b4d8-cf6645beb6bd" t="o" />
+<objsur guid="167cdf06-5434-5605-b9f3-8f93a45f96f7" t="o" />
+</Segments>
+</rt>
+<rt class="Segment" guid="35802d95-24df-5a22-9566-413f0fbca94c" ownerguid="a3c009b6-085e-5c1d-9bd1-c4160d87e012">
+<Analyses>
+<objsur guid="97be2106-4696-562c-9a37-74a7182726a5" t="r" />
+<objsur guid="c0ac9e6f-28dd-59af-aec9-553a15b5a6ca" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+</Analyses>
+<BeginOffset val="0" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'The book speaks.'</Run>
+</AStr>
+<AStr ws="fr">
+<Run ws="fr">'Le livre parle.'</Run>
+</AStr>
+</FreeTranslation>
+<Notes>
+<objsur guid="7ba4f0f7-b3cf-56d6-9ed7-527be49d1306" t="o" />
+</Notes>
+</rt>
+<rt class="LexEntryType" guid="35cee792-74c8-444e-a9b7-ed0461d4d3b7" ownerguid="1ee09905-63dd-4c7a-a9bd-1d496743ccd6">
+<Abbreviation>
+<AUni ws="en">p.v.</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Phrasal Verb</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiMorphBundle" guid="3640dae7-f2af-5ff1-8135-645b69f38bed" ownerguid="4f37cac3-d1c1-5581-9450-e973b1acbe00">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">bu</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="95f45aee-9284-56f5-8524-c900904a3909" t="r" />
+</Morph>
+<Msa>
+<objsur guid="319f39b5-6e1a-50b8-8670-1f8f33ecb5bd" t="r" />
+</Msa>
+<Sense>
+<objsur guid="97632716-0b49-5807-89f5-b7df672573cb" t="r" />
+</Sense>
+</rt>
+<rt class="MoAffixAllomorph" guid="36871d63-95b0-5f3c-97cd-0c8d8fa73e33" ownerguid="78ecfa69-174d-5237-8488-c6a59bdde063">
+<Form>
+<AUni ws="qaa-x-tst">ka-</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713db-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiWordform" guid="371691c3-9298-5b17-978b-a8fb48807e82">
+<Form>
+<AUni ws="qaa-x-tst">talo</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="5f0f9961-1676-51eb-a173-97eb5d867432" t="o" />
+</Analyses>
+</rt>
+<rt class="LexSense" guid="376c5ece-481f-5a0b-85e2-0746e4a145e1" ownerguid="b4bb2488-17f0-5a6b-bb5e-88018fde5bed">
+<Gloss>
+<AUni ws="en">pen</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="42b857a0-8ded-56b8-b69d-622c98dc488a" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="MoAffixAllomorph" guid="37bc5d89-4c82-5631-81e2-b591be19b19f" ownerguid="fc684ecd-c616-5401-8dc6-62dfde92ef4a">
+<Form>
+<AUni ws="qaa-Arab-x-tst">ال-</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713db-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiMorphBundle" guid="38c62edd-565e-59b9-9284-0dae056cce6b" ownerguid="16ad722b-ea76-550b-bc62-1a32e3a24711">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">talo</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="8770b26b-e8a4-51e3-a8d4-1f6b63bae313" t="r" />
+</Morph>
+<Msa>
+<objsur guid="7d37779f-6b81-5d8b-983b-ac0526a8f506" t="r" />
+</Msa>
+<Sense>
+<objsur guid="f400cba0-93bb-5f33-8113-a5d492eb30f9" t="r" />
+</Sense>
+</rt>
+<rt class="LexEntryType" guid="3942addb-99fd-43e9-ab7d-99025ceb0d4e" ownerguid="bb372467-5230-43ef-9cc7-4d40b053fb94">
+<Abbreviation>
+<AUni ws="en">unspec. var. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Unspecified Variant</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="PhBdryMarker" guid="3bde17ce-e39a-4bae-8a5c-a8d96fd4cb56" ownerguid="ae55eaa4-cd7e-4a08-a5b3-747811ed7671">
+<Codes>
+<objsur guid="db69d59f-9dbf-4eca-9486-fe5e3ca1741b" t="o" />
+</Codes>
+<Name>
+<AUni ws="en">+</AUni>
+</Name>
+</rt>
+<rt class="MoStemMsa" guid="3e636909-23d0-570a-a9c7-671a96afaf42" ownerguid="f36752ce-6763-5b5a-8e5a-19d76e602214">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="PunctuationForm" guid="3e935713-c019-5137-8b80-42d5b2fc6c4f">
+<Form>
+<Str>
+<Run ws="qaa-x-tst">.</Run>
+</Str>
+</Form>
+</rt>
+<rt class="LexSense" guid="3f5203b0-94b1-58b3-94b0-e354851f08b8" ownerguid="ddc3e665-2134-504c-b849-bedbe57ec626">
+<Gloss>
+<AUni ws="en">fish</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="aa17c854-41be-5303-99e9-a2dce5e79741" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiMorphBundle" guid="3fe1e649-6b5b-5438-985f-e812cc86cdc9" ownerguid="c178a4e2-c9ae-5ebc-8439-c62accded691">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">ta</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="bbb93a8d-f465-5cb6-9ae0-2e3231042bab" t="r" />
+</Morph>
+<Msa>
+<objsur guid="e8d30a6e-6575-5810-a631-3b78462cd4ee" t="r" />
+</Msa>
+<Sense>
+<objsur guid="a5b19017-ea4f-5b0f-8131-d4a9e6688f5a" t="r" />
+</Sense>
+</rt>
+<rt class="Text" guid="409b9356-46a8-5e0a-b5e9-5e3fe1da740f">
+<Contents>
+<objsur guid="0c6084e8-d5b2-5ad9-acd8-ea0ea9d05d89" t="o" />
+</Contents>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<IsTranslated val="False" />
+<Name>
+<AUni ws="en">07 RTL Arabic Script</AUni>
+</Name>
+</rt>
+<rt class="StTxtPara" guid="41079056-260f-59e4-9697-a7bbdf7cd7e6" ownerguid="046acf40-5e01-5c63-a7e2-b46b1d3186b2">
+<Contents>
+<Str>
+<Run ws="qaa-x-tst">Juma, watalo kimako linasoma. Tama kura.</Run>
+</Str>
+</Contents>
+<ParseIsCurrent val="True" />
+<Segments>
+<objsur guid="cb104818-b1e3-51d6-b6b3-6f71c74d45b7" t="o" />
+<objsur guid="ed54816d-52a7-5676-8d08-b986bebb5502" t="o" />
+</Segments>
+</rt>
+<rt class="CmAgentEvaluation" guid="41581e3a-7ed3-41ac-94c7-6e91dbcc108b" ownerguid="67e9b8bf-c312-458e-89c3-6e9326e48aa0" />
+<rt class="Text" guid="417d4771-cd03-52b6-8e32-a787290bf341">
+<Contents>
+<objsur guid="b6e724f4-a5ff-5555-b4e7-c0a896ea782b" t="o" />
+</Contents>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<IsTranslated val="False" />
+<Name>
+<AUni ws="en">06 Translations Notes and Paragraphs</AUni>
+</Name>
+</rt>
+<rt class="MoStemMsa" guid="42b857a0-8ded-56b8-b69d-622c98dc488a" ownerguid="b4bb2488-17f0-5a6b-bb5e-88018fde5bed">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="LexEntryType" guid="4343b1ef-b54f-4fa4-9998-271319a6d74c" ownerguid="bb372467-5230-43ef-9cc7-4d40b053fb94">
+<Abbreviation>
+<AUni ws="en">fr. var. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Free Variant</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiWordform" guid="43a43e14-96a2-5417-bf90-3922081caf6b">
+<Form>
+<AUni ws="qaa-x-tst">tanasoma</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="6a0a80ef-2bd8-58b4-a713-3d17228cc045" t="o" />
+</Analyses>
+</rt>
+<rt class="Segment" guid="44a94045-5703-5832-9899-f8f7c255e1d0" ownerguid="bb2ecfe6-989f-5c48-88a6-2418177a7027">
+<Analyses>
+<objsur guid="20eb5973-cd99-5e59-ba7d-3bff1cd6ba04" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+</Analyses>
+<BeginOffset val="15" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'A book.'</Run>
+</AStr>
+<AStr ws="fr">
+<Run ws="fr">'Un livre.'</Run>
+</AStr>
+</FreeTranslation>
+</rt>
+<rt class="MoStemAllomorph" guid="451440d9-2ded-523b-b807-96eee5f4aae9" ownerguid="0c2373e7-5a40-57d2-8f57-5dcc40ecf478">
+<Form>
+<AUni ws="qaa-x-tst">wata</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="PunctuationForm" guid="45bbc888-4bac-5e7c-9428-2f4944798cd5">
+<Form>
+<Str>
+<Run ws="qaa-x-tst">,</Run>
+</Str>
+</Form>
+</rt>
+<rt class="LexEntry" guid="4758d421-7b2d-5956-9bfc-a12d043297ce">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="dbc00e1d-af63-5aff-8398-2040083399eb" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="50949119-4a02-5a80-b6a2-8602aad07b9a" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="4c6ba04f-f8f2-58f9-9c6b-3e5146668c0d" t="o" />
+</Senses>
+</rt>
+<rt class="LexEntry" guid="485c14ee-a58e-59ff-a521-30748adcd4e2">
+<CitationForm>
+<AUni ws="qaa-x-tst">sulat</AUni>
+</CitationForm>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="32edb8c8-8e56-573e-9710-37212ec24679" t="o" />
+</LexemeForm>
+<AlternateForms>
+<objsur guid="fd147047-1f4e-545c-bb32-0b1b0365aa60" t="o" />
+<objsur guid="fe35006c-9665-509a-81d5-2c71160f9474" t="o" />
+</AlternateForms>
+<MorphoSyntaxAnalyses>
+<objsur guid="ba33dfd7-41a0-56c0-9c3b-783c682cee61" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="0ee697e7-880e-5052-aa11-cc04e6101c96" t="o" />
+</Senses>
+</rt>
+<rt class="CmPossibilityList" guid="487c15b0-2ced-4417-8b77-9075f4a21e5f" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.587" />
+<DateModified val="2026-10-08 18:17:42.587" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="Segment" guid="4c11129e-4118-5bd3-8844-10c88162bdb3" ownerguid="806c58bd-0e5b-5f29-bacd-e99cf2faea3c">
+<Analyses>
+<objsur guid="0c67c4a6-e758-5467-8794-5565ed7aabde" t="r" />
+<objsur guid="d505229a-877e-5d2c-b7f8-5591c6648d09" t="r" />
+<objsur guid="b6283310-ea9f-51c3-8859-dcea5c071cc6" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+</Analyses>
+<BeginOffset val="0" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'The children are reading books.'</Run>
+</AStr>
+</FreeTranslation>
+</rt>
+<rt class="LexSense" guid="4c295bbb-d0d3-5ee2-a018-f46efe257e69" ownerguid="d5ef7203-0e06-5665-aa1e-944a957e3121">
+<Gloss>
+<AUni ws="en">child</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="79298cab-be72-51df-b93d-36a6fab4d6e5" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="LexSense" guid="4c6ba04f-f8f2-58f9-9c6b-3e5146668c0d" ownerguid="4758d421-7b2d-5956-9bfc-a12d043297ce">
+<Gloss>
+<AUni ws="en">PRS</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="50949119-4a02-5a80-b6a2-8602aad07b9a" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="LexSense" guid="4df9490f-4749-59ba-b5d8-6e1cb0343a02" ownerguid="7972bd8c-b6c2-5e2a-8054-85e9cb0e46c4">
+<Gloss>
+<AUni ws="en">FOC</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="8ed8624e-b65e-53f7-8ceb-bd2e4c2fade3" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="LexEntry" guid="4f16b204-3811-54d8-87ea-154f63f341d8">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="7e6ab834-0424-5123-98c1-facca51c9c3f" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="03cc3597-5105-576e-9ca3-db36482cd00e" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="0cb5af91-12e8-5b26-9cbe-41e7955ce54a" t="o" />
+</Senses>
+</rt>
+<rt class="WfiAnalysis" guid="4f37cac3-d1c1-5581-9450-e973b1acbe00" ownerguid="e3a44c84-5921-54e3-8abd-1aee88e42f70">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="acb258a6-e861-56b0-9344-70b7d6264473" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="fc613b12-d2ee-5186-b1fd-3eee7d409381" t="o" />
+<objsur guid="3640dae7-f2af-5ff1-8135-645b69f38bed" t="o" />
+<objsur guid="cf962490-d0ff-5f4c-96ae-84c68e140830" t="o" />
+</MorphBundles>
+</rt>
+<rt class="Text" guid="506055aa-c7d3-5b4c-98db-52748585abba">
+<Contents>
+<objsur guid="046acf40-5e01-5c63-a7e2-b46b1d3186b2" t="o" />
+</Contents>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<IsTranslated val="False" />
+<Name>
+<AUni ws="en">02 Approvals and Unanalysed</AUni>
+</Name>
+</rt>
+<rt class="MoInflAffMsa" guid="50949119-4a02-5a80-b6a2-8602aad07b9a" ownerguid="4758d421-7b2d-5956-9bfc-a12d043297ce">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiGloss" guid="50c65f0f-c81b-5898-95c8-b1ced5e232a0" ownerguid="12656794-0d39-5e3b-a7a1-8c2d585cdf67">
+<Form>
+<AUni ws="en">child</AUni>
+</Form>
+</rt>
+<rt class="WfiMorphBundle" guid="50e919ee-ff6e-51d8-8f0e-e210286af275" ownerguid="12200bad-90e4-56fe-a224-14f1bbf23753">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">-an</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="f1af420b-3226-5154-9008-59cbe057927f" t="r" />
+</Morph>
+<Msa>
+<objsur guid="cf42b915-eef2-5647-82c4-8bf6e966905c" t="r" />
+</Msa>
+<Sense>
+<objsur guid="e6807c8b-1911-56c6-9bdf-47b1be25a985" t="r" />
+</Sense>
+</rt>
+<rt class="LexEntry" guid="5168d203-c41e-59fc-b7b5-56b3b265d3d1">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="1" />
+<LexemeForm>
+<objsur guid="da61d96b-0fc8-5c25-9ffb-cb7f3328c3ed" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="c79d4dac-d533-5bff-b27f-e33e4dc9baed" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="ad0f472c-0e37-5b45-b065-2ddd69c579b2" t="o" />
+</Senses>
+</rt>
+<rt class="WfiWordform" guid="516b688d-c6f4-5b13-b882-f379f3bbb2fb">
+<Form>
+<AUni ws="qaa-Cyrl-x-tst">тало</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="12656794-0d39-5e3b-a7a1-8c2d585cdf67" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiGloss" guid="51fad7e2-b382-5a44-a97d-fe9f4be3d867" ownerguid="ac0ca265-a580-5fa8-952b-dbf61bf1dfc3">
+<Form>
+<AUni ws="en">the book</AUni>
+</Form>
+</rt>
+<rt class="PhPhonData" guid="532165d8-44d0-4548-bbd2-39f71f46d2c8" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<PhonemeSets>
+<objsur guid="ae55eaa4-cd7e-4a08-a5b3-747811ed7671" t="o" />
+</PhonemeSets>
+<PhonRuleFeats>
+<objsur guid="ac2534c5-f087-4e5f-bcc2-53d9758fd14d" t="o" />
+</PhonRuleFeats>
+</rt>
+<rt class="StText" guid="53a47601-cf2c-5c15-9474-a168c4843be9" ownerguid="f55960a5-ba30-54bb-8d9a-f087844a333a">
+<DateModified val="2026-12-29 12:00:00.000" />
+<Paragraphs>
+<objsur guid="7fe71fa5-98ca-5985-be57-ab991afd534a" t="o" />
+</Paragraphs>
+<RightToLeft val="False" />
+</rt>
+<rt class="MoStemMsa" guid="53d5e8ff-9812-5199-9d5d-0f2328368df2" ownerguid="9039887c-d31a-5abc-99e8-737e2f8f9df0">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiMorphBundle" guid="53f4ea52-5a52-52ee-b27c-1d65bc6cce28" ownerguid="ac0ca265-a580-5fa8-952b-dbf61bf1dfc3">
+<Form>
+<AStr ws="qaa-Arab-x-tst">
+<Run ws="qaa-Arab-x-tst">كتاب</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="fef1c8b1-2014-5a93-9cf2-092e9c77df1b" t="r" />
+</Morph>
+<Msa>
+<objsur guid="19786ab6-06ca-554a-ab25-48bae04ef9e5" t="r" />
+</Msa>
+<Sense>
+<objsur guid="73ce8496-f1b8-5b97-8e85-129a113b81e3" t="r" />
+</Sense>
+</rt>
+<rt class="Text" guid="550c0ac4-847d-5ef3-a025-3b8e6660b6fb">
+<Contents>
+<objsur guid="0cabeca9-7375-502f-bd7c-1a196e341315" t="o" />
+</Contents>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<IsTranslated val="False" />
+<Name>
+<AUni ws="en">03 Punctuation and Phrases</AUni>
+</Name>
+</rt>
+<rt class="MoStemAllomorph" guid="56a3beef-a3a0-5562-9729-ad06870726e0" ownerguid="eafd80cb-74d3-591f-89ca-aad82264b26d">
+<Form>
+<AUni ws="qaa-x-tst">gali</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="MoMorphType" guid="56db04bf-3d58-44cc-b292-4c8aa68538f4" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">part</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">particle</AUni>
+</Name>
+<SecondaryOrder val="1" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmAnnotationDefn" guid="56de9b1a-1ce7-42a1-aa76-512ebeff0dda" ownerguid="7ffc4eab-856a-43cc-bc11-0db55738c15b">
+<AllowsComment val="False" />
+<AllowsFeatureStructure val="False" />
+<AllowsInstanceOf val="False" />
+<BackColor val="0" />
+<CanCreateOrphan val="False" />
+<CopyCutPastable val="False" />
+<DateCreated val="2026-10-08 18:17:42.594" />
+<DateModified val="2026-10-08 18:17:42.594" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<InstanceOfSignature val="0" />
+<IsProtected val="False" />
+<MaxDupOccur val="0" />
+<Multi val="False" />
+<Name>
+<AUni ws="en">Consultant</AUni>
+</Name>
+<PromptUser val="False" />
+<Severity val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+<UserCanCreate val="True" />
+<ZeroWidth val="False" />
+</rt>
+<rt class="MoInflAffMsa" guid="5755f79a-3238-5836-bab8-9412aa5a547a" ownerguid="a58e9b95-7df3-5750-8d49-480b98211a8e">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiMorphBundle" guid="591f5bcb-b3b6-5d94-b8dd-40d4a80368eb" ownerguid="6a0a80ef-2bd8-58b4-a713-3d17228cc045">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">ta-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="a489a4f4-e042-5e80-8165-7c59155323bd" t="r" />
+</Morph>
+<Msa>
+<objsur guid="5c520a97-3d1a-5288-80cb-56477ecaa8b2" t="r" />
+</Msa>
+<Sense>
+<objsur guid="5acd8c42-8e2b-5ff0-b908-82a5e52b869a" t="r" />
+</Sense>
+</rt>
+<rt class="LexSense" guid="5acd8c42-8e2b-5ff0-b908-82a5e52b869a" ownerguid="ed878c7d-e0a7-5e86-b824-d4c43ad7af2a">
+<Gloss>
+<AUni ws="en">3PL</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="5c520a97-3d1a-5288-80cb-56477ecaa8b2" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="MoStemAllomorph" guid="5bd4655f-a7a3-5797-b70b-ec04c460fdac" ownerguid="1abbf531-4dcc-5f7e-80e5-3158d0db279f">
+<Form>
+<AUni ws="qaa-Cyrl-x-tst">сом</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e7-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="MoInflAffMsa" guid="5c520a97-3d1a-5288-80cb-56477ecaa8b2" ownerguid="ed878c7d-e0a7-5e86-b824-d4c43ad7af2a">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="MoInflAffMsa" guid="5d38ff6a-7a51-555f-9de1-b15ea06b6404" ownerguid="80e82985-e37c-5745-8beb-b585661f132e">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="CmPossibility" guid="5dd29371-fdb0-497a-a2fb-7ca69b00ad4f" ownerguid="ed6b2dcc-e82f-4631-b61a-6b630de332d0">
+<Abbreviation>
+<AUni ws="en">Sem.</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.587" />
+<DateModified val="2026-10-08 18:17:42.587" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Semantic</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiMorphBundle" guid="5e4b6134-a79c-544d-97d0-92497818d78a" ownerguid="12200bad-90e4-56fe-a224-14f1bbf23753">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">ka-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="36871d63-95b0-5f3c-97cd-0c8d8fa73e33" t="r" />
+</Morph>
+<Msa>
+<objsur guid="cf42b915-eef2-5647-82c4-8bf6e966905c" t="r" />
+</Msa>
+<Sense>
+<objsur guid="e6807c8b-1911-56c6-9bdf-47b1be25a985" t="r" />
+</Sense>
+</rt>
+<rt class="WfiAnalysis" guid="5f0f9961-1676-51eb-a173-97eb5d867432" ownerguid="371691c3-9298-5b17-978b-a8fb48807e82">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="21d7f5e1-bcb7-518c-9b46-08cbed0c68a0" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="7a17c5ef-ca1f-59bd-848a-e3328043d6aa" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexSense" guid="62b3250c-3e13-5736-9005-2e87af4e23c6" ownerguid="d0495a39-8d44-55e7-89cb-9c01ec99fdc7">
+<Gloss>
+<AUni ws="en">because</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="98fc4be7-5536-5294-b010-703f30f556fe" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="MoStemMsa" guid="632ed3d2-dfaf-5c72-9b43-4b3ae971334f" ownerguid="eafd80cb-74d3-591f-89ca-aad82264b26d">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="MoInflAffMsa" guid="6354db13-0d03-51cd-974d-1c282e2c76de" ownerguid="9aacfa03-6c04-5ca9-976d-13f734342d16">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiAnalysis" guid="6418382f-1600-546d-a5de-fd3b97f1c376" ownerguid="d53f2ed5-f4f0-5c29-9bfc-4bd90f0ea883">
+<Category>
+<objsur guid="beb1a285-1df7-56cf-8c27-81ca05d104b6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="8f72de84-f3e9-5a13-8294-f63d07ec2b3e" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="8d2c3b41-e595-5d7e-b90b-e089dd7905c6" t="o" />
+</MorphBundles>
+</rt>
+<rt class="WfiMorphBundle" guid="64eee86d-733e-52a7-a6b8-aeef57a39fc6" ownerguid="ac0ca265-a580-5fa8-952b-dbf61bf1dfc3">
+<Form>
+<AStr ws="qaa-Arab-x-tst">
+<Run ws="qaa-Arab-x-tst">ال-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="37bc5d89-4c82-5631-81e2-b591be19b19f" t="r" />
+</Morph>
+<Msa>
+<objsur guid="e4e13f81-0c33-528d-a99d-615992ca9edd" t="r" />
+</Msa>
+<Sense>
+<objsur guid="fed46dbc-0366-5cc0-9f07-d2abd368f982" t="r" />
+</Sense>
+</rt>
+<rt class="LexEntryRef" guid="65f97c6a-fe26-5bbd-98b2-c85c198a3d1c" ownerguid="8f7b7e35-5984-569a-80d5-c3b875cf6fa3">
+<ComponentLexemes>
+<objsur guid="a1dfdb48-0757-53f2-8e33-4e656d00454f" t="r" />
+</ComponentLexemes>
+<HideMinorEntry val="0" />
+<PrimaryLexemes>
+<objsur guid="a1dfdb48-0757-53f2-8e33-4e656d00454f" t="r" />
+</PrimaryLexemes>
+<RefType val="0" />
+<VariantEntryTypes>
+<objsur guid="024b62c9-93b3-41a0-ab19-587a0030219a" t="r" />
+</VariantEntryTypes>
+</rt>
+<rt class="CmAgent" guid="67e9b8bf-c312-458e-89c3-6e9326e48aa0" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<Human val="False" />
+<Approves>
+<objsur guid="41581e3a-7ed3-41ac-94c7-6e91dbcc108b" t="o" />
+</Approves>
+<Disapproves>
+<objsur guid="ce8e565b-45f4-4b09-b3d3-5b4d064eff50" t="o" />
+</Disapproves>
+<Name>
+<AUni ws="en">Computer</AUni>
+</Name>
+</rt>
+<rt class="CmAgentEvaluation" guid="68cd31f9-c1f3-46ac-86be-a18e3b31edfb" ownerguid="1257a971-fcef-4f06-a5e2-c289de5aaf72" />
+<rt class="WfiWordform" guid="690c75a5-edfa-5ec0-a2db-dc34a19467bf">
+<Form>
+<AUni ws="qaa-x-tst">juma</AUni>
+</Form>
+<SpellingStatus val="0" />
+</rt>
+<rt class="WfiAnalysis" guid="6a0a80ef-2bd8-58b4-a713-3d17228cc045" ownerguid="43a43e14-96a2-5417-bf90-3922081caf6b">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="d505229a-877e-5d2c-b7f8-5591c6648d09" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="591f5bcb-b3b6-5d94-b8dd-40d4a80368eb" t="o" />
+<objsur guid="baf20c2d-7835-5ad1-918e-e43ce612a204" t="o" />
+<objsur guid="2bfcb5a3-511e-55be-af49-d779f6b3ede9" t="o" />
+<objsur guid="ca069aab-5288-50e5-960e-2c77b45cf3f9" t="o" />
+</MorphBundles>
+</rt>
+<rt class="MoStemAllomorph" guid="6b600cd4-cfb0-57d6-bd21-5cd90cb2b124" ownerguid="d0495a39-8d44-55e7-89cb-9c01ec99fdc7">
+<Form>
+<AUni ws="qaa-x-tst">kwa sabi</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="a23b6faa-1052-4f4d-984b-4b338bdaf95f" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiGloss" guid="6bbaf89a-7e47-5398-b5f6-b9b288579b45" ownerguid="a265911e-098e-5279-8468-2c193be925b8">
+<Form>
+<AUni ws="en">wrote</AUni>
+</Form>
+</rt>
+<rt class="WfiWordform" guid="6cb31ab1-3c64-57b0-88ec-12fae5f17d17">
+<Form>
+<AUni ws="qaa-x-tst">tama</AUni>
+</Form>
+<SpellingStatus val="0" />
+</rt>
+<rt class="LexSense" guid="6d3a7b9e-32ec-56b1-8aff-e38da021b6a2" ownerguid="9039887c-d31a-5abc-99e8-737e2f8f9df0">
+<Gloss>
+<AUni ws="en">read</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="53d5e8ff-9812-5199-9d5d-0f2328368df2" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiAnalysis" guid="6d911633-1e5b-5c8d-afad-8d88952c41fe" ownerguid="0b6e928f-bcc4-5e45-8d55-f24f3b9c8242">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="c0ac9e6f-28dd-59af-aec9-553a15b5a6ca" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="e8718140-c566-5a86-bacc-537693d57605" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexEntry" guid="6d979d68-ec85-5c50-9cb2-692cfc96a3be">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="018b3675-15f3-5cf4-bf26-c7ef8eea0e1c" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="224d2b46-a0b2-5d27-b929-c1f17dec7605" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="33dbfaf4-5c5d-5687-9906-9a8836cfb0b0" t="o" />
+</Senses>
+</rt>
+<rt class="MoAffixAllomorph" guid="6e373d37-c04a-57d6-97de-88f1831f8f02" ownerguid="80e82985-e37c-5745-8beb-b585661f132e">
+<Form>
+<AUni ws="qaa-Cyrl-x-tst">-а</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713dd-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="StText" guid="6efb4ed0-429c-5d84-804e-b7ee88e0d7a7" ownerguid="166e522a-96a1-527a-aeb4-4cec57c217d6">
+<DateModified val="2026-12-29 12:00:00.000" />
+<Paragraphs>
+<objsur guid="806c58bd-0e5b-5f29-bacd-e99cf2faea3c" t="o" />
+</Paragraphs>
+<RightToLeft val="False" />
+</rt>
+<rt class="WfiGloss" guid="6fbeb7e6-615e-5a44-a087-56449211fb63" ownerguid="f5f3ea72-b3a2-5f0b-a3e4-50afdfcef302">
+<Form>
+<AUni ws="en">went</AUni>
+</Form>
+</rt>
+<rt class="CmPossibilityList" guid="7089cd1c-aeb7-42f5-a608-b50577d8627e" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<DateCreated val="2026-10-08 18:17:42.508" />
+<DateModified val="2026-10-08 18:17:42.508" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="5049" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+<Possibilities>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="o" />
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="o" />
+<objsur guid="89b83b99-0ac1-5c51-801f-a832ae143bc5" t="o" />
+<objsur guid="beb1a285-1df7-56cf-8c27-81ca05d104b6" t="o" />
+<objsur guid="fae5359c-25ad-5a76-a187-9e8cf29ae55c" t="o" />
+</Possibilities>
+</rt>
+<rt class="CmAgentEvaluation" guid="70a39b4b-662d-47c5-a9de-e7b5988b7f55" ownerguid="9303883a-ad5c-4ccf-97a5-4add391f8dcb" />
+<rt class="MoAffixAllomorph" guid="711a136a-def0-5f28-aa95-bcba606fc51e" ownerguid="cfebfa54-6603-5b10-810d-bfc0f62ad03e">
+<Form>
+<AUni ws="qaa-x-tst">li-</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713db-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiGloss" guid="72631934-6bd2-5ee3-baf2-9a6d4fdad006" ownerguid="95aa9d7f-4e8c-582b-8f63-46f112804445">
+<Form>
+<AUni ws="en">speak</AUni>
+</Form>
+</rt>
+<rt class="LexEntryType" guid="73266a3a-48e8-4bd7-8c84-91c730340b7d" ownerguid="1ee09905-63dd-4c7a-a9bd-1d496743ccd6">
+<Abbreviation>
+<AUni ws="en">cont. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Contraction</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiMorphBundle" guid="73b98b94-3f1d-5441-a5f6-e92bfc05aa99" ownerguid="afb8fda9-0089-5018-9fb3-930ee8644f68">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">mako</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="7e6ab834-0424-5123-98c1-facca51c9c3f" t="r" />
+</Morph>
+<Msa>
+<objsur guid="03cc3597-5105-576e-9ca3-db36482cd00e" t="r" />
+</Msa>
+<Sense>
+<objsur guid="0cb5af91-12e8-5b26-9cbe-41e7955ce54a" t="r" />
+</Sense>
+</rt>
+<rt class="LexSense" guid="73ce8496-f1b8-5b97-8e85-129a113b81e3" ownerguid="e024d89d-e418-5c2e-8869-5cf544d552c3">
+<Gloss>
+<AUni ws="en">book</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="19786ab6-06ca-554a-ab25-48bae04ef9e5" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="MoStemAllomorph" guid="75b52664-36cd-5c16-8488-d9278a74efa6" ownerguid="b4bb2488-17f0-5a6b-bb5e-88018fde5bed">
+<Form>
+<AUni ws="qaa-Arab-x-tst">قلم</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiGloss" guid="76214fcb-91a1-5b35-bd1d-2d695edf07c8" ownerguid="0bf19147-b8af-51d2-88c7-ecb7ad5c2966">
+<Form>
+<AUni ws="en">house</AUni>
+</Form>
+</rt>
+<rt class="PartOfSpeech" guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" ownerguid="7089cd1c-aeb7-42f5-a608-b50577d8627e">
+<Abbreviation>
+<AUni ws="en">n</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Noun</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmPossibilityList" guid="76fb50ca-f858-469c-b1de-a73a863e9b10" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<DateCreated val="2026-10-08 18:17:42.601" />
+<DateModified val="2026-10-08 18:17:42.601" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="0" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="LexEntry" guid="78ecfa69-174d-5237-8488-c6a59bdde063">
+<CitationForm>
+<AUni ws="qaa-x-tst">ka-an</AUni>
+</CitationForm>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="c068ece0-a4aa-5b90-b489-ff58baaf9e44" t="o" />
+</LexemeForm>
+<AlternateForms>
+<objsur guid="36871d63-95b0-5f3c-97cd-0c8d8fa73e33" t="o" />
+<objsur guid="f1af420b-3226-5154-9008-59cbe057927f" t="o" />
+</AlternateForms>
+<MorphoSyntaxAnalyses>
+<objsur guid="cf42b915-eef2-5647-82c4-8bf6e966905c" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="e6807c8b-1911-56c6-9bdf-47b1be25a985" t="o" />
+</Senses>
+</rt>
+<rt class="MoStemMsa" guid="79298cab-be72-51df-b93d-36a6fab4d6e5" ownerguid="d5ef7203-0e06-5665-aa1e-944a957e3121">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="LexEntry" guid="7972bd8c-b6c2-5e2a-8054-85e9cb0e46c4">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="2c272d03-08fa-5296-a1d3-255f1058e517" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="8ed8624e-b65e-53f7-8ceb-bd2e4c2fade3" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="4df9490f-4749-59ba-b5d8-6e1cb0343a02" t="o" />
+</Senses>
+</rt>
+<rt class="Note" guid="79c83f77-c270-5d9e-a82d-4091ed73881d" ownerguid="1d6c31a2-e617-505d-860d-a1b70c0d030a">
+<Content>
+<AStr ws="en">
+<Run ws="en">Invented translator note.</Run>
+</AStr>
+</Content>
+</rt>
+<rt class="WfiGloss" guid="79ee77af-377c-5129-bd9d-fadb64629208" ownerguid="d3296bd8-0290-5996-85ef-2900245ca6ba">
+<Form>
+<AUni ws="en">book</AUni>
+</Form>
+</rt>
+<rt class="WfiMorphBundle" guid="7a17c5ef-ca1f-59bd-848a-e3328043d6aa" ownerguid="5f0f9961-1676-51eb-a173-97eb5d867432">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">talo</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="8770b26b-e8a4-51e3-a8d4-1f6b63bae313" t="r" />
+</Morph>
+<Msa>
+<objsur guid="7d37779f-6b81-5d8b-983b-ac0526a8f506" t="r" />
+</Msa>
+<Sense>
+<objsur guid="f400cba0-93bb-5f33-8113-a5d492eb30f9" t="r" />
+</Sense>
+</rt>
+<rt class="CmPossibility" guid="7ad06e7d-15d1-42b0-ae19-9c05b7c0b181" ownerguid="ed6b2dcc-e82f-4631-b61a-6b630de332d0">
+<Abbreviation>
+<AUni ws="en">Cult.</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.587" />
+<DateModified val="2026-10-08 18:17:42.587" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Cultural</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="Note" guid="7ba4f0f7-b3cf-56d6-9ed7-527be49d1306" ownerguid="35802d95-24df-5a22-9566-413f0fbca94c">
+<Content>
+<AStr ws="en">
+<Run ws="en">Second paragraph note.</Run>
+</AStr>
+</Content>
+</rt>
+<rt class="MoStemMsa" guid="7d37779f-6b81-5d8b-983b-ac0526a8f506" ownerguid="939c539f-6ef9-54b3-b77e-7e8555c341db">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="MoStemAllomorph" guid="7e6ab834-0424-5123-98c1-facca51c9c3f" ownerguid="4f16b204-3811-54d8-87ea-154f63f341d8">
+<Form>
+<AUni ws="qaa-x-tst">mako</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiGloss" guid="7fa06a51-e1ad-5c37-8a66-0d8b20dbb052" ownerguid="12200bad-90e4-56fe-a224-14f1bbf23753">
+<Form>
+<AUni ws="en">reading</AUni>
+</Form>
+</rt>
+<rt class="WfiWordform" guid="7fccc5c2-1e96-5626-9cbd-6af9ec5d98ed">
+<Form>
+<AUni ws="qaa-x-tst">kala</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="01d67371-8f1f-528c-b7aa-1513630b1ef3" t="o" />
+<objsur guid="09448c9b-3291-508a-b408-deeb9b05aaa3" t="o" />
+</Analyses>
+</rt>
+<rt class="StTxtPara" guid="7fe71fa5-98ca-5985-be57-ab991afd534a" ownerguid="53a47601-cf2c-5c15-9474-a168c4843be9">
+<Contents>
+<Str>
+<Run ws="qaa-Cyrl-x-tst">тало сома.</Run>
+</Str>
+</Contents>
+<ParseIsCurrent val="True" />
+<Segments>
+<objsur guid="8887a6ef-2dd2-503e-9d44-14ef3f6dfb40" t="o" />
+</Segments>
+</rt>
+<rt class="CmAnnotationDefn" guid="7ffc4eab-856a-43cc-bc11-0db55738c15b" ownerguid="d00b3244-537f-46bb-b878-88f8f6a6056e">
+<AllowsComment val="False" />
+<AllowsFeatureStructure val="False" />
+<AllowsInstanceOf val="False" />
+<BackColor val="0" />
+<CanCreateOrphan val="False" />
+<CopyCutPastable val="False" />
+<DateCreated val="2026-10-08 18:17:42.593" />
+<DateModified val="2026-10-08 18:17:42.593" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<InstanceOfSignature val="0" />
+<IsProtected val="False" />
+<MaxDupOccur val="0" />
+<Multi val="False" />
+<PromptUser val="False" />
+<Severity val="0" />
+<SortSpec val="0" />
+<SubPossibilities>
+<objsur guid="56de9b1a-1ce7-42a1-aa76-512ebeff0dda" t="o" />
+<objsur guid="80ae5729-9cd8-424d-8e71-96c1a8fd5821" t="o" />
+</SubPossibilities>
+<UnderColor val="0" />
+<UnderStyle val="0" />
+<UserCanCreate val="False" />
+<ZeroWidth val="False" />
+</rt>
+<rt class="WfiMorphBundle" guid="804b37ea-7c7b-5dc7-a6cf-1fc1cd41fbd8" ownerguid="1a9d04dd-5359-5173-b099-270b1193dd79">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">som</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="a30b3b79-ff8a-5ff3-84fe-ed426310e531" t="r" />
+</Morph>
+<Msa>
+<objsur guid="53d5e8ff-9812-5199-9d5d-0f2328368df2" t="r" />
+</Msa>
+<Sense>
+<objsur guid="6d3a7b9e-32ec-56b1-8aff-e38da021b6a2" t="r" />
+</Sense>
+</rt>
+<rt class="StTxtPara" guid="806c58bd-0e5b-5f29-bacd-e99cf2faea3c" ownerguid="6efb4ed0-429c-5d84-804e-b7ee88e0d7a7">
+<Contents>
+<Str>
+<Run ws="qaa-x-tst">Watalo tanasoma wamako.</Run>
+</Str>
+</Contents>
+<ParseIsCurrent val="True" />
+<Segments>
+<objsur guid="4c11129e-4118-5bd3-8844-10c88162bdb3" t="o" />
+</Segments>
+</rt>
+<rt class="WfiWordform" guid="8099c683-053a-5795-ac21-e476dedf674b">
+<Form>
+<AUni ws="qaa-Arab-x-tst">الكتاب</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="ac0ca265-a580-5fa8-952b-dbf61bf1dfc3" t="o" />
+</Analyses>
+</rt>
+<rt class="CmPossibility" guid="80a0dddb-8b4b-4454-b872-88adec6f2aba" ownerguid="d7f71649-e8cf-11d3-9764-00c04f186933">
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.601" />
+<DateModified val="2026-10-08 18:17:42.601" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmAnnotationDefn" guid="80ae5729-9cd8-424d-8e71-96c1a8fd5821" ownerguid="7ffc4eab-856a-43cc-bc11-0db55738c15b">
+<AllowsComment val="False" />
+<AllowsFeatureStructure val="False" />
+<AllowsInstanceOf val="False" />
+<BackColor val="0" />
+<CanCreateOrphan val="False" />
+<CopyCutPastable val="False" />
+<DateCreated val="2026-10-08 18:17:42.594" />
+<DateModified val="2026-10-08 18:17:42.594" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<InstanceOfSignature val="0" />
+<IsProtected val="False" />
+<MaxDupOccur val="0" />
+<Multi val="False" />
+<Name>
+<AUni ws="en">Translator</AUni>
+</Name>
+<PromptUser val="False" />
+<Severity val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+<UserCanCreate val="True" />
+<ZeroWidth val="False" />
+</rt>
+<rt class="StText" guid="80c06204-dafd-569c-985a-ac6fffdbaea6" ownerguid="a69e234b-ec84-5ce5-9e8e-c9c4d5883c9c">
+<DateModified val="2026-12-29 12:00:00.000" />
+<Paragraphs>
+<objsur guid="35681dc3-847d-5cba-92c9-5ce9c1af02e3" t="o" />
+</Paragraphs>
+<RightToLeft val="False" />
+</rt>
+<rt class="LexEntry" guid="80e82985-e37c-5745-8beb-b585661f132e">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="6e373d37-c04a-57d6-97de-88f1831f8f02" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="5d38ff6a-7a51-555f-9de1-b15ea06b6404" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="bc60d7b4-4b2a-540a-966d-a90da522c8b0" t="o" />
+</Senses>
+</rt>
+<rt class="CmAnnotationDefn" guid="82e2fd92-48d8-43c9-ba84-cc4a2a5beead" ownerguid="d00b3244-537f-46bb-b878-88f8f6a6056e">
+<AllowsComment val="False" />
+<AllowsFeatureStructure val="False" />
+<AllowsInstanceOf val="False" />
+<BackColor val="0" />
+<CanCreateOrphan val="False" />
+<CopyCutPastable val="False" />
+<DateCreated val="2026-10-08 18:17:42.594" />
+<DateModified val="2026-10-08 18:17:42.594" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<InstanceOfSignature val="0" />
+<IsProtected val="False" />
+<MaxDupOccur val="0" />
+<Multi val="False" />
+<PromptUser val="False" />
+<Severity val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+<UserCanCreate val="False" />
+<ZeroWidth val="False" />
+</rt>
+<rt class="LexEntryInflType" guid="837ebe72-8c1d-4864-95d9-fa313c499d78" ownerguid="bb372467-5230-43ef-9cc7-4d40b053fb94">
+<Abbreviation>
+<AUni ws="en">pst. var. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.586" />
+<DateModified val="2026-10-08 18:17:42.586" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Past Variant</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+<ReverseAbbr>
+<AUni ws="en">pst. var.</AUni>
+</ReverseAbbr>
+<GlossAppend>
+<AUni ws="en">.PST</AUni>
+</GlossAppend>
+</rt>
+<rt class="WfiMorphBundle" guid="84505b71-5b19-5774-abf5-1e8e2651b9d1" ownerguid="09448c9b-3291-508a-b408-deeb9b05aaa3">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">kala</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="ec5d6b24-56d8-519c-95f5-db2388f221ca" t="r" />
+</Morph>
+<Msa>
+<objsur guid="aa17c854-41be-5303-99e9-a2dce5e79741" t="r" />
+</Msa>
+<Sense>
+<objsur guid="3f5203b0-94b1-58b3-94b0-e354851f08b8" t="r" />
+</Sense>
+</rt>
+<rt class="CmPossibilityList" guid="8526c69a-d3db-4224-9283-5beb87a9bfef" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<DateCreated val="2026-10-08 18:17:42.509" />
+<DateModified val="2026-10-08 18:17:42.509" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="MoStemAllomorph" guid="869cbca5-3fc1-581f-96db-90f03ea37806" ownerguid="9039887c-d31a-5abc-99e8-737e2f8f9df0">
+<Form>
+<AUni ws="qaa-x-tst">soma</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiMorphBundle" guid="86a8460f-b7e7-5644-a44d-5a04ad1fa942" ownerguid="ecd438d5-a1c3-5526-90fc-6190f4fdcf9c">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">mako</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="7e6ab834-0424-5123-98c1-facca51c9c3f" t="r" />
+</Morph>
+<Msa>
+<objsur guid="03cc3597-5105-576e-9ca3-db36482cd00e" t="r" />
+</Msa>
+<Sense>
+<objsur guid="0cb5af91-12e8-5b26-9cbe-41e7955ce54a" t="r" />
+</Sense>
+</rt>
+<rt class="StTxtPara" guid="86f83075-e2e2-549c-9f20-4035fcc6328f" ownerguid="0c6084e8-d5b2-5ad9-acd8-ea0ea9d05d89">
+<Contents>
+<Str>
+<Run ws="qaa-Arab-x-tst">الكتاب، قلم.</Run>
+</Str>
+</Contents>
+<ParseIsCurrent val="True" />
+<Segments>
+<objsur guid="a02bad75-65d2-5a11-a1c6-5db7f31b517f" t="o" />
+</Segments>
+</rt>
+<rt class="StTxtPara" guid="875f8695-8016-58c7-9986-0a128b8593ba" ownerguid="0cabeca9-7375-502f-bd7c-1a196e341315">
+<Contents>
+<Str>
+<Run ws="qaa-x-tst">"Talo, kwa sabi - wata — wata."</Run>
+</Str>
+</Contents>
+<ParseIsCurrent val="True" />
+<Segments>
+<objsur guid="98ada020-e125-5871-938b-e29031c7bca5" t="o" />
+</Segments>
+</rt>
+<rt class="MoStemAllomorph" guid="8770b26b-e8a4-51e3-a8d4-1f6b63bae313" ownerguid="939c539f-6ef9-54b3-b77e-7e8555c341db">
+<Form>
+<AUni ws="qaa-x-tst">talo</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="Segment" guid="8887a6ef-2dd2-503e-9d44-14ef3f6dfb40" ownerguid="7fe71fa5-98ca-5985-be57-ab991afd534a">
+<Analyses>
+<objsur guid="50c65f0f-c81b-5898-95c8-b1ced5e232a0" t="r" />
+<objsur guid="0fb376e9-8059-55b0-9ca1-f1bb9fbfeb6f" t="r" />
+<objsur guid="ee876f83-03ec-5559-a9bd-75c02570459a" t="r" />
+</Analyses>
+<BeginOffset val="0" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'The child reads.'</Run>
+</AStr>
+</FreeTranslation>
+</rt>
+<rt class="PartOfSpeech" guid="89b83b99-0ac1-5c51-801f-a832ae143bc5" ownerguid="7089cd1c-aeb7-42f5-a608-b50577d8627e">
+<Abbreviation>
+<AUni ws="en">adv</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Adverb</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiWordform" guid="8a9c89ed-8342-5943-8117-8c9770308a68">
+<Form>
+<AUni ws="qaa-x-tst">wamako</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="ecd438d5-a1c3-5526-90fc-6190f4fdcf9c" t="o" />
+</Analyses>
+</rt>
+<rt class="LexEntry" guid="8b1cf421-2725-5bc5-a6c0-7e866410c7b5">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="e80b65fa-079c-5d31-838e-f729338e5bd4" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="a74f8755-9622-5384-88dc-e52d8394b1bb" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="e0a50121-5592-5b03-a41c-5e4fae9d5525" t="o" />
+</Senses>
+</rt>
+<rt class="MoAffixAllomorph" guid="8c8ad9f6-0d91-5981-99ca-4d1146f2c766" ownerguid="1a7fccd8-8af4-5156-934e-df377857bf73">
+<Form>
+<AUni ws="qaa-x-tst">wa-</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713db-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="CmAgentEvaluation" guid="8caa11bb-cac4-4836-a081-1666245106b9" ownerguid="9303883a-ad5c-4ccf-97a5-4add391f8dcb" />
+<rt class="WfiMorphBundle" guid="8d2b3f7e-94d6-57c7-9150-00418977f93d" ownerguid="01d67371-8f1f-528c-b7aa-1513630b1ef3">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">kala</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="da61d96b-0fc8-5c25-9ffb-cb7f3328c3ed" t="r" />
+</Morph>
+<Msa>
+<objsur guid="c79d4dac-d533-5bff-b27f-e33e4dc9baed" t="r" />
+</Msa>
+<Sense>
+<objsur guid="ad0f472c-0e37-5b45-b065-2ddd69c579b2" t="r" />
+</Sense>
+</rt>
+<rt class="WfiMorphBundle" guid="8d2c3b41-e595-5d7e-b90b-e089dd7905c6" ownerguid="6418382f-1600-546d-a5de-fd3b97f1c376">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">kwa sabi</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="6b600cd4-cfb0-57d6-bd21-5cd90cb2b124" t="r" />
+</Morph>
+<Msa>
+<objsur guid="98fc4be7-5536-5294-b010-703f30f556fe" t="r" />
+</Msa>
+<Sense>
+<objsur guid="62b3250c-3e13-5736-9005-2e87af4e23c6" t="r" />
+</Sense>
+</rt>
+<rt class="CmAnnotationDefn" guid="8d4cbd80-0dca-4a83-8a1f-9db3aa4cff54" ownerguid="d00b3244-537f-46bb-b878-88f8f6a6056e">
+<AllowsComment val="False" />
+<AllowsFeatureStructure val="False" />
+<AllowsInstanceOf val="False" />
+<BackColor val="0" />
+<CanCreateOrphan val="False" />
+<CopyCutPastable val="False" />
+<DateCreated val="2026-10-08 18:17:42.591" />
+<DateModified val="2026-10-08 18:17:42.591" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<InstanceOfSignature val="0" />
+<IsProtected val="False" />
+<MaxDupOccur val="0" />
+<Multi val="False" />
+<PromptUser val="False" />
+<Severity val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+<UserCanCreate val="False" />
+<ZeroWidth val="False" />
+</rt>
+<rt class="MoInflAffMsa" guid="8ed8624e-b65e-53f7-8ceb-bd2e4c2fade3" ownerguid="7972bd8c-b6c2-5e2a-8054-85e9cb0e46c4">
+<PartOfSpeech>
+<objsur guid="fae5359c-25ad-5a76-a187-9e8cf29ae55c" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiGloss" guid="8f72de84-f3e9-5a13-8294-f63d07ec2b3e" ownerguid="6418382f-1600-546d-a5de-fd3b97f1c376">
+<Form>
+<AUni ws="en">because</AUni>
+</Form>
+</rt>
+<rt class="LexEntry" guid="8f7b7e35-5984-569a-80d5-c3b875cf6fa3">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="00c664cf-6e0b-50e9-8893-95135c4c6305" t="o" />
+</LexemeForm>
+<EntryRefs>
+<objsur guid="65f97c6a-fe26-5bbd-98b2-c85c198a3d1c" t="o" />
+</EntryRefs>
+<MorphoSyntaxAnalyses>
+<objsur guid="a94cd8cc-a60a-5080-86e6-6e2ae0bb19cd" t="o" />
+</MorphoSyntaxAnalyses>
+</rt>
+<rt class="LexEntry" guid="9039887c-d31a-5abc-99e8-737e2f8f9df0">
+<CitationForm>
+<AUni ws="qaa-x-tst">soma</AUni>
+</CitationForm>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="869cbca5-3fc1-581f-96db-90f03ea37806" t="o" />
+</LexemeForm>
+<AlternateForms>
+<objsur guid="a30b3b79-ff8a-5ff3-84fe-ed426310e531" t="o" />
+</AlternateForms>
+<MorphoSyntaxAnalyses>
+<objsur guid="53d5e8ff-9812-5199-9d5d-0f2328368df2" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="6d3a7b9e-32ec-56b1-8aff-e38da021b6a2" t="o" />
+</Senses>
+</rt>
+<rt class="WfiAnalysis" guid="906f9c41-fa06-52de-bde6-fc7030a39a0e" ownerguid="a3bf1ebf-5df0-5338-8ca2-64d9f32e8a32">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Meanings>
+<objsur guid="be256b58-8602-5e47-a857-0cb0f0b6bf0f" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="2e5bbf4d-db5a-522b-a872-677426509445" t="o" />
+</MorphBundles>
+</rt>
+<rt class="PhPhoneme" guid="91c70ea3-107e-422d-9e89-93d29e4ef26e" ownerguid="ae55eaa4-cd7e-4a08-a5b3-747811ed7671">
+<Codes>
+<objsur guid="d7c16e57-36b3-4cf3-84bf-96bd6acabe82" t="o" />
+</Codes>
+<Name>
+<AUni ws="en">m</AUni>
+</Name>
+</rt>
+<rt class="CmAgent" guid="9303883a-ad5c-4ccf-97a5-4add391f8dcb" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<Human val="True" />
+<Approves>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="o" />
+</Approves>
+<Disapproves>
+<objsur guid="70a39b4b-662d-47c5-a9de-e7b5988b7f55" t="o" />
+</Disapproves>
+<Name>
+<AUni ws="en">default user</AUni>
+</Name>
+</rt>
+<rt class="LexEntry" guid="939c539f-6ef9-54b3-b77e-7e8555c341db">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="8770b26b-e8a4-51e3-a8d4-1f6b63bae313" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="7d37779f-6b81-5d8b-983b-ac0526a8f506" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="f400cba0-93bb-5f33-8113-a5d492eb30f9" t="o" />
+</Senses>
+</rt>
+<rt class="PunctuationForm" guid="94296bb1-840e-5690-8ddd-e864b528d2a8">
+<Form>
+<Str>
+<Run ws="qaa-x-tst">-</Run>
+</Str>
+</Form>
+</rt>
+<rt class="LexEntryType" guid="9466d126-246e-400b-8bba-0703e09bc567" ownerguid="1ee09905-63dd-4c7a-a9bd-1d496743ccd6">
+<Abbreviation>
+<AUni ws="en">say.</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Saying</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiAnalysis" guid="95aa9d7f-4e8c-582b-8f63-46f112804445" ownerguid="31e1210f-9d05-515b-8b1b-f248231474a3">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="72631934-6bd2-5ee3-baf2-9a6d4fdad006" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="cb4ac941-61b5-5f69-958e-d4ab8e8f5bc9" t="o" />
+</MorphBundles>
+</rt>
+<rt class="Segment" guid="95e5e5b2-9be6-5999-b4d8-cf6645beb6bd" ownerguid="35681dc3-847d-5cba-92c9-5ce9c1af02e3">
+<Analyses>
+<objsur guid="76214fcb-91a1-5b35-bd1d-2d695edf07c8" t="r" />
+<objsur guid="ce090f32-4a60-5731-9612-ca3ae9aada1a" t="r" />
+<objsur guid="bb7f7596-facd-513d-a785-c5a3f3234152" t="r" />
+<objsur guid="72631934-6bd2-5ee3-baf2-9a6d4fdad006" t="r" />
+<objsur guid="6fbeb7e6-615e-5a44-a087-56449211fb63" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+</Analyses>
+<BeginOffset val="0" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'House bank fish speak went.'</Run>
+</AStr>
+</FreeTranslation>
+</rt>
+<rt class="MoStemAllomorph" guid="95f45aee-9284-56f5-8524-c900904a3909" ownerguid="a1f40710-4f3f-565c-808f-ee4ca99c9c69">
+<Form>
+<AUni ws="qaa-x-tst">bu</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiMorphBundle" guid="9605a50d-0cfa-5e2f-814a-c81199fb639d" ownerguid="d3296bd8-0290-5996-85ef-2900245ca6ba">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">mako</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="7e6ab834-0424-5123-98c1-facca51c9c3f" t="r" />
+</Morph>
+<Msa>
+<objsur guid="03cc3597-5105-576e-9ca3-db36482cd00e" t="r" />
+</Msa>
+</rt>
+<rt class="LexSense" guid="97632716-0b49-5807-89f5-b7df672573cb" ownerguid="a1f40710-4f3f-565c-808f-ee4ca99c9c69">
+<Gloss>
+<AUni ws="en">speak</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="319f39b5-6e1a-50b8-8670-1f8f33ecb5bd" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="PunctuationForm" guid="976d0657-bc89-521a-9f6f-95cbf7761ffa">
+<Form>
+<Str>
+<Run ws="qaa-Arab-x-tst">.</Run>
+</Str>
+</Form>
+</rt>
+<rt class="WfiGloss" guid="97be2106-4696-562c-9a37-74a7182726a5" ownerguid="afb8fda9-0089-5018-9fb3-930ee8644f68">
+<Form>
+<AUni ws="en">book</AUni>
+</Form>
+</rt>
+<rt class="WfiMorphBundle" guid="98964b2f-b7e0-58cf-b733-76507294d308" ownerguid="16ad722b-ea76-550b-bc62-1a32e3a24711">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">wa-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="8c8ad9f6-0d91-5981-99ca-4d1146f2c766" t="r" />
+</Morph>
+<Msa>
+<objsur guid="e9d565f2-44ff-5ef4-bf5c-fefd21b52150" t="r" />
+</Msa>
+<Sense>
+<objsur guid="08542d3b-430e-52ea-bca4-40459eee7b3b" t="r" />
+</Sense>
+</rt>
+<rt class="Segment" guid="98ada020-e125-5871-938b-e29031c7bca5" ownerguid="875f8695-8016-58c7-9986-0a128b8593ba">
+<Analyses>
+<objsur guid="0417939d-a043-5bb1-b7a1-f4719a7e7494" t="r" />
+<objsur guid="21d7f5e1-bcb7-518c-9b46-08cbed0c68a0" t="r" />
+<objsur guid="45bbc888-4bac-5e7c-9428-2f4944798cd5" t="r" />
+<objsur guid="8f72de84-f3e9-5a13-8294-f63d07ec2b3e" t="r" />
+<objsur guid="94296bb1-840e-5690-8ddd-e864b528d2a8" t="r" />
+<objsur guid="cd6cf023-d54f-59c1-83c6-d73e6e6555cf" t="r" />
+<objsur guid="067ca008-6baa-5aa3-9e34-a28ec389a637" t="r" />
+<objsur guid="0469cb24-5bce-5c48-89c1-c09b5fbeb21f" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+<objsur guid="0417939d-a043-5bb1-b7a1-f4719a7e7494" t="r" />
+</Analyses>
+<BeginOffset val="0" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'"Child, because - stones — wait."'</Run>
+</AStr>
+</FreeTranslation>
+</rt>
+<rt class="LexEntryType" guid="98c273c4-f723-4fb0-80df-eede2204dfca" ownerguid="1ee09905-63dd-4c7a-a9bd-1d496743ccd6">
+<Abbreviation>
+<AUni ws="en">der. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Derivation</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoStemMsa" guid="98fc4be7-5536-5294-b010-703f30f556fe" ownerguid="d0495a39-8d44-55e7-89cb-9c01ec99fdc7">
+<PartOfSpeech>
+<objsur guid="beb1a285-1df7-56cf-8c27-81ca05d104b6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="LexEntry" guid="9aacfa03-6c04-5ca9-976d-13f734342d16">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="1984f264-d37b-550a-a41b-336ab56a06e3" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="6354db13-0d03-51cd-974d-1c282e2c76de" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="c247a595-b55b-5ddb-9ab3-ad4cadf26e83" t="o" />
+</Senses>
+</rt>
+<rt class="LexSense" guid="9b601040-03b7-5a23-a9a4-d00a0951b303" ownerguid="cfebfa54-6603-5b10-810d-bfc0f62ad03e">
+<Gloss>
+<AUni ws="en">3SG</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="1da82c96-e84f-5a1e-be7d-8f6edb65e67c" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiAnalysis" guid="9be2ba3d-7b5b-5997-900d-330ae1ca9b33" ownerguid="e8a6753b-e51f-547d-b502-dcf6a9a9c25f">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="0fb376e9-8059-55b0-9ca1-f1bb9fbfeb6f" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="204a99cf-63bc-5bfb-83f1-5d7e0f5e1658" t="o" />
+<objsur guid="029ca0a2-f561-5d2d-986f-17e495ed0d2c" t="o" />
+</MorphBundles>
+</rt>
+<rt class="CmPossibilityList" guid="9ed56908-a812-4b18-bc9d-a73cb27e6362" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.571" />
+<DateModified val="2026-10-08 18:17:42.571" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="5042" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<Possibilities>
+<objsur guid="d7f713e4-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713e7-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713df-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713e1-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713da-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="56db04bf-3d58-44cc-b292-4c8aa68538f4" t="o" />
+<objsur guid="d7f713db-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713e2-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713e5-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713dc-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713dd-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f713de-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="18d9b1c3-b5b6-4c07-b92c-2fe1d2281bd4" t="o" />
+<objsur guid="af6537b0-7175-4387-ba6a-36547d37fb13" t="o" />
+<objsur guid="3433683d-08a9-4bae-ae53-2a7798f64068" t="o" />
+<objsur guid="a23b6faa-1052-4f4d-984b-4b338bdaf95f" t="o" />
+<objsur guid="0cc8c35a-cee9-434d-be58-5d29130fba5b" t="o" />
+<objsur guid="c2d140e5-7ca9-41f4-a69a-22fc7049dd2c" t="o" />
+</Possibilities>
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="CmPossibilityList" guid="9f0cc0df-ca89-4884-89a0-4702ee8a425e" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<DateCreated val="2026-10-08 18:17:42.509" />
+<DateModified val="2026-10-08 18:17:42.509" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="12" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="StTxtPara" guid="9f367d54-6b15-5403-8108-b9ce3d8e02ba" ownerguid="1f21446f-a114-59ed-b73d-3f91ec39d737">
+<Contents>
+<Str>
+<Run ws="qaa-x-tst">kitalo bepa mako.</Run>
+</Str>
+</Contents>
+<ParseIsCurrent val="True" />
+<Segments>
+<objsur guid="f985de44-2ace-56d5-bf0f-42e0b5489c50" t="o" />
+</Segments>
+</rt>
+<rt class="MoMorphData" guid="9fdb6c12-f169-4fd9-9ac5-31565326ddee" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<ParserParameters>
+<Uni>&lt;ParserParameters&gt;&lt;ActiveParser&gt;XAmple&lt;/ActiveParser&gt;&lt;XAmple&gt;&lt;MaxNulls&gt;0&lt;/MaxNulls&gt;&lt;MaxPrefixes&gt;5&lt;/MaxPrefixes&gt;&lt;MaxInfixes&gt;0&lt;/MaxInfixes&gt;&lt;MaxRoots&gt;1&lt;/MaxRoots&gt;&lt;MaxSuffixes&gt;5&lt;/MaxSuffixes&gt;&lt;MaxInterfixes&gt;0&lt;/MaxInterfixes&gt;&lt;MaxAnalysesToReturn&gt;1000&lt;/MaxAnalysesToReturn&gt;&lt;/XAmple&gt;&lt;HC&gt;&lt;NoDefaultCompounding&gt;true&lt;/NoDefaultCompounding&gt;&lt;AcceptUnspecifiedGraphemes&gt;false&lt;/AcceptUnspecifiedGraphemes&gt;&lt;/HC&gt;&lt;/ParserParameters&gt;</Uni>
+</ParserParameters>
+<ProdRestrict>
+<objsur guid="f435e149-23ad-4c3f-a07c-79b5cecb1064" t="o" />
+</ProdRestrict>
+</rt>
+<rt class="WfiMorphBundle" guid="a00d9a28-1243-596b-bb97-033edda26c39" ownerguid="0bf19147-b8af-51d2-88c7-ecb7ad5c2966">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">-∅</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="1984f264-d37b-550a-a41b-336ab56a06e3" t="r" />
+</Morph>
+<Msa>
+<objsur guid="6354db13-0d03-51cd-974d-1c282e2c76de" t="r" />
+</Msa>
+<Sense>
+<objsur guid="c247a595-b55b-5ddb-9ab3-ad4cadf26e83" t="r" />
+</Sense>
+</rt>
+<rt class="WfiMorphBundle" guid="a01c90e1-56e0-5bd8-b395-1365bde7c7f7" ownerguid="12656794-0d39-5e3b-a7a1-8c2d585cdf67">
+<Form>
+<AStr ws="qaa-Cyrl-x-tst">
+<Run ws="qaa-Cyrl-x-tst">тало</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="02e5465b-184d-5f2e-8edf-0937e549ac91" t="r" />
+</Morph>
+<Msa>
+<objsur guid="79298cab-be72-51df-b93d-36a6fab4d6e5" t="r" />
+</Msa>
+<Sense>
+<objsur guid="4c295bbb-d0d3-5ee2-a018-f46efe257e69" t="r" />
+</Sense>
+</rt>
+<rt class="Segment" guid="a02bad75-65d2-5a11-a1c6-5db7f31b517f" ownerguid="86f83075-e2e2-549c-9f20-4035fcc6328f">
+<Analyses>
+<objsur guid="51fad7e2-b382-5a44-a97d-fe9f4be3d867" t="r" />
+<objsur guid="09ec972d-a6af-5f58-9db5-6c92bf3d767a" t="r" />
+<objsur guid="a12cd2ff-ab9b-52ed-8b18-33090e23f6a8" t="r" />
+<objsur guid="976d0657-bc89-521a-9f6f-95cbf7761ffa" t="r" />
+</Analyses>
+<BeginOffset val="0" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'The book, a pen.'</Run>
+</AStr>
+</FreeTranslation>
+</rt>
+<rt class="WfiGloss" guid="a12cd2ff-ab9b-52ed-8b18-33090e23f6a8" ownerguid="bc4a8044-4c2a-5e84-85c9-d647e40261c6">
+<Form>
+<AUni ws="en">pen</AUni>
+</Form>
+</rt>
+<rt class="LexEntry" guid="a1dfdb48-0757-53f2-8e33-4e656d00454f">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="dace9822-0f19-5548-a5ef-b095a1635a29" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="d44fdd4a-90ec-5324-9da8-23fac3c2e7c3" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="eca29a92-001f-5bc5-be16-7112b181c9d7" t="o" />
+</Senses>
+</rt>
+<rt class="LexEntry" guid="a1f40710-4f3f-565c-808f-ee4ca99c9c69">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="95f45aee-9284-56f5-8524-c900904a3909" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="319f39b5-6e1a-50b8-8670-1f8f33ecb5bd" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="97632716-0b49-5807-89f5-b7df672573cb" t="o" />
+</Senses>
+</rt>
+<rt class="MoMorphType" guid="a23b6faa-1052-4f4d-984b-4b338bdaf95f" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">phr</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">phrase</AUni>
+</Name>
+<SecondaryOrder val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmPossibilityList" guid="a25d9ed4-5e1b-4b91-aaba-d93a911aa26f" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.531" />
+<DateModified val="2026-10-08 18:17:42.531" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="WfiAnalysis" guid="a265911e-098e-5279-8468-2c193be925b8" ownerguid="c874287c-903e-5434-ab95-93d51937c436">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="6bbaf89a-7e47-5398-b5f6-b9b288579b45" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="ee475afd-f110-5a15-b3a5-f3b5c916fe86" t="o" />
+<objsur guid="dbb60c87-0264-5eaf-8ac1-b4a76d0a6949" t="o" />
+<objsur guid="c31f9b21-7ce4-5f6d-bc17-e1753efd18ef" t="o" />
+</MorphBundles>
+</rt>
+<rt class="MoStemAllomorph" guid="a30b3b79-ff8a-5ff3-84fe-ed426310e531" ownerguid="9039887c-d31a-5abc-99e8-737e2f8f9df0">
+<Form>
+<AUni ws="qaa-x-tst">som</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e7-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="LexEntryInflType" guid="a32f1d1c-4832-46a2-9732-c2276d6547e8" ownerguid="bb372467-5230-43ef-9cc7-4d40b053fb94">
+<Abbreviation>
+<AUni ws="en">pl. var. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.586" />
+<DateModified val="2026-10-08 18:17:42.586" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Plural Variant</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmPossibilityList" guid="a3a8188b-ab00-4a43-b925-a1eed62287ba" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.588" />
+<DateModified val="2026-10-08 18:17:42.588" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="WfiWordform" guid="a3bf1ebf-5df0-5338-8ca2-64d9f32e8a32">
+<Form>
+<AUni ws="qaa-x-tst">bepa</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="906f9c41-fa06-52de-bde6-fc7030a39a0e" t="o" />
+</Analyses>
+</rt>
+<rt class="StTxtPara" guid="a3c009b6-085e-5c1d-9bd1-c4160d87e012" ownerguid="b6e724f4-a5ff-5555-b4e7-c0a896ea782b">
+<Contents>
+<Str>
+<Run ws="qaa-x-tst">Mako nena.</Run>
+</Str>
+</Contents>
+<ParseIsCurrent val="True" />
+<Segments>
+<objsur guid="35802d95-24df-5a22-9566-413f0fbca94c" t="o" />
+</Segments>
+</rt>
+<rt class="PhPhoneme" guid="a429f60c-a8e2-42ee-bf10-225bc87adba9" ownerguid="ae55eaa4-cd7e-4a08-a5b3-747811ed7671">
+<Codes>
+<objsur guid="d5285312-88e0-4e5f-b917-e8ef885530c8" t="o" />
+</Codes>
+<Name>
+<AUni ws="en">u</AUni>
+</Name>
+</rt>
+<rt class="MoAffixAllomorph" guid="a489a4f4-e042-5e80-8165-7c59155323bd" ownerguid="ed878c7d-e0a7-5e86-b824-d4c43ad7af2a">
+<Form>
+<AUni ws="qaa-x-tst">ta-</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713db-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="LexEntry" guid="a58e9b95-7df3-5750-8d49-480b98211a8e">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="e8543b15-124f-5318-8a6f-d225e0b74926" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="5755f79a-3238-5836-bab8-9412aa5a547a" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="e3d6e0c9-82c9-5a94-be49-a58caba3d4f8" t="o" />
+</Senses>
+</rt>
+<rt class="LexSense" guid="a5b19017-ea4f-5b0f-8131-d4a9e6688f5a" ownerguid="a94c9d97-7b72-50cd-82cd-52cda4381ebf">
+<Gloss>
+<AUni ws="en">stone</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="e8d30a6e-6575-5810-a631-3b78462cd4ee" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="Text" guid="a69e234b-ec84-5ce5-9e8e-c9c4d5883c9c">
+<Contents>
+<objsur guid="80c06204-dafd-569c-985a-ac6fffdbaea6" t="o" />
+</Contents>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<IsTranslated val="False" />
+<Name>
+<AUni ws="en">05 Morphology and Variants</AUni>
+</Name>
+</rt>
+<rt class="MoInflAffMsa" guid="a74f8755-9622-5384-88dc-e52d8394b1bb" ownerguid="8b1cf421-2725-5bc5-a6c0-7e866410c7b5">
+<PartOfSpeech>
+<objsur guid="fae5359c-25ad-5a76-a187-9e8cf29ae55c" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="LexEntry" guid="a94c9d97-7b72-50cd-82cd-52cda4381ebf">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="bbb93a8d-f465-5cb6-9ae0-2e3231042bab" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="e8d30a6e-6575-5810-a631-3b78462cd4ee" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="a5b19017-ea4f-5b0f-8131-d4a9e6688f5a" t="o" />
+</Senses>
+</rt>
+<rt class="MoStemMsa" guid="a94cd8cc-a60a-5080-86e6-6e2ae0bb19cd" ownerguid="8f7b7e35-5984-569a-80d5-c3b875cf6fa3">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="MoStemMsa" guid="aa17c854-41be-5303-99e9-a2dce5e79741" ownerguid="ddc3e665-2134-504c-b849-bedbe57ec626">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiMorphBundle" guid="aba0a701-0f1f-501a-bdf7-46bde1e6d459" ownerguid="dc2123fd-1a12-50f2-92eb-d4a576cc4c48">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">-a</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="149ed1bc-ac47-5df1-9dd3-6faaeb8b87d3" t="r" />
+</Morph>
+<Msa>
+<objsur guid="2121e80b-ab35-522c-b043-f411a37043df" t="r" />
+</Msa>
+<Sense>
+<objsur guid="c8ea0da0-e5ca-5652-a274-a1a390bdc663" t="r" />
+</Sense>
+</rt>
+<rt class="WfiAnalysis" guid="ac0ca265-a580-5fa8-952b-dbf61bf1dfc3" ownerguid="8099c683-053a-5795-ac21-e476dedf674b">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="51fad7e2-b382-5a44-a97d-fe9f4be3d867" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="64eee86d-733e-52a7-a6b8-aeef57a39fc6" t="o" />
+<objsur guid="53f4ea52-5a52-52ee-b27c-1d65bc6cce28" t="o" />
+</MorphBundles>
+</rt>
+<rt class="CmPossibilityList" guid="ac2534c5-f087-4e5f-bcc2-53d9758fd14d" ownerguid="532165d8-44d0-4548-bbd2-39f71f46d2c8">
+<DateCreated val="2026-10-08 18:17:42.523" />
+<DateModified val="2026-10-08 18:17:42.523" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="5132" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="WfiGloss" guid="acb258a6-e861-56b0-9344-70b7d6264473" ownerguid="4f37cac3-d1c1-5581-9450-e973b1acbe00">
+<Form>
+<AUni ws="en">the speaking</AUni>
+</Form>
+</rt>
+<rt class="LexSense" guid="ad0f472c-0e37-5b45-b065-2ddd69c579b2" ownerguid="5168d203-c41e-59fc-b7b5-56b3b265d3d1">
+<Gloss>
+<AUni ws="en">bank</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="c79d4dac-d533-5bff-b27f-e33e4dc9baed" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="PhPhonemeSet" guid="ae55eaa4-cd7e-4a08-a5b3-747811ed7671" ownerguid="532165d8-44d0-4548-bbd2-39f71f46d2c8">
+<BoundaryMarkers>
+<objsur guid="3bde17ce-e39a-4bae-8a5c-a8d96fd4cb56" t="o" />
+</BoundaryMarkers>
+<Phonemes>
+<objsur guid="91c70ea3-107e-422d-9e89-93d29e4ef26e" t="o" />
+<objsur guid="a429f60c-a8e2-42ee-bf10-225bc87adba9" t="o" />
+<objsur guid="b03e631a-3928-41f3-a882-43e173819c2d" t="o" />
+</Phonemes>
+</rt>
+<rt class="FsFeatureSystem" guid="af0b0d42-df28-49f9-bbdc-82bf81df4847" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7" />
+<rt class="MoMorphType" guid="af6537b0-7175-4387-ba6a-36547d37fb13" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">pfxnfx</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">prefixing interfix</AUni>
+</Name>
+<Postfix>
+<Uni>-</Uni>
+</Postfix>
+<SecondaryOrder val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="LexSense" guid="af77045e-d7e9-5373-816f-074423c0b7a6" ownerguid="d227ac97-6eeb-56b6-8eb6-3e3d0aa096bb">
+<Gloss>
+<AUni ws="en">house</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="d71d76a6-9548-5b69-8122-6d7b8b4ca99d" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiAnalysis" guid="afb8fda9-0089-5018-9fb3-930ee8644f68" ownerguid="0ea6c3ce-0b0c-53ef-8076-e64ac669e6d1">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="97be2106-4696-562c-9a37-74a7182726a5" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="73b98b94-3f1d-5441-a5f6-e92bfc05aa99" t="o" />
+</MorphBundles>
+</rt>
+<rt class="PhPhoneme" guid="b03e631a-3928-41f3-a882-43e173819c2d" ownerguid="ae55eaa4-cd7e-4a08-a5b3-747811ed7671">
+<Codes>
+<objsur guid="1a3b452b-99f0-4d43-bdb7-396f0143b591" t="o" />
+</Codes>
+<Name>
+<AUni ws="en">a</AUni>
+</Name>
+</rt>
+<rt class="LexEntryType" guid="b2276dec-b1a6-4d82-b121-fd114c009c59" ownerguid="1ee09905-63dd-4c7a-a9bd-1d496743ccd6">
+<Abbreviation>
+<AUni ws="en">id. of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.585" />
+<DateModified val="2026-10-08 18:17:42.585" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Idiom</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiAnalysis" guid="b3b0eede-76cc-5f38-afb8-6f627080ed3c" ownerguid="0eb79f24-e709-5dc9-b7be-0e5fc001c2e6">
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<MorphBundles>
+<objsur guid="d59c2770-7662-51a1-a76d-29bb6701f42f" t="o" />
+<objsur guid="b6a674b0-14be-5430-9d35-4e6e52769b17" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexEntry" guid="b4bb2488-17f0-5a6b-bb5e-88018fde5bed">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="75b52664-36cd-5c16-8488-d9278a74efa6" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="42b857a0-8ded-56b8-b69d-622c98dc488a" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="376c5ece-481f-5a0b-85e2-0746e4a145e1" t="o" />
+</Senses>
+</rt>
+<rt class="MoInflAffMsa" guid="b53ead54-eb70-5f6b-b19a-0e7d8fd69f00" ownerguid="ec23df2c-099d-5a90-98ae-b173b94fd018">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiMorphBundle" guid="b5f42d40-ce48-5972-bc4c-097d6dba4ff7" ownerguid="1a9d04dd-5359-5173-b099-270b1193dd79">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">na-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="dbc00e1d-af63-5aff-8398-2040083399eb" t="r" />
+</Morph>
+<Msa>
+<objsur guid="50949119-4a02-5a80-b6a2-8602aad07b9a" t="r" />
+</Msa>
+<Sense>
+<objsur guid="4c6ba04f-f8f2-58f9-9c6b-3e5146668c0d" t="r" />
+</Sense>
+</rt>
+<rt class="WfiGloss" guid="b6283310-ea9f-51c3-8859-dcea5c071cc6" ownerguid="ecd438d5-a1c3-5526-90fc-6190f4fdcf9c">
+<Form>
+<AUni ws="en">books</AUni>
+</Form>
+</rt>
+<rt class="WfiMorphBundle" guid="b6a674b0-14be-5430-9d35-4e6e52769b17" ownerguid="b3b0eede-76cc-5f38-afb8-6f627080ed3c">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">talo</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="8770b26b-e8a4-51e3-a8d4-1f6b63bae313" t="r" />
+</Morph>
+<Msa>
+<objsur guid="7d37779f-6b81-5d8b-983b-ac0526a8f506" t="r" />
+</Msa>
+<Sense>
+<objsur guid="f400cba0-93bb-5f33-8113-a5d492eb30f9" t="r" />
+</Sense>
+</rt>
+<rt class="StText" guid="b6e724f4-a5ff-5555-b4e7-c0a896ea782b" ownerguid="417d4771-cd03-52b6-8e32-a787290bf341">
+<DateModified val="2026-12-29 12:00:00.000" />
+<Paragraphs>
+<objsur guid="bb2ecfe6-989f-5c48-88a6-2418177a7027" t="o" />
+<objsur guid="a3c009b6-085e-5c1d-9bd1-c4160d87e012" t="o" />
+</Paragraphs>
+<RightToLeft val="False" />
+</rt>
+<rt class="MoStemMsa" guid="ba328bae-3ce9-5cd5-bbc2-f30ba1e403b6" ownerguid="1abbf531-4dcc-5f7e-80e5-3158d0db279f">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="MoStemMsa" guid="ba33dfd7-41a0-56c0-9c3b-783c682cee61" ownerguid="485c14ee-a58e-59ff-a521-30748adcd4e2">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiMorphBundle" guid="ba812ea8-7541-510e-bb2f-9ad96cb38285" ownerguid="22c37361-dd81-59be-b5ee-a3b358bed839">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">ki-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="df6817c1-3d06-550b-854e-54a40f00745c" t="r" />
+</Morph>
+<Msa>
+<objsur guid="b53ead54-eb70-5f6b-b19a-0e7d8fd69f00" t="r" />
+</Msa>
+<Sense>
+<objsur guid="d36629d0-4017-5328-8896-8f3dc2cf79a9" t="r" />
+</Sense>
+</rt>
+<rt class="WfiMorphBundle" guid="baf20c2d-7835-5ad1-918e-e43ce612a204" ownerguid="6a0a80ef-2bd8-58b4-a713-3d17228cc045">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">na-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="dbc00e1d-af63-5aff-8398-2040083399eb" t="r" />
+</Morph>
+<Msa>
+<objsur guid="50949119-4a02-5a80-b6a2-8602aad07b9a" t="r" />
+</Msa>
+<Sense>
+<objsur guid="4c6ba04f-f8f2-58f9-9c6b-3e5146668c0d" t="r" />
+</Sense>
+</rt>
+<rt class="StTxtPara" guid="bb2ecfe6-989f-5c48-88a6-2418177a7027" ownerguid="b6e724f4-a5ff-5555-b4e7-c0a896ea782b">
+<Contents>
+<Str>
+<Run ws="qaa-x-tst">Watalo nasoma. Kimako.</Run>
+</Str>
+</Contents>
+<ParseIsCurrent val="True" />
+<Segments>
+<objsur guid="1d6c31a2-e617-505d-860d-a1b70c0d030a" t="o" />
+<objsur guid="44a94045-5703-5832-9899-f8f7c255e1d0" t="o" />
+</Segments>
+</rt>
+<rt class="CmPossibilityList" guid="bb372467-5230-43ef-9cc7-4d40b053fb94" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.575" />
+<DateModified val="2026-10-08 18:17:42.575" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="5118" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<Possibilities>
+<objsur guid="3942addb-99fd-43e9-ab7d-99025ceb0d4e" t="o" />
+<objsur guid="024b62c9-93b3-41a0-ab19-587a0030219a" t="o" />
+<objsur guid="4343b1ef-b54f-4fa4-9998-271319a6d74c" t="o" />
+<objsur guid="01d4fbc1-3b0c-4f52-9163-7ab0d4f4711c" t="o" />
+<objsur guid="a32f1d1c-4832-46a2-9732-c2276d6547e8" t="o" />
+<objsur guid="837ebe72-8c1d-4864-95d9-fa313c499d78" t="o" />
+<objsur guid="0c4663b3-4d9a-47af-b9a1-c8565d8112ed" t="o" />
+</Possibilities>
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="WfiGloss" guid="bb7f7596-facd-513d-a785-c5a3f3234152" ownerguid="09448c9b-3291-508a-b408-deeb9b05aaa3">
+<Form>
+<AUni ws="en">fish</AUni>
+</Form>
+</rt>
+<rt class="MoStemAllomorph" guid="bbb93a8d-f465-5cb6-9ae0-2e3231042bab" ownerguid="a94c9d97-7b72-50cd-82cd-52cda4381ebf">
+<Form>
+<AUni ws="qaa-x-tst">ta</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiAnalysis" guid="bc4a8044-4c2a-5e84-85c9-d647e40261c6" ownerguid="f69f0f6d-6d74-5422-a92f-b062c0fc80d4">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="a12cd2ff-ab9b-52ed-8b18-33090e23f6a8" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="0a58d3c5-82f4-5c7e-91a4-be95d8931ba0" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexSense" guid="bc60d7b4-4b2a-540a-966d-a90da522c8b0" ownerguid="80e82985-e37c-5745-8beb-b585661f132e">
+<Gloss>
+<AUni ws="en">FV</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="5d38ff6a-7a51-555f-9de1-b15ea06b6404" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiGloss" guid="be256b58-8602-5e47-a857-0cb0f0b6bf0f" ownerguid="906f9c41-fa06-52de-bde6-fc7030a39a0e">
+<Form>
+<AUni ws="en">unknown</AUni>
+</Form>
+</rt>
+<rt class="MoStemAllomorph" guid="be984b19-f064-5d86-be5b-ae0c8b374484" ownerguid="1abbf531-4dcc-5f7e-80e5-3158d0db279f">
+<Form>
+<AUni ws="qaa-Cyrl-x-tst">сома</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="PartOfSpeech" guid="beb1a285-1df7-56cf-8c27-81ca05d104b6" ownerguid="7089cd1c-aeb7-42f5-a608-b50577d8627e">
+<Abbreviation>
+<AUni ws="en">conj</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Conjunction</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoAffixAllomorph" guid="c068ece0-a4aa-5b90-b489-ff58baaf9e44" ownerguid="78ecfa69-174d-5237-8488-c6a59bdde063">
+<Form>
+<AUni ws="qaa-x-tst">ka-...-an</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713df-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiGloss" guid="c0ac9e6f-28dd-59af-aec9-553a15b5a6ca" ownerguid="6d911633-1e5b-5c8d-afad-8d88952c41fe">
+<Form>
+<AUni ws="en">speaks</AUni>
+</Form>
+</rt>
+<rt class="WfiAnalysis" guid="c178a4e2-c9ae-5ebc-8439-c62accded691" ownerguid="c8588330-9bb6-5671-89a6-01f897128fac">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="cd6cf023-d54f-59c1-83c6-d73e6e6555cf" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="16e9e697-d145-5742-b39f-6aa7b2e84fde" t="o" />
+<objsur guid="3fe1e649-6b5b-5438-985f-e812cc86cdc9" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexSense" guid="c247a595-b55b-5ddb-9ab3-ad4cadf26e83" ownerguid="9aacfa03-6c04-5ca9-976d-13f734342d16">
+<Gloss>
+<AUni ws="en">SG</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="6354db13-0d03-51cd-974d-1c282e2c76de" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiWordform" guid="c27a97bb-6b1c-58eb-b3f2-de335d1e9cfd">
+<Form>
+<AUni ws="qaa-x-tst">nasoma</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="dc2123fd-1a12-50f2-92eb-d4a576cc4c48" t="o" />
+</Analyses>
+</rt>
+<rt class="MoMorphType" guid="c2d140e5-7ca9-41f4-a69a-22fc7049dd2c" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">clit</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">clitic</AUni>
+</Name>
+<SecondaryOrder val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiMorphBundle" guid="c3159f6f-5962-5345-91b3-b4bc4252796d" ownerguid="2a0a482c-df17-5919-a353-2394b5dec403">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">wata</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="451440d9-2ded-523b-b807-96eee5f4aae9" t="r" />
+</Morph>
+<Msa>
+<objsur guid="d0454c50-4ad7-5fed-92d0-52f806bdb3d2" t="r" />
+</Msa>
+<Sense>
+<objsur guid="d527ae15-3db0-5ec7-a3c1-925f63e82adf" t="r" />
+</Sense>
+</rt>
+<rt class="WfiMorphBundle" guid="c31f9b21-7ce4-5f6d-bc17-e1753efd18ef" ownerguid="a265911e-098e-5279-8468-2c193be925b8">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">ulat</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="fe35006c-9665-509a-81d5-2c71160f9474" t="r" />
+</Morph>
+<Msa>
+<objsur guid="ba33dfd7-41a0-56c0-9c3b-783c682cee61" t="r" />
+</Msa>
+<Sense>
+<objsur guid="0ee697e7-880e-5052-aa11-cc04e6101c96" t="r" />
+</Sense>
+</rt>
+<rt class="WfiWordform" guid="c51ec05e-d142-5657-86fe-350dc8f3ffd6">
+<Form>
+<AUni ws="qaa-x-tst">kura</AUni>
+</Form>
+<SpellingStatus val="0" />
+</rt>
+<rt class="MoStemMsa" guid="c79d4dac-d533-5bff-b27f-e33e4dc9baed" ownerguid="5168d203-c41e-59fc-b7b5-56b3b265d3d1">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="LexEntry" guid="c80d54e0-8a0c-5603-a676-a1958104043b">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="149ed1bc-ac47-5df1-9dd3-6faaeb8b87d3" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="2121e80b-ab35-522c-b043-f411a37043df" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="c8ea0da0-e5ca-5652-a274-a1a390bdc663" t="o" />
+</Senses>
+</rt>
+<rt class="WfiWordform" guid="c8588330-9bb6-5671-89a6-01f897128fac">
+<Form>
+<AUni ws="qaa-x-tst">wata</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="c178a4e2-c9ae-5ebc-8439-c62accded691" t="o" />
+<objsur guid="2a0a482c-df17-5919-a353-2394b5dec403" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiWordform" guid="c874287c-903e-5434-ab95-93d51937c436">
+<Form>
+<AUni ws="qaa-x-tst">sumulat</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="a265911e-098e-5279-8468-2c193be925b8" t="o" />
+</Analyses>
+</rt>
+<rt class="LexSense" guid="c8ea0da0-e5ca-5652-a274-a1a390bdc663" ownerguid="c80d54e0-8a0c-5603-a676-a1958104043b">
+<Gloss>
+<AUni ws="en">FV</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="2121e80b-ab35-522c-b043-f411a37043df" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiMorphBundle" guid="ca069aab-5288-50e5-960e-2c77b45cf3f9" ownerguid="6a0a80ef-2bd8-58b4-a713-3d17228cc045">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">-a</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="149ed1bc-ac47-5df1-9dd3-6faaeb8b87d3" t="r" />
+</Morph>
+<Msa>
+<objsur guid="2121e80b-ab35-522c-b043-f411a37043df" t="r" />
+</Msa>
+<Sense>
+<objsur guid="c8ea0da0-e5ca-5652-a274-a1a390bdc663" t="r" />
+</Sense>
+</rt>
+<rt class="Segment" guid="cb104818-b1e3-51d6-b6b3-6f71c74d45b7" ownerguid="41079056-260f-59e4-9697-a7bbdf7cd7e6">
+<Analyses>
+<objsur guid="690c75a5-edfa-5ec0-a2db-dc34a19467bf" t="r" />
+<objsur guid="45bbc888-4bac-5e7c-9428-2f4944798cd5" t="r" />
+<objsur guid="0c67c4a6-e758-5467-8794-5565ed7aabde" t="r" />
+<objsur guid="20eb5973-cd99-5e59-ba7d-3bff1cd6ba04" t="r" />
+<objsur guid="2456a9ca-53d6-58a2-aab9-ce1ab2f7dd20" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+</Analyses>
+<BeginOffset val="0" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'Juma, the children read a book.'</Run>
+</AStr>
+</FreeTranslation>
+</rt>
+<rt class="WfiMorphBundle" guid="cb4ac941-61b5-5f69-958e-d4ab8e8f5bc9" ownerguid="95aa9d7f-4e8c-582b-8f63-46f112804445">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">nene</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="00c664cf-6e0b-50e9-8893-95135c4c6305" t="r" />
+</Morph>
+<Msa>
+<objsur guid="a94cd8cc-a60a-5080-86e6-6e2ae0bb19cd" t="r" />
+</Msa>
+<Sense>
+<objsur guid="eca29a92-001f-5bc5-be16-7112b181c9d7" t="r" />
+</Sense>
+</rt>
+<rt class="WfiGloss" guid="cd6cf023-d54f-59c1-83c6-d73e6e6555cf" ownerguid="c178a4e2-c9ae-5ebc-8439-c62accded691">
+<Form>
+<AUni ws="en">stones</AUni>
+</Form>
+</rt>
+<rt class="WfiGloss" guid="ce090f32-4a60-5731-9612-ca3ae9aada1a" ownerguid="01d67371-8f1f-528c-b7aa-1513630b1ef3">
+<Form>
+<AUni ws="en">bank</AUni>
+</Form>
+</rt>
+<rt class="CmAgentEvaluation" guid="ce8e565b-45f4-4b09-b3d3-5b4d064eff50" ownerguid="67e9b8bf-c312-458e-89c3-6e9326e48aa0" />
+<rt class="MoDerivAffMsa" guid="cf42b915-eef2-5647-82c4-8bf6e966905c" ownerguid="78ecfa69-174d-5237-8488-c6a59bdde063">
+<FromPartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</FromPartOfSpeech>
+<ToPartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</ToPartOfSpeech>
+</rt>
+<rt class="WfiMorphBundle" guid="cf962490-d0ff-5f4c-96ae-84c68e140830" ownerguid="4f37cac3-d1c1-5581-9450-e973b1acbe00">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">=ka</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="2c272d03-08fa-5296-a1d3-255f1058e517" t="r" />
+</Morph>
+<Msa>
+<objsur guid="8ed8624e-b65e-53f7-8ceb-bd2e4c2fade3" t="r" />
+</Msa>
+<Sense>
+<objsur guid="4df9490f-4749-59ba-b5d8-6e1cb0343a02" t="r" />
+</Sense>
+</rt>
+<rt class="LexEntry" guid="cfebfa54-6603-5b10-810d-bfc0f62ad03e">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="711a136a-def0-5f28-aa95-bcba606fc51e" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="1da82c96-e84f-5a1e-be7d-8f6edb65e67c" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="9b601040-03b7-5a23-a9a4-d00a0951b303" t="o" />
+</Senses>
+</rt>
+<rt class="CmPossibilityList" guid="d00b3244-537f-46bb-b878-88f8f6a6056e" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<DateCreated val="2026-10-08 18:17:42.504" />
+<DateModified val="2026-10-08 18:17:42.504" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="35" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<Possibilities>
+<objsur guid="8d4cbd80-0dca-4a83-8a1f-9db3aa4cff54" t="o" />
+<objsur guid="7ffc4eab-856a-43cc-bc11-0db55738c15b" t="o" />
+<objsur guid="f094a0b0-01b8-4621-97f1-4d775bc29ce7" t="o" />
+<objsur guid="82e2fd92-48d8-43c9-ba84-cc4a2a5beead" t="o" />
+</Possibilities>
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="MoStemMsa" guid="d0454c50-4ad7-5fed-92d0-52f806bdb3d2" ownerguid="0c2373e7-5a40-57d2-8f57-5dcc40ecf478">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="LexEntry" guid="d0495a39-8d44-55e7-89cb-9c01ec99fdc7">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="6b600cd4-cfb0-57d6-bd21-5cd90cb2b124" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="98fc4be7-5536-5294-b010-703f30f556fe" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="62b3250c-3e13-5736-9005-2e87af4e23c6" t="o" />
+</Senses>
+</rt>
+<rt class="LexEntry" guid="d227ac97-6eeb-56b6-8eb6-3e3d0aa096bb">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="179aeee8-bbef-5999-9697-ef800523c456" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="d71d76a6-9548-5b69-8122-6d7b8b4ca99d" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="af77045e-d7e9-5373-816f-074423c0b7a6" t="o" />
+</Senses>
+</rt>
+<rt class="WfiMorphBundle" guid="d2d0603c-5190-569b-b65b-a16560b979c0" ownerguid="dc2123fd-1a12-50f2-92eb-d4a576cc4c48">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">som</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="a30b3b79-ff8a-5ff3-84fe-ed426310e531" t="r" />
+</Morph>
+<Msa>
+<objsur guid="53d5e8ff-9812-5199-9d5d-0f2328368df2" t="r" />
+</Msa>
+<Sense>
+<objsur guid="6d3a7b9e-32ec-56b1-8aff-e38da021b6a2" t="r" />
+</Sense>
+</rt>
+<rt class="WfiAnalysis" guid="d3296bd8-0290-5996-85ef-2900245ca6ba" ownerguid="0ea6c3ce-0b0c-53ef-8076-e64ac669e6d1">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Meanings>
+<objsur guid="79ee77af-377c-5129-bd9d-fadb64629208" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="9605a50d-0cfa-5e2f-814a-c81199fb639d" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexSense" guid="d36629d0-4017-5328-8896-8f3dc2cf79a9" ownerguid="ec23df2c-099d-5a90-98ae-b173b94fd018">
+<Gloss>
+<AUni ws="en">SG</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="b53ead54-eb70-5f6b-b19a-0e7d8fd69f00" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="CmPossibility" guid="d3d28628-60c9-4917-8185-ba64c59f20c3" ownerguid="ed6b2dcc-e82f-4631-b61a-6b630de332d0">
+<Abbreviation>
+<AUni ws="en">Disc.</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.587" />
+<DateModified val="2026-10-08 18:17:42.587" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Discourse</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoStemMsa" guid="d44fdd4a-90ec-5324-9da8-23fac3c2e7c3" ownerguid="a1dfdb48-0757-53f2-8e33-4e656d00454f">
+<PartOfSpeech>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="WfiWordform" guid="d4a99594-6ec0-5991-9881-f53095c97282">
+<Form>
+<AUni ws="qaa-x-tst">kimako</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="22c37361-dd81-59be-b5ee-a3b358bed839" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiGloss" guid="d505229a-877e-5d2c-b7f8-5591c6648d09" ownerguid="6a0a80ef-2bd8-58b4-a713-3d17228cc045">
+<Form>
+<AUni ws="en">they are reading</AUni>
+</Form>
+</rt>
+<rt class="LexSense" guid="d527ae15-3db0-5ec7-a3c1-925f63e82adf" ownerguid="0c2373e7-5a40-57d2-8f57-5dcc40ecf478">
+<Gloss>
+<AUni ws="en">wait</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="d0454c50-4ad7-5fed-92d0-52f806bdb3d2" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="PhCode" guid="d5285312-88e0-4e5f-b917-e8ef885530c8" ownerguid="a429f60c-a8e2-42ee-bf10-225bc87adba9">
+<Representation>
+<AUni ws="en">u</AUni>
+</Representation>
+</rt>
+<rt class="WfiWordform" guid="d53f2ed5-f4f0-5c29-9bfc-4bd90f0ea883">
+<Form>
+<AUni ws="qaa-x-tst">kwa sabi</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="6418382f-1600-546d-a5de-fd3b97f1c376" t="o" />
+</Analyses>
+</rt>
+<rt class="WfiMorphBundle" guid="d59c2770-7662-51a1-a76d-29bb6701f42f" ownerguid="b3b0eede-76cc-5f38-afb8-6f627080ed3c">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">ki-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="df6817c1-3d06-550b-854e-54a40f00745c" t="r" />
+</Morph>
+<Msa>
+<objsur guid="b53ead54-eb70-5f6b-b19a-0e7d8fd69f00" t="r" />
+</Msa>
+<Sense>
+<objsur guid="d36629d0-4017-5328-8896-8f3dc2cf79a9" t="r" />
+</Sense>
+</rt>
+<rt class="LexEntry" guid="d5ef7203-0e06-5665-aa1e-944a957e3121">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="02e5465b-184d-5f2e-8edf-0937e549ac91" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="79298cab-be72-51df-b93d-36a6fab4d6e5" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="4c295bbb-d0d3-5ee2-a018-f46efe257e69" t="o" />
+</Senses>
+</rt>
+<rt class="MoStemMsa" guid="d71d76a6-9548-5b69-8122-6d7b8b4ca99d" ownerguid="d227ac97-6eeb-56b6-8eb6-3e3d0aa096bb">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="PhCode" guid="d7c16e57-36b3-4cf3-84bf-96bd6acabe82" ownerguid="91c70ea3-107e-422d-9e89-93d29e4ef26e">
+<Representation>
+<AUni ws="en">m</AUni>
+</Representation>
+</rt>
+<rt class="MoMorphType" guid="d7f713da-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">ifx</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">infix</AUni>
+</Name>
+<Postfix>
+<Uni>-</Uni>
+</Postfix>
+<Prefix>
+<Uni>-</Uni>
+</Prefix>
+<SecondaryOrder val="5" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713db-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">pfx</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">prefix</AUni>
+</Name>
+<Postfix>
+<Uni>-</Uni>
+</Postfix>
+<SecondaryOrder val="3" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713dc-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">smfx</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">simulfix</AUni>
+</Name>
+<Postfix>
+<Uni>=</Uni>
+</Postfix>
+<Prefix>
+<Uni>=</Uni>
+</Prefix>
+<SecondaryOrder val="5" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713dd-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">sfx</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">suffix</AUni>
+</Name>
+<Prefix>
+<Uni>-</Uni>
+</Prefix>
+<SecondaryOrder val="6" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713de-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">spfx</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">suprafix</AUni>
+</Name>
+<Postfix>
+<Uni>~</Uni>
+</Postfix>
+<Prefix>
+<Uni>~</Uni>
+</Prefix>
+<SecondaryOrder val="5" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713df-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">cfx</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.573" />
+<DateModified val="2026-10-08 18:17:42.573" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">circumfix</AUni>
+</Name>
+<SecondaryOrder val="1" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713e1-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">enclit</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">enclitic</AUni>
+</Name>
+<Prefix>
+<Uni>=</Uni>
+</Prefix>
+<SecondaryOrder val="7" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713e2-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">proclit</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">proclitic</AUni>
+</Name>
+<Postfix>
+<Uni>=</Uni>
+</Postfix>
+<SecondaryOrder val="4" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713e4-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">bd root</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.572" />
+<DateModified val="2026-10-08 18:17:42.572" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">bound root</AUni>
+</Name>
+<Prefix>
+<Uni>*</Uni>
+</Prefix>
+<SecondaryOrder val="2" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713e5-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">ubd root</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">root</AUni>
+</Name>
+<SecondaryOrder val="1" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713e7-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">bd stem</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.573" />
+<DateModified val="2026-10-08 18:17:42.573" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">bound stem</AUni>
+</Name>
+<Prefix>
+<Uni>*</Uni>
+</Prefix>
+<SecondaryOrder val="2" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="MoMorphType" guid="d7f713e8-e8cf-11d3-9764-00c04f186933" ownerguid="9ed56908-a812-4b18-bc9d-a73cb27e6362">
+<Abbreviation>
+<AUni ws="en">ubd stem</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.574" />
+<DateModified val="2026-10-08 18:17:42.574" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">stem</AUni>
+</Name>
+<SecondaryOrder val="1" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmPossibilityList" guid="d7f71649-e8cf-11d3-9764-00c04f186933" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<DateCreated val="2026-10-08 18:17:42.600" />
+<DateModified val="2026-10-08 18:17:42.600" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<Possibilities>
+<objsur guid="80a0dddb-8b4b-4454-b872-88adec6f2aba" t="o" />
+<objsur guid="d7f7164a-e8cf-11d3-9764-00c04f186933" t="o" />
+<objsur guid="d7f7164b-e8cf-11d3-9764-00c04f186933" t="o" />
+</Possibilities>
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="CmPossibility" guid="d7f7164a-e8cf-11d3-9764-00c04f186933" ownerguid="d7f71649-e8cf-11d3-9764-00c04f186933">
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.601" />
+<DateModified val="2026-10-08 18:17:42.601" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmPossibility" guid="d7f7164b-e8cf-11d3-9764-00c04f186933" ownerguid="d7f71649-e8cf-11d3-9764-00c04f186933">
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.601" />
+<DateModified val="2026-10-08 18:17:42.601" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="LangProject" guid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<AnalysisWss>
+<Uni>en fr</Uni>
+</AnalysisWss>
+<AnalyzingAgents>
+<objsur guid="1257a971-fcef-4f06-a5e2-c289de5aaf72" t="o" />
+<objsur guid="67e9b8bf-c312-458e-89c3-6e9326e48aa0" t="o" />
+<objsur guid="9303883a-ad5c-4ccf-97a5-4add391f8dcb" t="o" />
+</AnalyzingAgents>
+<AnnotationDefs>
+<objsur guid="d00b3244-537f-46bb-b878-88f8f6a6056e" t="o" />
+</AnnotationDefs>
+<AnthroList>
+<objsur guid="f62e7028-5d7f-4864-bf86-c1699447370f" t="o" />
+</AnthroList>
+<CheckLists>
+<objsur guid="76fb50ca-f858-469c-b1de-a73a863e9b10" t="o" />
+</CheckLists>
+<ConfidenceLevels>
+<objsur guid="8526c69a-d3db-4224-9283-5beb87a9bfef" t="o" />
+</ConfidenceLevels>
+<CurAnalysisWss>
+<Uni>en</Uni>
+</CurAnalysisWss>
+<CurVernWss>
+<Uni>qaa-x-tst</Uni>
+</CurVernWss>
+<DateCreated val="2026-10-08 18:17:40.820" />
+<DateModified val="2026-10-08 18:17:40.820" />
+<HomographWs>
+<Uni>en</Uni>
+</HomographWs>
+<LexDb>
+<objsur guid="f893f0fb-0a6e-437e-97b4-657365399f40" t="o" />
+</LexDb>
+<Locations>
+<objsur guid="9f0cc0df-ca89-4884-89a0-4702ee8a425e" t="o" />
+</Locations>
+<MorphologicalData>
+<objsur guid="9fdb6c12-f169-4fd9-9ac5-31565326ddee" t="o" />
+</MorphologicalData>
+<MsFeatureSystem>
+<objsur guid="31dafec2-0e25-41e9-bd23-74a98fae47dd" t="o" />
+</MsFeatureSystem>
+<PartsOfSpeech>
+<objsur guid="7089cd1c-aeb7-42f5-a608-b50577d8627e" t="o" />
+</PartsOfSpeech>
+<PhFeatureSystem>
+<objsur guid="af0b0d42-df28-49f9-bbdc-82bf81df4847" t="o" />
+</PhFeatureSystem>
+<PhonologicalData>
+<objsur guid="532165d8-44d0-4548-bbd2-39f71f46d2c8" t="o" />
+</PhonologicalData>
+<ResearchNotebook>
+<objsur guid="f9939821-b3d4-4b50-826e-7cbc1f54df4e" t="o" />
+</ResearchNotebook>
+<SemanticDomainList>
+<objsur guid="fdda2caa-c6b9-4f5e-916e-078d0f0fe992" t="o" />
+</SemanticDomainList>
+<TranslationTags>
+<objsur guid="d7f71649-e8cf-11d3-9764-00c04f186933" t="o" />
+</TranslationTags>
+<VernWss>
+<Uni>qaa-x-tst qaa-Arab-x-tst qaa-Cyrl-x-tst</Uni>
+</VernWss>
+</rt>
+<rt class="MoStemAllomorph" guid="da61d96b-0fc8-5c25-9ffb-cb7f3328c3ed" ownerguid="5168d203-c41e-59fc-b7b5-56b3b265d3d1">
+<Form>
+<AUni ws="qaa-x-tst">kala</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="MoStemAllomorph" guid="dace9822-0f19-5548-a5ef-b095a1635a29" ownerguid="a1dfdb48-0757-53f2-8e33-4e656d00454f">
+<Form>
+<AUni ws="qaa-x-tst">nena</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="PhCode" guid="db69d59f-9dbf-4eca-9486-fe5e3ca1741b" ownerguid="3bde17ce-e39a-4bae-8a5c-a8d96fd4cb56">
+<Representation>
+<AUni ws="en">+</AUni>
+</Representation>
+</rt>
+<rt class="WfiMorphBundle" guid="dbb60c87-0264-5eaf-8ac1-b4a76d0a6949" ownerguid="a265911e-098e-5279-8468-2c193be925b8">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">-um-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="e8543b15-124f-5318-8a6f-d225e0b74926" t="r" />
+</Morph>
+<Msa>
+<objsur guid="5755f79a-3238-5836-bab8-9412aa5a547a" t="r" />
+</Msa>
+<Sense>
+<objsur guid="e3d6e0c9-82c9-5a94-be49-a58caba3d4f8" t="r" />
+</Sense>
+</rt>
+<rt class="MoAffixAllomorph" guid="dbc00e1d-af63-5aff-8398-2040083399eb" ownerguid="4758d421-7b2d-5956-9bfc-a12d043297ce">
+<Form>
+<AUni ws="qaa-x-tst">na-</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713db-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiAnalysis" guid="dc2123fd-1a12-50f2-92eb-d4a576cc4c48" ownerguid="c27a97bb-6b1c-58eb-b3f2-de335d1e9cfd">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="0eb37a70-657d-5d88-a27d-50e0eb5bdd59" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="21517af8-856d-53c1-8240-633bdd25f9c4" t="o" />
+<objsur guid="d2d0603c-5190-569b-b65b-a16560b979c0" t="o" />
+<objsur guid="aba0a701-0f1f-501a-bdf7-46bde1e6d459" t="o" />
+</MorphBundles>
+</rt>
+<rt class="LexEntry" guid="ddc3e665-2134-504c-b849-bedbe57ec626">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="2" />
+<LexemeForm>
+<objsur guid="ec5d6b24-56d8-519c-95f5-db2388f221ca" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="aa17c854-41be-5303-99e9-a2dce5e79741" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="3f5203b0-94b1-58b3-94b0-e354851f08b8" t="o" />
+</Senses>
+</rt>
+<rt class="WfiMorphBundle" guid="de3ea789-1d1d-5ea0-bc1c-1a353c4c123c" ownerguid="1a9d04dd-5359-5173-b099-270b1193dd79">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">-a</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="149ed1bc-ac47-5df1-9dd3-6faaeb8b87d3" t="r" />
+</Morph>
+<Msa>
+<objsur guid="2121e80b-ab35-522c-b043-f411a37043df" t="r" />
+</Msa>
+<Sense>
+<objsur guid="c8ea0da0-e5ca-5652-a274-a1a390bdc663" t="r" />
+</Sense>
+</rt>
+<rt class="MoAffixAllomorph" guid="df6817c1-3d06-550b-854e-54a40f00745c" ownerguid="ec23df2c-099d-5a90-98ae-b173b94fd018">
+<Form>
+<AUni ws="qaa-x-tst">ki-</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713db-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="LexEntry" guid="e024d89d-e418-5c2e-8869-5cf544d552c3">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="fef1c8b1-2014-5a93-9cf2-092e9c77df1b" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="19786ab6-06ca-554a-ab25-48bae04ef9e5" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="73ce8496-f1b8-5b97-8e85-129a113b81e3" t="o" />
+</Senses>
+</rt>
+<rt class="LexSense" guid="e0a50121-5592-5b03-a41c-5e4fae9d5525" ownerguid="8b1cf421-2725-5bc5-a6c0-7e866410c7b5">
+<Gloss>
+<AUni ws="en">DEF</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="a74f8755-9622-5384-88dc-e52d8394b1bb" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="LexSense" guid="e13210f8-3113-55a8-befa-e88293d1a14b" ownerguid="1abbf531-4dcc-5f7e-80e5-3158d0db279f">
+<Gloss>
+<AUni ws="en">read</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="ba328bae-3ce9-5cd5-bbc2-f30ba1e403b6" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="LexSense" guid="e2e59236-07c0-5622-ad3e-636c89d2af8e" ownerguid="eafd80cb-74d3-591f-89ca-aad82264b26d">
+<Gloss>
+<AUni ws="en">go</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="632ed3d2-dfaf-5c72-9b43-4b3ae971334f" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiWordform" guid="e3a44c84-5921-54e3-8abd-1aee88e42f70">
+<Form>
+<AUni ws="qaa-x-tst">mabuka</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="4f37cac3-d1c1-5581-9450-e973b1acbe00" t="o" />
+</Analyses>
+</rt>
+<rt class="LexSense" guid="e3d6e0c9-82c9-5a94-be49-a58caba3d4f8" ownerguid="a58e9b95-7df3-5750-8d49-480b98211a8e">
+<Gloss>
+<AUni ws="en">ACT</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="5755f79a-3238-5836-bab8-9412aa5a547a" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="MoInflAffMsa" guid="e4e13f81-0c33-528d-a99d-615992ca9edd" ownerguid="fc684ecd-c616-5401-8dc6-62dfde92ef4a">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="LexSense" guid="e6807c8b-1911-56c6-9bdf-47b1be25a985" ownerguid="78ecfa69-174d-5237-8488-c6a59bdde063">
+<Gloss>
+<AUni ws="en">NMLZ</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="cf42b915-eef2-5647-82c4-8bf6e966905c" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="MoAffixAllomorph" guid="e80b65fa-079c-5d31-838e-f729338e5bd4" ownerguid="8b1cf421-2725-5bc5-a6c0-7e866410c7b5">
+<Form>
+<AUni ws="qaa-x-tst">ma=</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e2-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="MoAffixAllomorph" guid="e8543b15-124f-5318-8a6f-d225e0b74926" ownerguid="a58e9b95-7df3-5750-8d49-480b98211a8e">
+<Form>
+<AUni ws="qaa-x-tst">-um-</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713da-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiMorphBundle" guid="e8718140-c566-5a86-bacc-537693d57605" ownerguid="6d911633-1e5b-5c8d-afad-8d88952c41fe">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">nena</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="dace9822-0f19-5548-a5ef-b095a1635a29" t="r" />
+</Morph>
+<Msa>
+<objsur guid="d44fdd4a-90ec-5324-9da8-23fac3c2e7c3" t="r" />
+</Msa>
+<Sense>
+<objsur guid="eca29a92-001f-5bc5-be16-7112b181c9d7" t="r" />
+</Sense>
+</rt>
+<rt class="WfiWordform" guid="e8a6753b-e51f-547d-b502-dcf6a9a9c25f">
+<Form>
+<AUni ws="qaa-Cyrl-x-tst">сома</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="9be2ba3d-7b5b-5997-900d-330ae1ca9b33" t="o" />
+</Analyses>
+</rt>
+<rt class="MoStemMsa" guid="e8d30a6e-6575-5810-a631-3b78462cd4ee" ownerguid="a94c9d97-7b72-50cd-82cd-52cda4381ebf">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="MoInflAffMsa" guid="e9d565f2-44ff-5ef4-bf5c-fefd21b52150" ownerguid="1a7fccd8-8af4-5156-934e-df377857bf73">
+<PartOfSpeech>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</PartOfSpeech>
+</rt>
+<rt class="LexEntry" guid="eafd80cb-74d3-591f-89ca-aad82264b26d">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="56a3beef-a3a0-5562-9729-ad06870726e0" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="632ed3d2-dfaf-5c72-9b43-4b3ae971334f" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="e2e59236-07c0-5622-ad3e-636c89d2af8e" t="o" />
+</Senses>
+</rt>
+<rt class="WfiMorphBundle" guid="ebc838d7-893c-5696-a8f6-6fa5e04fad5f" ownerguid="ecd438d5-a1c3-5526-90fc-6190f4fdcf9c">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">wa-</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="8c8ad9f6-0d91-5981-99ca-4d1146f2c766" t="r" />
+</Morph>
+<Msa>
+<objsur guid="e9d565f2-44ff-5ef4-bf5c-fefd21b52150" t="r" />
+</Msa>
+<Sense>
+<objsur guid="08542d3b-430e-52ea-bca4-40459eee7b3b" t="r" />
+</Sense>
+</rt>
+<rt class="LexEntry" guid="ec23df2c-099d-5a90-98ae-b173b94fd018">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="df6817c1-3d06-550b-854e-54a40f00745c" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="b53ead54-eb70-5f6b-b19a-0e7d8fd69f00" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="d36629d0-4017-5328-8896-8f3dc2cf79a9" t="o" />
+</Senses>
+</rt>
+<rt class="MoStemAllomorph" guid="ec5d6b24-56d8-519c-95f5-db2388f221ca" ownerguid="ddc3e665-2134-504c-b849-bedbe57ec626">
+<Form>
+<AUni ws="qaa-x-tst">kala</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="LexSense" guid="eca29a92-001f-5bc5-be16-7112b181c9d7" ownerguid="a1dfdb48-0757-53f2-8e33-4e656d00454f">
+<Gloss>
+<AUni ws="en">speak</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="d44fdd4a-90ec-5324-9da8-23fac3c2e7c3" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiAnalysis" guid="ecd438d5-a1c3-5526-90fc-6190f4fdcf9c" ownerguid="8a9c89ed-8342-5943-8117-8c9770308a68">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="b6283310-ea9f-51c3-8859-dcea5c071cc6" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="ebc838d7-893c-5696-a8f6-6fa5e04fad5f" t="o" />
+<objsur guid="86a8460f-b7e7-5644-a44d-5a04ad1fa942" t="o" />
+</MorphBundles>
+</rt>
+<rt class="Segment" guid="ed54816d-52a7-5676-8d08-b986bebb5502" ownerguid="41079056-260f-59e4-9697-a7bbdf7cd7e6">
+<Analyses>
+<objsur guid="6cb31ab1-3c64-57b0-88ec-12fae5f17d17" t="r" />
+<objsur guid="c51ec05e-d142-5657-86fe-350dc8f3ffd6" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+</Analyses>
+<BeginOffset val="30" />
+<FreeTranslation>
+<AStr ws="en">
+<Run ws="en">'An unanalysed sentence.'</Run>
+</AStr>
+</FreeTranslation>
+</rt>
+<rt class="CmPossibilityList" guid="ed6b2dcc-e82f-4631-b61a-6b630de332d0" ownerguid="f893f0fb-0a6e-437e-97b4-657365399f40">
+<DateCreated val="2026-10-08 18:17:42.586" />
+<DateModified val="2026-10-08 18:17:42.586" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<Possibilities>
+<objsur guid="2f06d436-b1e0-47ae-a42e-1f7b893c5fc2" t="o" />
+<objsur guid="7ad06e7d-15d1-42b0-ae19-9c05b7c0b181" t="o" />
+<objsur guid="d3d28628-60c9-4917-8185-ba64c59f20c3" t="o" />
+<objsur guid="30115b33-608a-4506-9f9c-2457cab4f4a8" t="o" />
+<objsur guid="5dd29371-fdb0-497a-a2fb-7ca69b00ad4f" t="o" />
+</Possibilities>
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="LexEntry" guid="ed878c7d-e0a7-5e86-b824-d4c43ad7af2a">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="a489a4f4-e042-5e80-8165-7c59155323bd" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="5c520a97-3d1a-5288-80cb-56477ecaa8b2" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="5acd8c42-8e2b-5ff0-b908-82a5e52b869a" t="o" />
+</Senses>
+</rt>
+<rt class="WfiMorphBundle" guid="ee475afd-f110-5a15-b3a5-f3b5c916fe86" ownerguid="a265911e-098e-5279-8468-2c193be925b8">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">s</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="fd147047-1f4e-545c-bb32-0b1b0365aa60" t="r" />
+</Morph>
+<Msa>
+<objsur guid="ba33dfd7-41a0-56c0-9c3b-783c682cee61" t="r" />
+</Msa>
+<Sense>
+<objsur guid="0ee697e7-880e-5052-aa11-cc04e6101c96" t="r" />
+</Sense>
+</rt>
+<rt class="PunctuationForm" guid="ee876f83-03ec-5559-a9bd-75c02570459a">
+<Form>
+<Str>
+<Run ws="qaa-Cyrl-x-tst">.</Run>
+</Str>
+</Form>
+</rt>
+<rt class="PartOfSpeech" guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" ownerguid="7089cd1c-aeb7-42f5-a608-b50577d8627e">
+<Abbreviation>
+<AUni ws="en">v</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Verb</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="CmAnnotationDefn" guid="f094a0b0-01b8-4621-97f1-4d775bc29ce7" ownerguid="d00b3244-537f-46bb-b878-88f8f6a6056e">
+<AllowsComment val="False" />
+<AllowsFeatureStructure val="False" />
+<AllowsInstanceOf val="False" />
+<BackColor val="0" />
+<CanCreateOrphan val="False" />
+<CopyCutPastable val="False" />
+<DateCreated val="2026-10-08 18:17:42.594" />
+<DateModified val="2026-10-08 18:17:42.594" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<InstanceOfSignature val="0" />
+<IsProtected val="False" />
+<MaxDupOccur val="0" />
+<Multi val="False" />
+<PromptUser val="False" />
+<Severity val="0" />
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+<UserCanCreate val="False" />
+<ZeroWidth val="False" />
+</rt>
+<rt class="MoAffixAllomorph" guid="f1af420b-3226-5154-9008-59cbe057927f" ownerguid="78ecfa69-174d-5237-8488-c6a59bdde063">
+<Form>
+<AUni ws="qaa-x-tst">-an</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713dd-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="LexEntry" guid="f36752ce-6763-5b5a-8e5a-19d76e602214">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="fa4f1368-514d-5822-8159-798af6ac026f" t="o" />
+</LexemeForm>
+<EntryRefs>
+<objsur guid="23f7e880-5a10-55eb-a512-f540b8a74e75" t="o" />
+</EntryRefs>
+<MorphoSyntaxAnalyses>
+<objsur guid="3e636909-23d0-570a-a9c7-671a96afaf42" t="o" />
+</MorphoSyntaxAnalyses>
+</rt>
+<rt class="LexSense" guid="f400cba0-93bb-5f33-8113-a5d492eb30f9" ownerguid="939c539f-6ef9-54b3-b77e-7e8555c341db">
+<Gloss>
+<AUni ws="en">child</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="7d37779f-6b81-5d8b-983b-ac0526a8f506" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="CmPossibilityList" guid="f435e149-23ad-4c3f-a07c-79b5cecb1064" ownerguid="9fdb6c12-f169-4fd9-9ac5-31565326ddee">
+<DateCreated val="2026-10-08 18:17:42.522" />
+<DateModified val="2026-10-08 18:17:42.522" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="7" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="WfiMorphBundle" guid="f48bb6b3-8378-5957-83a7-fe6e040c9a73" ownerguid="12200bad-90e4-56fe-a224-14f1bbf23753">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">som</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="a30b3b79-ff8a-5ff3-84fe-ed426310e531" t="r" />
+</Morph>
+<Msa>
+<objsur guid="53d5e8ff-9812-5199-9d5d-0f2328368df2" t="r" />
+</Msa>
+<Sense>
+<objsur guid="6d3a7b9e-32ec-56b1-8aff-e38da021b6a2" t="r" />
+</Sense>
+</rt>
+<rt class="Text" guid="f55960a5-ba30-54bb-8d9a-f087844a333a">
+<Contents>
+<objsur guid="53a47601-cf2c-5c15-9474-a168c4843be9" t="o" />
+</Contents>
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<IsTranslated val="False" />
+<Name>
+<AUni ws="en">07 Cyrillic Script</AUni>
+</Name>
+</rt>
+<rt class="WfiAnalysis" guid="f5f3ea72-b3a2-5f0b-a3e4-50afdfcef302" ownerguid="25371279-439c-5345-a2a0-4e2e52e3d39e">
+<Category>
+<objsur guid="ef50d7db-11c1-5d69-a274-77fe192dadd6" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="6fbeb7e6-615e-5a44-a087-56449211fb63" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="23eb1612-0f61-5f2a-9287-ee2e9cd08e09" t="o" />
+</MorphBundles>
+</rt>
+<rt class="CmPossibilityList" guid="f62e7028-5d7f-4864-bf86-c1699447370f" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<DateCreated val="2026-10-08 18:17:42.507" />
+<DateModified val="2026-10-08 18:17:42.507" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="26" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="WfiWordform" guid="f69f0f6d-6d74-5422-a92f-b062c0fc80d4">
+<Form>
+<AUni ws="qaa-Arab-x-tst">قلم</AUni>
+</Form>
+<SpellingStatus val="0" />
+<Analyses>
+<objsur guid="bc4a8044-4c2a-5e84-85c9-d647e40261c6" t="o" />
+</Analyses>
+</rt>
+<rt class="LexDb" guid="f893f0fb-0a6e-437e-97b4-657365399f40" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<ComplexEntryTypes>
+<objsur guid="1ee09905-63dd-4c7a-a9bd-1d496743ccd6" t="o" />
+</ComplexEntryTypes>
+<DateCreated val="2026-10-08 18:17:42.530" />
+<DateModified val="2026-10-08 18:17:42.530" />
+<DialectLabels>
+<objsur guid="a3a8188b-ab00-4a43-b925-a1eed62287ba" t="o" />
+</DialectLabels>
+<DomainTypes>
+<objsur guid="a25d9ed4-5e1b-4b91-aaba-d93a911aa26f" t="o" />
+</DomainTypes>
+<ExtendedNoteTypes>
+<objsur guid="ed6b2dcc-e82f-4631-b61a-6b630de332d0" t="o" />
+</ExtendedNoteTypes>
+<IsBodyInSeparateSubentry val="False" />
+<IsHeadwordCitationForm val="False" />
+<Languages>
+<objsur guid="487c15b0-2ced-4417-8b77-9075f4a21e5f" t="o" />
+</Languages>
+<MorphTypes>
+<objsur guid="9ed56908-a812-4b18-bc9d-a73cb27e6362" t="o" />
+</MorphTypes>
+<PublicationTypes>
+<objsur guid="317d9a42-5676-493b-accc-306366e1c309" t="o" />
+</PublicationTypes>
+<SenseTypes>
+<objsur guid="30276d16-2b0d-453d-b722-08414359d497" t="o" />
+</SenseTypes>
+<UsageTypes>
+<objsur guid="1662f25a-1468-4852-95f4-ce9562248188" t="o" />
+</UsageTypes>
+<VariantEntryTypes>
+<objsur guid="bb372467-5230-43ef-9cc7-4d40b053fb94" t="o" />
+</VariantEntryTypes>
+</rt>
+<rt class="Segment" guid="f985de44-2ace-56d5-bf0f-42e0b5489c50" ownerguid="9f367d54-6b15-5403-8108-b9ce3d8e02ba">
+<Analyses>
+<objsur guid="b3b0eede-76cc-5f38-afb8-6f627080ed3c" t="r" />
+<objsur guid="be256b58-8602-5e47-a857-0cb0f0b6bf0f" t="r" />
+<objsur guid="79ee77af-377c-5129-bd9d-fadb64629208" t="r" />
+<objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
+</Analyses>
+<BeginOffset val="0" />
+</rt>
+<rt class="RnResearchNbk" guid="f9939821-b3d4-4b50-826e-7cbc1f54df4e" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<DateCreated val="2026-10-08 18:17:42.526" />
+<DateModified val="2026-10-08 18:17:42.526" />
+</rt>
+<rt class="MoStemAllomorph" guid="fa4f1368-514d-5822-8159-798af6ac026f" ownerguid="f36752ce-6763-5b5a-8e5a-19d76e602214">
+<Form>
+<AUni ws="qaa-x-tst">gola</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="PartOfSpeech" guid="fae5359c-25ad-5a76-a187-9e8cf29ae55c" ownerguid="7089cd1c-aeb7-42f5-a608-b50577d8627e">
+<Abbreviation>
+<AUni ws="en">ptcl</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="False" />
+<Name>
+<AUni ws="en">Particle</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="WfiMorphBundle" guid="fc613b12-d2ee-5186-b1fd-3eee7d409381" ownerguid="4f37cac3-d1c1-5581-9450-e973b1acbe00">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">ma=</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="e80b65fa-079c-5d31-838e-f729338e5bd4" t="r" />
+</Morph>
+<Msa>
+<objsur guid="a74f8755-9622-5384-88dc-e52d8394b1bb" t="r" />
+</Msa>
+<Sense>
+<objsur guid="e0a50121-5592-5b03-a41c-5e4fae9d5525" t="r" />
+</Sense>
+</rt>
+<rt class="LexEntry" guid="fc684ecd-c616-5401-8dc6-62dfde92ef4a">
+<DateCreated val="2026-12-29 12:00:00.000" />
+<DateModified val="2026-12-29 12:00:00.000" />
+<DoNotUseForParsing val="False" />
+<HomographNumber val="0" />
+<LexemeForm>
+<objsur guid="37bc5d89-4c82-5631-81e2-b591be19b19f" t="o" />
+</LexemeForm>
+<MorphoSyntaxAnalyses>
+<objsur guid="e4e13f81-0c33-528d-a99d-615992ca9edd" t="o" />
+</MorphoSyntaxAnalyses>
+<Senses>
+<objsur guid="fed46dbc-0366-5cc0-9f07-d2abd368f982" t="o" />
+</Senses>
+</rt>
+<rt class="MoStemAllomorph" guid="fd147047-1f4e-545c-bb32-0b1b0365aa60" ownerguid="485c14ee-a58e-59ff-a521-30748adcd4e2">
+<Form>
+<AUni ws="qaa-x-tst">s</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e7-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="CmPossibilityList" guid="fdda2caa-c6b9-4f5e-916e-078d0f0fe992" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
+<DateCreated val="2026-10-08 18:17:42.509" />
+<DateModified val="2026-10-08 18:17:42.509" />
+<Depth val="0" />
+<DisplayOption val="0" />
+<IsClosed val="False" />
+<IsSorted val="False" />
+<IsVernacular val="False" />
+<ItemClsid val="66" />
+<ListVersion val="00000000-0000-0000-0000-000000000000" />
+<PreventChoiceAboveLevel val="0" />
+<PreventDuplicates val="False" />
+<PreventNodeChoices val="False" />
+<UseExtendedFields val="False" />
+<WsSelector val="0" />
+</rt>
+<rt class="MoStemAllomorph" guid="fe35006c-9665-509a-81d5-2c71160f9474" ownerguid="485c14ee-a58e-59ff-a521-30748adcd4e2">
+<Form>
+<AUni ws="qaa-x-tst">ulat</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e7-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="CmAgentEvaluation" guid="fe84db44-36f3-4d77-b7bd-4b0f5e6200f1" ownerguid="1257a971-fcef-4f06-a5e2-c289de5aaf72" />
+<rt class="LexEntryType" guid="fec038ed-6a8c-4fa5-bc96-a4f515a98c50" ownerguid="1ee09905-63dd-4c7a-a9bd-1d496743ccd6">
+<Abbreviation>
+<AUni ws="en">unspec. comp. form of</AUni>
+</Abbreviation>
+<BackColor val="0" />
+<DateCreated val="2026-10-08 18:17:42.584" />
+<DateModified val="2026-10-08 18:17:42.584" />
+<ForeColor val="0" />
+<Hidden val="False" />
+<IsProtected val="True" />
+<Name>
+<AUni ws="en">Unspecified Complex Form</AUni>
+</Name>
+<SortSpec val="0" />
+<UnderColor val="0" />
+<UnderStyle val="0" />
+</rt>
+<rt class="LexSense" guid="fed46dbc-0366-5cc0-9f07-d2abd368f982" ownerguid="fc684ecd-c616-5401-8dc6-62dfde92ef4a">
+<Gloss>
+<AUni ws="en">DEF</AUni>
+</Gloss>
+<MorphoSyntaxAnalysis>
+<objsur guid="e4e13f81-0c33-528d-a99d-615992ca9edd" t="r" />
+</MorphoSyntaxAnalysis>
+</rt>
+<rt class="MoStemAllomorph" guid="fef1c8b1-2014-5a93-9cf2-092e9c77df1b" ownerguid="e024d89d-e418-5c2e-8869-5cf544d552c3">
+<Form>
+<AUni ws="qaa-Arab-x-tst">كتاب</AUni>
+</Form>
+<IsAbstract val="False" />
+<MorphType>
+<objsur guid="d7f713e8-e8cf-11d3-9764-00c04f186933" t="r" />
+</MorphType>
+</rt>
+<rt class="WfiMorphBundle" guid="ff12a161-f0f8-5271-9ec6-789a7c98da7d" ownerguid="0bf19147-b8af-51d2-88c7-ecb7ad5c2966">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">kalo</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="179aeee8-bbef-5999-9697-ef800523c456" t="r" />
+</Morph>
+<Msa>
+<objsur guid="d71d76a6-9548-5b69-8122-6d7b8b4ca99d" t="r" />
+</Msa>
+<Sense>
+<objsur guid="af77045e-d7e9-5373-816f-074423c0b7a6" t="r" />
+</Sense>
+</rt>
+</languageproject>
