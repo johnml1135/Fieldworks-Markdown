@@ -504,7 +504,7 @@ def test_export_markdown_keeps_invalid_gloss_id(to):
 
 
 def test_latex_judgement():
-    """R-L2-16: gb4e emits \\ex[<escaped>] for *, ?, ??, and # (\\#), including inside xlist."""
+    """R-L2-16: gb4e emits \\ex[<escaped>]{<body>} for *, ?, ??, and # (\\#), including inside xlist."""
     source = (
         "---\n"
         "fwmd: 1\n"
@@ -524,6 +524,9 @@ def test_latex_judgement():
         "```{.gloss #ex-hash judgement=\"#\"}\n"
         "\\tx-tr  evda\n"
         "```\n\n"
+        "```{.gloss judgement=\"*\"}\n"
+        "\\tx-tr  evda\n"
+        "```\n\n"
         "::: {.example #ex-grp}\n\n"
         "```{.gloss #ex-ok}\n"
         "\\tx-tr  evde\n"
@@ -538,11 +541,14 @@ def test_latex_judgement():
         source.encode(),
     ).decode()
     for needle in (
-        "\\ex[*]\\label{ex-star}",
-        "\\ex[?]\\label{ex-q}",
-        "\\ex[??]\\label{ex-qq}",
-        "\\ex[\\#]\\label{ex-hash}",
-        "\\ex[*]\\label{ex-bad}",
+        "\\ex[*]{\\label{ex-star}\n",
+        "\\ex[?]{\\label{ex-q}\n",
+        "\\ex[??]{\\label{ex-qq}\n",
+        "\\ex[\\#]{\\label{ex-hash}\n",
+        "\\ex[*]{\n",
+        "\\ex[*]{\\label{ex-bad}\n",
+        "\n}\n\\end{exe}",
+        "\n}\n\n\\end{xlist}",
         "\\usepackage{gb4e}",
     ):
         assert needle in out, (needle, out)

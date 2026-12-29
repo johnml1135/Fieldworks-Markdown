@@ -70,7 +70,7 @@ Owner decision, 2026-12-29 (#294). A gloss fence may carry an optional `judgemen
 - `judgement` does **not** claim *who* judged the form: it may mean "refused by a formal grammar" or "unacceptable to a speaker".
 - Existing files with a literal `*` inside `\tx` and no `judgement` attribute stay valid. If both a valid `judgement` attribute and a leading `*`, `?` or `#` in the first `\tx` word appear, checkers warn `fwmd.gloss.duplicate-judgement` (the gloss still renders).
 - An empty or whitespace-containing `judgement` value is rejected as `fwmd.gloss.bad-judgement`.
-- In HTML, `data-judgement` sits on `<div class="gloss">` and `<span class="gloss-judgement">` renders in a leading grid column so morpheme columns stay aligned. In LaTeX (`gb4e`), `\ex[<escaped>]` is emitted (`#` becomes `\#`). In `runs`, examples whose `judgement` contains `*` skip vernacular tiers (`tx`, `mb`, `lc`) while still emitting analysis-language tiers for spell checking.
+- In HTML, `data-judgement` sits on `<div class="gloss">` and `<span class="gloss-judgement">` renders in a leading grid column so morpheme columns stay aligned. In LaTeX (`gb4e`), `\ex[<escaped>]{<body>}` is emitted (wrapping `\label{...}` and body in braces, with `#` escaped as `\#`). In `runs`, examples whose `judgement` contains `*` skip vernacular tiers (`tx`, `mb`, `lc`) while still emitting analysis-language tiers for spell checking.
 - Inline spans with judgements are deferred to a later slice.
 
 ## Rejected

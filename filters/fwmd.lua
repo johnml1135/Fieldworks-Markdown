@@ -961,8 +961,19 @@ local function words_of_line(text)
   return words
 end
 
+-- Matches JavaScript /\s/ (ECMA-262 WhiteSpace + LineTerminator), including NBSP and Unicode spaces.
+local function is_js_space(cp)
+  return cp == 0x20 or (cp >= 0x09 and cp <= 0x0D) or cp == 0xA0 or cp == 0x1680
+    or (cp >= 0x2000 and cp <= 0x200A) or cp == 0x2028 or cp == 0x2029
+    or cp == 0x202F or cp == 0x205F or cp == 0x3000 or cp == 0xFEFF
+end
+
 local function valid_judgement(j)
-  return j ~= nil and j ~= '' and not j:match('%s')
+  if j == nil or j == '' then return false end
+  for _, cp in utf8.codes(j) do
+    if is_js_space(cp) then return false end
+  end
+  return true
 end
 
 -- Parse the fence body. Returns gloss table (or nil when structurally invalid) and records diagnostics.
@@ -1362,9 +1373,13 @@ end
 
 local function gloss_latex(g, id, kind, judgement)
   local lab = id and ('\\label{' .. id .. '}') or ''
-  local jarg = judgement and ('[' .. latex_esc(judgement) .. ']') or ''
   local o = {}
-  if kind == 'member' then o[#o + 1] = '\\ex' .. jarg .. lab else o[#o + 1] = '\\begin{exe}'; o[#o + 1] = '\\ex' .. jarg .. lab end
+  if kind ~= 'member' then o[#o + 1] = '\\begin{exe}' end
+  if judgement then
+    o[#o + 1] = '\\ex[' .. latex_esc(judgement) .. ']{' .. lab
+  else
+    o[#o + 1] = '\\ex' .. lab
+  end
   local function join(words, tag)
     local t = {}
     for _, w in ipairs(words) do for _, m in ipairs(w) do t[#t + 1] = latex_lang(tag, m) end end
@@ -1421,6 +1436,7 @@ local function gloss_latex(g, id, kind, judgement)
     end
   end
   for _, dt in ipairs(deferred) do emit_tier(dt) end
+  if judgement then o[#o + 1] = '}' end
   if kind ~= 'member' then o[#o + 1] = '\\end{exe}' end
   return table.concat(o, '\n')
 end

@@ -203,6 +203,7 @@ export class GlossNodeView implements NodeView {
   private model: GlossModel | null = null;
   private rawBox: SourceTextarea | null = null;
   private invalidNoteEl: HTMLDivElement | null = null;
+  private judgementEl: HTMLSpanElement | null = null;
   private cells: CellEntry[] = [];
   private lcEls = new Map<string, HTMLElement>();
   private apEls: HTMLElement[] = [];
@@ -598,6 +599,7 @@ export class GlossNodeView implements NodeView {
     this.rawBox?.destroy();
     this.rawBox = null;
     this.invalidNoteEl = null;
+    this.judgementEl = null;
     // Removing the focused cell fires its `blur`, which is not the person leaving it.
     this.rendering = true;
     this.bodyEl.textContent = '';
@@ -734,6 +736,7 @@ export class GlossNodeView implements NodeView {
       badge.className = 'fwmd-gloss-judgement';
       badge.contentEditable = 'false';
       badge.textContent = judgement;
+      this.judgementEl = badge;
       line.appendChild(badge);
     }
 
@@ -1346,7 +1349,7 @@ export class GlossNodeView implements NodeView {
     const target = event.target as Node | null;
     if (!target) return false;
     if (target === this.numEl || target === this.dom) return false;
-    if (target instanceof Element && target.classList.contains('fwmd-gloss-judgement')) return false;
+    if (this.judgementEl?.contains(target)) return false;
     return this.bodyEl.contains(target) || target === this.rawToggleBtn;
   }
 
