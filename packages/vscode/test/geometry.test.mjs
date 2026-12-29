@@ -2025,6 +2025,25 @@ async function compose({ page }, key, first = () => {}) {
   await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 }
 
+test('composing right after Enter puts the text in once', { skip: skipReason }, async () => {
+  for (let i = 0; i < 4; i++) {
+    const h = await openForTyping('Pre.\n\nTail.\n', 'enter');
+    try {
+      await h.reveal(4, 4);
+      await compose(h, true, () =>
+        h.page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }),
+      );
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(await h.text(), 'Pre.\n\nka\n\nTail.\n');
+      // The doubling needs bad luck with frames; its cause does not.
+      const shown = await h.page.eval(`return getComputedStyle(document.querySelectorAll('.fwmd-pm > p')[1]).contentVisibility;`);
+      assert.equal(shown, 'visible');
+    } finally {
+      await h.close();
+    }
+  }
+});
+
 test('pasting, composing and inserting text at a selected block keep it, each undone at once', { skip: skipReason }, async () => {
   for (const [needle, block, doc = REVEAL_DOC] of [['htmltarget', '<div>htmltarget</div>'], ['```{.gloss}', GOOD_EXAMPLE, `Pre.\n\n${GOOD_EXAMPLE}\n\nTail.\n`], ['---\n\nTail', '---']]) {
     for (const [how, input, typed] of [

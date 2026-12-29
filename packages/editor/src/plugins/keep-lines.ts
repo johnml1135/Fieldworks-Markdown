@@ -1,7 +1,7 @@
 /** Keeps blocks from being removed by input aimed elsewhere: a key at the text beside one, or typing over a selected one. */
 import { keymap } from 'prosemirror-keymap';
 import { type Command, type EditorState, NodeSelection, Plugin, Selection, TextSelection, type Transaction } from 'prosemirror-state';
-import type { EditorView } from 'prosemirror-view';
+import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import { offLine } from '../first-caret.js';
 import { changedRanges, skipInvariantTransactions } from './changed-ranges.js';
 import { isMacPlatform } from './shortcut.js';
@@ -97,6 +97,12 @@ export function keepBlocks(): Plugin {
   };
   return new Plugin({
     props: {
+      // `content-visibility: auto` leaves a new block out until the next frame, and Chromium then loses a
+      // composition started in it, whose text comes twice. So the block with the caret is never left out.
+      decorations({ doc, selection: { $head } }) {
+        if (!$head.depth) return null;
+        return DecorationSet.create(doc, [Decoration.node($head.before(1), $head.after(1), { class: 'fwmd-caret-block' })]);
+      },
       // A character is put in here, not at keypress: by then Chromium can have moved the caret from a selected
       // example to the start of the text.
       handleKeyDown(view, event) {

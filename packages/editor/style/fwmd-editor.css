@@ -50,6 +50,10 @@
   contain-intrinsic-size: auto 32px;
 }
 
+.fwmd-pm > .fwmd-caret-block {
+  content-visibility: visible;
+}
+
 .fwmd-pm p {
   margin: 0 0 0.75em;
 }
