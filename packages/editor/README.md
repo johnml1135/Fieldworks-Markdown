@@ -16,9 +16,10 @@ npm install @fwmd/editor
 
 | Import | Contents |
 |---|---|
-| `@fwmd/editor` | `createFwmdEditor`, `createFwmdEditorState`, `renderSanitizedHtml`, `sanitizeHtmlToFragment`, `renderHoverContent`, `CUSTOM_BLOCK_HTML_POLICY`, `HOVER_HTML_POLICY`, gloss helpers, ProseMirror commands, and slash/menu-search controllers |
+| `@fwmd/editor` | `createFwmdEditor`, `createFwmdEditorState`, `renderSanitizedHtml`, `sanitizeHtmlToFragment`, `renderHoverContent`, `HOVER_HTML_POLICY`, gloss helpers (including `editWordCell`, `insertWord`, `deleteWord`, `insertMorpheme`, `deleteMorpheme`, `GlossApproval`), ProseMirror commands, and slash/menu-search controllers |
 | `@fwmd/editor/core` | Headless schema, parser, serializer, and mapping helpers (`fwmdSchema`, `parseFwmd`, `serializeFwmd`, `SourceMap`, `LineIndex`, `extractFwmdAttrs`) — no ProseMirror view or DOM toolbar |
-| `@fwmd/editor/vscode-api` | Types only: `FwmdApi` and the other types of the VS Code extension `johnml1135.fwmd`'s API, for extensions that use it (`import type`). Needs `@types/vscode`, an optional peer dependency |
+| `@fwmd/editor/font-check` | Missing-font check and notice helpers without ProseMirror |
+| `@fwmd/editor/vscode-api` | Types only: `FwmdApi` (`apiVersion: 2`) and the other types of the VS Code extension `johnml1135.fwmd`'s API, for extensions that use it (`import type`). Needs `@types/vscode`, an optional peer dependency |
 | `@fwmd/editor/style.css` | Complete editor, toolbar, FLEx gloss grid, and `@container` responsive styles |
 
 ## Quick start
@@ -29,7 +30,7 @@ import { createFwmdEditor } from '@fwmd/editor';
 
 const editor = createFwmdEditor(containerElement, markdownText, {
   editable: true,
-  toolbar: 'full', // 'full' | 'compact' | 'none'
+  toolbar: 'full', // 'full' | 'none'
   controls: 'fewer', // 'fewer' (slim default, `/` off) | 'more' (full toolbar + `/`)
   ignoreDiagnosticSourcesInVernacular: ['cSpell'],
   onOpenLink(href) {
@@ -54,7 +55,9 @@ const editor = createFwmdEditor(containerElement, markdownText, {
 - **Source:** `onRequestNativeSource()` opens the file in your own text editor. When you supply it, the toolbar (**Edit Markdown**) and `Alt+/` offer it, and so does the built-in message for a file that cannot be read. The editor has no source view of its own.
 - **Writing systems:** `writingSystems` (`Record<string, WritingSystemOverride>`) and `onActiveWritingSystemChange(info)`.
 - **Diagnostics, hover & quick fixes:** `getHover(mdOffset)`, `onHoverCommand(commandUri)`, `getCodeActions(mdFrom, mdTo)`, and `ignoreDiagnosticSourcesInVernacular`.
-- **Host pickers & custom blocks:** `openPicker(req)` (`'link' | 'morpheme' | 'gloss' | 'picture'`) and `renderCustomBlock(ctx)` (for custom fenced code blocks). When `'link'` is in `pickerKinds`, the link box shows a **Pick…** button that writes `{guid=...}` and clears stale titles or GUIDs. A `PickerResult` from a `'gloss'` or `'morpheme'` pick may carry `guid`, the picked sense's GUID (`8-4-4-4-12` hex); the editor writes it to that morpheme's optional `\sn` tier (creating the tier, `*` for the others, if the gloss had none). A missing or malformed `guid` writes `*`. Return `text`, `gloss` and `pos` as the dictionary has them; the editor writes them.
+- **Host pickers:** `openPicker(req)` (`'link' | 'morpheme' | 'gloss' | 'picture'`). When `'link'` is in `pickerKinds`, the link box shows a **Pick…** button that writes `{guid=...}` and clears stale titles or GUIDs. A `PickerResult` from a `'gloss'` or `'morpheme'` pick may carry `guid`, the picked sense's GUID (`8-4-4-4-12` hex); the editor writes it to that morpheme's optional `\sn` tier (creating the tier, `*` for the others, if the gloss had none). A missing or malformed `guid` writes `*`. Return `text`, `gloss` and `pos` as the dictionary has them; the editor writes them.
+- **Line endings & blocked commands:** optional `eol` (`'\n' | '\r\n'`, also on `ParseOptions`) tells the editor a document's line ending before its text has a line break; optional `onCommandNotApplied(message)` is called when `toggleWritingSystem` or `exitWritingSystem` cannot run because focus is in an example cell, caption, or front matter box.
+- **Full-interlinear gloss rows:** supports `\lc`, `\wg`, `\wc`, `\ap`, `\wa`, `\am`, and `\ms` alongside the core tiers (`\wg`/`\wc` editable word cells, `\lc` and conditional `\ap` read-only, hidden ID rows `\wa`/`\am`/`\ms`/`\sn` serialized last and unpadded, edits reset stale IDs and approval per ADR 0004).
 - **Picker requests:** for a morpheme or gloss, `currentGuid` is the sense `\sn` records and `exampleLang` the language of the example's `\mb` (or `\tx`) line. `host.pickerKinds` and `setPickerKinds(kinds)` say which kinds have a picker, so the others show no button. `openPicker` may take as long as the user needs; if the morpheme changed meanwhile, nothing is written and `host.onPickNotApplied(message)` is called.
 - **Words in a gloss cell:** a picked, typed or pasted value stays one word or morpheme. Its words are joined with a period (`some people` is written `some.people`, `mother-in-law` is `mother.in.law`); the word line keeps its hyphens. A `-` or `=` typed or pasted into a morpheme cell divides the morpheme; the new columns appear when you leave the cell. From a picker, `text` always stays one morpheme (spec R-L2-13).
 
@@ -88,10 +91,9 @@ What the writer wrote is read back once. If it does not say what the view shows,
 
 ## Sanitization & hover rendering
 
-Hosts supplying HTML hovers or custom fenced-block previews should pass untrusted fragments through the built-in sanitizer helpers:
+Hosts supplying HTML hovers should pass untrusted fragments through the built-in sanitizer helpers:
 
 - `renderSanitizedHtml(target, html, policy)` / `sanitizeHtmlToFragment(doc, html, policy)`
-- `CUSTOM_BLOCK_HTML_POLICY` — strict allowlist for custom block renderers
 - `HOVER_HTML_POLICY` / `renderHoverContent(doc, hover, onCommand)` — renders hover Markdown with `markdown-it` and sanitizes HTML via `DOMPurify` (including morphological parse tables and `command:` action links) into a `DocumentFragment`
 
 ![Link preview bubble and quiet footnote preview](https://raw.githubusercontent.com/johnml1135/Fieldworks-Markdown/main/docs/images/editor-link-bubble.png)

@@ -17,8 +17,8 @@ Standalone VS Code extension (`johnml1135.fwmd`) for viewing and editing **Field
 - **Rich editing:** True WYSIWYG editing with dual fonts, RTL isolation, inline `fwmd.*` diagnostics, and per-block verbatim Markdown round-tripping.
 - **Slim toolbar & writing-system dropdown:** Defaults to a quiet Google Docs–style toolbar (`fwmd.controls`: `"fewer"`) with **Insert**, **Document settings**, **Edit Markdown**, and an overflow menu in narrow panes (`≤ 680px`). Both the toolbar and selection bubble share one writing-system dropdown showing the active language name (falling back to friendly language names for unnamed BCP 47 tags) and keyboard badge, with Vernacular and Analysis first (and their shortcuts) and the default language listed as **Plain**. Set `fwmd.controls` to `"more"` for the full `Aa` formatting row, `V`/`A`/`Plain` buttons, and the `/` slash menu.
 - **Missing-font notice:** Both Markdown Preview and the Rich Text Editor show a quiet, dismissible notice when an explicitly declared writing-system font is not installed.
-- **Source in VS Code's text editor:** The toolbar's **Edit Markdown** button opens the file in VS Code's own text editor (also on the title bar, or **`FieldWorks Markdown: Open as Plain Text`**).
-- **FLEx-style interlinear glosses (`{.gloss}`):** Interactive wrapping morpheme/word grid for `\tx`, `\mb`, `\ge`, `\ps`, `\sn` (sense GUIDs, not displayed), `\ft`, `\lt`, and `\nt` tiers, with automatic alignment checking.
+- **Source in VS Code's text editor:** The toolbar's **Edit Markdown** button opens the file in VS Code's own text editor (also on the title bar, or **`FieldWorks Markdown: Edit Markdown`**).
+- **FLEx-style interlinear glosses (`{.gloss}`):** Interactive wrapping morpheme/word grid for `\tx`, `\mb`, `\lc`, `\ge`, `\ps`, `\wg`, `\wc`, `\ap` (approval status, shown when non-approved), hidden ID rows (`\wa`, `\am`, `\ms`, `\sn`, not displayed and serialized last), `\ft`, `\lt`, and `\nt` tiers, with automatic alignment checking and stale-ID resets on edit.
 - **Quiet footnotes & attribute chips:** In `"fewer"` mode, footnote references number sequentially with collapsed definition previews and `{...}` attribute blocks collapse into quiet chips until clicked or selected; click-to-jump between footnote reference and definition and raw-text hover tooltips work in both modes.
 - **Keyboard-first commands (`Alt+/`):** Press `Alt+/` anywhere in the editor for Google Docs–style menu search across formatting, writing systems, tables, and glosses; with `fwmd.controls` set to `"more"`, typing `/` at the start of a line or after space opens the slash insert menu.
 - **Formatting & metadata:** Selection bubble bar, collapsible YAML **Document settings** front-matter drawer, and quiet accent-bar fenced divs (`::: {lang=...}`, `::: {.example}`).
@@ -62,7 +62,7 @@ What the clipboard does not keep:
 | Command ID | Title | Where |
 |---|---|---|
 | `fwmd.openLive` | **Edit file with Rich Text Editor** | Command Palette, editor title bar |
-| `fwmd.openText` | **FieldWorks Markdown: Open as Plain Text** | Command Palette, editor title bar, status bar |
+| `fwmd.openText` | **FieldWorks Markdown: Edit Markdown** | Command Palette, editor title bar, status bar |
 | `fwmd.toggleVernacular` | **FieldWorks Markdown: Toggle Vernacular Span** | Command Palette (`Mod+Alt+V` in editor) |
 | `fwmd.toggleAnalysis` | **FieldWorks Markdown: Toggle Analysis Span** | Command Palette (`Mod+Alt+A` or `Mod+Shift+A` in editor) |
 | `fwmd.exitSpan` | **FieldWorks Markdown: Exit Writing-System Span** | Command Palette (`Mod+Shift+Space` or `Esc` in editor) |
@@ -103,9 +103,9 @@ On some keyboard layouts `Ctrl+Alt` with a letter types a character, and then it
 | `fwmd.ignoreSpellcheckSourcesInVernacular` | `["cSpell"]` | Diagnostic sources (such as `cSpell`) to hide on vernacular, gloss, front-matter, and non-analysis-script spans in the Rich Text Editor so English spellcheckers do not underline vernacular words. |
 | `fwmd.maxRichEditorFileSizeKB` | `2048` | Maximum file size in KB to open directly in the Rich Text Editor. Above this limit, the editor prompts you to open the file as plain text first (set to `0` to disable). |
 
-## Companion extension API (`FwmdApi` v1)
+## Companion extension API (`FwmdApi` v2)
 
-Activate `johnml1135.fwmd` via `vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')?.activate()` to plug into `FwmdApi` (`apiVersion: 1`):
+Activate `johnml1135.fwmd` via `vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd')?.activate()` to plug into `FwmdApi` (`apiVersion: 2`):
 
 The types are in [`@fwmd/editor`](https://www.npmjs.com/package/@fwmd/editor), from 0.4.0, as a types-only entry that needs `@types/vscode`:
 
@@ -114,10 +114,9 @@ import type { FwmdApi } from '@fwmd/editor/vscode-api';
 ```
 
 - **Preview & detection:** `extendMarkdownIt(md)`, `hasFwmdMarker(text)`
-- **Writing systems:** `registerWritingSystems(provider)`, `onDidChangeWritingSystems`
-- **Pickers & custom fenced blocks:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`), `registerCustomBlockRenderer(language, renderer)`. When a `'link'` picker is registered, the link box shows a **Pick…** button that writes `{guid=...}` and clears stale titles or GUIDs. For `'gloss'` and `'morpheme'` providers, return the picked sense's GUID as `guid` (`8-4-4-4-12` hex) and the editor records it in the gloss's `\sn` tier; without a valid `guid` it writes `*`. Return `text`, `gloss` and `pos` as the dictionary has them (`some people`, `mother-in-law`); the editor writes them as `some.people` and `mother.in.law`. A Writer divides a morpheme by typing `-` or `=` in its cell. A request carries `currentGuid` (the sense already recorded) and `exampleLang` (the language of the example's text). The button shows only while a provider is registered, and there is no time limit: a pick for a morpheme that changed meanwhile is not written, and the Writer is told.
+- **Writing systems:** `registerWritingSystems(provider)`
+- **Pickers:** `registerPicker(kind, provider)` (`'link' | 'morpheme' | 'gloss' | 'picture'`). When a `'link'` picker is registered, the link box shows a **Pick…** button that writes `{guid=...}` and clears stale titles or GUIDs. For `'gloss'` and `'morpheme'` providers, return the picked sense's GUID as `guid` (`8-4-4-4-12` hex) and the editor records it in the gloss's `\sn` tier; without a valid `guid` it writes `*`. Return `text`, `gloss` and `pos` as the dictionary has them (`some people`, `mother-in-law`); the editor writes them as `some.people` and `mother.in.law`. A Writer divides a morpheme by typing `-` or `=` in its cell. A request carries `currentGuid` (the sense already recorded) and `exampleLang` (the language of the example's text). The button shows only while a provider is registered, and there is no time limit: a pick for a morpheme that changed meanwhile is not written, and the Writer is told.
 - **Decorations:** `setDecorations(uri, owner, ranges)` paints owner-scoped inline underlines and boxes (`LiveDecorationRange`) in any Rich Text Editor showing `uri`. Each call replaces only `owner`'s decorations (pass `[]` to clear; auto-cleared on document close), accepts validated VS Code `ThemeColor` ids or CSS hex colors, and keeps ranges mapped across edits.
-- **Live editor state:** `getActiveWritingSystem()`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments()`, `onDidChangeVisibleLiveDocuments`
 - **Live editors:** `getActiveLiveEditor()`, `visibleLiveEditors`, `revealRange(uri, range, options?)` and their change events (below)
 
 ### Following the Rich Text Editor
@@ -138,7 +137,7 @@ await api.revealRange(uri, range, { preserveFocus: true }); // selects and scrol
 - The active editor follows `vscode.window.activeTextEditor`: it stays active while focus is in the Side Bar or Panel, and is `undefined` once another editor tab takes over.
 - `visibleLiveEditors` has one entry per visible panel, so a document shown twice appears twice. Selection and visible-range events also fire for visible editors that are not active. `onDidChangeVisibleLiveEditors` fires only when the set of editors changes.
 - A panel appears once its editor has loaded. `visibleRanges` covers whole blocks.
-- To narrow or widen the API at run time, test for the member (`'revealRange' in api`); `apiVersion` stays 1.
+- To narrow or widen the API at run time, test for the member (`'revealRange' in api`); `apiVersion` is `2` (bumped in `0.10.0` after removing custom block renderers and unused `FwmdApi` members).
 
 **Code actions.** The Rich editor's quick fixes (`Ctrl+.`) show every enabled action your `CodeActionProvider` returns that has an edit, a command or both. An edit reaches the document before the command runs, and a failing command shows its error.
 
@@ -166,7 +165,7 @@ Vern builds on these names. `test/public-names.test.mjs` fails when one is renam
 - The extension id `johnml1135.fwmd`, and the editor ids `fwmd.liveEditor` and `fwmd.liveEditorMarkdown`.
 - The `webview/context` keys `webviewId` (the editor id) and `webviewSection == 'fwmdEditor'`.
 - The front matter marker `fwmd: 1`.
-- Every type and member in `@fwmd/editor/vscode-api`: `FwmdApi` (`apiVersion: 1`), the live editor snapshot, and what pickers, custom block renderers and writing-system providers take and return.
+- Every type and member in `@fwmd/editor/vscode-api`: `FwmdApi` (`apiVersion: 2`), the live editor snapshot, and what pickers and writing-system providers take and return.
 - The exports of `markdown-it-fwmd`, `markdown-it-fwmd/ws` and `markdown-it-fwmd/runs`.
 - `packages/vscode` is a loadable extension folder after `npm run build`.
 
@@ -177,7 +176,7 @@ A change to any of these needs a changelog entry and a message to vern. A new me
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.9.0.vsix
+code --install-extension fwmd-0.10.0.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -186,5 +185,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.9.0.vsix
+code --install-extension packages/vscode/fwmd-0.10.0.vsix
 ```

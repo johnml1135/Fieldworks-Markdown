@@ -16,6 +16,9 @@ _Avoid_: Guide file (when any FWMD document is meant)
 A language-and-script identity carrying display properties (name, font, text direction, and optional keyboard) resolved for a stretch of text in an **FWMD document**.
 _Avoid_: locale, language (when script or direction matters), font
 
+**host writing system**:
+A **writing system** supplied by the embedding host (such as a **companion extension** or static site) when the **FWMD document**'s front matter omits or partially declares it, without modifying the file.
+
 **vernacular**:
 The primary language under study in an **FWMD document**, declared in the document's front matter.
 
@@ -34,6 +37,13 @@ The short translation or label given to a morpheme or word inside an **interline
 **interlinear example**:
 A numbered, multi-tier aligned linguistic example (such as word, morpheme, **gloss**, part of speech, and free translation) embedded in an **FWMD document**.
 _Avoid_: interlinear gloss, or **gloss** for the whole example; gloss block (when referring to the linguistic construct rather than syntax)
+
+**approval**:
+The editorial status of a word's analysis in an **interlinear example** — human-approved, unapproved, parser-supplied, or none.
+
+**ID row**:
+A hidden row in an **interlinear example** carrying FieldWorks object identifiers for downstream tools.
+_Avoid_: link row, GUID row
 
 **example group**:
 A `::: {.example}` **fenced div** that groups related **interlinear examples** (such as `(1a)`, `(1b)`) under a shared number.
