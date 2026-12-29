@@ -222,3 +222,23 @@ test('a list indented under a note that stands in a list item ends the note, as 
     assert.equal(h.view.state.doc.child(0).child(0).child(1).type.name, 'bullet_list');
   });
 });
+
+test('a list starting with a footnote definition followed by a blank line is tight, matching the preview', () => {
+  for (const source of ['- [^a]: x\n\n- two\n', '1. [^a]: x\n\n2. two\n']) {
+    const h = open(source);
+    try {
+      assert.equal(h.text(), source);
+      const list = h.view.state.doc.child(0);
+      assert.equal(list.attrs.tight, true, JSON.stringify(source));
+      assert.deepEqual(notes(h), ['[^a]: x']);
+      const out = seen(h.text());
+      assert.equal(out.includes('<p>two</p>'), false, out);
+    } finally {
+      h.destroy();
+    }
+  }
+  const nested = '[^outer]:\n    - [^a]: x\n\n    - two\n';
+  inside(nested, (h) => {
+    assert.deepEqual(notes(h), ['[^outer]:\n    - [^a]: x\n\n    - two']);
+  });
+});

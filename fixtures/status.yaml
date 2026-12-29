@@ -2,6 +2,10 @@
 # check-<impl> rows are the checker for fixtures with expected-errors.json (code, severity, line compared).
 # mystmd: xfail from the cmx-eval and myst-spike evidence (no bracketed spans, no div attributes,
 # no gloss fence); l0-plain is untested. Runs only when MYSTMD is set.
+l0-footnote-list-tight:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l0-footnotes-refs:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass

@@ -6,7 +6,6 @@ import MarkdownIt from 'markdown-it';
 import {
   type NoteRef,
   fwmdSyntax,
-  keepLineEnds,
   noteDefinitionRule,
   noteKey,
   noteLabelEnd,
@@ -39,27 +38,44 @@ export const keyOf = (md: MarkdownIt, label: string): string => '\n' + noteKey(m
 
 type NoteDefHook = (tokens: readonly Token[], addedRefs: readonly string[], md: MarkdownIt, env: unknown) => void;
 
+// True end of a blank line whose eMark noteDefinitionRule widened by 1 so enclosing lists stay tight, or null.
+function widenedBlankAt(state: StateBlock, line: number): number | null {
+  const at = state.bMarks[line] + state.tShift[line];
+  if (state.eMarks[line] !== at + 1) return null;
+  return at === state.src.length || state.src.charCodeAt(at) === 0x0a ? at : null;
+}
+
 // markdown-it-fwmd reads the footnotes; what it reads is turned here into one token that holds its source.
 function makeDefinitionRule(onNoteDef?: NoteDefHook) {
   return function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
     const env = state.env as { references?: Record<string, unknown> };
     const refsBefore = new Set(Object.keys(env.references ?? {}));
     const count = state.tokens.length;
-    // the rule shortens a note's last blank line, which getLines() below must read whole
-    const restoreLines = keepLineEnds(state);
+    // Leave noteDefinitionRule's widened blank line in place (and tracked by any enclosing keepLineEnds)
+    // so lists stay tight and divs re-parse cleanly; temporarily restore it only while reading raw text.
     if (!noteDefinitionRule(state, startLine, endLine, silent)) return false;
     if (silent) return true;
     (env.references ||= {})['\n' + (state.tokens[count].meta as { label: string }).label] = true;
     onNoteDef?.(state.tokens.slice(count + 1, -1), Object.keys(env.references).filter((k) => !refsBefore.has(k)), state.md, env);
     state.tokens.length = count;
-    restoreLines();
 
     let end = state.line;
-    while (end > startLine + 1 && state.isEmpty(end - 1)) end--;
+    while (end > startLine + 1 && (state.isEmpty(end - 1) || widenedBlankAt(state, end - 1) !== null)) end--;
+    const restored: [line: number, widened: number][] = [];
+    for (let l = startLine; l < end; l++) {
+      const real = widenedBlankAt(state, l);
+      if (real !== null) {
+        restored.push([l, state.eMarks[l]]);
+        state.eMarks[l] = real;
+      }
+    }
+    const content = state.getLines(startLine, end, state.blkIndent, false).trimEnd();
+    for (const [l, widened] of restored) state.eMarks[l] = widened;
+
     const token = state.push('fwmd_note_def', '', 0);
     token.block = true;
     token.map = [startLine, end];
-    token.content = state.getLines(startLine, end, state.blkIndent, false).trimEnd();
+    token.content = content;
     return true;
   };
 }
