@@ -77,7 +77,7 @@ export interface LiveDecorationRange {
 }
 
 export interface FwmdApi {
-  readonly apiVersion: 1;
+  readonly apiVersion: 2;
   /** Adds FWMD to `md`, a markdown-it instance, and returns it. */
   extendMarkdownIt<T extends MarkdownItCjs | MarkdownItEsm>(md: T): T;
   registerWritingSystems(provider: WritingSystemProvider): vscode.Disposable;

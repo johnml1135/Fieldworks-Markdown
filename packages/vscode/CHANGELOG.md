@@ -4,6 +4,10 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+**Changed**
+
+- Bumped `FwmdApi.apiVersion` from `1` to `2` to reflect the breaking removals in #277 (`registerCustomBlockRenderer`, `getActiveWritingSystem`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments`, `onDidChangeVisibleLiveDocuments`, and `onDidChangeWritingSystems`).
+
 **Removed**
 
 Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.
@@ -13,6 +17,7 @@ Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace 
 
 **Fixed**
 
+- A list starting with a footnote definition followed by a blank line (`- [^a]: x`, blank line, `- two`) is now shown as tight in the Rich Text Editor, matching the preview and Pandoc. (#259)
 - Interlinear examples with the full-interlinear gloss rows (`\lc`, `\wg`, `\wc`, `\ap`, `\wa`, `\am`, `\ms`) now open in the grid view of the Rich Text Editor instead of raw source mode, with editable `\wg`/`\wc` cells, read-only `\lc` and conditional `\ap`, hidden ID rows serialized last, and automatic stale-ID/approval resets on edit. (#266)
 - Vernacular and non-Latin words in picture captions now follow the same cSpell suppression rule as ordinary text, and an `fwmd` finding in the front matter now marks the **Document settings** toolbar button (with its message in the tooltip). (#250)
 - Clicking and typing at a selected interlinear example or raw HTML block standing after a raw HTML block no longer snaps the caret to the start of the file in Chromium. (#264)

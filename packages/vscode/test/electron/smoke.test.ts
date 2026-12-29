@@ -40,7 +40,7 @@ suite('FWMD VS Code Electron smoke', () => {
     const ext = vscode.extensions.getExtension<FwmdApi>('johnml1135.fwmd');
     assert.ok(ext, 'extension johnml1135.fwmd should be installed');
     const api = ext.isActive ? ext.exports : await ext.activate();
-    assert.strictEqual(api.apiVersion, 1);
+    assert.strictEqual(api.apiVersion, 2);
     assert.strictEqual(typeof api.extendMarkdownIt, 'function');
     assert.strictEqual(typeof api.registerWritingSystems, 'function');
     assert.strictEqual(typeof api.registerPicker, 'function');

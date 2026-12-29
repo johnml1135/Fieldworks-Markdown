@@ -1,0 +1,8 @@
+[
+  {"text":"x","from":8,"to":9,"map":[[0,8,1,1]],"kind":"prose","group":8},
+  {"text":"two","from":13,"to":16,"map":[[0,13,3,3]],"kind":"prose","group":13},
+  {"text":"y","from":27,"to":28,"map":[[0,27,1,1]],"kind":"prose","group":27},
+  {"text":"three","from":33,"to":38,"map":[[0,33,5,5]],"kind":"prose","group":33},
+  {"text":"See","from":40,"to":43,"map":[[0,40,3,3]],"kind":"prose","group":40},
+  {"text":".","from":51,"to":52,"map":[[0,51,1,1]],"kind":"prose","group":51}
+]
