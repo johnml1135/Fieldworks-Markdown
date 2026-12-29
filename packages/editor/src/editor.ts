@@ -102,7 +102,7 @@ import {
 } from './serialize.js';
 import { SourceStep } from './history-source.js';
 import { APPLY_EDITS_META, loadCountPlugin } from './meta.js';
-import { offLine } from './first-caret.js';
+import { offLine, openingCaret } from './first-caret.js';
 import { replaceDocument } from './replace-document.js';
 import { computeMinimalChanges } from './text-change.js';
 
@@ -429,7 +429,7 @@ export function createFwmdEditorState(
   return EditorState.create({
     schema: fwmdSchema,
     doc: docNode,
-    selection: offLine(docNode, Selection.atStart(docNode)) ?? undefined,
+    selection: openingCaret(docNode),
     plugins,
   });
 }

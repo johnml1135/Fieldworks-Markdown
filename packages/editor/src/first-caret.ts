@@ -4,15 +4,26 @@ import { NodeSelection, Selection } from 'prosemirror-state';
 import { GapCursor } from 'prosemirror-gapcursor';
 
 /**
- * Null unless `selection` has a block without text selected. Otherwise the first text after the block, or,
- * with no text there, the gap at the end, where typing makes a new paragraph.
+ * Null unless `selection` has a block without text selected. Otherwise the first text after the block, footnote
+ * definitions aside, or, with none there, the gap at the end, where typing makes a new paragraph.
  */
 export function offLine(doc: PmNode, selection: Selection): Selection | null {
   if (!(selection instanceof NodeSelection) || !selection.node.isBlock || !selection.node.isAtom) return null;
-  return afterNode(doc, selection);
+  return caretFrom(doc, selection.to);
 }
 
-/** A caret after a selected node: in the first text there, or in the gap at the end. */
-function afterNode(doc: PmNode, selection: NodeSelection): Selection {
-  return Selection.findFrom(doc.resolve(selection.to), 1, true) ?? new GapCursor(doc.resolve(doc.content.size));
+/** Where the caret goes in a file just opened: at its start, else in the first text that will do. */
+export function openingCaret(doc: PmNode): Selection {
+  const start = Selection.atStart(doc);
+  return offLine(doc, start) ?? (inNote(start) ? caretFrom(doc, 0) : start);
+}
+
+/** A footnote definition is edited as its source, so a letter at its start would break its label. */
+const inNote = (selection: Selection): boolean => selection.$head.parent.type.name === 'note_def';
+
+/** A caret in the first text from `pos` on that is not a footnote definition, or in the gap at the end. */
+function caretFrom(doc: PmNode, pos: number): Selection {
+  let found = Selection.findFrom(doc.resolve(pos), 1, true);
+  while (found && inNote(found)) found = Selection.findFrom(doc.resolve(found.$head.after()), 1, true);
+  return found ?? new GapCursor(doc.resolve(doc.content.size));
 }

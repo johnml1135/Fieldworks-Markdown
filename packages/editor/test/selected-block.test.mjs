@@ -106,6 +106,25 @@ for (const [what, above] of [
   }
 }
 
+// A footnote definition is edited as its source, so a letter at its start would break its label.
+for (const [name, source, jumpTo] of [
+  ['a jump, only a definition after', 'A[^a].\n\n<div>x</div>\n\n[^a]: note\n', '<div>'],
+  ['opening, only a definition after', '***\n\n[^a]: note\n', null],
+  ['opening, text after the definition', '***\n\n[^a]: note\n\nA[^a].\n', null],
+  ['opening, only a definition in the file', '[^a]: note\n', null],
+  ['opening, a definition first', '[^a]: note\n\nA[^a].\n', null],
+]) {
+  test(`the label of a footnote stays: ${name}`, () => {
+    const h = open(source);
+    if (jumpTo) h.editor.revealRange(source.indexOf(jumpTo));
+    assert.ok(!(h.view.state.selection instanceof NodeSelection), 'no block is selected');
+    type(h, 'q');
+    assert.match(h.text(), /q/);
+    assert.match(h.text(), /^\[\^a\]: note$/m);
+    h.destroy();
+  });
+}
+
 test('a jump holds the range the host asked for', () => {
   const source = 'Pre.\n\n<div>x</div>\n\nTail.\n';
   const seen = [];
