@@ -1268,6 +1268,64 @@ local function latex_lang(tag, s)
   return s
 end
 
+local LATEX_ESC = {
+  ['\\'] = '\\textbackslash{}',
+  ['{'] = '\\{',
+  ['}'] = '\\}',
+  ['$'] = '\\$',
+  ['&'] = '\\&',
+  ['#'] = '\\#',
+  ['%'] = '\\%',
+  ['_'] = '\\_',
+  ['~'] = '\\textasciitilde{}',
+  ['^'] = '\\textasciicircum{}',
+  ['['] = '{[}',
+  [']'] = '{]}',
+  [' '] = '\\ ',
+  ['\t'] = '\\ \\ \\ \\ ',
+}
+
+local function latex_esc(s)
+  return (s:gsub('[\\{}$&#%%_~^%[%]\t ]', LATEX_ESC))
+end
+
+local function invalid_gloss_latex(text, id, fallback_tag)
+  local lab = id and ('\\phantomsection\\label{' .. id .. '}\n') or ''
+  local out = {}
+  for raw in (text .. '\n'):gmatch('(.-)\r?\n') do
+    local line
+    if raw:match('^%s*$') then
+      line = '\\mbox{}'
+    else
+      local mk, tag, ws, body = raw:match('^\\(%a%a)%-([^%s]+)([ \t]+)(.*)$')
+      if mk then
+        if NO_LANG[mk] then
+          line = latex_esc(raw)
+        else
+          local ltag = valid_tag(tag) and tag or (FALLBACK[mk] and ctx[FALLBACK[mk]] or fallback_tag)
+          line = latex_esc('\\' .. mk .. '-' .. tag .. ws) .. (body ~= '' and latex_lang(ltag, latex_esc(body)) or '')
+        end
+      else
+        local mk2, ws2, body2 = raw:match('^\\(%a%a)([ \t]+)(.*)$')
+        if mk2 then
+          if NO_LANG[mk2] then
+            line = latex_esc(raw)
+          else
+            local ltag = (FALLBACK[mk2] and ctx[FALLBACK[mk2]]) or fallback_tag
+            line = latex_esc('\\' .. mk2 .. ws2) .. (body2 ~= '' and latex_lang(ltag, latex_esc(body2)) or '')
+          end
+        else
+          local bare = raw:match('^\\(%a%a)$') or raw:match('^\\(%a%a)%-')
+          line = (bare and NO_LANG[bare]) and latex_esc(raw) or latex_lang(fallback_tag, latex_esc(raw))
+        end
+      end
+      if line:sub(1, 1) == '*' then line = '{*}' .. line:sub(2) end
+    end
+    out[#out + 1] = line
+  end
+  return lab .. '\\begin{flushleft}\\ttfamily\n' .. table.concat(out, '\\\\\n') .. '\n\\end{flushleft}'
+end
+
 local function gloss_latex(g, id, kind)
   local lab = id and ('\\label{' .. id .. '}') or ''
   local o = {}
@@ -1441,7 +1499,7 @@ local function on_codeblock(el)
   local lines = source_lines()
   local fence = lines and lines[line]
   local brace = fence and fence:find('{', 1, true)
-  resolve_element(el, line, attr_loc(line, brace and block_at(fence, brace)))
+  local fence_tag = resolve_element(el, line, attr_loc(line, brace and block_at(fence, brace)))
   local label = el.attributes['fwmd-label']
   local member = el.attributes['fwmd-member'] ~= nil
   local letter_ = el.attributes['fwmd-letter']
@@ -1451,7 +1509,11 @@ local function on_codeblock(el)
   local ext = ext_attrs(el, not g and 'gloss-invalid' or member and 'example-member' or 'example')
   local html = FORMAT:match('html') or FORMAT:match('epub')
   if not g then
-    -- only HTML, slides included, keeps raw HTML. Elsewhere a code block; a class would stop LaTeX's verbatim
+    if is_latex() then
+      local id = el.identifier ~= '' and el.identifier or nil
+      return pandoc.RawBlock('latex', invalid_gloss_latex(el.text, id, fence_tag or ctx.vernacular))
+    end
+    -- only HTML, slides included, keeps raw HTML. Elsewhere a code block
     if not (html or HTML_SLIDES[FORMAT]) then
       local block = pandoc.CodeBlock(el.text, pandoc.Attr(el.identifier))
       -- these two writers give a code block no id, so a Div carries it
