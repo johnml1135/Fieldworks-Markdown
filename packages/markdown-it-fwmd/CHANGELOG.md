@@ -2,7 +2,7 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
-## Unreleased
+## [0.9.0] - 2026-12-29
 
 **Added**
 

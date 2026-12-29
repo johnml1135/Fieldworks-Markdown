@@ -2,7 +2,7 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
-## Unreleased
+## [0.9.0] - 2026-12-29
 
 **Fixed**
 
