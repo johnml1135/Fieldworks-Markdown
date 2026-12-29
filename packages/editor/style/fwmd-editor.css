@@ -947,6 +947,22 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
   text-decoration: underline wavy var(--fwmd-info);
 }
 
+/* A finding in the front matter, whose card is hidden behind the toolbar (#250). */
+.fwmd-tb-meta[data-fwmd-diag='error'] {
+  text-decoration: underline wavy var(--fwmd-error);
+  text-decoration-skip-ink: none;
+}
+
+.fwmd-tb-meta[data-fwmd-diag='warning'] {
+  text-decoration: underline wavy var(--fwmd-warning);
+  text-decoration-skip-ink: none;
+}
+
+.fwmd-tb-meta[data-fwmd-diag='info'] {
+  text-decoration: underline wavy var(--fwmd-info);
+  text-decoration-skip-ink: none;
+}
+
 /* Floating tooltip & quick-fix popover */
 .fwmd-tooltip,
 .fwmd-quickfix-popover {
@@ -2009,6 +2025,13 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
 }
 
 /* A selected block has to show: Backspace and a paste act on it. */
+/* Keep Chromium from snapping a NodeSelection on a non-editable block with text inside it
+   to the start of the document when adjacent blocks are also non-editable (#264). */
+.fwmd-editor:not(.fwmd-readonly) .fwmd-pm pre.fwmd-raw-html,
+.fwmd-editor:not(.fwmd-readonly) .fwmd-pm .fwmd-gloss.ProseMirror-selectednode {
+  user-select: none;
+}
+
 .fwmd-pm pre.fwmd-raw-html.ProseMirror-selectednode,
 .fwmd-pm hr.ProseMirror-selectednode,
 .fwmd-pm .fwmd-gloss.ProseMirror-selectednode,

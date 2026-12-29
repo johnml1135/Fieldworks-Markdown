@@ -20,6 +20,8 @@ Published names that are gone, with nothing to replace them. A code block in any
 
 **Fixed**
 
+- Vernacular and non-Latin words in picture captions now follow the same cSpell suppression rule as ordinary text, and an `fwmd` finding in the front matter now marks the **Document settings** toolbar button (with its message in the tooltip). (#250)
+- Clicking and typing at a selected interlinear example or raw HTML block standing after a raw HTML block no longer snaps the caret to the start of the file in Chromium. (#264)
 - When something else changes the file while you type (git, another editor, format on save), the caret and a text selection now stay with their text on `setText` and `applyEdits`, so your next letters no longer go into the changed paragraph. The outside change still wins: what you typed in that instant is still dropped. (#275)
 - `toggleWritingSystem`, `exitWritingSystem` and `insertGlossExample` now check whether the keyboard is in an example cell, caption or front matter box, like the menus: writing-system commands do nothing there and call `onCommandNotApplied`, and `insertGlossExample` inserts after that block (or at the start of the document from the front matter drawer when there is no front matter). (#263)
 - A single-line document opened with `eol: '\r\n'` keeps Windows line endings on the first Enter instead of writing `\n`. (#260)

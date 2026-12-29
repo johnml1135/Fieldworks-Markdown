@@ -2216,6 +2216,34 @@ for (const [what, block, selector] of [
   });
 }
 
+for (const [label, between, selector, index] of [
+  ['an example between two raw HTML blocks', `Pre.\n\n${HH}\n\n${GOOD_EXAMPLE}\n\n${HH}\n`, '.fwmd-gloss', 0],
+  ['raw HTML between two raw HTML blocks', `Pre.\n\n${HH}\n\n<section>mid</section>\n\n${HH}\n`, '.fwmd-raw-html', 1],
+]) {
+  test(`typing at ${label} leaves the start of the file alone (#264)`, { skip: skipReason }, async () => {
+    const h = await openForTyping(between, 'between-blocks');
+    try {
+      const [x, y] = await h.page.eval(`
+        const el = document.querySelectorAll(${JSON.stringify(selector)})[${index}];
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return [r.left + 4, r.top + Math.min(r.height / 2, 8)];
+      `);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await h.page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      }
+      await new Promise((r) => setTimeout(r, 600));
+      assert.equal((await h.selected())?.[1], 'solid');
+      await h.type('q');
+      await h.type('w');
+      assert.equal(await h.text(), between);
+      assert.equal((await h.selected())?.[1], 'solid');
+    } finally {
+      await h.close();
+    }
+  });
+}
+
 /** Composes 'ka' as an input method does, on a computer slow enough that no frame comes between the events. */
 async function compose({ page }, key, first = () => {}) {
   await page.send('Emulation.setCPUThrottlingRate', { rate: 8 });

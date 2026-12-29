@@ -872,6 +872,74 @@ test('diagnosticsPlugin suppresses cSpell in vernacular/gloss/front-matter/non-a
   assert.deepEqual(activeIds(), ['c1', 'f1', 'v1']);
 });
 
+test('diagnosticsPlugin applies cSpell suppression to picture captions like ordinary text (#250)', () => {
+  const src = [
+    '---',
+    'fwmd: 1',
+    'vernacular: ta',
+    'analysis: en',
+    '---',
+    '',
+    '![A [wana]{.v} and дом at home](x.png)',
+    '',
+    'Before ![teh [wana]{.v} ok](y.png) after.',
+  ].join('\n');
+
+  const parsed = parseFwmd(src);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+
+  let state = createFwmdEditorState(parsed.doc, {
+    ignoreDiagnosticSourcesInVernacular: ['cSpell'],
+  });
+
+  const mdRangeFor = (needle, occurrence = 1) => {
+    let idx = -1;
+    let from = 0;
+    for (let k = 0; k < occurrence; k++) {
+      idx = src.indexOf(needle, from);
+      assert.ok(idx >= 0, `expected "${needle}" (#${occurrence}) in src`);
+      from = idx + needle.length;
+    }
+    return { from: idx, to: idx + needle.length };
+  };
+
+  const diags = [
+    { id: 'cap-v', severity: 'info', message: '"wana": Unknown word.', source: 'cSpell', ...mdRangeFor('wana', 1) },
+    { id: 'cap-nl', severity: 'info', message: '"дом": Unknown word.', source: 'cSpell', ...mdRangeFor('дом', 1) },
+    { id: 'cap-en', severity: 'info', message: '"home": Unknown word.', source: 'cSpell', ...mdRangeFor('home', 1) },
+    { id: 'cap-fwmd', severity: 'error', message: 'Check word.', source: 'fwmd', ...mdRangeFor('wana', 1) },
+    { id: 'mid-v', severity: 'info', message: '"wana": Unknown word.', source: 'cSpell', ...mdRangeFor('wana', 2) },
+    { id: 'mid-en', severity: 'info', message: '"teh": Unknown word.', source: 'cSpell', ...mdRangeFor('teh', 1) },
+  ];
+
+  state = state.apply(
+    state.tr.setMeta(setDiagnosticsMeta, {
+      diagnostics: diags,
+      version: 1,
+      sourceMap: parsed.sourceMap,
+    }),
+  );
+
+  const active = () => diagnosticsPluginKey.getState(state).decorations.find();
+  const activeIds = () => active().map((d) => d.spec?.diagnostic?.id).sort();
+
+  assert.deepEqual(
+    activeIds(),
+    ['cap-en', 'cap-fwmd', 'mid-en'],
+    'cSpell must be suppressed on vernacular/non-Latin words in captions while keeping analysis words and fwmd findings',
+  );
+
+  // Mid-paragraph caption English finding must sit on the image node, not on the trailing space.
+  const midEn = active().find((d) => d.spec?.diagnostic?.id === 'mid-en');
+  assert.equal(state.doc.nodeAt(midEn.from)?.type.name, 'image');
+  assert.equal(midEn.to, midEn.from + 1);
+
+  // Turning suppression off restores caption cSpell findings too.
+  state = state.apply(state.tr.setMeta(setIgnoreDiagnosticSourcesMeta, []));
+  assert.deepEqual(activeIds(), ['cap-en', 'cap-fwmd', 'cap-nl', 'cap-v', 'mid-en', 'mid-v']);
+});
+
 test('serialize: whitespace-in-mark normalization and nested .v + strong + em + strike + special chars', () => {
   const dummyPrev = parseFwmd('placeholder');
   assert.equal(dummyPrev.ok, true);

@@ -401,7 +401,7 @@ function emitAtomTokenRun(target: InlineRunTarget, tok: Tracked, pmPos: number, 
   const endIdx = (includeAttrs ? lastAttrEnd(tok) : undefined) ?? tok.end;
   const mdTo = mapContentEnd(where, endIdx);
   if (mdFrom >= 0 && mdTo >= mdFrom) {
-    pushRun(runs, pmPos, pmPos + 1, mdFrom - baseOffset, mdTo - baseOffset, false);
+    pushRun(runs, pmPos, pmPos + 1, mdFrom - baseOffset, mdTo - baseOffset, true);
   }
 }
 

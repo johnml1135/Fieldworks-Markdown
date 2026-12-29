@@ -34,6 +34,54 @@ test("FWMD's own finding marks the block", () => {
   }
 });
 
+test('an fwmd finding in the front matter marks the Document settings toolbar button (#250)', () => {
+  const h = open(SOURCE, { toolbar: 'full' });
+  try {
+    const metaBtn = h.container.querySelector('.fwmd-tb-meta');
+    assert.ok(metaBtn, 'expected Document settings toolbar button');
+    assert.equal(metaBtn.getAttribute('data-fwmd-diag'), null);
+
+    // cSpell in front matter does not mark the button.
+    h.editor.setDiagnostics(findings(SOURCE, { source: 'cSpell', severity: 'info' }));
+    assert.equal(metaBtn.getAttribute('data-fwmd-diag'), null);
+
+    // fwmd warning in front matter marks the button.
+    const fmDiag = {
+      id: 'fm-warn',
+      severity: 'warning',
+      source: 'fwmd',
+      message: 'Unrecognized front matter field.',
+      from: SOURCE.indexOf('title:'),
+      to: SOURCE.indexOf('title:') + 5,
+    };
+    h.editor.setDiagnostics([fmDiag]);
+    assert.equal(metaBtn.getAttribute('data-fwmd-diag'), 'warning');
+    assert.match(metaBtn.title, /Unrecognized front matter field\./);
+
+    // Error outranks warning.
+    h.editor.setDiagnostics([
+      fmDiag,
+      {
+        id: 'fm-err',
+        severity: 'error',
+        source: 'fwmd',
+        message: 'Bad language tag.',
+        from: SOURCE.indexOf('fwmd:'),
+        to: SOURCE.indexOf('fwmd:') + 4,
+      },
+    ]);
+    assert.equal(metaBtn.getAttribute('data-fwmd-diag'), 'error');
+    assert.match(metaBtn.title, /Bad language tag\./);
+
+    // Clearing findings removes the mark and message.
+    h.editor.setDiagnostics([]);
+    assert.equal(metaBtn.getAttribute('data-fwmd-diag'), null);
+    assert.doesNotMatch(metaBtn.title, /Bad language tag\./);
+  } finally {
+    h.destroy();
+  }
+});
+
 test('the host is not asked for a hover at the edge of such a block', async (t) => {
   const asked = [];
   t.mock.timers.enable({ apis: ['setTimeout'] });
