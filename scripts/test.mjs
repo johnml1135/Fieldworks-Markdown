@@ -93,7 +93,7 @@ function inputsOf(name) {
     const path = join(root, 'fixtures', id);
     if (/\.\w+$/.test(id)) add(path);
   }
-  for (const f of ['package.json', 'package-lock.json', 'scripts/test.mjs', 'scripts/test-files.mjs']) add(join(root, f));
+  for (const f of ['package.json', 'package-lock.json', 'scripts/test.mjs', 'scripts/test-files.mjs', 'scripts/build-conformance-bundle.mjs', 'conformance/bundle.json', 'spec/fwmd.md']) add(join(root, f));
   return hash.digest('hex');
 }
 
