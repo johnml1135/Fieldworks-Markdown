@@ -1,6 +1,6 @@
 # 0007. Standalone phased VS Code extension and boundary
 
-Status: accepted (2026-12-17); Phase 1 & Phase 2 implemented (`v0.1.0`–`v0.1.3`)
+Status: accepted (2026-12-17); Phase 1 & Phase 2 implemented (`v0.1.0`–`v0.10.0`); amended 2026-12-29: VS Code extension moved into `johnml1135.vern` (`v0.8.0`+) and `packages/vscode` removed from this repository
 
 ## Context
 
@@ -36,3 +36,4 @@ Concrete refinements delivered alongside Phase 2:
 - **One view, and the host's text editor for source:** `@fwmd/editor` has no source view of its own. `Source` calls `onRequestNativeSource`, which in VS Code opens its text editor. The `Current` mode and the built-in full-document source box of 0.1 to 0.4 were removed (2026-12-23).
 - **Spellcheck filtering & font scaling:** Added `fwmd.ignoreSpellcheckSourcesInVernacular` (default `["cSpell"]`) to suppress English spellcheck squiggles on vernacular, gloss, front-matter, and non-analysis-script spans in the Rich Text Editor, plus `fwmd.fontSizeScales` per BCP 47 tag.
 - **Sanitized HTML hover:** `@fwmd/editor` exposes `renderSanitizedHtml` and `HOVER_HTML_POLICY` so Vern HTML morphological parse tables render safely without bypassing DOM sanitization. (Amended 2026-12-28: custom block renderers and their HTML policy are removed, since no companion used them (#247). A fenced block in any language is a code block with its badge.)
+- **Moved into Vern (2026-12-29):** The VS Code extension (`johnml1135.fwmd`) has been folded in-process into `johnml1135.vern` (`v0.8.0`+) over `markdown-it-fwmd` and `@fwmd/editor`. `packages/vscode` and Marketplace/Open VSX publishing were removed from this repository, which now ships the spec, Lua filter, conformance suite, `markdown-it-fwmd`, and `@fwmd/editor` (npm-only releases).

@@ -41,6 +41,7 @@ jobs:
       - run: npm test
         env:
           FWMD_FUZZ_SEEDS: "1000" # see docs/building.md
+      - run: npm run test:scripts
       - name: Install Pandoc ${{ env.PANDOC_VERSION }}
         run: |
           curl -fsSL -o "$RUNNER_TEMP/pandoc.deb" \
@@ -50,19 +51,3 @@ jobs:
           pandoc --version | head -1
       - run: pip install -r requirements-test.txt
       - run: pytest conformance
-
-  smoke:
-    # Chromium geometry check and VS Code Electron E2E; needs a display.
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: xvfb-run -a npm run test:smoke

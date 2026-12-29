@@ -1,6 +1,6 @@
 // The types of the FieldWorks Markdown VS Code extension's API (`johnml1135.fwmd`), for extensions that use it:
 // `import type { FwmdApi } from '@fwmd/editor/vscode-api'`. Types only, with no runtime code; needs `@types/vscode`.
-// Other extensions depend on these names: see packages/vscode/test/public-names.test.mjs before changing one.
+// Other extensions depend on these names; keep them backwards-compatible when changing them.
 // A .cts file, so that CommonJS and ES module projects can both import it. It imports only `vscode` and
 // `markdown-it`: a consumer must not need the editor's own types, which need the DOM.
 // @types/markdown-it declares MarkdownIt once for `require` and once for `import`, and the two do not match.
