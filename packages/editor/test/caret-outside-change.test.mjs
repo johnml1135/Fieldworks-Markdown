@@ -67,12 +67,19 @@ stays('a table', '| a | b |\n|---|---|\n| one | alpha |\n\nend\n', '| A | b |\n|
 stays('a language section', 'one\n\n::: {lang=fr}\nbonjour\n\nle monde\n:::\n\nend\n', 'ONE\n\n::: {lang=fr}\nbonjour\n\nle monde\n:::\n\nEND\n', 'le ¦monde', 'paragraph 0: le ¦monde');
 stays('its own block is split', 'one\n\nalpha bravo\n\nend\n', 'ONE\n\nalpha\n\nbravo\n\nend\n', 'alpha bra¦vo', 'paragraph 0: bra¦vo');
 stays('its own block changes on both sides of a change elsewhere', 'one\n\nalpha bravo\n\nend\n', 'ONE\n\nalpha BRAVO\n\nEND\n', 'al¦pha', 'paragraph 0: al¦pha BRAVO');
+stays('typing dropped with a new paragraph above', 'First typed alpha.\n\nend\n', 'new\n\nFirst alpha.\n\nend\n', 'First typed¦', 'paragraph 0: First ¦alpha.');
+stays('typing dropped with a changed paragraph above', 'one\n\nFirst typed alpha.\n\nend\n', 'ONE\n\nFirst alpha.\n\nend\n', 'First typed¦', 'paragraph 0: First ¦alpha.');
+stays('typing dropped and rest of its block changed with a change above', 'one\n\nFirst typed alpha ending.\n\nend\n', 'ONE\n\nFirst alpha OUTSIDE.\n\nend\n', 'First typed¦', 'paragraph 0: First alpha OUTSIDE¦.');
+stays('caret inside the changed part of its block with changes above and below', 'one\n\nalpha bravo\n\nend\n', 'ONE\n\nalpha BRAVO\n\nEND\n', 'bra¦vo', 'paragraph 0: alpha BRAVO¦');
 stays('its own block goes away', 'one\n\nalpha bravo\n\nthree\n\nfour\n', 'ONE\n\nthree\n\nFOUR\n', 'alpha¦', 'paragraph 0: ONE¦');
 
 test('a selection across blocks keeps both ends', () => {
   const got = after('a\n\nalpha\n\nmid\n\nbravo\n\nz\n', 'A\n\nalpha\n\nNEW\n\nbravo\n\nZ\n', 'al¦pha', 'bra¦vo');
   assert.equal(got.anchor, 'paragraph 0: al¦pha');
   assert.equal(got.head, 'paragraph 0: bra¦vo');
+  const back = after('a\n\nalpha\n\nmid\n\nbravo\n\nz\n', 'A\n\nalpha\n\nNEW\n\nbravo\n\nZ\n', 'bra¦vo', 'al¦pha');
+  assert.equal(back.anchor, 'paragraph 0: bra¦vo');
+  assert.equal(back.head, 'paragraph 0: al¦pha');
 });
 
 test('a block the writer selected stays selected between two changes', () => {
@@ -83,6 +90,34 @@ test('a block the writer selected stays selected between two changes', () => {
   h.editor.setText('ONE\n\nnew\n\n***\n\nEND\n');
   assert.equal(h.view.state.selection.node?.type.name, 'horizontal_rule');
   h.destroy();
+});
+
+test('a selected inline image stays selected between two changes', () => {
+  const h = open('one\n\n![a](x.png) world\n\nend\n');
+  let pos;
+  h.view.state.doc.descendants((node, p) => { if (pos === undefined && node.type.name === 'image') pos = p; });
+  h.view.dispatch(h.view.state.tr.setSelection(NodeSelection.create(h.view.state.doc, pos)));
+  h.editor.setText('ONE\n\n![a](x.png) world\n\nEND\n');
+  assert.equal(h.view.state.selection.node?.type.name, 'image');
+  h.destroy();
+});
+
+test('deleting or replacing a selected block never lands at a footnote start or selects the new block', () => {
+  for (const [source, next] of [
+    ['***\n\n[^1]: note\n', '[^1]: note\n'],
+    ['***\n\nend\n', '```{.gloss}\n\\tx  mbuzi\n\\mb  mbuzi\n\\ge  goat\n```\n\nend\n'],
+  ]) {
+    const h = open(source);
+    let pos;
+    h.view.state.doc.forEach((node, p) => { if (node.type.name === 'horizontal_rule') pos = p; });
+    h.view.dispatch(h.view.state.tr.setSelection(NodeSelection.create(h.view.state.doc, pos)));
+    h.editor.setText(next);
+    const { selection } = h.view.state;
+    assert.ok(!(selection.$head.parent.type.name === 'note_def' && selection.$head.parentOffset === 0), source);
+    assert.ok(!(selection instanceof NodeSelection && selection.node.isBlock), next);
+    assert.equal(h.editor.getText(), next);
+    h.destroy();
+  }
 });
 
 test('the caret never comes to the start of a footnote definition', () => {

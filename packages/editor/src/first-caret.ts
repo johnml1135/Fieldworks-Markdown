@@ -19,7 +19,9 @@ export function openingCaret(doc: PmNode): Selection {
 }
 
 /** A footnote definition is edited as its source, so a letter at its start would break its label. */
-const inNote = (selection: Selection): boolean => selection.$head.parent.type.name === 'note_def';
+export const isNote = (node: PmNode): boolean => node.type.name === 'note_def';
+const inNote = (selection: Selection): boolean => isNote(selection.$head.parent);
+export const atNoteStart = (selection: Selection): boolean => inNote(selection) && !selection.$head.parentOffset;
 
 /** A caret in the first text from `pos` on that is not a footnote definition, or in the gap at the end. */
 export function caretFrom(doc: PmNode, pos: number): Selection {

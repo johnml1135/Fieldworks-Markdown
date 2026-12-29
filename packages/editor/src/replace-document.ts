@@ -1,6 +1,6 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import { type EditorState, NodeSelection, Selection, TextSelection, type Transaction } from 'prosemirror-state';
-import { caretFrom, offLine } from './first-caret.js';
+import { atNoteStart, caretFrom, isNote, offLine } from './first-caret.js';
 import { computeMinimalChanges } from './text-change.js';
 
 /** A transaction that makes the document `next` while replacing as little of it as it can. */
@@ -8,8 +8,12 @@ export function replaceDocument(state: EditorState, next: PmNode): Transaction {
   const tr = replaceRange(state, next);
   const kept = tr.docChanged ? keptSelection(state.selection, state.doc, tr.doc) : null;
   if (kept) tr.setSelection(kept);
-  // A caret whose text went away must not come down on a block without text, which the next key would act on.
-  const caret = state.selection instanceof NodeSelection ? null : offLine(tr.doc, tr.selection);
+  // A caret whose text or selected block went away must not land on an unrequested block atom or note start.
+  const caret =
+    !tr.docChanged || kept instanceof NodeSelection
+      ? null
+      : (offLine(tr.doc, tr.selection) ??
+        (atNoteStart(tr.selection) && !atNoteStart(state.selection) ? caretFrom(tr.doc, 0) : null));
   return caret ? tr.setSelection(caret) : tr;
 }
 
@@ -65,35 +69,43 @@ function keptSelection(selection: Selection, old: PmNode, doc: PmNode): Selectio
   const wasMap = indexBlocks(was);
   const nowMap = indexBlocks(now);
 
+  const cache = new Map<number, number | undefined>();
   /** Where unchanged block `i` of `old` now is in `doc`, however far it moved. */
   const find = (i: number): number | undefined => {
+    if (cache.has(i)) return cache.get(i);
     const node = was[i].node;
     const key = blockKey(node);
     const found = (nowMap.get(key) ?? []).filter((j) => now[j].node.eq(node));
-    if (!found.length) return undefined;
-    const before = (wasMap.get(key) ?? []).filter((j) => was[j].node.eq(node));
-    // With as many of its kind as before, it is the same one of them; else the one with the most same neighbours.
-    if (found.length === before.length) return found[before.indexOf(i)];
-    // Cap neighbour lookahead so long periodic runs stay fast.
-    const agree = (j: number, step: number) => {
-      let n = 1;
-      while (n <= 16 && was[i + n * step] && now[j + n * step]?.node.eq(was[i + n * step].node)) n++;
-      return n;
-    };
-    let best = found[0];
-    let bestScore = agree(best, -1) + agree(best, 1);
-    for (let m = 1; m < found.length; m++) {
-      const j = found[m];
-      const score = agree(j, -1) + agree(j, 1);
-      if (score > bestScore || (score === bestScore && Math.abs(j - i) < Math.abs(best - i))) {
-        best = j;
-        bestScore = score;
+    let hit: number | undefined;
+    if (found.length) {
+      const before = (wasMap.get(key) ?? []).filter((j) => was[j].node.eq(node));
+      // With as many of its kind as before, it is the same one of them; else the one with the most same neighbours.
+      if (found.length === before.length) {
+        hit = found[before.indexOf(i)];
+      } else {
+        // Cap neighbour lookahead so long periodic runs stay fast.
+        const agree = (j: number, step: number) => {
+          let n = 1;
+          while (n <= 16 && was[i + n * step] && now[j + n * step]?.node.eq(was[i + n * step].node)) n++;
+          return n;
+        };
+        hit = found[0];
+        let bestScore = agree(hit, -1) + agree(hit, 1);
+        for (let m = 1; m < found.length; m++) {
+          const j = found[m];
+          const score = agree(j, -1) + agree(j, 1);
+          if (score > bestScore || (score === bestScore && Math.abs(j - i) < Math.abs(hit - i))) {
+            hit = j;
+            bestScore = score;
+          }
+        }
       }
     }
-    return best;
+    cache.set(i, hit);
+    return hit;
   };
 
-  if (selection instanceof NodeSelection) {
+  if (selection instanceof NodeSelection && !selection.node.isInline) {
     const i = was.findIndex((b) => b.pos === selection.from);
     const j = i < 0 ? undefined : find(i);
     return j === undefined ? null : NodeSelection.create(doc, now[j].pos);
@@ -113,18 +125,25 @@ function keptSelection(selection: Selection, old: PmNode, doc: PmNode): Selectio
       const j = find(k);
       if (j !== undefined && j >= from) to = j;
     }
-    let best: { pos: number; shared: number } | null = null;
+    let best: { pos: number; shared: number; kept: boolean } | null = null;
     for (let j = from; j < to; j++) {
       const { node, pos: at } = now[j];
-      if (!node.isTextblock || (node.type.name === 'note_def' && was[i].node.type !== node.type)) continue;
+      if (!node.isTextblock || (isNote(node) && !isNote(was[i].node))) continue;
       const carried = carry(was[i].node, node, offset);
-      if (!best || carried.shared > best.shared) best = { pos: at + 1 + carried.offset, shared: carried.shared };
+      if (!best || carried.shared > best.shared || (carried.shared === best.shared && carried.kept && !best.kept)) {
+        best = { pos: at + 1 + carried.offset, shared: carried.shared, kept: carried.kept };
+      }
     }
     if (best) return best.pos;
     const $edge = doc.resolve(from ? now[from - 1].pos + now[from - 1].node.nodeSize : 0);
-    const $head = Selection.findFrom($edge, from ? -1 : 1, true)?.$head;
-    return !$head || ($head.parent.type.name === 'note_def' && !$head.parentOffset) ? null : $head.pos;
+    const found = Selection.findFrom($edge, from ? -1 : 1, true);
+    return !found || atNoteStart(found) ? null : found.$head.pos;
   };
+
+  if (selection instanceof NodeSelection) {
+    const pos = follow(selection.from);
+    return pos !== null && doc.nodeAt(pos)?.eq(selection.node) ? NodeSelection.create(doc, pos) : null;
+  }
 
   const anchor = follow(selection.anchor);
   const head = selection.empty ? anchor : follow(selection.head);
@@ -132,21 +151,21 @@ function keptSelection(selection: Selection, old: PmNode, doc: PmNode): Selectio
   return anchor === null && head === null ? caretFrom(doc, 0) : null;
 }
 
-/** `offset` in the changed block `old`, as a place in `next`, and how much text shows that it is the same place. */
-function carry(old: PmNode, next: PmNode, offset: number): { offset: number; shared: number } {
+/** `offset` in the changed block `old`, as a place in `next`, how much text matches, and whether the caret stayed outside the edit. */
+function carry(old: PmNode, next: PmNode, offset: number): { offset: number; shared: number; kept: boolean } {
   // One character for each inline node without text, so that places in the string are places in the block.
   const text = (node: PmNode) => node.textBetween(0, node.content.size, undefined, '\ufffc');
   const [change] = computeMinimalChanges(text(old), text(next));
-  if (!change) return { offset, shared: old.content.size };
+  if (!change) return { offset, shared: old.content.size, kept: true };
   const { from, to, insert } = change;
   const shared = from + old.content.size - to;
-  if (offset <= from) return { offset, shared };
-  if (offset >= to) return { offset: offset + insert.length - (to - from), shared };
-  return { offset: from + insert.length, shared: 0 };
+  if (offset <= from) return { offset, shared, kept: true };
+  if (offset >= to) return { offset: offset + insert.length - (to - from), shared, kept: true };
+  return { offset: from + insert.length, shared, kept: false };
 }
 
 type Block = { node: PmNode; pos: number };
-const blockKey = (node: PmNode) => `${node.type.name}\0${node.textContent}`;
+const blockKey = (node: PmNode) => `${node.type.name}\0${node.attrs.raw ?? node.textContent}`;
 
 function indexBlocks(blocks: Block[]): Map<string, number[]> {
   const map = new Map<string, number[]>();
