@@ -51,3 +51,42 @@ jobs:
           pandoc --version | head -1
       - run: pip install -r requirements-test.txt
       - run: pytest conformance
+
+  latex:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+          cache: pip
+          cache-dependency-path: requirements-test.txt
+      - name: Install Pandoc ${{ env.PANDOC_VERSION }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/pandoc.deb" \
+            "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-1-amd64.deb"
+          echo "${PANDOC_SHA256}  $RUNNER_TEMP/pandoc.deb" | sha256sum -c -
+          sudo dpkg -i "$RUNNER_TEMP/pandoc.deb"
+          pandoc --version | head -1
+      - name: Install DejaVu fonts and TinyTeX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+          curl -fsSL https://yihui.org/tinytex/install-bin-unix.sh | sh
+          TEXBIN="$(dirname "$(find "$HOME/.TinyTeX/bin" -maxdepth 2 -name tlmgr | head -1)")"
+          if [ -z "$TEXBIN" ] || [ ! -x "$TEXBIN/tlmgr" ]; then
+            echo "TinyTeX tlmgr not found under $HOME/.TinyTeX/bin" >&2
+            exit 1
+          fi
+          echo "$TEXBIN" >> "$GITHUB_PATH"
+          "$TEXBIN/tlmgr" install \
+            gb4e fontspec xcolor upquote microtype bookmark hyperref \
+            amsmath amsfonts unicode-math lm lm-math xurl parskip iftex etoolbox cancel geometry
+          "$TEXBIN/xelatex" --version | head -1
+      - run: pip install -r requirements-test.txt
+      - run: pytest conformance -k xelatex
+        env:
+          FWMD_REQUIRE_XELATEX: "1"

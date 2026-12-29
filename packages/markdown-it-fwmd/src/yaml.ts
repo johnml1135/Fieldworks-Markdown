@@ -44,13 +44,60 @@ function unquote(v: string): string {
   return v;
 }
 
+function splitFlowParts(inner: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i];
+    if (quote) {
+      if (quote === '"' && c === '\\') i++;
+      else if (c === quote) {
+        if (quote === "'" && inner[i + 1] === "'") i++;
+        else quote = '';
+      }
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === '{') {
+      depth++;
+    } else if (c === '}') {
+      if (depth > 0) depth--;
+    } else if (c === ',' && depth === 0) {
+      parts.push(inner.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(inner.slice(start));
+  return parts;
+}
+
 function flowMap(v: string): Meta {
   const out: Meta = {};
-  const inner = v.trim().slice(1, -1);
-  for (const part of inner.split(',')) {
-    const i = part.indexOf(':');
-    if (i < 0) continue;
-    out[unquote(part.slice(0, i))] = unquote(part.slice(i + 1));
+  const trimmed = v.trim();
+  const inner = trimmed.startsWith('{') && trimmed.endsWith('}') ? trimmed.slice(1, -1) : trimmed;
+  for (const part of splitFlowParts(inner)) {
+    let quote = '';
+    let colon = -1;
+    for (let i = 0; i < part.length; i++) {
+      const c = part[i];
+      if (quote) {
+        if (quote === '"' && c === '\\') i++;
+        else if (c === quote) {
+          if (quote === "'" && part[i + 1] === "'") i++;
+          else quote = '';
+        }
+      } else if (c === '"' || c === "'") {
+        quote = c;
+      } else if (c === ':') {
+        colon = i;
+        break;
+      }
+    }
+    if (colon < 0) continue;
+    const key = unquote(part.slice(0, colon));
+    const rawVal = part.slice(colon + 1).trim();
+    out[key] = rawVal.startsWith('{') && rawVal.endsWith('}') ? flowMap(rawVal) : unquote(rawVal);
   }
   return out;
 }

@@ -3,12 +3,20 @@
 import { Meta, splitFrontMatter, stripBom, stripComment } from './yaml.js';
 import { LIKELY_SCRIPT_DATA } from './likely-script.js';
 
-export interface WsProps { name?: string; font?: string; direction?: string; keyboard?: string }
+export interface FontFiles {
+  path?: string;
+  regular: string;
+  bold?: string;
+  italic?: string;
+  'bold-italic'?: string;
+}
+export interface WsProps { name?: string; font?: string; fontFiles?: FontFiles; direction?: string; keyboard?: string }
 export interface KeyboardRef { kind: 'keyman' | 'system'; id: string }
 export interface ResolvedWs {
   tag: string;
   name?: string;
   font?: string;
+  fontFiles?: FontFiles;
   direction?: 'ltr' | 'rtl';
   /** The front matter value as written. */
   keyboard?: string;
@@ -177,12 +185,13 @@ function entryFor(tag: string, sources: { [lowerTag: string]: WsProps }[]): WsPr
     if (m.id === undefined) continue;
     const e = entries[m.id];
     if (m.reason !== 'region-ignored') own.push(e);
-    else borrowed.push({ font: e.font, direction: e.direction, keyboard: e.keyboard });
+    else borrowed.push({ font: e.font, fontFiles: e.fontFiles, direction: e.direction, keyboard: e.keyboard });
   }
   const out: WsProps = {};
   for (const e of [...own, ...borrowed]) {
     out.name ??= e.name;
     out.font ??= e.font;
+    out.fontFiles ??= e.fontFiles;
     out.direction ??= e.direction;
     out.keyboard ??= e.keyboard;
   }
@@ -202,6 +211,7 @@ export function resolveWs(
   const out: ResolvedWs = { tag };
   if (fm.name) out.name = fm.name;
   if (font) out.font = font;
+  if (fm.fontFiles) out.fontFiles = fm.fontFiles;
   if (direction) out.direction = direction;
   if (fm.keyboard) {
     out.keyboard = fm.keyboard;
@@ -214,6 +224,23 @@ export function resolveWs(
 const scalar = (v: unknown): string | undefined =>
   typeof v === 'string' ? (v === '' ? undefined : v) : typeof v === 'number' || typeof v === 'boolean' ? String(v) : undefined;
 
+function fontFilesOf(v: unknown): FontFiles | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const f = v as { [k: string]: unknown };
+  const regular = scalar(f['regular']);
+  if (!regular) return undefined;
+  const out: FontFiles = { regular };
+  const path = scalar(f['path']);
+  const bold = scalar(f['bold']);
+  const italic = scalar(f['italic']);
+  const boldItalic = scalar(f['bold-italic']);
+  if (path) out.path = path;
+  if (bold) out.bold = bold;
+  if (italic) out.italic = italic;
+  if (boldItalic) out['bold-italic'] = boldItalic;
+  return out;
+}
+
 // The writing-systems entries of parsed front matter (any YAML object), keys lower-cased.
 export function wsEntries(frontMatter: unknown): { [lowerTag: string]: WsProps } {
   const out: { [lowerTag: string]: WsProps } = {};
@@ -223,8 +250,10 @@ export function wsEntries(frontMatter: unknown): { [lowerTag: string]: WsProps }
     for (const [tag, p] of Object.entries(map as { [k: string]: unknown })) {
       if (p && typeof p === 'object') {
         const q = p as { [k: string]: unknown };
+        const fontFiles = fontFilesOf(q['font-files']);
         out[tag.toLowerCase()] = {
-          name: scalar(q['name']), font: scalar(q['font']), keyboard: scalar(q['keyboard']), direction: scalar(q['direction']),
+          name: scalar(q['name']), font: scalar(q['font']), ...(fontFiles ? { fontFiles } : {}),
+          keyboard: scalar(q['keyboard']), direction: scalar(q['direction']),
         };
       }
     }

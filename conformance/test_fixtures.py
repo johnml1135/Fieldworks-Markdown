@@ -2,6 +2,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import textwrap
 import unicodedata
@@ -412,20 +413,22 @@ def _id_row_guids(source):
 
 
 def test_latex_full_rows():
-    """R-L2-9 / R-L2-14: lc, wg, wc and visible ap print verbatim as plain lines; \\gll keeps \\mb and \\ge adjacent with no consecutive \\\\; hidden IDs and all-approved ap are omitted."""
+    """R-L2-9 / R-L2-14: lc, wg, wc and visible ap print verbatim as plain lines; \\glll keeps \\mb, \\ge and \\ps adjacent with no consecutive \\\\; hidden IDs and all-approved ap are omitted."""
     source = (FIX / "l2-gloss-full-rows" / "input.md").read_text()
     out = _latex("l2-gloss-full-rows")
-    for needle in ("\\begin{exe}", "\\gll ", "soma", "they.are.reading", "unapproved", "parser", "none", "\\trans "):
+    for needle in ("\\begin{exe}", "\\glll ", "soma", "they.are.reading", "unapproved", "parser", "none", "\\trans "):
         assert needle in out, needle
-    # \mb and \ge stay back-to-back inside \gll even when \lc appears between them in the source
+    # \mb, \ge and \ps stay back-to-back inside \glll even when \lc appears between them in the source
     lines = out.splitlines()
-    gll_idx = next(i for i, line in enumerate(lines) if line.startswith("\\gll "))
-    assert "2-" in lines[gll_idx + 1] and "child" in lines[gll_idx + 1], lines[gll_idx:gll_idx + 4]
-    assert "soma" not in lines[gll_idx + 1], lines[gll_idx:gll_idx + 4]
-    assert "soma" in lines[gll_idx + 2], lines[gll_idx:gll_idx + 4]
-    assert not lines[gll_idx + 2].startswith("\\\\"), lines[gll_idx:gll_idx + 4]
-    # No consecutive \\ line breaks
+    glll_idx = next(i for i, line in enumerate(lines) if line.startswith("\\glll "))
+    assert "2-" in lines[glll_idx + 1] and "child" in lines[glll_idx + 1], lines[glll_idx:glll_idx + 5]
+    assert "n:Any-" in lines[glll_idx + 2], lines[glll_idx:glll_idx + 5]
+    assert "soma" not in lines[glll_idx + 1] and "soma" not in lines[glll_idx + 2], lines[glll_idx:glll_idx + 5]
+    assert "soma" in lines[glll_idx + 3], lines[glll_idx:glll_idx + 5]
+    assert not lines[glll_idx + 3].startswith("\\\\"), lines[glll_idx:glll_idx + 5]
+    # No consecutive \\ line breaks and no \\ directly before \glll
     assert not re.search(r"\\\\\s*\\\\", out), out
+    assert not re.search(r"\\\\\s*\\glll\b", out), out
     for hidden in ["\\wa", "\\am", "\\ms", "\\sn"] + _id_row_guids(source):
         assert hidden not in out, hidden
     hidden_ap = _latex("l2-gloss-ap-hidden")
@@ -561,3 +564,311 @@ def test_export_judgement(to):
     out = _export(to, source)
     assert "*evda" in out, out
     assert "??evda" in out, out
+
+
+def test_latex_font_files():
+    """#296: font-files emits fontspec Path/BoldFont/ItalicFont/BoldItalicFont options with {regular}."""
+    source = (
+        "---\n"
+        "fwmd: 1\n"
+        "vernacular: ta\n"
+        "analysis: en\n"
+        "writing-systems:\n"
+        "  ta:\n"
+        "    font: Noto Sans Tamil\n"
+        "    font-files:\n"
+        "      path: fonts/\n"
+        "      regular: NotoSansTamil-Regular.ttf\n"
+        "      bold: NotoSansTamil-Bold.ttf\n"
+        "      italic: NotoSansTamil-Italic.ttf\n"
+        "      bold-italic: NotoSansTamil-BoldItalic.ttf\n"
+        "  sw:\n"
+        "    font-files:\n"
+        "      path: vendor\\fonts\n"
+        "      regular: Swahili-Regular.ttf\n"
+        "  tr:\n"
+        "    font-files:\n"
+        "      regular: Turkish-Regular.ttf\n"
+        "  fr:\n"
+        "    font: DejaVu Sans\n"
+        "    font-files:\n"
+        "      path: fonts]\n"
+        "      regular: Evil.ttf\n"
+        "  de:\n"
+        "    font: DejaVu Sans\n"
+        "    font-files:\n"
+        "      regular: Safe.ttf\n"
+        "      bold: Bad,Scale=99.ttf\n"
+        "  en:\n"
+        "    font: DejaVu Sans\n"
+        "---\n\n"
+        "[தமிழ்]{.v} [habari]{lang=sw} [evda]{lang=tr} [bon]{lang=fr} [gut]{lang=de} [hello]{.a}\n"
+    )
+    out = _pandoc_pipe(
+        ["-s", "-f", DIALECT, "-L", str(FILTER), "-t", "latex", "-o", "-"],
+        source.encode(),
+    ).decode()
+    assert (
+        "\\expandafter\\newfontfamily\\csname fwmdfont@ta\\endcsname"
+        "[Path=fonts/,BoldFont=NotoSansTamil-Bold.ttf,ItalicFont=NotoSansTamil-Italic.ttf,BoldItalicFont=NotoSansTamil-BoldItalic.ttf]"
+        "{NotoSansTamil-Regular.ttf}"
+    ) in out, out
+    assert (
+        "\\expandafter\\newfontfamily\\csname fwmdfont@sw\\endcsname"
+        "[Path=vendor/fonts/]"
+        "{Swahili-Regular.ttf}"
+    ) in out, out
+    assert (
+        "\\expandafter\\newfontfamily\\csname fwmdfont@tr\\endcsname"
+        "{Turkish-Regular.ttf}"
+    ) in out, out
+    # Unsafe fontspec/TeX metacharacters reject font-files and fall back to font:
+    assert "\\expandafter\\newfontfamily\\csname fwmdfont@fr\\endcsname{DejaVu Sans}" in out, out
+    assert "fonts]" not in out and "Evil.ttf" not in out, out
+    assert "\\expandafter\\newfontfamily\\csname fwmdfont@de\\endcsname{DejaVu Sans}" in out, out
+    assert "Scale=99" not in out and "Safe.ttf" not in out, out
+    assert (
+        "\\expandafter\\newfontfamily\\csname fwmdfont@en\\endcsname{DejaVu Sans}"
+    ) in out, out
+
+
+def test_latex_code_ws_switch():
+    """#296: inline Code with .v, .a or lang= switches to the WS font in LaTeX and breaks TeX ligatures; untagged/fontless stay \\texttt."""
+    source = (
+        "---\n"
+        "fwmd: 1\n"
+        "vernacular: tr\n"
+        "analysis: en\n"
+        "writing-systems:\n"
+        "  tr: { font: DejaVu Sans }\n"
+        "  en: { font: DejaVu Sans }\n"
+        "  en-fonipa: { font: DejaVu Sans }\n"
+        "---\n\n"
+        "`evda`{.v} `a--b---c`{.v} ``` ``x'' ```{.a} `ʀ`{lang=en-fonipa} `note_1`{.a} `plain` `nope`{lang=x-unknown}\n"
+    )
+    out = _pandoc_pipe(
+        ["-s", "-f", DIALECT, "-L", str(FILTER), "-t", "latex", "-o", "-"],
+        source.encode(),
+    ).decode()
+    assert "{\\fwmdswitch{tr}evda}" in out, out
+    assert "{\\fwmdswitch{tr}a-{}-b-{}-{}-c}" in out, out
+    assert "{\\fwmdswitch{en}`{}`x'{}'}" in out, out
+    assert "{\\fwmdswitch{en-fonipa}ʀ}" in out, out
+    assert "{\\fwmdswitch{en}note\\_1}" in out, out
+    assert "\\texttt{plain}" in out, out
+    assert "\\texttt{nope}" in out, out
+    assert "\\expandafter\\newfontfamily\\csname fwmdfont@en-fonipa\\endcsname{DejaVu Sans}" in out, out
+
+
+def test_latex_spacing_and_glll_orders():
+    """#296: no \\\\ before \\gll/\\glll/\\trans; \\\\ ends \\trans before \\nt; \\gll/\\glll handles \\ps and \\ge in any order."""
+    source = (
+        "---\n"
+        "fwmd: 1\n"
+        "vernacular: tr\n"
+        "analysis: en\n"
+        "---\n\n"
+        "```{.gloss #ex-gll}\n"
+        "\\tx-tr  evda\n"
+        "\\mb-tr  ev-da\n"
+        "\\ge-en  house-LOC\n"
+        "\\ft-en  'at home'\n"
+        "\\nt-en  Note text.\n"
+        "```\n\n"
+        "```{.gloss #ex-tx-ft}\n"
+        "\\tx-tr  evda\n"
+        "\\ft-en  'at home'\n"
+        "```\n\n"
+        "```{.gloss #ex-ps-first}\n"
+        "\\tx-tr  evda\n"
+        "\\ps-en  n-suf\n"
+        "\\mb-tr  ev-da\n"
+        "\\ge-en  house-LOC\n"
+        "```\n\n"
+        "```{.gloss #ex-ge-first}\n"
+        "\\tx-tr  evda\n"
+        "\\ge-en  house-LOC\n"
+        "\\mb-tr  ev-da\n"
+        "\\ps-en  n-suf\n"
+        "\\ft-en  'at home'\n"
+        "```\n\n"
+        "```{.gloss #ex-lc-between}\n"
+        "\\tx-tr  evda\n"
+        "\\mb-tr  ev-da\n"
+        "\\ge-en  house-LOC\n"
+        "\\lc-tr  ev -da\n"
+        "\\ps-en  n-suf\n"
+        "\\ft-en  'at home'\n"
+        "```\n"
+    )
+    out = _pandoc_pipe(
+        ["-s", "-f", DIALECT, "-L", str(FILTER), "-t", "latex", "-o", "-"],
+        source.encode(),
+    ).decode()
+    assert (
+        "\\ex\\label{ex-gll}\n"
+        "{\\fwmdswitch{tr}evda}\n"
+        "\\gll {\\fwmdswitch{tr}ev-} {\\fwmdswitch{tr}da}\\\\\n"
+        "{\\fwmdswitch{en}house-} {\\fwmdswitch{en}LOC}\\\\\n"
+        "\\trans {\\fwmdswitch{en}'at home'}\\\\\n"
+        "\\textit{{\\fwmdswitch{en}Note text.}}"
+    ) in out, out
+    assert (
+        "\\ex\\label{ex-tx-ft}\n"
+        "{\\fwmdswitch{tr}evda}\\\\\n"
+        "{\\fwmdswitch{en}'at home'}"
+    ) in out, out
+    assert (
+        "\\ex\\label{ex-ps-first}\n"
+        "{\\fwmdswitch{tr}evda}\n"
+        "\\glll {\\fwmdswitch{tr}ev-} {\\fwmdswitch{tr}da}\\\\\n"
+        "{\\fwmdswitch{en}house-} {\\fwmdswitch{en}LOC}\\\\\n"
+        "{\\fwmdswitch{en}n-} {\\fwmdswitch{en}suf}\\\\"
+    ) in out, out
+    assert (
+        "\\ex\\label{ex-ge-first}\n"
+        "{\\fwmdswitch{tr}evda}\n"
+        "\\glll {\\fwmdswitch{tr}ev-} {\\fwmdswitch{tr}da}\\\\\n"
+        "{\\fwmdswitch{en}house-} {\\fwmdswitch{en}LOC}\\\\\n"
+        "{\\fwmdswitch{en}n-} {\\fwmdswitch{en}suf}\\\\\n"
+        "\\trans {\\fwmdswitch{en}'at home'}"
+    ) in out, out
+    assert (
+        "\\ex\\label{ex-lc-between}\n"
+        "{\\fwmdswitch{tr}evda}\n"
+        "\\glll {\\fwmdswitch{tr}ev-} {\\fwmdswitch{tr}da}\\\\\n"
+        "{\\fwmdswitch{en}house-} {\\fwmdswitch{en}LOC}\\\\\n"
+        "{\\fwmdswitch{en}n-} {\\fwmdswitch{en}suf}\\\\\n"
+        "{\\fwmdswitch{tr}ev -da}\n"
+        "\\trans {\\fwmdswitch{en}'at home'}"
+    ) in out, out
+    assert not re.search(r"\\\\\s*\\glll?\b", out), out
+    assert not re.search(r"\\\\\s*\\\\", out), out
+
+
+def test_xelatex_compile(tmp_path):
+    """#296: compile representative FWMD LaTeX output with real xelatex when available."""
+    require_xelatex = os.environ.get("FWMD_REQUIRE_XELATEX") == "1"
+    xelatex = shutil.which("xelatex")
+    if not xelatex:
+        if require_xelatex:
+            pytest.fail("xelatex not on PATH and FWMD_REQUIRE_XELATEX=1")
+        pytest.skip("xelatex not on PATH")
+    dejavu_dir = Path("/usr/share/fonts/truetype/dejavu")
+    fonts_dir = tmp_path / "fonts"
+    fonts_dir.mkdir()
+    font_files = (
+        "DejaVuSans.ttf",
+        "DejaVuSans-Bold.ttf",
+        "DejaVuSansMono-Oblique.ttf",
+        "DejaVuSansMono-BoldOblique.ttf",
+    )
+    for name in font_files:
+        src_font = dejavu_dir / name
+        if not src_font.exists():
+            if require_xelatex:
+                pytest.fail(f"missing system font {src_font} and FWMD_REQUIRE_XELATEX=1")
+            pytest.skip(f"missing system font {src_font}")
+        shutil.copy2(src_font, fonts_dir / name)
+
+    valid_source = (
+        "---\n"
+        "fwmd: 1\n"
+        "vernacular: tr\n"
+        "analysis: en\n"
+        "writing-systems:\n"
+        "  tr:\n"
+        "    font: DejaVu Sans\n"
+        "    font-files:\n"
+        "      path: fonts/\n"
+        "      regular: DejaVuSans.ttf\n"
+        "      bold: DejaVuSans-Bold.ttf\n"
+        "      italic: DejaVuSansMono-Oblique.ttf\n"
+        "      bold-italic: DejaVuSansMono-BoldOblique.ttf\n"
+        "  sw:\n"
+        "    font: DejaVu Sans\n"
+        "    font-files:\n"
+        "      path: fonts/\n"
+        "      regular: DejaVuSans.ttf\n"
+        "      bold: DejaVuSans-Bold.ttf\n"
+        "  en:\n"
+        "    font: DejaVu Sans\n"
+        "  en-fonipa:\n"
+        "    font: DejaVu Sans\n"
+        "  he:\n"
+        "    font: DejaVu Sans\n"
+        "---\n\n"
+        "Inline code: `evda`{.v}, `a--b`{.v}, `ʀʃˈə`{lang=en-fonipa}, `note`{.a}, `plain`.\n\n"
+        "Styles: **kalın**{.v}, *italik*{.v}, ***kalın-italik***{.v}.\n\n"
+        "```{.gloss #ex-glll}\n"
+        "\\tx-sw  Watoto wanasoma\n"
+        "\\mb-sw  wa-toto wa-na-som-a\n"
+        "\\lc-sw  wa- toto wa- na- soma -a\n"
+        "\\ge-en  2-child 2SBJ-PRS-read-FV\n"
+        "\\ps-en  n:Any-n v:Any-v:Any-v-v:Any\n"
+        "\\ft-en  'The children are reading.'\n"
+        "\\nt-en  A note below the translation.\n"
+        "```\n\n"
+        "```{.gloss #ex-star judgement=\"*\"}\n"
+        "\\tx-tr  evda\n"
+        "\\mb-tr  ev-da\n"
+        "\\ge-en  house-LOC\n"
+        "\\ft-en  'ungrammatical'\n"
+        "```\n\n"
+        "```{.gloss #ex-hash judgement=\"#\"}\n"
+        "\\tx-tr  evde\n"
+        "\\mb-tr  ev-de\n"
+        "\\ge-en  house-LOC\n"
+        "\\ps-en  n-suf\n"
+        "\\ft-en  'infelicitous'\n"
+        "```\n"
+    )
+    # Valid examples must pass fwmd-check cleanly (no silent fallback to verbatim flushleft).
+    chk = _pandoc_pipe(
+        ["-f", DIALECT + "+sourcepos", "-L", str(FILTER), "-M", "fwmd-check=true", "-t", "native", "-o", "/dev/null"],
+        valid_source.encode(),
+    )
+    assert chk == b"", chk.decode()
+
+    source = (
+        valid_source
+        + "\n"
+        "```{.gloss #ex-bad}\n"
+        "\\tx-he  שלום\n"
+        "\\mb-tr  evda\n"
+        "\\end{verbatim}\n"
+        "```\n"
+    )
+    tex = _pandoc_pipe(
+        ["-s", "-f", DIALECT, "-L", str(FILTER), "-t", "latex", "-o", "-"],
+        source.encode(),
+    ).decode()
+    # Positive structural assertions so misaligned glosses can never silently pass as flushleft.
+    assert "\\ex\\label{ex-glll}\n" in tex, tex
+    glll_block = tex.split("\\ex\\label{ex-glll}\n", 1)[1].split("\\end{exe}", 1)[0]
+    assert "\\glll " in glll_block, glll_block
+    assert "\\begin{flushleft}" not in glll_block, glll_block
+    assert "wa- toto" in glll_block, glll_block
+    assert "\\trans " in glll_block, glll_block
+    assert "\\textit{" in glll_block, glll_block
+    star_block = tex.split("\\ex[*]{\\label{ex-star}\n", 1)[1].split("\\end{exe}", 1)[0]
+    assert "\\gll " in star_block and "\\begin{flushleft}" not in star_block, star_block
+    hash_block = tex.split("\\ex[\\#]{\\label{ex-hash}\n", 1)[1].split("\\end{exe}", 1)[0]
+    assert "\\glll " in hash_block and "\\begin{flushleft}" not in hash_block, hash_block
+    assert tex.count("\\begin{flushleft}") == 1, tex
+
+    tex_path = tmp_path / "doc.tex"
+    tex_path.write_text(tex, encoding="utf-8")
+    r = subprocess.run(
+        [xelatex, "-interaction=nonstopmode", "-halt-on-error", tex_path.name],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    log_path = tmp_path / "doc.log"
+    log = log_path.read_text(encoding="utf-8", errors="replace") if log_path.exists() else r.stdout + r.stderr
+    assert r.returncode == 0, log[-4000:]
+    missing = [line for line in log.splitlines() if line.startswith("Missing character:")]
+    assert not missing, "\n".join(missing)
+    underfull = [line for line in log.splitlines() if "Underfull \\hbox (badness 10000)" in line]
+    assert not underfull, "\n".join(underfull)
