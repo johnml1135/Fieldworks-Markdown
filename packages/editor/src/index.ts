@@ -1,5 +1,6 @@
 export * from './core.js';
-export { glossSpans, type EditorViewState, type GlossSpan } from './view-state.js';
+export { glossSpans, type GlossSpan } from './gloss-cells.js';
+export type { EditorViewState } from './view-state.js';
 export { createFwmdEditor, createFwmdEditorState, type EditorStateOptions } from './editor.js';
 export { renderHoverContent } from './hover-sanitize.js';
 export {

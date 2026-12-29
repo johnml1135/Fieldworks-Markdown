@@ -7,13 +7,20 @@
 import type { Node as PmNode } from 'prosemirror-model';
 import { type Selection, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
-import { glossCellText, glossMorphPieces, isSep, morphsOfToken } from './gloss-model.js';
+import { glossCellText, glossMorphPieces } from './gloss-model.js';
+import {
+  findGlossCellElement,
+  findGlossCellElementForSpan,
+  glossBody,
+  glossCellFromElement,
+  glossLineStarts,
+  glossSpansInNormRange,
+  spansForCell,
+} from './gloss-cells.js';
 import { parseFwmd } from './parse.js';
 import { computeLfLineStarts, upperBound } from './lines.js';
 import { scrollToReveal } from './reveal.js';
-import type { SerializePrev, TextChange } from './serialize.js';
-import type { SourceMap } from './source-map.js';
-import { computeMinimalChanges } from './text-change.js';
+import type { SerializePrev } from './serialize.js';
 
 export interface EditorViewState {
   /** Offsets in the text `getText()` returns; `head` is the caret. */
@@ -31,110 +38,6 @@ interface Offsets {
 /** A surface element that knows where its node is. */
 type PosElement = Element & { fwmdGetPos?: () => number | undefined };
 type CaptionElement = PosElement & { fwmdCaptionView?: EditorView };
-
-/** The stretch of a gloss body that one editable cell shows. */
-export interface GlossSpan {
-  kind: 'tx' | 'mb' | 'ge' | 'ps' | 'free';
-  word: number;
-  morph: number;
-  free: number;
-  line: number;
-  from: number;
-  to: number;
-}
-
-export const cellSelector = (s: GlossSpan): string =>
-  `[data-fwmd-cell="${s.kind}"][data-word="${s.word}"][data-morph="${s.morph}"][data-free="${s.free}"]`;
-
-export function glossSpans(raw: string): GlossSpan[] {
-  const spans: GlossSpan[] = [];
-  let free = 0;
-  raw.split('\n').forEach((text, line) => {
-    const m = /^\\([A-Za-z]{2})(?:-\S*)?(?:\s+|$)/.exec(text);
-    if (!m) return;
-    const marker = m[1];
-    const start = m[0].length;
-    if (marker === 'lt' || marker === 'ft' || marker === 'nt') {
-      const to = Math.max(start, text.replace(/\s+$/, '').length);
-      spans.push({ kind: 'free', word: -1, morph: -1, free: free++, line, from: start, to });
-      return;
-    }
-    if (marker !== 'tx' && marker !== 'mb' && marker !== 'ge' && marker !== 'ps') return;
-    const tokens = /\S+/g;
-    tokens.lastIndex = start;
-    let word = -1;
-    let morph = 0;
-    let joins = false;
-    for (let t = tokens.exec(text); t; t = tokens.exec(text)) {
-      const tok = t[0];
-      if (marker === 'tx') {
-        spans.push({ kind: 'tx', word: ++word, morph: -1, free: -1, line, from: t.index, to: t.index + tok.length });
-        continue;
-      }
-      // Same grouping as `wordsOfLine`: a separator on either side joins two tokens into one word.
-      if (word < 0 || !(joins || isSep(tok[0]))) {
-        word++;
-        morph = 0;
-      }
-      let cursor = 0;
-      for (const piece of morphsOfToken(tok)) {
-        const at = Math.max(0, tok.indexOf(piece, cursor));
-        // Past this piece, or a short one after it would be found inside it. The last letter may be a joiner both share.
-        cursor = at + Math.max(1, piece.length - 1);
-        const from = t.index + at;
-        spans.push({ kind: marker, word, morph: morph++, free: -1, line, from, to: from + piece.length });
-      }
-      joins = isSep(tok[tok.length - 1]);
-    }
-  });
-  return spans;
-}
-
-const piecesOf = (cell: Element) => Number(cell.getAttribute('data-pieces') ?? 1);
-
-/**
- * The spans a cell stands for: one, or each morpheme it was divided into while the grid still shows one column
- * (`data-pieces`). The cell's other indexes hold, as no other edit splits or joins words or morphemes.
- */
-export function cellSpans(gloss: Element, cell: HTMLElement, spans: GlossSpan[]): GlossSpan[] {
-  const kind = cell.getAttribute('data-fwmd-cell')!;
-  const word = cell.getAttribute('data-word');
-  let morph = Number(cell.getAttribute('data-morph'));
-  // The search costs far more than the test for whether any cell is divided.
-  if (gloss.querySelector('[data-pieces]')) {
-    for (const other of gloss.querySelectorAll(`[data-fwmd-cell="${kind}"][data-word="${word}"]`)) {
-      if (other === cell) break;
-      morph += piecesOf(other) - 1;
-    }
-  }
-  const free = Number(cell.getAttribute('data-free'));
-  return spansOfCell(spans, kind, Number(word), morph, free, piecesOf(cell));
-}
-
-/** The spans of the cell with these indexes, `morph` counted as the source has it. */
-export function spansOfCell(
-  spans: GlossSpan[],
-  kind: string,
-  word: number,
-  morph: number,
-  free: number,
-  pieces: number,
-): GlossSpan[] {
-  return spans.filter((s) => standsFor(s, kind, word, morph, free, pieces));
-}
-
-/** Whether the cell with these indexes is one the span is in. */
-export function standsFor(
-  s: GlossSpan,
-  kind: string,
-  word: number,
-  morph: number,
-  free: number,
-  pieces: number,
-): boolean {
-  if (s.kind !== kind || s.word !== word) return false;
-  return kind === 'free' ? s.free === free : s.morph >= morph && s.morph < morph + pieces;
-}
 
 /** A range revealed inside a surface that was not given the focus, held until the caret next moves. */
 interface Revealed extends Offsets {
@@ -222,209 +125,6 @@ export function focusDroppedSurface(view: EditorView): boolean {
   return true;
 }
 
-/** A stretch of a gloss body, in offsets of its `raw` text. */
-interface Stretch {
-  from: number;
-  to: number;
-}
-
-/**
- * A finding's place in a gloss body. `origin` is where it was reported; `at` is that place carried to `raw`,
- * the body as it is now, or null where it cannot be told.
- */
-export interface GlossMark {
-  origin: Stretch & { raw: string };
-  raw: string;
-  at: Stretch | null;
-}
-
-/** A gloss body read once for the many findings of one example. */
-export interface GlossBody {
-  raw: string;
-  spans: GlossSpan[];
-  lineStarts: number[];
-}
-
-export function glossBody(raw: string): GlossBody {
-  return { raw, spans: glossSpans(raw), lineStarts: computeLfLineStarts(raw) };
-}
-
-/** The spans a stretch is on: none unless it lies on one line, and so on cells of one tier. */
-export function markedSpans({ raw, spans, lineStarts }: GlossBody, { from, to }: Stretch): GlossSpan[] {
-  const line = upperBound(lineStarts, from);
-  const start = lineStarts[line];
-  if (to - start > (lineStarts[line + 1] ?? raw.length + 1) - 1 - start) return [];
-  const a = from - start;
-  const b = to - start;
-  const on = spans.filter((s) => s.line === line && (a < b ? s.from < b && s.to > a : s.from <= a && a < s.to));
-  // An empty range at the end of a word stands for its last letter.
-  return on.length > 0 || a < b ? on : spans.filter((s) => s.line === line && s.to === a);
-}
-
-/** The place of a source range in the gloss block at `pos`; null unless it is on cells of one tier. */
-export function glossMarkAt(
-  sourceMap: SourceMap,
-  pos: number,
-  body: GlossBody,
-  starts: readonly number[],
-  mdFrom: number,
-  mdTo: number,
-): GlossMark | null {
-  const { lineIndex } = sourceMap;
-  const from = lineIndex.origToNorm(Math.min(mdFrom, mdTo));
-  let to = lineIndex.origToNorm(Math.max(mdFrom, mdTo));
-  if (to > from && lineIndex.norm[to - 1] === '\n') to--;
-  const line = upperBound(starts, from);
-  if (from < starts[line]) return null;
-  const col = from - starts[line];
-  const at = { from: body.lineStarts[line] + col, to: body.lineStarts[line] + col + to - from };
-  if (markedSpans(body, at).length === 0) return null;
-  const { raw } = body;
-  return { origin: { raw, ...at }, raw, at };
-}
-
-/** Where each line of the body of the gloss block at `pos` starts in the normalized text. */
-export function glossStarts(sourceMap: SourceMap, pos: number, raw: string): number[] {
-  const { lineIndex } = sourceMap;
-  return glossLineStarts(lineIndex.norm, lineIndex.origToNorm(sourceMap.pmToMd(pos, 1)), raw);
-}
-
-interface Unpadded {
-  text: string;
-  at: number[];
-}
-
-/**
- * The body without the spacing that writing a cell may redo in any of its tiers: the padding that lines the
- * columns up, and the space between morphemes of one word. `at[i]` is where the `i`th letter kept was.
- */
-function unpadded(raw: string): Unpadded {
-  let text = '';
-  const at: number[] = [];
-  const space = (i: number) => raw[i] === ' ' || raw[i] === '\t';
-  let morphemes = false;
-  for (let i = 0; i < raw.length; i++) {
-    if (i === 0 || raw[i - 1] === '\n') morphemes = /^\\(mb|ge|ps)\b/.test(raw.slice(i, i + 4));
-    if (!space(i)) {
-      text += raw[i];
-      at.push(i);
-      continue;
-    }
-    let end = i + 1;
-    while (space(end)) end++;
-    const next = raw[end] ?? '\n';
-    const joins = /[-=]/.test((raw[i - 1] ?? '') + next);
-    if (next !== '\n' && !(morphemes && joins)) {
-      text += ' ';
-      at.push(i);
-    }
-    i = end - 1;
-  }
-  return { text, at };
-}
-
-/** `change` moved as far left as the same result allows: repeated text leaves open where it was made. */
-function leftmost(text: string, { from, to, insert }: TextChange): TextChange {
-  if (from === to) {
-    while (from > 0 && text[from - 1] === insert[insert.length - 1]) {
-      insert = text[from - 1] + insert.slice(0, -1);
-      from--;
-      to--;
-    }
-  } else if (!insert) {
-    while (from > 0 && text[from - 1] === text[to - 1]) {
-      from--;
-      to--;
-    }
-  }
-  return { from, to, insert };
-}
-
-/** Where a stretch is after one change: moved whole, grown or shrunk by a change inside it, or else unknown. */
-function afterChange({ from, to }: Stretch, change: TextChange): Stretch | null {
-  const { insert } = change;
-  const delta = insert.length - (change.to - change.from);
-  const shifted = { from: from + delta, to: to + delta };
-  // Typed against an end of the stretch with a space in it: another word, not part of this one.
-  if (change.from === change.to && /\s/.test(insert)) {
-    if (change.from === from) return shifted;
-    if (change.from === to) return { from, to };
-  }
-  if (from < to && change.from >= from && change.to <= to) return delta > from - to ? { from, to: to + delta } : null;
-  if (change.to <= from) return shifted;
-  return change.from >= to ? { from, to } : null;
-}
-
-/** Whether a word or morpheme starts or ends at `i`. */
-const boundary = (text: string, i: number): boolean =>
-  i <= 0 || i >= text.length || /[\s=-]/.test(text[i - 1] + text[i]);
-
-const wordCount = (text: string): number => text.match(/\S+/g)?.length ?? 0;
-
-/** A stretch of `was` carried over the one change that makes `now` of it; null where that would be a guess. */
-function carry(was: string, now: string, a: Unpadded, b: Unpadded, at: Stretch): Stretch | null {
-  const before = (i: number) => upperBound(a.at, i - 1) + (a.at[0] < i ? 1 : 0);
-  const old = { from: before(at.from), to: before(at.to) };
-  const [change] = computeMinimalChanges(a.text, b.text);
-  let next: Stretch | null = old;
-  if (change) {
-    next = afterChange(old, change);
-    const other = afterChange(old, leftmost(a.text, change));
-    if (!next || !other || next.from !== other.from || next.to !== other.to) return null;
-  }
-  // What was a whole word must still be one, not the start or end of what was written against it.
-  if (boundary(a.text, old.from) && !boundary(b.text, next.from)) return null;
-  if (boundary(a.text, old.to) && !boundary(b.text, next.to)) return null;
-  const from = b.at[next.from] ?? now.length;
-  const to = next.to > next.from ? b.at[next.to - 1] + 1 : from;
-  // Only the joiner of the marked letters is left, which is a neighbour's too.
-  const letters = /[^-=\s]/;
-  if (letters.test(was.slice(at.from, at.to)) && !letters.test(now.slice(from, to))) return null;
-  // More words than before: a word was replaced by several, up to the whole tier.
-  return wordCount(now.slice(from, to)) > wordCount(was.slice(at.from, at.to)) ? null : { from, to };
-}
-
-/** The marks of one example as they stand once its body has become `raw`. */
-export function carryGlossMarks(marks: GlossMark[], raw: string): GlossMark[] {
-  // The findings of an example mostly share both bodies, which are then read once.
-  const read = new Map<string, Unpadded>();
-  const reading = (text: string) => read.get(text) ?? read.set(text, unpadded(text)).get(text)!;
-  let body: GlossBody | undefined;
-  return marks.map((mark) => {
-    if (raw === mark.raw) return mark;
-    const { origin } = mark;
-    // An undo back to the body the finding was made for puts it back.
-    if (raw === origin.raw) return { origin, raw, at: { from: origin.from, to: origin.to } };
-    const at = mark.at && carry(mark.raw, raw, reading(mark.raw), reading(raw), mark.at);
-    return { origin, raw, at: at && markedSpans((body ??= glossBody(raw)), at).length > 0 ? at : null };
-  });
-}
-
-/** The source range, in the text as it is now, of a mark on the gloss block at `pos`. */
-export function glossMarkRange(sourceMap: SourceMap, pos: number, { raw, at }: GlossMark): Stretch | null {
-  if (!at) return null;
-  const { lineIndex } = sourceMap;
-  const starts = glossStarts(sourceMap, pos, raw);
-  const lineStarts = computeLfLineStarts(raw);
-  const line = upperBound(lineStarts, at.from);
-  const from = starts[line] + at.from - lineStarts[line];
-  return { from: lineIndex.normToOrig(from), to: lineIndex.normToOrig(from + at.to - at.from) };
-}
-
-/** LF offsets in `norm` of the start of each body line of the gloss fence that opens at `blockStart`. */
-function glossLineStarts(norm: string, blockStart: number, raw: string): number[] {
-  const starts: number[] = [];
-  let lineStart = norm.indexOf('\n', blockStart) + 1;
-  for (const rawLine of raw.split('\n')) {
-    const end = norm.indexOf('\n', lineStart);
-    const docLine = norm.slice(lineStart, end < 0 ? norm.length : end);
-    // Lists and quotes prefix each line; the node's raw text has no prefix.
-    starts.push(lineStart + Math.max(0, docLine.lastIndexOf(rawLine)));
-    lineStart = end < 0 ? norm.length : end + 1;
-  }
-  return starts;
-}
-
 function textOffset(el: Element, node: Node | null, offset: number): number {
   if (!node || !el.contains(node)) return (el.textContent ?? '').length;
   const range = el.ownerDocument.createRange();
@@ -482,9 +182,10 @@ function surfaceSelection(ctx: ViewStateContext, active: HTMLElement | null): Of
       const sel = textareaOffsets(active as HTMLTextAreaElement);
       return toMd({ anchor: at(sel.anchor), head: at(sel.head) }, 0);
     }
-    const cell = active.closest('[data-fwmd-cell]') as HTMLElement | null;
-    if (!cell) return undefined;
-    const own = cellSpans(gloss, cell, glossSpans(raw));
+    const hit = glossCellFromElement(active, gloss);
+    if (!hit) return undefined;
+    const { el: cell, key } = hit;
+    const own = spansForCell(gloss, key, glossBody(raw));
     if (own.length === 0) return undefined;
     const domSel = view.dom.ownerDocument.getSelection();
     const at = (n: Node | null, o: number) => {
@@ -674,23 +375,17 @@ export function selectInSurface(
         done = true;
         return false;
       }
-      const span = glossSpans(raw).find(
-        (s) => from >= starts[s.line] + s.from && to <= starts[s.line] + s.to,
-      );
-      const cell = span
-        ? ((view.nodeDOM(pos) as Element | null)?.querySelector(cellSelector(span)) as HTMLElement | null)
-        : null;
+      const { containing: span, overlapping } = glossSpansInNormRange(glossBody(raw), starts, from, to);
+      const glossEl = view.nodeDOM(pos) as Element | null;
+      const cell = span && glossEl ? findGlossCellElement(glossEl, span) : null;
       if (!span) {
         // Across cells, which no DOM selection can cover: the range is held, at the first cell it touches.
-        const spans = glossSpans(raw);
         const lines = raw.split('\n');
         const end = (starts[lines.length - 1] ?? 0) + lines[lines.length - 1].length;
-        const first = spans.find((s) => starts[s.line] + s.to > from && starts[s.line] + s.from < to);
-        if (!first || from < starts[0] || to > end) return false;
-        const block = view.nodeDOM(pos) as Element | null;
-        return hold(block?.querySelector(cellSelector(first)) ?? block);
+        if (overlapping.length === 0 || from < starts[0] || to > end) return false;
+        return hold((glossEl && findGlossCellElementForSpan(glossEl, overlapping[0])) ?? glossEl);
       }
-      if (!focus) return hold(cell ?? (view.nodeDOM(pos) as Element | null));
+      if (!focus) return hold(cell ?? glossEl);
       if (!cell) return false;
       // The browser's own scroll would not clear the toolbar, and may move a cell that is on screen.
       cell.focus({ preventScroll: true });
@@ -768,17 +463,17 @@ export function sourceOffsetAtPoint(ctx: ViewStateContext, x: number, y: number)
 
   const gloss = element.closest('[data-fwmd-gloss]') as PosElement | null;
   if (gloss) {
-    const cell = element.closest('[data-fwmd-cell]') as HTMLElement | null;
+    const hit = glossCellFromElement(element, gloss);
     const pos = gloss.fwmdGetPos?.();
     const block = pos === undefined ? null : view.state.doc.nodeAt(pos);
-    if (!cell || pos === undefined || !block) return null;
+    if (!hit || pos === undefined || !block) return null;
     const raw = String(block.attrs.raw || '');
-    const own = cellSpans(gloss, cell, glossSpans(raw));
+    const own = spansForCell(gloss, hit.key, glossBody(raw));
     if (own.length !== 1) return null;
     const line = glossLineStarts(lineIndex.norm, normStart(serialized, pos), raw)[own[0].line];
     // Exact only while the cell shows its source as it is; an escape or a joiner it leaves out would shift it.
-    if (lineIndex.norm.slice(line + own[0].from, line + own[0].to) !== cell.textContent) return null;
-    return lineIndex.normToOrig(line + own[0].from + textOffset(cell, node, offset));
+    if (lineIndex.norm.slice(line + own[0].from, line + own[0].to) !== hit.el.textContent) return null;
+    return lineIndex.normToOrig(line + own[0].from + textOffset(hit.el, node, offset));
   }
 
   if (element.closest('[contenteditable="false"], .fwmd-caption')) return null;
