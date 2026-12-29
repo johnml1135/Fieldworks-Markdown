@@ -22,7 +22,7 @@ export function openingCaret(doc: PmNode): Selection {
 const inNote = (selection: Selection): boolean => selection.$head.parent.type.name === 'note_def';
 
 /** A caret in the first text from `pos` on that is not a footnote definition, or in the gap at the end. */
-function caretFrom(doc: PmNode, pos: number): Selection {
+export function caretFrom(doc: PmNode, pos: number): Selection {
   let found = Selection.findFrom(doc.resolve(pos), 1, true);
   while (found && inNote(found)) found = Selection.findFrom(doc.resolve(found.$head.after()), 1, true);
   return found ?? new GapCursor(doc.resolve(doc.content.size));

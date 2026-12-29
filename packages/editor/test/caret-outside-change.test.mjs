@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { undo } from 'prosemirror-history';
 import { NodeSelection, TextSelection } from 'prosemirror-state';
+import { parseFwmd } from '../dist/index.js';
+import { replaceDocument } from '../dist/replace-document.js';
 import { open } from './_operate.mjs';
 import { rng } from './_random.mjs';
 
@@ -86,6 +88,28 @@ test('a block the writer selected stays selected between two changes', () => {
 test('the caret never comes to the start of a footnote definition', () => {
   const got = after('a[^1]\n\ngone\n\n[^1]: note\n', 'A[^1]\n\n[^1]: note\n', 'gon¦e');
   assert.ok(!got.head.startsWith('note_def 0: ¦'), got.head);
+
+  for (const [source, next] of [
+    ['gone\n\n[^1]: note\n', '[^1]: note\n'],
+    ['***\n\ngone\n\n[^1]: note\n', '***\n\n[^1]: note\n'],
+    ['a\n\ngone\n\n[^1]: note\n', '[^1]: note\n'],
+  ]) {
+    const h = open(source);
+    h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, at(h.view.state.doc, 'gon¦e'))));
+    h.editor.setText(next);
+    const { $head } = h.view.state.selection;
+    assert.ok(!($head.parent.type.name === 'note_def' && $head.parentOffset === 0), source);
+    assert.equal(h.editor.getText(), next);
+    h.destroy();
+  }
+});
+
+test('an outside change does not ask the view to scroll', () => {
+  const h = open('one\n\nalpha bravo\n\nthree\n');
+  h.view.dispatch(h.view.state.tr.setSelection(TextSelection.create(h.view.state.doc, at(h.view.state.doc, 'alpha¦ bravo'))));
+  const tr = replaceDocument(h.view.state, parseFwmd('ONE\n\nalpha bravo\n\nTHREE\n').doc);
+  assert.equal(tr.scrolledIntoView, false);
+  h.destroy();
 });
 
 test('one Undo gives back the old text', () => {
