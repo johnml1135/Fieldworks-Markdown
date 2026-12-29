@@ -273,6 +273,99 @@ function buildFwmdKeymap() {
  * so it sees only keys that no handler took, and marks them for a host that asks whether the editor used a key.
  * In a code block it marks every shortcut of the editor, so that the host does not act on a formatting key.
  */
+const GLOSS_INPUT_SELECTOR = '.fwmd-flex-cell-input, textarea.fwmd-gloss-raw';
+
+function hasBlockAtomSelection(state: EditorState): boolean {
+  const { selection } = state;
+  return selection instanceof NodeSelection && selection.node.isBlock && selection.node.isAtom;
+}
+
+/**
+ * Keeps Chromium from snapping a block-atom NodeSelection to the start of the document
+ * when a preceding gloss block has selectable text or contenteditable cells (#264).
+ */
+function selectedBlockGuard(
+  isEditable: () => boolean,
+  subscribeEditable?: (cb: () => void) => () => void,
+): Plugin {
+  return new Plugin({
+    view(editorView) {
+      const dom = editorView.dom;
+      const doc = dom.ownerDocument;
+      let locked = false;
+
+      const isGlossInput = (node: EventTarget | null): boolean => {
+        const el = node as Element | null;
+        return Boolean(el && typeof el.closest === 'function' && el.closest(GLOSS_INPUT_SELECTOR) && dom.contains(el));
+      };
+
+      const apply = (next: boolean) => {
+        if (next === locked) return;
+        locked = next;
+        dom.classList.toggle('fwmd-block-selected', next);
+        if (!next && !isEditable()) return;
+        for (const cell of dom.querySelectorAll<HTMLElement>('.fwmd-gloss .fwmd-flex-cell-input')) {
+          cell.contentEditable = next ? 'false' : 'true';
+        }
+      };
+
+      const sync = () => {
+        const shouldLock =
+          isEditable() && hasBlockAtomSelection(editorView.state) && !isGlossInput(doc.activeElement);
+        if (shouldLock && !locked) {
+          const nodeDom = editorView.nodeDOM(editorView.state.selection.from) as Element | null;
+          if (nodeDom && typeof nodeDom.classList?.add === 'function') {
+            nodeDom.classList.add('ProseMirror-selectednode');
+          }
+        }
+        apply(shouldLock);
+      };
+
+      const unlockForInput = () => {
+        if (!locked) return;
+        apply(false);
+        for (const el of dom.querySelectorAll('.ProseMirror-selectednode')) {
+          el.classList.remove('ProseMirror-selectednode');
+        }
+      };
+
+      const onMouseDown = (event: Event) => {
+        if (locked && isEditable() && isGlossInput(event.target)) {
+          unlockForInput();
+        }
+      };
+
+      const onFocusIn = (event: Event) => {
+        if (locked && isEditable() && isGlossInput(event.target)) {
+          unlockForInput();
+        }
+      };
+
+      const onFocusOut = (event: FocusEvent) => {
+        if (!isGlossInput(event.target) || isGlossInput(event.relatedTarget)) return;
+        sync();
+      };
+
+      dom.addEventListener('mousedown', onMouseDown, true);
+      dom.addEventListener('focusin', onFocusIn, true);
+      dom.addEventListener('focusout', onFocusOut, true);
+      const unsubscribe = subscribeEditable?.(sync);
+      sync();
+
+      return {
+        update: sync,
+        destroy() {
+          unsubscribe?.();
+          dom.removeEventListener('mousedown', onMouseDown, true);
+          dom.removeEventListener('focusin', onFocusIn, true);
+          dom.removeEventListener('focusout', onFocusOut, true);
+          dom.classList.remove('fwmd-block-selected');
+        },
+      };
+    },
+  });
+}
+
 function unusedKeys(): Plugin {
   const inCode = Object.values<EditorAction>(ACTIONS).filter((action) => !action.listOnly);
   return new Plugin({
@@ -359,6 +452,7 @@ export function createFwmdEditorState(
     buildFwmdKeymap(),
     keepLines(),
     caretBlock(),
+    selectedBlockGuard(editableFn, options.subscribeEditable),
     keymap(baseKeymap),
     dropCursor(),
     gapCursor(),

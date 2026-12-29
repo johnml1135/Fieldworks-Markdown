@@ -981,7 +981,8 @@ export class GlossNodeView implements NodeView {
     const doc = this.view.dom.ownerDocument;
     const span = doc.createElement('span');
     span.className = 'fwmd-flex-cell-input';
-    span.contentEditable = editable ? 'true' : 'false';
+    span.contentEditable =
+      editable && !this.view.dom.classList?.contains('fwmd-block-selected') ? 'true' : 'false';
     span.spellcheck = false;
     span.textContent = value;
     span.setAttribute('data-fwmd-cell', kind);

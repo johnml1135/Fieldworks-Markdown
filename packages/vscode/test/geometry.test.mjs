@@ -2216,9 +2216,16 @@ for (const [what, block, selector] of [
   });
 }
 
+const LC_EXAMPLE = ['```{.gloss}', '\\tx-seh  goodword two', '\\mb-seh  goodword two', '\\lc-seh  goodword two', '\\ge-en   one one', '```'].join('\n');
+
 for (const [label, between, selector, index] of [
   ['an example between two raw HTML blocks', `Pre.\n\n${HH}\n\n${GOOD_EXAMPLE}\n\n${HH}\n`, '.fwmd-gloss', 0],
   ['raw HTML between two raw HTML blocks', `Pre.\n\n${HH}\n\n<section>mid</section>\n\n${HH}\n`, '.fwmd-raw-html', 1],
+  ['an example between two examples', `Pre.\n\n${GOOD_EXAMPLE}\n\n${GOOD_EXAMPLE}\n\n${GOOD_EXAMPLE}\n`, '.fwmd-gloss', 1],
+  ['an example between an example and raw HTML', `Pre.\n\n${GOOD_EXAMPLE}\n\n${GOOD_EXAMPLE}\n\n${HH}\n`, '.fwmd-gloss', 1],
+  ['raw HTML between two examples', `Pre.\n\n${GOOD_EXAMPLE}\n\n${HH}\n\n${GOOD_EXAMPLE}\n`, '.fwmd-raw-html', 0],
+  ['an example between raw HTML and an example', `Pre.\n\n${HH}\n\n${GOOD_EXAMPLE}\n\n${GOOD_EXAMPLE}\n`, '.fwmd-gloss', 0],
+  ['an example after an example with \\lc', `Pre.\n\n${LC_EXAMPLE}\n\n${GOOD_EXAMPLE}\n`, '.fwmd-gloss', 1],
 ]) {
   test(`typing at ${label} leaves the start of the file alone (#264)`, { skip: skipReason }, async () => {
     const h = await openForTyping(between, 'between-blocks');
@@ -2243,6 +2250,150 @@ for (const [label, between, selector, index] of [
     }
   });
 }
+
+for (const targetIndex of [0, 1]) {
+  test(`clicking a gloss cell in gloss[${targetIndex}] while gloss[1] is selected edits that cell (#264)`, { skip: skipReason }, async () => {
+    const doc = `Pre.\n\n${GOOD_EXAMPLE}\n\n${GOOD_EXAMPLE}\n`;
+    const h = await openForTyping(doc, `cell-after-sel-${targetIndex}`);
+    try {
+      const clickAt = async (x, y) => {
+        for (const type of ['mousePressed', 'mouseReleased']) {
+          await h.page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+        }
+      };
+      const [ex, ey] = await h.page.eval(`
+        const el = document.querySelectorAll('.fwmd-gloss')[1];
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return [r.left + 4, r.top + Math.min(r.height / 2, 8)];
+      `);
+      await clickAt(ex, ey);
+      await new Promise((r) => setTimeout(r, 300));
+      assert.equal((await h.selected())?.[1], 'solid');
+
+      const [cx, cy] = await h.page.eval(`
+        const el = document.querySelectorAll('.fwmd-gloss')[${targetIndex}].querySelector('.fwmd-flex-cell-input[data-fwmd-cell="tx"]');
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return [r.left + r.width / 2, r.top + r.height / 2];
+      `);
+      await clickAt(cx, cy);
+      await new Promise((r) => setTimeout(r, 100));
+      await h.type('Z');
+      await new Promise((r) => setTimeout(r, 100));
+      const out = await h.text();
+      assert.ok(out.startsWith('Pre.\n'), `start of file untouched, got: ${JSON.stringify(out.slice(0, 20))}`);
+      assert.ok(out.includes('Z'), `expected Z inside gloss[${targetIndex}]`);
+    } finally {
+      await h.close();
+    }
+  });
+}
+
+test('raw-mode gloss neighbor holds selection and accepts a direct click into its textarea (#264)', { skip: skipReason }, async () => {
+  const doc = `Pre.\n\n${GOOD_EXAMPLE}\n\n${GOOD_EXAMPLE}\n`;
+  const h = await openForTyping(doc, 'raw-gloss-neighbor');
+  try {
+    const clickAt = async (x, y) => {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await h.page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      }
+    };
+    const [sx, sy] = await h.page.eval(`
+      const btn = document.querySelectorAll('.fwmd-gloss')[0].querySelector('.fwmd-gloss-raw-toggle');
+      btn.scrollIntoView({ block: 'center' });
+      const r = btn.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    `);
+    await clickAt(sx, sy);
+    await new Promise((r) => setTimeout(r, 100));
+
+    const [ex, ey] = await h.page.eval(`
+      const el = document.querySelectorAll('.fwmd-gloss')[1];
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return [r.left + 4, r.top + Math.min(r.height / 2, 8)];
+    `);
+    await clickAt(ex, ey);
+    await new Promise((r) => setTimeout(r, 600));
+    assert.equal((await h.selected())?.[1], 'solid');
+    await h.type('q');
+    await h.type('w');
+    assert.equal(await h.text(), doc);
+    assert.equal((await h.selected())?.[1], 'solid');
+
+    const [tx, ty] = await h.page.eval(`
+      const el = document.querySelectorAll('.fwmd-gloss')[0].querySelector('textarea.fwmd-gloss-raw');
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return [r.left + 12, r.top + 10];
+    `);
+    await clickAt(tx, ty);
+    await new Promise((r) => setTimeout(r, 100));
+    await h.type('Z');
+    await new Promise((r) => setTimeout(r, 100));
+    const out = await h.text();
+    assert.ok(out.startsWith('Pre.\n'), `start of file untouched, got: ${JSON.stringify(out.slice(0, 20))}`);
+    assert.ok(out.includes('Z'), 'expected Z inside raw textarea');
+  } finally {
+    await h.close();
+  }
+});
+
+test('Backspace deletes the selected example in gloss/gloss/gloss (#264)', { skip: skipReason }, async () => {
+  const unique = ['```{.gloss}', '\\tx-seh  middleonly two', '\\mb-seh  middleonly two', '\\ge-en   one one', '```'].join('\n');
+  const doc = `Pre.\n\n${GOOD_EXAMPLE}\n\n${unique}\n\n${GOOD_EXAMPLE}\n`;
+  const h = await openForTyping(doc, 'backspace-ggg');
+  try {
+    const [x, y] = await h.page.eval(`
+      const el = document.querySelectorAll('.fwmd-gloss')[1];
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return [r.left + 4, r.top + Math.min(r.height / 2, 8)];
+    `);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await h.page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    }
+    await new Promise((r) => setTimeout(r, 600));
+    assert.equal((await h.selected())?.[1], 'solid');
+    await h.page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+    await h.page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(await h.text(), `Pre.\n\n${GOOD_EXAMPLE}\n\n${GOOD_EXAMPLE}\n`);
+  } finally {
+    await h.close();
+  }
+});
+
+test('typing at an example or raw HTML directly after a standalone attr_line leaves the start of the file alone (#264)', { skip: skipReason }, async () => {
+  for (const [doc, selector] of [
+    [`Pre.\n\n{.a}\n\n<div>hh</div>\n`, '.fwmd-raw-html'],
+    [`Pre.\n\n{.a}\n\n{.b}\n\n${GOOD_EXAMPLE}\n`, '.fwmd-gloss'],
+  ]) {
+    const h = await openForTyping(doc, 'attr-line-neighbor');
+    try {
+      const hasAttrLine = await h.page.eval(`return document.querySelectorAll('pre.fwmd-attr-line').length;`);
+      assert.equal(hasAttrLine, 1, 'expected one standalone attr_line node directly before target');
+      const [x, y] = await h.page.eval(`
+        const el = document.querySelector(${JSON.stringify(selector)});
+        el.scrollIntoView({ block: 'center' });
+        const r = el.getBoundingClientRect();
+        return [r.left + 4, r.top + Math.min(r.height / 2, 8)];
+      `);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await h.page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      }
+      await new Promise((r) => setTimeout(r, 600));
+      assert.equal((await h.selected())?.[1], 'solid');
+      await h.type('q');
+      await h.type('w');
+      assert.equal(await h.text(), doc);
+      assert.equal((await h.selected())?.[1], 'solid');
+    } finally {
+      await h.close();
+    }
+  }
+});
 
 /** Composes 'ka' as an input method does, on a computer slow enough that no frame comes between the events. */
 async function compose({ page }, key, first = () => {}) {
