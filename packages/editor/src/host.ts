@@ -142,7 +142,7 @@ export interface FwmdEditor {
    * The UTF-16 offset in the Markdown source of the text at a screen point, without moving the caret, the focus or
    * the scroll. It is the caret place nearest the point. Null when the point is not on a letter or space of the
    * text, when there is no Rich view, and where the offset cannot be told exactly: the front matter, picture
-   * captions, custom blocks, and an example cell that does not show its source as it is written.
+   * captions, and an example cell that does not show its source as it is written.
    */
   sourceOffsetAtPoint(clientX: number, clientY: number): number | null;
   /** Scrolls until the text at this offset is at the top of the view. The caret does not move. */

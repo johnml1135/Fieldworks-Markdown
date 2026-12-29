@@ -73,7 +73,8 @@ export interface MenuActionContext {
   openLink?: () => void;
   /**
    * Where the block starts that has the keyboard in a gloss cell, a caption or a field of its own. A new
-   * block then goes after it, and what acts on the text is `blocked`.
+   * block then goes after it, and what acts on the text is `blocked`. -1 is the settings box of a document without
+   * front matter: a new block then goes at the start.
    */
   fieldBlock?: number;
 }
