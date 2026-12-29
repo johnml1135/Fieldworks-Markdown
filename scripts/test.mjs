@@ -1,7 +1,7 @@
 // Builds what the tests need, then runs them with node --test.
 //   node scripts/test.mjs [--changed] [package | test file ...]     default: every package
 // When a test file is named, only named files run: npm test -- packages/editor/test/commands.test.mjs
-// Packages: markdown-it-fwmd, editor, vscode. The Chromium and Electron tests run only when named (npm run test:smoke).
+// Packages: markdown-it-fwmd, editor.
 // --changed leaves out a test file that passed before with the same content, the same package and the same dependencies.
 // Each package's files share one process, which loads jsdom and the editor once instead of once per file: a third of the
 // CPU. In CI (CI is set) every file has its own process, so a test that only passes beside another one is found there.
@@ -13,10 +13,9 @@ import { run } from 'node:test';
 import { spec } from 'node:test/reporters';
 
 const root = resolve(import.meta.dirname, '..');
-const PACKAGES = { 'markdown-it-fwmd': [], editor: ['markdown-it-fwmd'], vscode: ['editor', 'markdown-it-fwmd'] };
+const PACKAGES = { 'markdown-it-fwmd': [], editor: ['markdown-it-fwmd'] };
 const isTest = (file) => /\.test\.m?js$/.test(file);
 const packageOf = (file) => /^packages[/\\]([^/\\]+)[/\\]test[/\\][^/\\]+$/.exec(relative(root, file))?.[1];
-const onlyWhenNamed = ['geometry.test.mjs'];
 
 const args = process.argv.slice(2);
 const worker = args[0] === '--worker'; // this process runs one package's files; the parent has built
@@ -35,7 +34,7 @@ for (const name of named) {
 }
 for (const name of named.length ? [] : names.length ? names : Object.keys(PACKAGES)) {
   const dir = join(root, 'packages', name, 'test');
-  const found = readdirSync(dir).filter((f) => isTest(f) && !onlyWhenNamed.includes(f));
+  const found = readdirSync(dir).filter((f) => isTest(f));
   if (found.length === 0) throw new Error(`no test files in ${dir}`);
   files.push(...found.map((f) => join(dir, f)));
   packages.add(name);
@@ -84,7 +83,7 @@ function inputsOf(name) {
     for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
       const path = join(dir, e.name);
       if (e.isDirectory()) {
-        if (!['node_modules', '.vscode-test'].includes(e.name)) walk(path);
+        if (e.name !== 'node_modules') walk(path);
       } else if (!(isTest(path) && basename(dir) === 'test') && !/^(CHANGELOG|README)\.md$/.test(e.name)) add(path);
     }
   };
