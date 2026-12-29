@@ -1298,16 +1298,25 @@ local function invalid_gloss_latex(text, id, fallback_tag)
       line = '\\mbox{}'
     else
       local mk, tag, ws, body = raw:match('^\\(%a%a)%-([^%s]+)([ \t]+)(.*)$')
-      if mk and valid_tag(tag) then
-        local prefix = latex_esc('\\' .. mk .. '-' .. tag .. ws)
-        line = prefix .. (body ~= '' and latex_lang(tag, latex_esc(body)) or '')
+      if mk then
+        if NO_LANG[mk] then
+          line = latex_esc(raw)
+        else
+          local ltag = valid_tag(tag) and tag or (FALLBACK[mk] and ctx[FALLBACK[mk]] or fallback_tag)
+          line = latex_esc('\\' .. mk .. '-' .. tag .. ws) .. (body ~= '' and latex_lang(ltag, latex_esc(body)) or '')
+        end
       else
         local mk2, ws2, body2 = raw:match('^\\(%a%a)([ \t]+)(.*)$')
-        if mk2 and FALLBACK[mk2] then
-          local prefix = latex_esc('\\' .. mk2 .. ws2)
-          line = prefix .. (body2 ~= '' and latex_lang(ctx[FALLBACK[mk2]], latex_esc(body2)) or '')
+        if mk2 then
+          if NO_LANG[mk2] then
+            line = latex_esc(raw)
+          else
+            local ltag = (FALLBACK[mk2] and ctx[FALLBACK[mk2]]) or fallback_tag
+            line = latex_esc('\\' .. mk2 .. ws2) .. (body2 ~= '' and latex_lang(ltag, latex_esc(body2)) or '')
+          end
         else
-          line = latex_lang(fallback_tag, latex_esc(raw))
+          local bare = raw:match('^\\(%a%a)$') or raw:match('^\\(%a%a)%-')
+          line = (bare and NO_LANG[bare]) and latex_esc(raw) or latex_lang(fallback_tag, latex_esc(raw))
         end
       end
       if line:sub(1, 1) == '*' then line = '{*}' .. line:sub(2) end

@@ -278,7 +278,7 @@ def test_export_invalid_member(to):
 
 
 def test_latex_invalid_gloss_font_switches():
-    """#271: a broken gloss registers font switches for its lines even when no valid text uses them."""
+    """#271: a broken gloss registers font switches per line, keeps markers outside, and leaves NO_LANG plain."""
     source = (
         "---\n"
         "fwmd: 1\n"
@@ -287,12 +287,22 @@ def test_latex_invalid_gloss_font_switches():
         "writing-systems:\n"
         "  he: { font: DejaVu Sans }\n"
         "  en-fonipa: { font: DejaVu Sans }\n"
+        "  en: { font: DejaVu Sans }\n"
+        "  fr: { font: DejaVu Sans }\n"
         "---\n\n"
         "```{.gloss #ex-he}\n"
         "\\tx-he  שלום עולם\n"
         "\\tx-en-fonipa  [ʃaˈlom]\n"
-        "\\mb-he  שלום\n"
-        "\\ge-en  peace\n"
+        "\\mb  שלום\n"
+        "\\ge-123bad  peace\n"
+        "\\xx  foo\n"
+        "\\sn  3f2b8c1e-5a7d-4e90-b1c2-0a9d6e4f7b31\n"
+        "\\sn-en  nope\n"
+        "\n"
+        "non-tier שלום\n"
+        "```\n\n"
+        "```{.gloss lang=fr}\n"
+        "bonjour\n"
         "```\n"
     )
     out = _pandoc_pipe(
@@ -300,19 +310,37 @@ def test_latex_invalid_gloss_font_switches():
         source.encode(),
     ).decode()
     for needle in (
-        "\\begin{flushleft}\\ttfamily",
-        "\\phantomsection\\label{ex-he}",
-        "\\fwmdswitch{he}",
-        "\\fwmdswitch{en-fonipa}",
+        "\\usepackage{fontspec}",
         "\\expandafter\\newfontfamily\\csname fwmdfont@he\\endcsname{DejaVu Sans}",
         "\\expandafter\\newfontfamily\\csname fwmdfont@en-fonipa\\endcsname{DejaVu Sans}",
+        "\\expandafter\\newfontfamily\\csname fwmdfont@en\\endcsname{DejaVu Sans}",
+        "\\expandafter\\newfontfamily\\csname fwmdfont@fr\\endcsname{DejaVu Sans}",
     ):
         assert needle in out, needle
     assert "\\begin{verbatim}" not in out
+    assert (
+        "\\phantomsection\\label{ex-he}\n"
+        "\\begin{flushleft}\\ttfamily\n"
+        "\\textbackslash{}tx-he\\ \\ {\\fwmdswitch{he}שלום\\ עולם}\\\\\n"
+        "\\textbackslash{}tx-en-fonipa\\ \\ {\\fwmdswitch{en-fonipa}{[}ʃaˈlom{]}}\\\\\n"
+        "\\textbackslash{}mb\\ \\ {\\fwmdswitch{he}שלום}\\\\\n"
+        "\\textbackslash{}ge-123bad\\ \\ {\\fwmdswitch{en}peace}\\\\\n"
+        "\\textbackslash{}xx\\ \\ {\\fwmdswitch{he}foo}\\\\\n"
+        "\\textbackslash{}sn\\ \\ 3f2b8c1e-5a7d-4e90-b1c2-0a9d6e4f7b31\\\\\n"
+        "\\textbackslash{}sn-en\\ \\ nope\\\\\n"
+        "\\mbox{}\\\\\n"
+        "{\\fwmdswitch{he}non-tier\\ שלום}\n"
+        "\\end{flushleft}"
+    ) in out, out
+    assert (
+        "\\begin{flushleft}\\ttfamily\n"
+        "{\\fwmdswitch{fr}bonjour}\n"
+        "\\end{flushleft}"
+    ) in out, out
 
 
 def test_latex_invalid_gloss_end_verbatim():
-    """#271: \\end{verbatim} in a broken gloss never emits verbatim or unstyled Shaded/Highlighting."""
+    """#271: \\end{verbatim} and specials in a broken gloss are escaped in flushleft, never verbatim/Shaded."""
     source = (
         "---\n"
         "fwmd: 1\n"
@@ -320,7 +348,9 @@ def test_latex_invalid_gloss_end_verbatim():
         "analysis: en\n"
         "---\n\n"
         "```{.gloss}\n"
-        "\\tx-seh  foo\n"
+        "\\tx-seh  \\ { } $ & # % _ ~ ^ [ ]\n"
+        "* star\n"
+        "\n"
         "\\end{verbatim}\n"
         "```\n"
     )
@@ -330,7 +360,37 @@ def test_latex_invalid_gloss_end_verbatim():
     ).decode()
     assert "\\begin{verbatim}" not in out
     assert "\\begin{Shaded}" not in out
-    assert "\\textbackslash{}end\\{verbatim\\}" in out
+    assert (
+        "\\begin{flushleft}\\ttfamily\n"
+        "\\textbackslash{}tx-seh\\ \\ {\\fwmdswitch{seh}\\textbackslash{}\\ \\{\\ \\}\\ \\$\\ \\&\\ \\#\\ \\%\\ \\_\\ \\textasciitilde{}\\ \\textasciicircum{}\\ {[}\\ {]}}\\\\\n"
+        "{\\fwmdswitch{seh}*\\ star}\\\\\n"
+        "\\mbox{}\\\\\n"
+        "{\\fwmdswitch{seh}\\textbackslash{}end\\{verbatim\\}}\n"
+        "\\end{flushleft}"
+    ) in out, out
+
+
+def test_latex_invalid_gloss_leading_star_without_switch():
+    """#271: a line starting with * with no language switch escapes * so \\\\ never consumes it."""
+    source = (
+        "---\n"
+        "fwmd: 1\n"
+        "---\n\n"
+        "```{.gloss}\n"
+        "first\n"
+        "* second\n"
+        "```\n"
+    )
+    out = _pandoc_pipe(
+        ["-s", "-f", DIALECT, "-L", str(FILTER), "-t", "latex", "-o", "-"],
+        source.encode(),
+    ).decode()
+    assert (
+        "\\begin{flushleft}\\ttfamily\n"
+        "first\\\\\n"
+        "{*}\\ second\n"
+        "\\end{flushleft}"
+    ) in out, out
 
 
 @pytest.mark.parametrize("to", ["plain", "latex", "docx"])
