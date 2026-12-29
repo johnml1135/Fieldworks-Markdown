@@ -73,3 +73,52 @@ test('an interlinear example and Edit Markdown have one name in every menu', () 
   assert.deepEqual(all.filter((t) => /interlinear gloss|insert gloss|open source|plain text/i.test(t ?? '')), []);
   h.destroy();
 });
+
+const GLOSS_CELL = 'para one\n\n```{.gloss}\n\\tx ab\n\\mb ab\n\\ge alone\n```\n\nlast para\n';
+
+/** Opens the editor with the keyboard in the gloss cell that reads `alone`, after selecting `select` if given. */
+function inCell({ select } = {}) {
+  const h = open(GLOSS_CELL, { controls: 'more' });
+  if (select) h.selectText(select);
+  const cell = [...h.container.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone');
+  cell.tabIndex = 0; // jsdom gives no focus to contenteditable
+  cell.focus();
+  assert.equal(document.activeElement.className, 'fwmd-flex-cell-input');
+  return { h, input: document.activeElement };
+}
+
+const searchRows = () => [...document.querySelectorAll('.fwmd-menu-search-item')];
+const selectedRows = () => searchRows().filter((r) => r.getAttribute('aria-selected') === 'true');
+
+for (const query of ['', 'insert']) {
+  test(`the arrows in Alt+/ reach every row that can be used from a cell, with query "${query}"`, () => {
+    const { h, input } = inCell();
+    h.pressKey(input, '/', { altKey: true });
+    const box = document.querySelector('.fwmd-menu-search-input');
+    if (query) h.typeIn(box, query);
+    const usable = searchRows().flatMap((r, i) => (r.getAttribute('aria-disabled') === 'true' ? [] : [i]));
+    assert.ok(usable.length > 1 && usable.length < searchRows().length, `${usable.length}`);
+    const selected = () => {
+      assert.equal(selectedRows().length, 1);
+      return searchRows().indexOf(selectedRows()[0]);
+    };
+    for (const [key, order] of [['ArrowDown', [...usable.slice(1), usable[0]]], ['ArrowUp', [...usable].reverse()]]) {
+      assert.equal(selected(), usable[0]);
+      assert.deepEqual(order.map(() => (h.pressKey(box, key), selected())), order, key);
+    }
+    h.destroy();
+  });
+}
+
+test('Alt+/ with no row that can be used selects none, and Enter writes nothing', () => {
+  const { h, input } = inCell();
+  h.pressKey(input, '/', { altKey: true });
+  const box = document.querySelector('.fwmd-menu-search-input');
+  h.typeIn(box, 'heading');
+  assert.ok(searchRows().length > 0);
+  for (const key of ['ArrowDown', 'ArrowUp', 'Enter']) h.pressKey(box, key);
+  assert.deepEqual(selectedRows(), []);
+  assert.equal(h.text(), GLOSS_CELL);
+  assert.deepEqual(h.uncaughtErrors, []);
+  h.destroy();
+});

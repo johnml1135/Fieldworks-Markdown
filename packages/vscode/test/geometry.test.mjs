@@ -1784,6 +1784,51 @@ test('Alt+/ from a gloss cell puts a table after that example', { skip: skipReas
   });
 });
 
+test('Alt+/ from a gloss cell: real arrows reach every usable row, keep it in sight, and Enter inserts it', { skip: skipReason }, async () => {
+  await withEditor(await fieldPage('fewer'), async (tools) => {
+    const { mark, byText, search, rows } = menuTools(tools);
+    const KEYS = { ArrowDown: 40, ArrowUp: 38, Escape: 27, Enter: 13 };
+    const press = async (key) => {
+      const event = { key, code: key, windowsVirtualKeyCode: KEYS[key], ...(key === 'Enter' && { text: '\r' }) };
+      await tools.page.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
+      await tools.page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key });
+      await tools.wait();
+    };
+    /** The selected rows as [title, whether all of it can be seen]. */
+    const selected = () =>
+      tools.page.eval(`
+        const list = document.querySelector('.fwmd-menu-search-list').getBoundingClientRect();
+        return [...document.querySelectorAll('.fwmd-menu-search-item[aria-selected="true"]')].map((e) => {
+          const r = e.getBoundingClientRect();
+          return [e.querySelector('.fwmd-menu-search-title').textContent, r.top >= list.top - 1 && r.bottom <= list.bottom + 1 && r.bottom <= innerHeight];
+        });
+      `);
+    await mark(byText('.ProseMirror > p', 'last para'));
+    for (const query of ['', 'insert']) {
+      await mark(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone')`);
+      await search(query);
+      const usable = (await rows()).filter(([, off]) => !off).map(([title]) => title);
+      assert.ok(usable.length > 1, `${usable}`);
+      assert.deepEqual(await selected(), [[usable[0], true]], `on open, ${query}`);
+      for (const [key, order] of [['ArrowDown', [...usable.slice(1), usable[0]]], ['ArrowUp', [...usable].reverse()]]) {
+        for (const title of order) {
+          await press(key);
+          assert.deepEqual(await selected(), [[title, true]], `${key}, ${query}`);
+        }
+      }
+      await press('Escape');
+    }
+    assert.equal(await tools.text(), FIELD_DOC);
+    await mark(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone')`);
+    await search('insert');
+    await press('ArrowDown');
+    await press('ArrowUp');
+    assert.deepEqual(await selected(), [['Insert 3×3 table', true]]);
+    await press('Enter');
+    assert.match(textAfter(await tools.text(), '\\ge alone\n```\n'), NEW_BLOCKS['Insert 3×3 table']);
+  });
+});
+
 test('from a caption, a new block goes after the block with the picture, here a table', { skip: skipReason }, async () => {
   await withEditor(await fieldPage('fewer'), async (tools) => {
     const { mark, byText, button, item } = menuTools(tools);

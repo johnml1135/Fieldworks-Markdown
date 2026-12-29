@@ -43,6 +43,7 @@ export function createMenuSearchController(options: {
   pop.appendChild(list);
   doc.body.appendChild(pop);
 
+  /** The row Enter runs, always one that can be used; -1 when none can. */
   let selectedIndex = 0;
   let filtered: MenuAction[] = [];
   /** The field that had the keyboard when the search opened; its input has it from then. */
@@ -61,7 +62,7 @@ export function createMenuSearchController(options: {
   });
 
   const runSelected = () => {
-    const chosen = filtered[selectedIndex] ?? filtered[0];
+    const chosen = filtered[selectedIndex];
     if (!chosen || chosen.blocked) return;
     overlay.close('programmatic');
     const prevActive = doc.activeElement;
@@ -78,6 +79,11 @@ export function createMenuSearchController(options: {
     }
   };
 
+  const scrollToSelected = () => {
+    const row = list.children[selectedIndex] as HTMLElement | undefined;
+    row?.scrollIntoView?.({ block: 'nearest' });
+  };
+
   const renderList = () => {
     const ctx = getContext();
     const all = buildMenuActions({
@@ -88,8 +94,7 @@ export function createMenuSearchController(options: {
       view,
     });
     filtered = filterMenuActions(all, input.value);
-    if (selectedIndex >= filtered.length) selectedIndex = 0;
-    if (filtered[selectedIndex]?.blocked) selectedIndex = Math.max(0, filtered.findIndex((a) => !a.blocked));
+    if (!filtered[selectedIndex] || filtered[selectedIndex].blocked) selectedIndex = filtered.findIndex((a) => !a.blocked);
 
     list.textContent = '';
     if (filtered.length === 0) {
@@ -144,6 +149,20 @@ export function createMenuSearchController(options: {
     });
   };
 
+  /** Selects the next row that can be used, `by` 1 downwards or -1 upwards, going round at an end. */
+  const step = (by: 1 | -1) => {
+    if (selectedIndex < 0) return; // no row can be used
+    const count = filtered.length;
+    for (let k = 1; k <= count; k++) {
+      const i = (selectedIndex + by * k + count) % count;
+      if (filtered[i].blocked) continue;
+      selectedIndex = i;
+      renderList();
+      scrollToSelected();
+      return;
+    }
+  };
+
   const open = (anchorEl?: HTMLElement) => {
     if (overlay.isOpen()) {
       overlay.close('programmatic');
@@ -160,12 +179,15 @@ export function createMenuSearchController(options: {
       const r = view.dom.getBoundingClientRect();
       return { left: r.left, top: r.top, bottom: r.top };
     });
+    // Only now, as a hidden list cannot scroll.
+    scrollToSelected();
     input.focus();
   };
 
   input.addEventListener('input', () => {
     selectedIndex = 0;
     renderList();
+    scrollToSelected();
   });
 
   input.addEventListener('keydown', (e) => {
@@ -175,24 +197,9 @@ export function createMenuSearchController(options: {
       overlay.close('escape');
       return;
     }
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      if (filtered.length > 0) {
-        selectedIndex = (selectedIndex + 1) % filtered.length;
-        renderList();
-        const sel = list.children[selectedIndex] as HTMLElement | undefined;
-        sel?.scrollIntoView?.({ block: 'nearest' });
-      }
-      return;
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (filtered.length > 0) {
-        selectedIndex = (selectedIndex - 1 + filtered.length) % filtered.length;
-        renderList();
-        const sel = list.children[selectedIndex] as HTMLElement | undefined;
-        sel?.scrollIntoView?.({ block: 'nearest' });
-      }
+      step(e.key === 'ArrowDown' ? 1 : -1);
       return;
     }
     if (e.key === 'Enter') {
