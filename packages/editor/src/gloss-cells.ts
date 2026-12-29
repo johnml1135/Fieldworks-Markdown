@@ -13,16 +13,52 @@ import type { SourceMap } from './source-map.js';
 import type { TextChange } from './serialize.js';
 import { computeMinimalChanges } from './text-change.js';
 
-export type GlossCellKind = 'tx' | 'mb' | 'ge' | 'ps' | 'free';
+export type GlossCellKind =
+  | 'tx'
+  | 'mb'
+  | 'lc'
+  | 'ge'
+  | 'ps'
+  | 'wg'
+  | 'wc'
+  | 'ap'
+  | 'wa'
+  | 'am'
+  | 'ms'
+  | 'sn'
+  | 'free';
+
+type GlossTierLevel = 'word' | 'morpheme' | 'free';
+
+const TIER_LEVEL: Record<GlossCellKind, GlossTierLevel> = {
+  tx: 'word',
+  wg: 'word',
+  wc: 'word',
+  ap: 'word',
+  wa: 'word',
+  mb: 'morpheme',
+  lc: 'morpheme',
+  ge: 'morpheme',
+  ps: 'morpheme',
+  am: 'morpheme',
+  ms: 'morpheme',
+  sn: 'morpheme',
+  free: 'free',
+};
+
+const HIDDEN_ID_TIERS = new Set<string>(['wa', 'am', 'ms', 'sn']);
+
+export const isWordCellKind = (kind: GlossCellKind): boolean => TIER_LEVEL[kind] === 'word';
+export const isMorphemeCellKind = (kind: GlossCellKind): boolean => TIER_LEVEL[kind] === 'morpheme';
 
 /** Logical identity of a cell in a gloss example. */
 export interface GlossCellKey {
   kind: GlossCellKind;
-  /** Word index for tx/mb/ge/ps; -1 for free. */
+  /** Word index for word/morpheme tiers; -1 for free. */
   word: number;
-  /** Morpheme index for mb/ge/ps; -1 for tx/free. */
+  /** Morpheme index for morpheme tiers; -1 for word/free. */
   morph: number;
-  /** Free tier index for free; -1 for tx/mb/ge/ps. */
+  /** Free tier index for free; -1 for word/morpheme. */
   free: number;
 }
 
@@ -90,8 +126,9 @@ function splitLinesWithStarts(raw: string): { lines: string[]; lineStarts: numbe
   return { lines, lineStarts };
 }
 
-function pushTxSpans(
+function pushWordSpans(
   spans: GlossSpan[],
+  kind: 'tx' | 'wg' | 'wc' | 'ap',
   line: number,
   textStart: number,
   text: string,
@@ -100,7 +137,30 @@ function pushTxSpans(
   let word = 0;
   for (let t = tokRe.exec(text); t; t = tokRe.exec(text)) {
     const from = textStart + t.index;
-    spans.push({ kind: 'tx', word: word++, morph: -1, free: -1, line, from, to: from + t[0].length });
+    spans.push({ kind, word: word++, morph: -1, free: -1, line, from, to: from + t[0].length });
+  }
+}
+
+function pushFlatMorphemeSpans(
+  spans: GlossSpan[],
+  kind: 'lc',
+  line: number,
+  textStart: number,
+  text: string,
+  words: readonly (readonly string[])[],
+): void {
+  const tokRe = /\S+/g;
+  let word = 0;
+  let morph = 0;
+  for (let t = tokRe.exec(text); t && word < words.length; t = tokRe.exec(text)) {
+    while (word < words.length && morph >= words[word].length) {
+      word++;
+      morph = 0;
+    }
+    if (word >= words.length) return;
+    const from = textStart + t.index;
+    spans.push({ kind, word, morph, free: -1, line, from, to: from + t[0].length });
+    morph++;
   }
 }
 
@@ -167,7 +227,7 @@ export function glossSpans(raw: string): GlossSpan[] {
     const { gloss } = parsed;
     let free = 0;
     for (const tier of gloss.tiers) {
-      if (tier.marker === 'sn') continue;
+      if (HIDDEN_ID_TIERS.has(tier.marker)) continue;
       const line = tier.line - 1;
       const rawLine = lines[line] ?? '';
       const textStart = tier.text
@@ -184,8 +244,10 @@ export function glossSpans(raw: string): GlossSpan[] {
           from: textStart,
           to: textStart + tier.text.length,
         });
-      } else if (tier.marker === 'tx') {
-        pushTxSpans(spans, line, textStart, tier.text);
+      } else if (tier.marker === 'tx' || tier.marker === 'wg' || tier.marker === 'wc' || tier.marker === 'ap') {
+        pushWordSpans(spans, tier.marker, line, textStart, tier.text);
+      } else if (tier.marker === 'lc') {
+        if (gloss.mbwords) pushFlatMorphemeSpans(spans, 'lc', line, textStart, tier.text, gloss.mbwords);
       } else if (tier.marker === 'mb' || tier.marker === 'ge' || tier.marker === 'ps') {
         const words =
           tier.marker === 'mb'
@@ -204,6 +266,8 @@ export function glossSpans(raw: string): GlossSpan[] {
   const prefix = `${fence}{.gloss}\n`;
   const wrapped = `${prefix}${raw}\n${fence}\n`;
   const { runs } = readBlock(wrapped, { context: defaultRunContext, offset: 0 });
+  const mbRun = runs.find((r) => r.from >= 0 && r.kind === 'mb');
+  const mbWords = mbRun ? wordsOfLine(mbRun.text) : undefined;
   let free = 0;
   for (const run of runs) {
     if (run.from < 0 || run.kind === 'prose') continue;
@@ -220,8 +284,10 @@ export function glossSpans(raw: string): GlossSpan[] {
         from: textStart,
         to: textStart + run.text.length,
       });
-    } else if (run.kind === 'tx') {
-      pushTxSpans(spans, line, textStart, run.text);
+    } else if (run.kind === 'tx' || run.kind === 'wg' || run.kind === 'wc') {
+      pushWordSpans(spans, run.kind, line, textStart, run.text);
+    } else if (run.kind === 'lc') {
+      if (mbWords) pushFlatMorphemeSpans(spans, 'lc', line, textStart, run.text, mbWords);
     } else if (run.kind === 'mb' || run.kind === 'ge' || run.kind === 'ps') {
       pushMorphemeSpans(spans, run.kind, line, textStart, run.text, wordsOfLine(run.text));
     }
@@ -240,13 +306,7 @@ export const sameCellKey = (a: GlossCellKey, b: GlossCellKey): boolean =>
 
 /** Where a grid column's morpheme sits in the source model, accounting for an active division. */
 export function cellToModelMorph(key: GlossCellKey, division: GlossDivision | null | undefined): number {
-  if (
-    division &&
-    key.kind !== 'free' &&
-    key.kind !== 'tx' &&
-    key.word === division.word &&
-    key.morph > division.morph
-  ) {
+  if (division && isMorphemeCellKind(key.kind) && key.word === division.word && key.morph > division.morph) {
     return key.morph + division.added;
   }
   return key.morph;
@@ -254,13 +314,7 @@ export function cellToModelMorph(key: GlossCellKey, division: GlossDivision | nu
 
 /** How many source morphemes a grid cell stands for (1 unless actively divided). */
 export function cellPieces(key: GlossCellKey, division: GlossDivision | null | undefined): number {
-  if (
-    division &&
-    key.kind !== 'free' &&
-    key.kind !== 'tx' &&
-    key.word === division.word &&
-    key.morph === division.morph
-  ) {
+  if (division && isMorphemeCellKind(key.kind) && key.word === division.word && key.morph === division.morph) {
     return division.added + 1;
   }
   return 1;
@@ -273,8 +327,9 @@ export function standsFor(
   division: GlossDivision | null | undefined = null,
 ): boolean {
   if (span.kind !== key.kind || span.word !== key.word) return false;
-  if (key.kind === 'free') return span.free === key.free;
-  if (key.kind === 'tx') return span.morph === key.morph;
+  const level = TIER_LEVEL[key.kind];
+  if (level === 'free') return span.free === key.free;
+  if (level === 'word') return span.morph === key.morph;
   const morph = cellToModelMorph(key, division);
   const pieces = cellPieces(key, division);
   return span.morph >= morph && span.morph < morph + pieces;
@@ -527,6 +582,7 @@ function unpadded(raw: string): Unpadded {
   const space = (i: number) => raw[i] === ' ' || raw[i] === '\t';
   let morphemes = false;
   for (let i = 0; i < raw.length; i++) {
+    // Only mb/ge/ps join morphemes with `-`/`=` (lc is a flat list whose headwords keep their own hyphens).
     if (i === 0 || raw[i - 1] === '\n') morphemes = /^\\(mb|ge|ps)\b/.test(raw.slice(i, i + 4));
     if (!space(i)) {
       text += raw[i];

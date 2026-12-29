@@ -2,9 +2,10 @@ import type { Node as PmNode } from 'prosemirror-model';
 import type { Decoration, EditorView, NodeView } from 'prosemirror-view';
 import {
   type FreeTier,
+  type GlossApproval,
   type GlossModel,
   editMorphCell,
-  glossCellText,
+  editWordCell,
   glossFreeText,
   isSenseGuid,
   parseGlossTiers,
@@ -20,6 +21,7 @@ import type { WsResolver } from '../ws-resolve.js';
 import { diagClass } from '../plugins/diagnostics.js';
 import {
   type GlossCellKey,
+  type GlossCellKind,
   type GlossDivision,
   type GlossMark,
   cellToModelMorph,
@@ -100,10 +102,12 @@ function setCaretOffsetIn(el: HTMLElement, offset: number, doc: Document): void 
   sel.addRange(range);
 }
 
+type EditableGlossCellKind = Extract<GlossCellKind, 'tx' | 'mb' | 'ge' | 'ps' | 'wg' | 'wc' | 'free'>;
+
 interface CellEntry {
   el: HTMLElement;
   key: GlossCellKey;
-  kind: 'tx' | 'mb' | 'ge' | 'ps' | 'free';
+  kind: EditableGlossCellKind;
   wordIdx: number;
   morphIdx: number;
   freeIdx: number;
@@ -121,6 +125,19 @@ interface CellEntry {
   /** The same for the one it started with. */
   lead?: string;
 }
+
+const isApShown = (model: GlossModel): boolean =>
+  model.hasAp && model.words.some((w) => w.ap !== 'approved' && w.ap !== '*');
+
+const apDisplayText = (ap: GlossApproval | undefined): string =>
+  !ap || ap === 'approved' || ap === '*' ? '' : ap;
+
+const setApElement = (el: HTMLElement, ap: GlossApproval | undefined, hidden: boolean): void => {
+  el.hidden = hidden;
+  el.textContent = apDisplayText(ap);
+  el.className = 'fwmd-flex-ap';
+  if (ap && ap !== 'approved' && ap !== '*') el.classList.add(`is-${ap}`);
+};
 
 export const FREE_LABELS: Record<FreeTier['marker'], string> = {
   ft: 'Free',
@@ -177,6 +194,9 @@ export class GlossNodeView implements NodeView {
   private rawBox: SourceTextarea | null = null;
   private invalidNoteEl: HTMLDivElement | null = null;
   private cells: CellEntry[] = [];
+  private lcEls = new Map<string, HTMLElement>();
+  private apEls: HTMLElement[] = [];
+  private apLabelEl: HTMLElement | null = null;
   /** Set while the text has more morphemes in one column than the grid shows, until the cell is left. */
   private divided: GlossDivision | null = null;
   private unsubscribeEditable?: () => void;
@@ -535,6 +555,24 @@ export class GlossNodeView implements NodeView {
     }
   }
 
+  private syncReadOnlyRows(): void {
+    const model = this.model;
+    if (!model) return;
+    if (model.hasAp) {
+      const showAp = isApShown(model);
+      if (this.apLabelEl) this.apLabelEl.hidden = !showAp;
+      this.apEls.forEach((el, wIdx) => setApElement(el, model.words[wIdx]?.ap, !showAp));
+    }
+    if (model.hasLc) {
+      model.words.forEach((word, wIdx) => {
+        word.morphs.forEach((morph, mIdx) => {
+          const el = this.lcEls.get(`${wIdx}:${mIdx}`);
+          if (el) el.textContent = morph.lc ?? '';
+        });
+      });
+    }
+  }
+
   private renderBody(): void {
     const doc = this.view.dom.ownerDocument;
     const savedFocus = this.captureFocus(doc);
@@ -542,6 +580,9 @@ export class GlossNodeView implements NodeView {
     this.lastEditable = editable;
     this.divided = null;
     this.cells = [];
+    this.lcEls = new Map();
+    this.apEls = [];
+    this.apLabelEl = null;
     this.renders++;
     this.rawBox?.destroy();
     this.rawBox = null;
@@ -607,9 +648,16 @@ export class GlossNodeView implements NodeView {
     const wrap = doc.createElement('div');
     wrap.className = 'fwmd-flex-wrap';
 
+    const showAp = isApShown(parsed);
     const legendParts = ['Word'];
-    if (parsed.hasMorphemes) legendParts.push('Morphemes', 'Lex. Gloss');
+    if (parsed.hasMorphemes) {
+      legendParts.push('Morphemes');
+      if (parsed.hasLc) legendParts.push('Lex. Entries');
+      legendParts.push('Lex. Gloss');
+    }
     if (parsed.hasPs) legendParts.push('Category');
+    if (parsed.hasWg) legendParts.push('Word Gloss');
+    if (parsed.hasWc) legendParts.push('Word Cat.');
     const legend = doc.createElement('div');
     legend.className = 'fwmd-flex-legend';
     legend.textContent = legendParts.join(' · ');
@@ -626,21 +674,33 @@ export class GlossNodeView implements NodeView {
     const labels = doc.createElement('div');
     labels.className = 'fwmd-flex-labels';
 
-    const addLabel = (text: string, title: string, extraCls?: string) => {
+    const addLabel = (text: string, title: string, extraCls?: string): HTMLElement => {
       const el = doc.createElement('div');
       el.className = extraCls ? `fwmd-flex-lbl ${extraCls}` : 'fwmd-flex-lbl';
       el.textContent = text;
       el.title = title;
       labels.appendChild(el);
+      return el;
     };
 
     addLabel('Word', formatTierTag('tx', parsed.txTag), 'tx');
     if (parsed.hasMorphemes) {
       addLabel('Morphemes', formatTierTag('mb', parsed.mbTag));
+      if (parsed.hasLc) addLabel('Lex. Entries', formatTierTag('lc', parsed.lcTag));
       addLabel('Lex. Gloss', formatTierTag('ge', parsed.geTag));
     }
     if (parsed.hasPs) {
       addLabel('Category', formatTierTag('ps', parsed.psTag));
+    }
+    if (parsed.hasWg) {
+      addLabel('Word Gloss', formatTierTag('wg', parsed.wgTag));
+    }
+    if (parsed.hasWc) {
+      addLabel('Word Cat.', formatTierTag('wc', parsed.wcTag));
+    }
+    if (parsed.hasAp) {
+      this.apLabelEl = addLabel('Approval', '\\ap', 'ap');
+      this.apLabelEl.hidden = !showAp;
     }
     line.appendChild(labels);
 
@@ -702,6 +762,17 @@ export class GlossNodeView implements NodeView {
           }
           mcol.appendChild(mbCell);
 
+          // lc (read-only display row)
+          if (parsed.hasLc) {
+            const lcCell = doc.createElement('div');
+            lcCell.className = 'fwmd-flex-lc';
+            lcCell.contentEditable = 'false';
+            lcCell.textContent = morph.lc ?? '';
+            this.applyTierStyle(lcCell, 'vernacular', parsed.lcTag, parsed.lcInvalidTag);
+            this.lcEls.set(`${wIdx}:${mIdx}`, lcCell);
+            mcol.appendChild(lcCell);
+          }
+
           // ge
           const geCell = doc.createElement('div');
           geCell.className = 'fwmd-flex-ge fwmd-flex-cell';
@@ -758,6 +829,53 @@ export class GlossNodeView implements NodeView {
         });
 
         wordEl.appendChild(morphsEl);
+      }
+
+      // wg (editable word-level cell)
+      if (parsed.hasWg) {
+        const wgCell = doc.createElement('div');
+        wgCell.className = 'fwmd-flex-wg fwmd-flex-cell';
+        const wgInput = this.createEditableCell(
+          word.wg ?? '',
+          editable,
+          'wg',
+          wIdx,
+          -1,
+          -1,
+          wgCell,
+          wordEl,
+        );
+        this.applyTierStyle(wgInput, 'analysis', parsed.wgTag, parsed.wgInvalidTag);
+        wgCell.appendChild(wgInput);
+        wordEl.appendChild(wgCell);
+      }
+
+      // wc (editable word-level cell)
+      if (parsed.hasWc) {
+        const wcCell = doc.createElement('div');
+        wcCell.className = 'fwmd-flex-wc fwmd-flex-cell';
+        const wcInput = this.createEditableCell(
+          word.wc ?? '',
+          editable,
+          'wc',
+          wIdx,
+          -1,
+          -1,
+          wcCell,
+          wordEl,
+        );
+        this.applyTierStyle(wcInput, 'analysis', parsed.wcTag, parsed.wcInvalidTag);
+        wcCell.appendChild(wcInput);
+        wordEl.appendChild(wcCell);
+      }
+
+      // ap (read-only indicator, shown only when any word is not approved/*)
+      if (parsed.hasAp) {
+        const apEl = doc.createElement('div');
+        apEl.contentEditable = 'false';
+        setApElement(apEl, word.ap, !showAp);
+        this.apEls.push(apEl);
+        wordEl.appendChild(apEl);
       }
 
       wordsWrap.appendChild(wordEl);
@@ -914,7 +1032,14 @@ export class GlossNodeView implements NodeView {
       // Show what was written: the joined form of what was typed, or the previous value of a cell left blank.
       if (kind !== 'free' && this.model) {
         const word = this.model.words[wordIdx];
-        const written = kind === 'tx' ? word?.tx : word?.morphs[morphIdx]?.[kind];
+        const written =
+          kind === 'tx'
+            ? word?.tx
+            : kind === 'wg'
+              ? word?.wg
+              : kind === 'wc'
+                ? word?.wc
+                : word?.morphs[morphIdx]?.[kind];
         if (span.textContent !== (written ?? '?')) span.textContent = written ?? '?';
       }
       setTimeout(() => {
@@ -1039,20 +1164,21 @@ export class GlossNodeView implements NodeView {
       if (!base) return;
       if (this.applyEdit((model) => splitMorphCell(model, wordIdx, morphIdx, rawValue), base)) {
         this.setDivided(entry, this.model!.words[wordIdx].morphs.length - base.words[wordIdx].morphs.length);
+        this.syncReadOnlyRows();
       }
       return;
     }
-    this.applyEdit((model) => {
+    const applied = this.applyEdit((model) => {
       if (kind === 'free') {
         const ft = model.freeTiers[freeIdx];
         if (ft) ft.text = glossFreeText(rawValue);
-      } else if (kind === 'tx') {
-        const word = model.words[wordIdx];
-        if (word) word.tx = glossCellText('tx', rawValue);
+      } else if (kind === 'tx' || kind === 'wg' || kind === 'wc') {
+        editWordCell(model, wordIdx, kind, rawValue);
       } else {
         editMorphCell(model, wordIdx, morphIdx, kind, rawValue);
       }
     });
+    if (applied) this.syncReadOnlyRows();
   }
 
   private focusCell(entry: CellEntry | undefined): void {
@@ -1073,6 +1199,8 @@ export class GlossNodeView implements NodeView {
     const tiers: CellEntry['kind'][] = ['tx'];
     if (this.model?.hasMorphemes) tiers.push('mb', 'ge');
     if (this.model?.hasPs) tiers.push('ps');
+    if (this.model?.hasWg) tiers.push('wg');
+    if (this.model?.hasWc) tiers.push('wc');
     if (this.model && this.model.freeTiers.length > 0) tiers.push('free');
 
     if (entry.kind === 'free') {
@@ -1099,8 +1227,8 @@ export class GlossNodeView implements NodeView {
       this.focusCell(this.cells.find((c) => c.kind === 'free' && c.freeIdx === 0));
       return;
     }
-    if (nextKind === 'tx') {
-      this.focusCell(this.cells.find((c) => c.kind === 'tx' && c.wordIdx === entry.wordIdx));
+    if (nextKind === 'tx' || nextKind === 'wg' || nextKind === 'wc') {
+      this.focusCell(this.cells.find((c) => c.kind === nextKind && c.wordIdx === entry.wordIdx));
       return;
     }
     const targetMorph = entry.morphIdx >= 0 ? entry.morphIdx : 0;

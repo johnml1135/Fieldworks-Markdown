@@ -302,8 +302,8 @@ const EXAMPLE = [
   '\\mb-seh  nyumba  yangu',
   '\\ge-en   house   my',
   '\\ps-en   n       poss',
-  `\\sn      ${GUID} ${GUID}`,
   "\\ft-en   'my house'",
+  `\\sn      ${GUID} ${GUID}`,
   '```',
 ].join('\n');
 

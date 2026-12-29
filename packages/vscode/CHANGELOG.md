@@ -13,6 +13,7 @@ Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace 
 
 **Fixed**
 
+- Interlinear examples with the full-interlinear gloss rows (`\lc`, `\wg`, `\wc`, `\ap`, `\wa`, `\am`, `\ms`) now open in the grid view of the Rich Text Editor instead of raw source mode, with editable `\wg`/`\wc` cells, read-only `\lc` and conditional `\ap`, hidden ID rows serialized last, and automatic stale-ID/approval resets on edit. (#266)
 - When something else changes the file while you type (git, another editor, format on save), the caret and a text selection now stay with their text in the Rich Text Editor, so your next letters no longer go into the changed paragraph. The outside change still wins: what you typed in that instant is still dropped. (#275)
 - **Toggle Vernacular**, **Toggle Analysis**, **Exit Writing System Span** and **Insert Interlinear Example** now use the same focus check as the menus when run from the palette or a key: writing-system commands do nothing in an example cell, caption or front matter box and show a warning explaining why, and **Insert Interlinear Example** inserts after that block instead of at the last text caret. (#263)
 - In a one-line file with Windows line endings (`CRLF`), the first Enter followed at once by a letter no longer loses the letter. The host now sends the file's line ending when the Rich Text Editor opens. (#260)
