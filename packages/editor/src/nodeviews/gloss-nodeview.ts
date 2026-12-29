@@ -18,7 +18,18 @@ import { getExampleNumber } from '../plugins/example-numbers.js';
 import { escapeCssFontName, getWsResolverFromState } from '../plugins/ws-decorations.js';
 import type { WsResolver } from '../ws-resolve.js';
 import { diagClass } from '../plugins/diagnostics.js';
-import { type GlossMark, glossBody, markedSpans, standsFor } from '../view-state.js';
+import {
+  type GlossCellKey,
+  type GlossDivision,
+  type GlossMark,
+  cellToModelMorph,
+  clearGlossCells,
+  glossBody,
+  isCellMarked,
+  markedSpans,
+  registerGlossCells,
+  setGlossDivision,
+} from '../gloss-cells.js';
 import type { EditorDiagnostic } from '../host.js';
 
 interface SavedFocus {
@@ -91,6 +102,7 @@ function setCaretOffsetIn(el: HTMLElement, offset: number, doc: Document): void 
 
 interface CellEntry {
   el: HTMLElement;
+  key: GlossCellKey;
   kind: 'tx' | 'mb' | 'ge' | 'ps' | 'free';
   wordIdx: number;
   morphIdx: number;
@@ -166,7 +178,7 @@ export class GlossNodeView implements NodeView {
   private invalidNoteEl: HTMLDivElement | null = null;
   private cells: CellEntry[] = [];
   /** Set while the text has more morphemes in one column than the grid shows, until the cell is left. */
-  private divided: { wordIdx: number; morphIdx: number; added: number } | null = null;
+  private divided: GlossDivision | null = null;
   private unsubscribeEditable?: () => void;
   private decorations: readonly Decoration[];
   /** What the underlines on screen were drawn from; empty when there are none. */
@@ -258,14 +270,7 @@ export class GlossNodeView implements NodeView {
       const marked = stretch ? markedSpans(body, stretch) : [];
       let shown = false;
       this.cells.forEach((c, i) => {
-        const on = marked.some((s) => {
-          if (s.kind !== c.kind || s.word !== c.wordIdx) return false;
-          const d = this.divided;
-          const pieces = d && d.wordIdx === c.wordIdx && d.morphIdx === c.morphIdx ? d.added + 1 : 1;
-          const morph = c.morphIdx < 0 ? c.morphIdx : this.modelMorph(c.wordIdx, c.morphIdx);
-          return standsFor(s, c.kind, c.wordIdx, morph, c.freeIdx, pieces);
-        });
-        if (!on) return;
+        if (!isCellMarked(marked, c.key, this.divided)) return;
         classes[i].add(diagClass(severity));
         shown = true;
       });
@@ -428,19 +433,13 @@ export class GlossNodeView implements NodeView {
 
   /** Where the morpheme of a grid column is in the model. */
   private modelMorph(wordIdx: number, morphIdx: number): number {
-    const d = this.divided;
-    return d && d.wordIdx === wordIdx && morphIdx > d.morphIdx ? morphIdx + d.added : morphIdx;
+    return cellToModelMorph({ kind: 'mb', word: wordIdx, morph: morphIdx, free: -1 }, this.divided);
   }
 
-  /** Records how far the grid is behind the text, and tells the view state through the column's cells. */
+  /** Records how far the grid is behind the text with the single cell owner. */
   private setDivided(entry: CellEntry, added: number): void {
-    const { wordIdx, morphIdx } = entry;
-    this.divided = added > 0 ? { wordIdx, morphIdx, added } : null;
-    for (const c of this.cells) {
-      if (c.wordIdx !== wordIdx || c.morphIdx !== morphIdx) continue;
-      if (added > 0) c.el.setAttribute('data-pieces', String(added + 1));
-      else c.el.removeAttribute('data-pieces');
-    }
+    this.divided = added > 0 ? { word: entry.wordIdx, morph: entry.morphIdx, added } : null;
+    setGlossDivision(this.dom, this.divided);
     this.paintMarks();
   }
 
@@ -460,7 +459,7 @@ export class GlossNodeView implements NodeView {
     const caretOffset = getCaretOffsetIn(entry.el, doc);
     const d = this.divided;
     let pieces: SavedFocus['pieces'];
-    if (d && entry.kind === 'mb' && entry.wordIdx === d.wordIdx && entry.morphIdx === d.morphIdx) {
+    if (d && entry.kind === 'mb' && entry.wordIdx === d.word && entry.morphIdx === d.morph) {
       const text = entry.el.textContent ?? '';
       const before = text.slice(0, caretOffset);
       pieces = {
@@ -596,6 +595,7 @@ export class GlossNodeView implements NodeView {
       // After it is in the page, where its height can be measured.
       box.setValue(raw);
       this.rawBox = box;
+      registerGlossCells(this.dom, []);
       this.paintMarks();
       this.restoreFocus(savedFocus, doc);
       return;
@@ -801,6 +801,7 @@ export class GlossNodeView implements NodeView {
     }
 
     this.bodyEl.appendChild(wrap);
+    registerGlossCells(this.dom, this.cells, this.divided);
     this.paintMarks();
     this.restoreFocus(savedFocus, doc);
   }
@@ -872,6 +873,7 @@ export class GlossNodeView implements NodeView {
 
     const entry: CellEntry = {
       el: span,
+      key: { kind, word: wordIdx, morph: morphIdx, free: freeIdx },
       kind,
       wordIdx,
       morphIdx,
@@ -1172,6 +1174,7 @@ export class GlossNodeView implements NodeView {
 
   destroy(): void {
     this.destroyed = true;
+    clearGlossCells(this.dom);
     this.rawBox?.destroy();
     this.rawBox = null;
     this.unsubscribeEditable?.();

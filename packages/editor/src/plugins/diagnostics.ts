@@ -15,17 +15,22 @@ import type { TextChange } from '../serialize.js';
 import type { SourceMap } from '../source-map.js';
 import {
   type GlossBody,
+  type GlossCellKey,
   type GlossMark,
   carryGlossMarks,
-  cellSelector,
-  cellSpans,
+  cellSourceRange,
+  findGlossCellElement,
+  getGlossDivision,
   glossBody,
+  glossCellFromElement,
+  glossCellsOf,
   glossMarkAt,
   glossMarkRange,
-  glossSpans,
   glossStarts,
+  isCellMarked,
   markedSpans,
-} from '../view-state.js';
+  spansForCell,
+} from '../gloss-cells.js';
 import { createWsResolver, type WsResolver } from '../ws-resolve.js';
 import { createFloatingOverlay, type FloatingOverlayHandle } from './floating-overlay.js';
 import { holdLinkPreview } from './link-popover.js';
@@ -75,6 +80,7 @@ interface FindingSpec {
 /** A gloss cell, and the example it is in. */
 interface CellPlace {
   cell: HTMLElement;
+  key: GlossCellKey;
   gloss: Element;
   pos: number;
   raw: string;
@@ -88,9 +94,10 @@ function glossAt(view: EditorView, target: Element) {
 }
 
 function cellAt(view: EditorView, target: Element | null): CellPlace | null {
-  const cell = target?.closest('[data-fwmd-cell]') as HTMLElement | null | undefined;
-  const at = cell ? glossAt(view, cell) : null;
-  return at ? { cell: cell!, ...at } : null;
+  const hit = glossCellFromElement(target, view.dom);
+  if (!hit) return null;
+  const at = glossAt(view, hit.gloss);
+  return at ? { cell: hit.el, key: hit.key, ...at } : null;
 }
 
 /**
@@ -102,18 +109,16 @@ function glossFindings(view: EditorView, target: Element, sourceMap: SourceMap |
   if (!at) return null;
   const { gloss, pos, raw } = at;
   const body = glossBody(raw);
-  const cells = Array.from(gloss.querySelectorAll<HTMLElement>('[data-fwmd-cell]'), (el) => ({
-    el,
-    own: cellSpans(gloss, el, body.spans),
-  }));
-  const under = target.closest('[data-fwmd-cell]');
+  const cells = glossCellsOf(gloss);
+  const division = getGlossDivision(gloss);
+  const under = glossCellFromElement(target, gloss)?.el ?? null;
   const inCell: Finding[] = [];
   const onBlock: Finding[] = [];
   for (const d of diagnosticsPluginKey.getState(view.state)?.decorations.find(pos, pos + 1) ?? []) {
     const { diagnostic, gloss: mark } = d.spec as FindingSpec;
     if (!diagnostic || d.from !== pos || d.to !== pos + 1) continue;
     const marked = mark?.at && mark.raw === raw ? markedSpans(body, mark.at) : [];
-    const shown = cells.filter(({ own }) => own.some((o) => marked.includes(o)));
+    const shown = cells.filter(({ key }) => isCellMarked(marked, key, division));
     const md = mark && sourceMap ? glossMarkRange(sourceMap, pos, mark) : null;
     const finding = { from: d.from, to: d.to, diagnostic, ...(md ? { md } : {}), ...(mark && !mark.at ? { lost: true } : {}) };
     if (shown.length === 0) onBlock.push(finding);
@@ -1096,16 +1101,10 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
       };
 
       /** Keeps the caret in the example after a fix, in the same cell even if it was drawn anew. */
-      const backToCell = ({ cell, pos }: CellPlace): boolean => {
+      const backToCell = ({ cell, key, pos }: CellPlace): boolean => {
         if (doc.activeElement === cell && cell.isConnected) return true;
-        const attr = (name: string) => cell.getAttribute(`data-${name}`);
-        const at = {
-          kind: attr('fwmd-cell'),
-          word: attr('word'),
-          morph: attr('morph'),
-          free: attr('free'),
-        } as unknown as Parameters<typeof cellSelector>[0];
-        const next = (editorView.nodeDOM(pos) as Element | null)?.querySelector?.<HTMLElement>(cellSelector(at));
+        const gloss = editorView.nodeDOM(pos) as Element | null;
+        const next = gloss ? findGlossCellElement(gloss, key) : null;
         if (!next) return false;
         next.focus();
         doc.getSelection()?.selectAllChildren(next);
@@ -1353,12 +1352,11 @@ export function diagnosticsPlugin(options: DiagnosticsPluginOptions = {}): Plugi
           if (!finding && cell) {
             // Nothing is marked here: ask about the cell's own text.
             const body = glossBody(cell.raw);
-            const own = cellSpans(cell.gloss, cell.cell, body.spans)[0];
+            const own = spansForCell(cell.gloss, cell.key, body)[0];
             if (!own || !sm) return;
-            const start = body.lineStarts[own.line];
-            const stretch = { from: start + own.from, to: start + own.to };
-            const md = glossMarkRange(sm, cell.pos, { origin: { raw: cell.raw, ...stretch }, raw: cell.raw, at: stretch });
-            finding = { from: cell.pos, to: cell.pos + 1, md: md! } as Finding;
+            const md = cellSourceRange(sm, cell.pos, body, own);
+            if (!md) return;
+            finding = { from: cell.pos, to: cell.pos + 1, md } as Finding;
           }
           // A finding that lost its words must not turn into a request about the whole example.
           if (!finding && all.length > 0) return;
