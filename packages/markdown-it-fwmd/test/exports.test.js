@@ -52,3 +52,11 @@ test('the internals shared with runs are not part of check or gloss', () => {
   const parsed = found.parseGlossDetailed('\\tx-seh a\n');
   assert.deepStrictEqual(Object.keys(parsed.gloss.tiers[0]).includes('textStart'), false);
 });
+
+test('./gloss.css resolves and styles gloss tables and containers', () => {
+  const cssPath = require.resolve('markdown-it-fwmd/gloss.css');
+  const css = fs.readFileSync(cssPath, 'utf8');
+  for (const sel of ['.example', '.example-member', 'table.gloss', 'pre.gloss-invalid']) {
+    assert.ok(css.includes(sel), sel);
+  }
+});
