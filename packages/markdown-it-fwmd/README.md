@@ -57,7 +57,20 @@ import { parseGlossDetailed } from 'markdown-it-fwmd/gloss';
 const result = parseGlossDetailed(glossBody, { vernacular: 'seh', analysis: 'en' });
 ```
 
-The command-line tool `fwmd-html` renders HTML on stdout with markdown-it `html: false` (`fwmd-html --html file.md` turns raw HTML on); `fwmd-html --check file.md` prints the diagnostics as JSON lines on stderr and exits 1 on an error.
+The command-line tool `fwmd-html` renders HTML on stdout with markdown-it `html: false` by default (`--html` turns raw HTML on), or runs `check()` with `--check` (JSON lines on stderr; exit `1` on any non-ignored error, `2` on usage or I/O errors):
+
+```sh
+fwmd-html [--html] [--vernacular <tag>] [--analysis <tag>] [--host-ws <json>] [--] <file.md | ->
+fwmd-html --check [--with-filename] [--ignore <code>] [--vernacular <tag>] [--analysis <tag>] [--host-ws <json>] [--] <file.md | ->...
+```
+
+- Pass `-` to read UTF-8 from stdin in either render or `--check` mode.
+- Pass multiple inputs (or `--with-filename`) in `--check` mode to include `"file"` on each JSON diagnostic line.
+- Diagnostics emit `severity`, `code`, `line`, `endLine` (when present), `column`, `endColumn`, and `message`.
+- `--ignore <code>` is repeatable and accepts comma-separated lists (for example `--ignore a,b`), suppressing matching codes from output and from the exit-`1` check.
+- `--vernacular <tag>`, `--analysis <tag>`, and `--host-ws <json>` populate `hostWs` for both `check()` and rendering (properties from `--host-ws` are preserved if the same tag is also named by `--vernacular` or `--analysis`). `--vernacular` and `--analysis` only register those tags as known host writing systems (for `fwmd.ws.undeclared` / `fwmd.ws.region-ignored`); they do **not** set front-matter `vernacular:`/`analysis:` defaults and therefore do not resolve `.v`/`.a` or untagged gloss tiers. Each `--host-ws` entry accepts string `name`, `font`, `keyboard`, and `direction` (`"ltr"` or `"rtl"`).
+
+The repository also ships a versioned conformance bundle (`conformance/bundle.json`) generated from `fixtures/` for consumers without Python or Pandoc; see [`conformance/README.md`](https://github.com/johnml1135/Fieldworks-Markdown/blob/main/conformance/README.md).
 
 ## Text runs: `markdown-it-fwmd/runs`
 

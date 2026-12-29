@@ -87,15 +87,15 @@ const blankRuns = (text) =>
   (text.replace(/\r\n/g, '\n').replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1.*$/gm, '$1').match(/\n\n\n/g) ?? []).length;
 
 /** The document written afresh, as far as Markdown can say it. */
-const canonical = (doc, written = '') => {
+const canonical = (doc, written = '', references = {}) => {
   const hasLost = (n) => n.type.name === 'attr_line' && n.attrs.lost;
-  let text = serializeFwmd(doc, parseFwmd('')).markdown;
+  let text = serializeFwmd(doc, { ...parseFwmd(''), references }).markdown;
   if (written && doc.content.content.some(hasLost)) {
     // Keep a `lost` attr_line detached in `canonical()` only when the real text still has a refdef right below it.
     text = doc.content.content
       .map((n) => {
         // The real text holds nothing for an empty paragraph, not even its own `{...}` line.
-        const raw = isBlank(n) ? '' : serializeBlock(n);
+        const raw = isBlank(n) ? '' : serializeBlock(n, references);
         if (!raw || !hasLost(n)) return raw;
         const at = written.indexOf(raw);
         const after = at >= 0 ? written.slice(at + raw.length).replace(/^\s+/, '') : '';
@@ -210,16 +210,16 @@ function sequence(seed, sources, asides = false) {
       const written = h.text();
       const read = parseFwmd(written);
       dbg = () => {
-        const a = meaning(read.doc), b = meaning(next), c = canonical(next);
+        const a = meaning(read.doc), b = meaning(next), c = canonical(next, written, read.references);
         let i = 0; while (i < a.length && a[i] === c[i]) i++;
         let t = 0; while (t < text.length && text[t] === written[t]) t++;
-        console.log('SEED', seed, step, name, '\nbefore', JSON.stringify(text.slice(Math.max(0, t - 120), t + 150)), '\nafter ', JSON.stringify(written.slice(Math.max(0, t - 120), t + 150)), '\ngot ', a.slice(Math.max(0,i - 150), i + 80), '\nwant', c.slice(Math.max(0,i - 150), i + 80), '\ncanonEqShown', c === b, '\ncanon', JSON.stringify(serializeFwmd(next, parseFwmd('')).markdown.slice(0, 600)));
+        console.log('SEED', seed, step, name, '\nbefore', JSON.stringify(text.slice(Math.max(0, t - 120), t + 150)), '\nafter ', JSON.stringify(written.slice(Math.max(0, t - 120), t + 150)), '\ngot ', a.slice(Math.max(0,i - 150), i + 80), '\nwant', c.slice(Math.max(0,i - 150), i + 80), '\ncanonEqShown', c === b, '\ncanon', JSON.stringify(serializeFwmd(next, { ...parseFwmd(''), references: read.references }).markdown.slice(0, 600)));
       };
       assert.ok(read.ok, 'the text parses');
       // An edit from outside is to the text itself.
       if (asides && name !== 'outside') asidesKept(source, text, written, next);
       const got = meaning(read.doc);
-      if (got !== meaning(next)) assert.equal(got, canonical(next, written), 'the text says what is shown');
+      if (got !== meaning(next)) assert.equal(got, canonical(next, written, read.references), 'the text says what is shown');
 
       // Taking a line away on purpose takes the language it said.
       const lineTaken = doc.content.content.some(

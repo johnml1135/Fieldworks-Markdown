@@ -1,1 +1,3 @@
 fixtures/**/input.md -text
+fixtures/**/expected.html text eol=lf
+conformance/bundle.json text eol=lf
