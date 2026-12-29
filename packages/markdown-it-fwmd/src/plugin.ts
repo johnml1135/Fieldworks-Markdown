@@ -8,7 +8,7 @@ type StateCore = MarkdownIt.StateCore;
 // not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
 type Token = ReturnType<MarkdownIt['parse']>[number];
 import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
-import { HIDDEN, apVisible } from './gloss-tiers.js';
+import { HIDDEN, apVisible, validJudgement } from './gloss-tiers.js';
 import { WsProps, canonicalizeBcp47, resolveWs, wsEntries } from './ws.js';
 import { attrBlocks, blockAt } from './locate.js';
 import { applyAttrLines, attrSyntax, lineText, ruleOf } from './attrs.js';
@@ -121,11 +121,24 @@ export function tierTag(ctx: Ctx, t: Tier): string | undefined {
 const PHRASE = new Set(['ft', 'lt', 'nt']);
 
 // kind 'top' is a numbered example (label "1"); 'member' is a lettered member of an .example group (label "a").
-function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ext: string, canonicalizeLang = false): string {
+function glossHtml(
+  ctx: Ctx,
+  g: Gloss,
+  label: string,
+  kind: 'top' | 'member',
+  ext: string,
+  canonicalizeLang = false,
+  judgement?: string,
+): string {
   const out: string[] = [];
   out.push(`<div${ext}>`);
   out.push(kind === 'member' ? `<span class="example-letter">${label}.</span>` : `<span class="example-number">(${label})</span>`);
-  out.push('<div class="gloss">');
+  if (judgement) {
+    out.push(`<div class="gloss" data-judgement="${esc(judgement)}">`);
+    out.push(`<span class="gloss-judgement">${esc(judgement)}</span>`);
+  } else {
+    out.push('<div class="gloss">');
+  }
   let inTable = false;
   for (const t of g.tiers) {
     if (HIDDEN.has(t.marker)) continue; // not shown
@@ -499,10 +512,10 @@ export function resolveToken(ctx: Ctx, tok: Token, canonicalizeLang = false): vo
 // The attributes of a gloss fence, or of lines above it, other than id: its classes besides gloss, lang, dir and
 // style as they are, and the others as data-* HTML attributes, sorted by name.
 const GLOSS_AS_WRITTEN = /^(?:lang|dir|style|data-.*|aria-.*)$/;
-function extAttrs(t: Token, kind: string, id: string | null): string {
+function extAttrs(t: Token, kind: string, id: string | null, skipJudgement = false): string {
   const classes = [kind, ...(t.attrGet('class') || '').split(/\s+/).filter((c) => c && c !== 'gloss')];
   return ` class="${esc(classes.join(' '))}"` + (id ? ` id="${esc(id)}"` : '') + (t.attrs || [])
-    .filter((a) => a[0] !== 'id' && a[0] !== 'class')
+    .filter((a) => a[0] !== 'id' && a[0] !== 'class' && !(skipJudgement && a[0] === 'judgement'))
     .map((a): [string, string] => [GLOSS_AS_WRITTEN.test(a[0]) ? a[0] : 'data-' + a[0], a[1]])
     .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
     .map(([k, v]) => ` ${esc(k)}="${esc(v)}"`)
@@ -634,14 +647,16 @@ function fwmdCore(state: StateCore): void {
     if (slot) {
       const rawId = t.attrGet('id');
       const id = rawId && idPrefix ? idPrefix + rawId : rawId;
+      const rawJ = t.attrGet('judgement');
+      const judgement = validJudgement(rawJ) ? rawJ : undefined;
       resolveToken(ctx, t, canonicalizeLang);
-      const ext = extAttrs(t, !slot.gloss ? 'gloss-invalid' : slot.member ? 'example-member' : 'example', id);
+      const ext = extAttrs(t, !slot.gloss ? 'gloss-invalid' : slot.member ? 'example-member' : 'example', id, !!slot.gloss || judgement === undefined);
       t.type = 'html_block';
       t.tag = '';
       t.attrs = null;
       t.info = '';
       t.content = slot.gloss
-        ? glossHtml(ctx, slot.gloss, slot.member ? slot.letter! : slot.label!, slot.member ? 'member' : 'top', ext, canonicalizeLang) + '\n'
+        ? glossHtml(ctx, slot.gloss, slot.member ? slot.letter! : slot.label!, slot.member ? 'member' : 'top', ext, canonicalizeLang, judgement) + '\n'
         : `<pre${ext}><code>${esc(bodyOf(t))}</code></pre>\n`;
       continue;
     }

@@ -961,9 +961,13 @@ local function words_of_line(text)
   return words
 end
 
+local function valid_judgement(j)
+  return j ~= nil and j ~= '' and not j:match('%s')
+end
+
 -- Parse the fence body. Returns gloss table (or nil when structurally invalid) and records diagnostics.
 -- A tier has marker, tag (nil when absent), invalid (the written tag is not BCP 47), text and line.
-local function parse_gloss(text, fence_line)
+local function parse_gloss(text, fence_line, judgement)
   local tiers, ok = {}, true
   local seen = {}
   local lineno = fence_line
@@ -1042,7 +1046,11 @@ local function parse_gloss(text, fence_line)
             ok = false
           end
           seen[key] = true
-          tiers[#tiers + 1] = { marker = mk, tag = tag, invalid = invalid, text = body:gsub('%s+$', ''), line = lineno, at = marker_at }
+          local text_start = #raw - #body + 1
+          tiers[#tiers + 1] = {
+            marker = mk, tag = tag, invalid = invalid, text = body:gsub('%s+$', ''),
+            line = lineno, at = marker_at, raw = raw, text_start = text_start,
+          }
         end
       end
     end
@@ -1160,6 +1168,12 @@ local function parse_gloss(text, fence_line)
       end
     end
   end
+  if valid_judgement(judgement) and #g.txwords > 0 and g.txwords[1]:match('^[*?#]') then
+    local w1 = g.txwords[1]
+    report('warning', 'fwmd.gloss.duplicate-judgement', by.tx.line,
+      'gloss has judgement="' .. judgement .. '" and \\tx starts with "' .. w1:sub(1, 1) .. '"',
+      gloss_at(by.tx.line, by.tx.raw, by.tx.text_start, by.tx.text_start + #w1))
+  end
   return g
 end
 
@@ -1174,12 +1188,12 @@ end
 -- The attributes of a gloss fence, or of a line above it, other than id: its classes besides gloss, lang, dir
 -- and style as they are, and extension attributes (anything but those and our own marks) as data-*.
 local HTML_ATTRS = { lang = true, dir = true, style = true }
-local function ext_attrs(el, class)
+local function ext_attrs(el, class, skip_judgement)
   local classes = { class }
   for _, c in ipairs(el.classes) do if c ~= 'gloss' then classes[#classes + 1] = c end end
   local keys = {}
   for k in pairs(el.attributes) do
-    if not k:match('^fwmd%-') and k ~= 'data-pos' then keys[#keys + 1] = k end
+    if not k:match('^fwmd%-') and k ~= 'data-pos' and not (skip_judgement and k == 'judgement') then keys[#keys + 1] = k end
   end
   table.sort(keys)
   local s = ' class="' .. esc(table.concat(classes, ' ')) .. '"'
@@ -1191,7 +1205,7 @@ local function ext_attrs(el, class)
 end
 
 -- kind is 'top' (a numbered example) or 'member' (a lettered member of an .example group).
-local function gloss_html(g, id, label, kind, ext)
+local function gloss_html(g, id, label, kind, ext, judgement)
   local out = {}
   out[#out + 1] = '<div' .. (id and (' id="' .. esc(id) .. '"') or '') .. ext .. '>'
   if kind == 'member' then
@@ -1199,7 +1213,12 @@ local function gloss_html(g, id, label, kind, ext)
   else
     out[#out + 1] = '<span class="example-number">(' .. label .. ')</span>'
   end
-  out[#out + 1] = '<div class="gloss">'
+  if judgement then
+    out[#out + 1] = '<div class="gloss" data-judgement="' .. esc(judgement) .. '">'
+    out[#out + 1] = '<span class="gloss-judgement">' .. esc(judgement) .. '</span>'
+  else
+    out[#out + 1] = '<div class="gloss">'
+  end
   local in_table = false
   for _, t in ipairs(g.tiers) do
    if not HIDDEN[t.marker] and (t.marker ~= 'ap' or ap_visible(g.apwords)) then
@@ -1341,10 +1360,11 @@ local function invalid_gloss_latex(text, id, fallback_tag)
   return lab .. '\\begin{flushleft}\\ttfamily\n' .. table.concat(out, '\\\\\n') .. '\n\\end{flushleft}'
 end
 
-local function gloss_latex(g, id, kind)
+local function gloss_latex(g, id, kind, judgement)
   local lab = id and ('\\label{' .. id .. '}') or ''
+  local jarg = judgement and ('[' .. latex_esc(judgement) .. ']') or ''
   local o = {}
-  if kind == 'member' then o[#o + 1] = '\\ex' .. lab else o[#o + 1] = '\\begin{exe}'; o[#o + 1] = '\\ex' .. lab end
+  if kind == 'member' then o[#o + 1] = '\\ex' .. jarg .. lab else o[#o + 1] = '\\begin{exe}'; o[#o + 1] = '\\ex' .. jarg .. lab end
   local function join(words, tag)
     local t = {}
     for _, w in ipairs(words) do for _, m in ipairs(w) do t[#t + 1] = latex_lang(tag, m) end end
@@ -1455,7 +1475,7 @@ local function number_div(d)
   local members = {}
   for i, b in ipairs(d.content) do
     if b.t == 'CodeBlock' and has_class(b, 'gloss') then
-      members[#members + 1] = { idx = i, g = parse_gloss(b.text, pos_of(b) or 1) }
+      members[#members + 1] = { idx = i, g = parse_gloss(b.text, pos_of(b) or 1, b.attributes.judgement) }
     end
   end
   if #members == 0 then
@@ -1492,7 +1512,7 @@ end
 local function number_codeblock(cb)
   if not has_class(cb, 'gloss') or cb.attributes['fwmd-member'] then return nil end
   local line = pos_of(cb) or 1
-  local g = parse_gloss(cb.text, line)
+  local g = parse_gloss(cb.text, line, cb.attributes.judgement)
   if g then
     gloss_counter = gloss_counter + 1
     cb.attributes['fwmd-label'] = tostring(gloss_counter)
@@ -1507,6 +1527,22 @@ end
 -- Pandoc's HTML slide writers, whose names do not say html
 local HTML_SLIDES = { revealjs = true, slidy = true, slideous = true, dzslides = true, s5 = true }
 
+local function check_gloss_judgement(el, line, loc)
+  local j = el.attributes.judgement
+  if j == nil or valid_judgement(j) then return end
+  local at
+  if loc.block then
+    for _, t in ipairs(loc.block.toks) do
+      if t.kind == 'kv' and t.name == 'judgement' and composed(t.value:gsub('\t', ' ')) == j then
+        at = j == '' and loc.at(t.vs - 1, t.ve + 1) or loc.at(t.vs, t.ve)
+        break
+      end
+    end
+  end
+  local msg = j == '' and 'judgement must not be empty' or ('judgement must not contain whitespace: ' .. j)
+  report('error', 'fwmd.gloss.bad-judgement', line, msg, at)
+end
+
 -- Pass 2 (rendering) of a gloss block marked by pass 1.
 local function on_codeblock(el)
   if not has_class(el, 'gloss') then el.attributes['data-pos'] = nil; return nil end
@@ -1514,14 +1550,18 @@ local function on_codeblock(el)
   local lines = source_lines()
   local fence = lines and lines[line]
   local brace = fence and fence:find('{', 1, true)
-  local fence_tag = resolve_element(el, line, attr_loc(line, brace and block_at(fence, brace)))
+  local loc = attr_loc(line, brace and block_at(fence, brace))
+  local fence_tag = resolve_element(el, line, loc)
+  check_gloss_judgement(el, line, loc)
+  local raw_j = el.attributes.judgement
+  local judgement = valid_judgement(raw_j) and raw_j or nil
   local label = el.attributes['fwmd-label']
   local member = el.attributes['fwmd-member'] ~= nil
   local letter_ = el.attributes['fwmd-letter']
   quiet = true -- pass 1 reported the problems inside the gloss
   local g = label and parse_gloss(el.text, 1) or nil
   quiet = false
-  local ext = ext_attrs(el, not g and 'gloss-invalid' or member and 'example-member' or 'example')
+  local ext = ext_attrs(el, not g and 'gloss-invalid' or member and 'example-member' or 'example', g ~= nil or judgement == nil)
   local html = FORMAT:match('html') or FORMAT:match('epub')
   if not g then
     if is_latex() then
@@ -1545,20 +1585,21 @@ local function on_codeblock(el)
   local kind = member and 'member' or 'top'
   if is_latex() then
     uses_gb4e = true
-    return pandoc.RawBlock('latex', gloss_latex(g, id, kind))
+    return pandoc.RawBlock('latex', gloss_latex(g, id, kind, judgement))
   elseif html then
-    return pandoc.RawBlock('html', gloss_html(g, id, member and letter_ or label, kind, ext))
+    return pandoc.RawBlock('html', gloss_html(g, id, member and letter_ or label, kind, ext, judgement))
   else
     local lines = {}
     for _, t in ipairs(g.tiers) do
       if not HIDDEN[t.marker] and (t.marker ~= 'ap' or ap_visible(g.apwords)) then
-        lines[#lines + 1] = { pandoc.Str(t.text) }
+        local txt = (#lines == 0 and judgement) and (judgement .. t.text) or t.text
+        lines[#lines + 1] = { pandoc.Str(txt) }
       end
     end
     local classes, attributes = { member and 'example-member' or 'example' }, {}
     for _, c in ipairs(el.classes) do if c ~= 'gloss' then classes[#classes + 1] = c end end
     for k, v in pairs(el.attributes) do
-      if not k:match('^fwmd%-') then attributes[k] = v end
+      if not k:match('^fwmd%-') and not (k == 'judgement' and judgement == nil) then attributes[k] = v end
     end
     return pandoc.Div({ pandoc.Para({ pandoc.Str('(' .. label .. ')') }), pandoc.LineBlock(lines) },
       pandoc.Attr(id or '', classes, attributes))

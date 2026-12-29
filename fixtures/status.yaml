@@ -844,3 +844,19 @@ l2-gloss-long-note:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l2-gloss-judgement:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-duplicate-judgement:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-bad-judgement:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail

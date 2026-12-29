@@ -556,3 +556,132 @@ test('canonicalizeLang formats rendered lang tags only when enabled', () => {
   assert.match(canon, /<td lang="sr-Latn-RS"/);
   assert.match(canon, /<p class="ft" lang="en-US"/);
 });
+
+test('gloss judgement attribute: HTML, .example member, diagnostics, escaping, and runs', () => {
+  const { default: fwmd, check } = require('markdown-it-fwmd');
+  const { readBlock, readContext } = require('markdown-it-fwmd/runs');
+
+  const md = new MarkdownIt({ html: true }).use(fwmd);
+  const group = [
+    '---',
+    'fwmd: 1',
+    'vernacular: tr',
+    'analysis: en',
+    '---',
+    '',
+    '::: {.example #ex-pair}',
+    '',
+    '```{.gloss #ex-ok}',
+    '\\tx-tr  evde',
+    '```',
+    '',
+    '```{.gloss #ex-no judgement="*"}',
+    '\\tx-tr  evda',
+    '\\mb-tr  ev   -da',
+    '\\ge-en  house -LOC',
+    '\\nt-en  back vowel',
+    '```',
+    '',
+    '```{.gloss #ex-hash judgement="#"}',
+    '\\tx-tr  evde',
+    '```',
+    '',
+    '```{.gloss #ex-esc judgement="<*"}',
+    '\\tx-tr  evda',
+    '```',
+    '',
+    ':::',
+    '',
+  ].join('\n');
+
+  const html = md.render(group);
+  assert.doesNotMatch(html, /class="example-member"[^>]*data-judgement/);
+  assert.match(html, /<div class="gloss" data-judgement="\*">\n<span class="gloss-judgement">\*<\/span>\n<table class="gloss">/);
+  assert.match(html, /<div class="gloss" data-judgement="#">\n<span class="gloss-judgement">#<\/span>\n<table class="gloss">/);
+  assert.match(html, /<div class="gloss" data-judgement="&lt;\*">\n<span class="gloss-judgement">&lt;\*<\/span>\n<table class="gloss">/);
+  assert.deepStrictEqual(check(group), []);
+
+  // Literal * in \tx without judgement attribute remains completely valid.
+  const legacy = '---\nfwmd: 1\nvernacular: tr\nanalysis: en\n---\n\n```{.gloss}\n\\tx-tr  *evda\n```\n';
+  assert.deepStrictEqual(check(legacy), []);
+
+  // Empty judgement, whitespace-only, multi-token, and attribute line above.
+  const bad = [
+    '---',
+    'fwmd: 1',
+    'vernacular: tr',
+    'analysis: en',
+    '---',
+    '',
+    '```{.gloss judgement=""}',
+    '\\tx-tr  evda',
+    '```',
+    '',
+    '{judgement=" "}',
+    '```{.gloss}',
+    '\\tx-tr  evda',
+    '```',
+    '',
+    '```{.gloss judgement="?"}',
+    '\\tx-tr  ??evda',
+    '```',
+    '',
+    '```{.gloss judgement="#"}',
+    '\\tx-tr  #evda',
+    '```',
+    '',
+  ].join('\n');
+  const diags = check(bad);
+  const codes = diags.map((d) => [d.severity, d.code, d.line, d.column, d.endColumn]);
+  assert.deepStrictEqual(codes, [
+    ['error', 'fwmd.attr.bad-value', 7, 22, 24],
+    ['error', 'fwmd.gloss.bad-judgement', 7, 22, 24],
+    ['error', 'fwmd.gloss.bad-judgement', 11, 13, 14],
+    ['warning', 'fwmd.gloss.duplicate-judgement', 17, 9, 15],
+    ['warning', 'fwmd.gloss.duplicate-judgement', 21, 9, 14],
+  ]);
+
+  // runs skips vernacular (tx, mb, lc) when judgement contains '*', including '?*',
+  // but keeps analysis tiers and keeps vernacular for '?' / '??' / '#'.
+  const runsSrc = [
+    '---',
+    'fwmd: 1',
+    'vernacular: tr',
+    'analysis: en',
+    '---',
+    '',
+    '```{.gloss judgement="?*"}',
+    '\\tx-tr  evda',
+    '\\mb-tr  ev   -da',
+    '\\lc-tr  ev   -DA',
+    '\\ge-en  house -LOC',
+    '\\ft-en  bad',
+    '```',
+    '',
+    '```{.gloss judgement="#"}',
+    '\\tx-tr  evde',
+    '```',
+    '',
+  ].join('\n');
+  const { runs } = readBlock(runsSrc, { context: readContext(runsSrc), offset: 0, line: 1 });
+  assert.deepStrictEqual(
+    runs.map((r) => [r.kind, r.text]),
+    [
+      ['ge', 'house -LOC'],
+      ['ft', 'bad'],
+      ['tx', 'evde'],
+    ],
+  );
+  // readBlock diagnostics match check() for duplicate/bad judgement.
+  const badRuns = readBlock(bad, { context: readContext(bad), offset: 0, line: 1 });
+  assert.deepStrictEqual(badRuns.diagnostics, diags);
+});
+
+test('gloss.css puts .gloss-judgement in a separate grid column from table.gloss', () => {
+  const { readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const css = readFileSync(join(__dirname, '..', 'gloss.css'), 'utf8');
+  assert.match(css, /\.gloss\[data-judgement\]\s*\{[^}]*display:\s*grid;/);
+  assert.match(css, /\.gloss\[data-judgement\]\s*>\s*\.gloss-judgement\s*\{[^}]*grid-column:\s*1;/);
+  assert.match(css, /\.gloss\[data-judgement\]\s*>\s*table\.gloss[^}]*grid-column:\s*2;/);
+});

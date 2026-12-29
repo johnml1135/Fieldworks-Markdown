@@ -9,7 +9,7 @@ import { canSkipFindCuts } from './cut.js';
 export { canCutBefore, canSkipFindCuts, type CutAnswer, type LineAt } from './cut.js';
 import type { Diagnostic } from './check.js';
 import { checkFrontMatter, checkTokens, sortByLine } from './check-rules.js';
-import { NO_LANG, readGlossTiers } from './gloss-tiers.js';
+import { NO_LANG, VERNACULAR, readGlossTiers, validJudgement } from './gloss-tiers.js';
 import { WsProps, wsEntries } from './ws.js';
 import { splitFrontMatter } from './yaml.js';
 import {
@@ -612,8 +612,11 @@ function emitGloss(p: Piece, token: Token, lines: Line[], ctx: Ctx, lang: string
     alignLine(where, from, part, lines[token.map![0] + 1 + i]);
     from += part.length + 1;
   });
+  const j = token.attrGet('judgement');
+  const skipVernacular = validJudgement(j) && j.includes('*');
   for (const tier of readGlossTiers(content, ctx).tiers) {
     if (NO_LANG.has(tier.marker) || !tier.text) continue; // GUIDs and approval tokens, not language text
+    if (skipVernacular && VERNACULAR.has(tier.marker)) continue;
     const at = tier.line - 1; // readGlossTiers was given fence line 0
     const start = starts[at] + tier.textStart;
     const line = lines[token.map![0] + 1 + at];

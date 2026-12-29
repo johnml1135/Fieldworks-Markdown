@@ -365,6 +365,16 @@
   user-select: none;
 }
 
+.fwmd-gloss-judgement {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding-top: 2px;
+  padding-inline-end: 2px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
 .fwmd-gloss-raw-toggle {
   position: absolute;
   top: 6px;

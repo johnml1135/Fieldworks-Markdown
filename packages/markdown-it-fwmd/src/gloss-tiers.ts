@@ -13,7 +13,10 @@ export const HIDDEN = new Set(['wa', 'am', 'ms', 'sn', 'wq']);
 const GUID_TIERS = new Set(['wa', 'am', 'ms', 'sn']);
 const APPROVAL = new Set(['approved', 'unapproved', 'parser', 'none', '*']);
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-const VERNACULAR = new Set(['tx', 'mb', 'lc']);
+export const VERNACULAR = new Set(['tx', 'mb', 'lc']);
+export function validJudgement(j: string | null | undefined): j is string {
+  return typeof j === 'string' && /^\S+$/.test(j);
+}
 export function apVisible(apwords?: string[]): boolean {
   return !!apwords && apwords.some((v) => v !== 'approved' && v !== '*');
 }

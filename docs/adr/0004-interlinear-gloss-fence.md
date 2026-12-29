@@ -1,6 +1,6 @@
 # 0004. Interlinear gloss: a fenced block with tier markers
 
-Status: accepted (draft, 2026-12-14); revised 2026-12-14 with the owner's round-2 decisions; revised 2026-12-28 with the rows for full interlinear texts; revised 2026-12-29 with `\wt` and `\wq` word-level free translations
+Status: accepted (draft, 2026-12-14); revised 2026-12-14 with the owner's round-2 decisions; revised 2026-12-28 with the rows for full interlinear texts; revised 2026-12-29 with `\wt` and `\wq` word-level free translations; revised 2026-12-29 with example-level `judgement` attribute
 
 ## Context
 
@@ -62,6 +62,16 @@ Owner decision, 2026-12-28 (#266). PanGloss writes whole FieldWorks texts as glo
 - An ID or metadata token is a claim about the text beside it, and a stale one is worse than none. When a word or morpheme changes, the editor sets the IDs that no longer hold to `*` and the approval to `unapproved`; editing a word's `tx`, `mb`, `ge`, or `wt` clears that word's `wq` to `*`. A reader that has the project checks an ID against the form before it uses it.
 
 The IDs make a long text about three times as large as its text rows alone. They stay because a file must lead from a morpheme to its rules and Guide sections without a second file.
+
+## Acceptability judgement (`judgement`)
+
+Owner decision, 2026-12-29 (#294). A gloss fence may carry an optional `judgement="..."` attribute (standard symbols `*`, `?`, `??`, `#`; any non-empty non-whitespace string is accepted) to keep grammaticality / acceptability marks separate from `\tx` text. Details are in spec R-L2-16.
+
+- `judgement` does **not** claim *who* judged the form: it may mean "refused by a formal grammar" or "unacceptable to a speaker".
+- Existing files with a literal `*` inside `\tx` and no `judgement` attribute stay valid. If both a valid `judgement` attribute and a leading `*`, `?` or `#` in the first `\tx` word appear, checkers warn `fwmd.gloss.duplicate-judgement` (the gloss still renders).
+- An empty or whitespace-containing `judgement` value is rejected as `fwmd.gloss.bad-judgement`.
+- In HTML, `data-judgement` sits on `<div class="gloss">` and `<span class="gloss-judgement">` renders in a leading grid column so morpheme columns stay aligned. In LaTeX (`gb4e`), `\ex[<escaped>]` is emitted (`#` becomes `\#`). In `runs`, examples whose `judgement` contains `*` skip vernacular tiers (`tx`, `mb`, `lc`) while still emitting analysis-language tiers for spell checking.
+- Inline spans with judgements are deferred to a later slice.
 
 ## Rejected
 

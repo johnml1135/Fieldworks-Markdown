@@ -4,8 +4,9 @@ import type { Diagnostic } from './check.js';
 import { Ctx, hasClass, isGloss, letter, resolvable } from './plugin.js';
 import type { LineMarks } from './attrs.js';
 import { Where, parseGloss, validTag } from './gloss.js';
+import { validJudgement } from './gloss-tiers.js';
 import { matchWritingSystem, parseKeyboard, scanKeyboards } from './ws.js';
-import { Block, Region, blockAt } from './locate.js';
+import { Block, Region, blockAt, readValue } from './locate.js';
 import { type LineEntry, type TableCellMeta, type Tracked, cellsOf, placeLines, same as sameChar } from './positions.js';
 import { badValues } from './attr-values.js';
 
@@ -125,7 +126,7 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
     seenIds.add(id);
     if (label) numbers[id] = label;
   };
-  const parse = (t: Token) => parseGloss(t.content.replace(/\n$/, ''), ctx, lineOf(t), diag);
+  const parse = (t: Token) => parseGloss(t.content.replace(/\n$/, ''), ctx, lineOf(t), diag, t.attrGet('judgement'));
   let n = 0;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
@@ -297,6 +298,18 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
     return entry;
   };
 
+  const checkJudgement = (t: Token, line: number, loc: Located) => {
+    const j = t.attrGet('judgement');
+    if (j === null || validJudgement(j)) return;
+    const f = mk(loc);
+    const k = loc.block?.toks.find((x) => x.kind === 'kv' && x.name === 'judgement' && readValue(x.value ?? '') === j);
+    const at = k && k.vStart !== undefined
+      ? (j === '' ? f.at(k.vStart - 1, k.vEnd! + 1) : f.at(k.vStart, k.vEnd!))
+      : undefined;
+    report('error', 'fwmd.gloss.bad-judgement', line,
+      j === '' ? 'judgement must not be empty' : `judgement must not contain whitespace: ${j}`, undefined, at);
+  };
+
   let blockMap: [number, number] = [ctx.offset, ctx.offset + 1]; // table cells have no map of their own: use the row's
   let blockStart = 1;
   let atx = false;
@@ -317,7 +330,11 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
       blockMap = [ctx.offset + t.map[0], ctx.offset + t.map[1]];
     }
     if (resolvable(t)) resolve(t, lineOf(t), marked(t, lineOf(t), t.type === 'div_open' ? divLoc(t) : {}));
-    else if (isGloss(t)) resolve(t, lineOf(t), marked(t, lineOf(t), fenceLoc(t)));
+    else if (isGloss(t)) {
+      const loc = marked(t, lineOf(t), fenceLoc(t));
+      resolve(t, lineOf(t), loc);
+      checkJudgement(t, lineOf(t), loc);
+    }
     if (t.type !== 'inline' || !t.children) continue;
     const ch = t.children as Tracked[];
     let line = t.map ? lineOf(t) : blockStart;
