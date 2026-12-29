@@ -2,6 +2,20 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
+## [0.11.0] - 2026-12-29
+
+**Added**
+
+- Added editable `\wt` and hidden `\wq` interlinear rows with canonical tier order (`tx mb lc ge ps wg wc wt ap ft lt nt wa am ms sn wq`) and stale `\wq` reset on word/morpheme/`\wt` edits. (#291, #293)
+
+**Fixed**
+
+- `insertMorpheme` and `deleteMorpheme` now reset `word.wq` to `'*'` alongside `wa` and `ap`.
+
+**Changed**
+
+- The VS Code extension (`johnml1135.fwmd`) has been merged into Vern (`johnml1135.vern` `v0.8.0`+) and removed from this repository (#297); `Fieldworks-Markdown` now publishes `markdown-it-fwmd` and `@fwmd/editor` on npm.
+
 ## 0.10.0 - 2026-12-29
 
 **Changed**
