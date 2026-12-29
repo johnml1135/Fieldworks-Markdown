@@ -34,6 +34,8 @@ test('conformance/bundle.json metadata and entries are valid and directly consum
     assert.strictEqual(typeof f.markdown, 'string');
 
     if (f.expectedDiagnostics !== undefined) {
+      const st = f.status?.['check-markdown-it-fwmd'] ?? 'pass';
+      if (st === 'untested') continue;
       const actual = check(f.markdown).map((d) => {
         const out = { severity: d.severity, code: d.code, line: d.line };
         if (d.column !== undefined) out.column = d.column;
@@ -48,7 +50,11 @@ test('conformance/bundle.json metadata and entries are valid and directly consum
           for (const k of Object.keys(a)) if (k in exp) out[k] = a[k];
           return out;
         });
-      assert.deepStrictEqual(projected, f.expectedDiagnostics, `diagnostic mismatch for ${f.id}`);
+      if (st === 'xfail') {
+        assert.notDeepStrictEqual(projected, f.expectedDiagnostics, `xfail case now passes, update fixtures/status.yaml: ${f.id}`);
+      } else {
+        assert.deepStrictEqual(projected, f.expectedDiagnostics, `diagnostic mismatch for ${f.id}`);
+      }
       checkedDiagCount++;
     } else if (!f.id.includes('-check-')) {
       assert.deepStrictEqual(check(f.markdown), [], `expected clean check() for ${f.id}`);

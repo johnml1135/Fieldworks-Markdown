@@ -6,12 +6,42 @@ import MarkdownIt from 'markdown-it';
 import fwmd, { check, type WsProps } from './index.js';
 
 const USAGE =
-  'usage: fwmd-html [--check [--with-filename] [--ignore <code>] | --html] ' +
-  '[--vernacular <tag>] [--analysis <tag>] [--host-ws <json>] <file.md | ->...\n';
+  'usage:\n' +
+  '  fwmd-html [--html] [--vernacular <tag>] [--analysis <tag>] [--host-ws <json>] [--] <file.md | ->\n' +
+  '  fwmd-html --check [--with-filename] [--ignore <code>] [--vernacular <tag>] [--analysis <tag>] [--host-ws <json>] [--] <file.md | ->...\n' +
+  'note: --vernacular and --analysis register tags in hostWs only (they do not set front-matter defaults for .v/.a or gloss tiers).\n';
+
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const WS_STRING_KEYS = ['name', 'font', 'direction', 'keyboard'] as const;
 
 function fail(message: string): never {
   process.stderr.write(message.endsWith('\n') ? message : message + '\n');
   process.exit(2);
+}
+
+function validateHostTag(tag: string, source: string): void {
+  if (RESERVED_KEYS.has(tag.toLowerCase())) {
+    fail(`fwmd-html: reserved writing-system key "${tag}" in ${source}`);
+  }
+}
+
+function validateWsProps(tag: string, raw: unknown): WsProps {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    fail(`fwmd-html: --host-ws entry for "${tag}" must be a JSON object`);
+  }
+  const obj = raw as Record<string, unknown>;
+  const out: WsProps = {};
+  for (const key of WS_STRING_KEYS) {
+    if (obj[key] === undefined) continue;
+    if (typeof obj[key] !== 'string') {
+      fail(`fwmd-html: --host-ws entry for "${tag}" property "${key}" must be a string`);
+    }
+    if (key === 'direction' && obj[key] !== 'ltr' && obj[key] !== 'rtl') {
+      fail(`fwmd-html: --host-ws entry for "${tag}" property "direction" must be "ltr" or "rtl"`);
+    }
+    out[key] = obj[key];
+  }
+  return out;
 }
 
 function addHostTag(hostWs: Record<string, WsProps>, tag: string): void {
@@ -24,7 +54,7 @@ function parseArgs(argv: string[]) {
   let rawHtml = false;
   let withFilename = false;
   const ignore: string[] = [];
-  const hostWs: Record<string, WsProps> = {};
+  const hostWs: Record<string, WsProps> = Object.create(null);
   const extraTags: string[] = [];
   let hasHostWs = false;
   const files: string[] = [];
@@ -65,8 +95,10 @@ function parseArgs(argv: string[]) {
     } else if (name === '--vernacular' || name === '--analysis') {
       let val: string;
       [val, i] = takeValue(i, name, eqValue);
-      if (!val.trim()) fail(`fwmd-html: empty value for ${name}\n${USAGE}`);
-      extraTags.push(val.trim());
+      const tag = val.trim();
+      if (!tag) fail(`fwmd-html: empty value for ${name}\n${USAGE}`);
+      validateHostTag(tag, name);
+      extraTags.push(tag);
     } else if (name === '--host-ws') {
       let val: string;
       [val, i] = takeValue(i, name, eqValue);
@@ -80,10 +112,8 @@ function parseArgs(argv: string[]) {
         fail('fwmd-html: --host-ws must be a JSON object mapping BCP-47 tags to writing-system properties');
       }
       for (const [k, v] of Object.entries(parsed)) {
-        if (!v || typeof v !== 'object' || Array.isArray(v)) {
-          fail(`fwmd-html: --host-ws entry for "${k}" must be a JSON object`);
-        }
-        hostWs[k] = v as WsProps;
+        validateHostTag(k, '--host-ws');
+        hostWs[k] = validateWsProps(k, v);
       }
       hasHostWs = true;
     } else {
