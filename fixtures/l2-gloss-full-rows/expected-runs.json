@@ -1,0 +1,12 @@
+[
+  {"text":"Juma  ,  Watoto        wanasoma                   kitabu       .","from":113,"to":177,"map":[[0,113,64,64]],"kind":"tx","group":113,"lang":"sw"},
+  {"text":"?     *  wa-    toto   wa-    na-    som   -a     ki-    tabu  *","from":183,"to":247,"map":[[0,183,64,64]],"kind":"mb","group":183,"lang":"sw"},
+  {"text":"?     *  wa-    toto   wa-    na-    soma  -a     ki-    tabu  *","from":253,"to":317,"map":[[0,253,64,64]],"kind":"lc","group":253,"lang":"sw"},
+  {"text":"?     *  2-     child  2SBJ-  PRS-   read- FV     7-     book  *","from":323,"to":387,"map":[[0,323,64,64]],"kind":"ge","group":323,"lang":"en"},
+  {"text":"?     *  n:Any- n      v:Any- v:Any- v-    v:Any  n:Any- n     *","from":393,"to":457,"map":[[0,393,64,64]],"kind":"ps","group":393,"lang":"en"},
+  {"text":"?     *  children      they.are.reading           book         *","from":463,"to":527,"map":[[0,463,64,64]],"kind":"wg","group":463,"lang":"en"},
+  {"text":"?     *  n             v                          n            *","from":533,"to":597,"map":[[0,533,64,64]],"kind":"wc","group":533,"lang":"en"},
+  {"text":"'Juma, the children are reading a book.'","from":673,"to":713,"map":[[0,673,40,40]],"kind":"ft","group":673,"lang":"en"},
+  {"text":"'Juma, child they-PRS-read book.'","from":719,"to":752,"map":[[0,719,33,33]],"kind":"lt","group":719,"lang":"en"},
+  {"text":"Invented note.","from":758,"to":772,"map":[[0,758,14,14]],"kind":"nt","group":758,"lang":"en"}
+]

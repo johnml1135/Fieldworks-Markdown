@@ -8,6 +8,7 @@ type StateCore = MarkdownIt.StateCore;
 // not MarkdownIt.Token: that namespace does not exist in the ESM types a consumer compiles against
 type Token = ReturnType<MarkdownIt['parse']>[number];
 import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
+import { HIDDEN, apVisible } from './gloss-tiers.js';
 import { WsProps, resolveWs, wsEntries } from './ws.js';
 import { attrBlocks, blockAt } from './locate.js';
 import { applyAttrLines, attrSyntax, lineText, ruleOf } from './attrs.js';
@@ -55,13 +56,16 @@ function langAttrs(ctx: Ctx, tag: string | null | undefined): string {
 }
 
 const FALLBACK: { [m: string]: 'vernacular' | 'analysis' } = {
-  tx: 'vernacular', mb: 'vernacular', ge: 'analysis', ps: 'analysis', sn: 'analysis', ft: 'analysis', lt: 'analysis', nt: 'analysis',
+  tx: 'vernacular', mb: 'vernacular', lc: 'vernacular',
+  ge: 'analysis', ps: 'analysis', wg: 'analysis', wc: 'analysis',
+  ft: 'analysis', lt: 'analysis', nt: 'analysis',
 };
 
-// The tag a tier is rendered in: its own, else the default for its type; none when the tag is invalid.
+// The tag a tier is rendered in: its own, else the default for its type; none when the tag is invalid or non-language.
 export function tierTag(ctx: Ctx, t: Tier): string | undefined {
   if (t.invalid) return undefined;
-  return t.tag || ctx[FALLBACK[t.marker]];
+  const kind = FALLBACK[t.marker];
+  return t.tag || (kind ? ctx[kind] : undefined);
 }
 
 // kind 'top' is a numbered example (label "1"); 'member' is a lettered member of an .example group (label "a").
@@ -74,17 +78,59 @@ function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ex
   if (g.mbwords) for (const w of g.mbwords) ncols += Math.max(w.length, 1);
   else ncols = g.txwords.length;
   for (const t of g.tiers) {
-    if (t.marker === 'sn') continue; // not shown
+    if (HIDDEN.has(t.marker)) continue; // not shown
+    if (t.marker === 'ap' && !apVisible(g.apwords)) continue;
     const a = langAttrs(ctx, tierTag(ctx, t));
     let row = `<tr class="${t.marker}">`;
     if (t.marker === 'tx') {
       g.txwords.forEach((w, i) => {
         const span = g.mbwords ? Math.max(g.mbwords[i].length, 1) : 1;
-        row += `<td${span > 1 ? ` colspan="${span}"` : ''}${a}>${esc(w)}</td>`;
+        const wa = g.wawords && g.wawords[i] !== '*' ? ` data-analysis="${esc(g.wawords[i])}"` : '';
+        row += `<td${span > 1 ? ` colspan="${span}"` : ''}${wa}${a}>${esc(w)}</td>`;
       });
-    } else if (t.marker === 'mb' || t.marker === 'ge' || t.marker === 'ps') {
-      for (const w of (t.marker === 'mb' ? g.mbwords : t.marker === 'ge' ? g.gewords : g.pswords)!) {
-        for (const m of w) row += `<td${a}>${esc(m)}</td>`;
+    } else if (t.marker === 'mb') {
+      let mi = 0;
+      for (let wi = 0; wi < g.mbwords!.length; wi++) {
+        for (const m of g.mbwords![wi]) {
+          const blank = g.apwords?.[wi] === '*' && m === '*';
+          let ids = '';
+          if (g.ammorphs && g.ammorphs[mi] !== '*') ids += ` data-allomorph="${esc(g.ammorphs[mi])}"`;
+          if (g.msmorphs && g.msmorphs[mi] !== '*') ids += ` data-msa="${esc(g.msmorphs[mi])}"`;
+          if (g.snmorphs && g.snmorphs[mi] !== '*') ids += ` data-sense="${esc(g.snmorphs[mi])}"`;
+          row += `<td${ids}${a}>${blank ? '' : esc(m)}</td>`;
+          mi++;
+        }
+      }
+    } else if (t.marker === 'lc') {
+      let mi = 0;
+      for (let wi = 0; wi < g.mbwords!.length; wi++) {
+        for (let k = 0; k < g.mbwords![wi].length; k++) {
+          const v = g.lcmorphs![mi++];
+          const blank = g.apwords?.[wi] === '*' && v === '*';
+          row += `<td${a}>${blank ? '' : esc(v)}</td>`;
+        }
+      }
+    } else if (t.marker === 'ge' || t.marker === 'ps') {
+      const words = (t.marker === 'ge' ? g.gewords : g.pswords)!;
+      for (let wi = 0; wi < words.length; wi++) {
+        for (const m of words[wi]) {
+          const blank = g.apwords?.[wi] === '*' && m === '*';
+          row += `<td${a}>${blank ? '' : esc(m)}</td>`;
+        }
+      }
+    } else if (t.marker === 'wg' || t.marker === 'wc') {
+      const words = (t.marker === 'wg' ? g.wgwords : g.wcwords)!;
+      for (let wi = 0; wi < words.length; wi++) {
+        const span = g.mbwords ? Math.max(g.mbwords[wi].length, 1) : 1;
+        const v = words[wi];
+        const blank = g.apwords?.[wi] === '*' && v === '*';
+        row += `<td${span > 1 ? ` colspan="${span}"` : ''}${a}>${blank ? '' : esc(v)}</td>`;
+      }
+    } else if (t.marker === 'ap') {
+      for (let wi = 0; wi < g.apwords!.length; wi++) {
+        const span = g.mbwords ? Math.max(g.mbwords[wi].length, 1) : 1;
+        const v = g.apwords![wi];
+        row += `<td${span > 1 ? ` colspan="${span}"` : ''}>${v === 'approved' || v === '*' ? '' : esc(v)}</td>`;
       }
     } else {
       row += `<td${ncols > 1 ? ` colspan="${ncols}"` : ''}${a}>${esc(t.text)}</td>`;

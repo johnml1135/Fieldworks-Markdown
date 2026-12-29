@@ -1,0 +1,6 @@
+[
+  {"text":"ab","from":63,"to":65,"map":[[0,63,2,2]],"kind":"tx","group":63,"lang":"seh"},
+  {"text":"a-b","from":71,"to":74,"map":[[0,71,3,3]],"kind":"mb","group":71,"lang":"seh"},
+  {"text":"x-y","from":80,"to":83,"map":[[0,80,3,3]],"kind":"ge","group":80,"lang":"en"},
+  {"text":"a-b","from":89,"to":92,"map":[[0,89,3,3]],"kind":"lc","group":89,"lang":"seh"}
+]

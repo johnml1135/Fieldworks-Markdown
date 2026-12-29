@@ -6,6 +6,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 **Added**
 
+- Support for the seven full-interlinear gloss rows (`\lc`, `\wg`, `\wc`, `\ap`, `\wa`, `\am`, `\ms`), hidden `data-*` ID attributes (`data-analysis`, `data-allomorph`, `data-msa`, `data-sense`) in HTML, `\ap` approval display and `*` blanking rules, and `fwmd.gloss.bad-approval` diagnostic. (part of #266)
 - `noteDefinitionRule`, `noteReferenceRule`, `keepLineEnds` and the `NoteRef` type: the footnote rules, for a reader that keeps a definition's source. (#248)
 
 ## [0.9.0] - 2026-12-29

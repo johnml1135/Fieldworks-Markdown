@@ -1,0 +1,5 @@
+[
+  {"text":"Juma  ,  ndapalita  .","from":63,"to":84,"map":[[0,63,21,21]],"kind":"tx","group":63,"lang":"seh"},
+  {"text":"?     *  I.bought   *","from":90,"to":111,"map":[[0,90,21,21]],"kind":"wg","group":90,"lang":"en"},
+  {"text":"?     *  v          *","from":117,"to":138,"map":[[0,117,21,21]],"kind":"wc","group":117,"lang":"en"}
+]
