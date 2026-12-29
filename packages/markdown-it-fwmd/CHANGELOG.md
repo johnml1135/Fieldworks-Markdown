@@ -6,6 +6,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 **Added**
 
+- Enhanced `fwmd-html` CLI: emits `endLine` on multi-line diagnostics, reads stdin (`-`) in both render and `--check` modes, supports multi-file batch `--check` (adding `"file"` when multiple inputs or `--with-filename` are given), repeatable/comma-separated `--ignore <code>`, host writing-system flags (`--vernacular`, `--analysis`, `--host-ws`), and `--` option terminator, exiting `2` on usage or I/O errors while keeping single-file invocations backwards-compatible.
 - Optional `FwmdOptions` on `fwmd` (and per-render `env.fwmdOptions`, `FwmdEnv` type): `hostWs`, `idPrefix` (scopes heading, gloss example, and `.example` group IDs, matching `#id` links, and footnote IDs/hrefs), `rewriteLink(href, attrs)` (validated with `md.validateLink()`), and `canonicalizeLang` (defaults to `false`, preserving authored case per R-L1-11).
 - `canonicalizeBcp47(tag)` exported from `markdown-it-fwmd` and `markdown-it-fwmd/ws` (plus `WsProps` type re-export).
 - `CheckOptions.hostWs` so `check()` recognizes host-declared writing systems when checking `fwmd.ws.undeclared` and `fwmd.ws.region-ignored`.
