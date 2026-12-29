@@ -27,18 +27,19 @@ export interface FwmdOptions {
   /** Host-supplied writing-system entries, below front matter (ADR 0005). Keys match case-insensitively. */
   hostWs?: { [tag: string]: WsProps };
   /**
-   * Prefix added to rendered heading `id` attributes (and `#id` links targeting those headings)
-   * and footnote IDs/hrefs (`fnN`, `fnrefN`, `footnotes`) so multiple documents can share one page.
+   * Prefix added to rendered heading, gloss example, and `.example` group `id` attributes (and `#id` links
+   * targeting them) and footnote IDs/hrefs (`fnN`, `fnrefN`, `footnotes`) so multiple documents can share one page.
    */
   idPrefix?: string;
   /**
    * Rewrites link destinations (`href`) at render time. Return a string to replace `href`,
-   * or `undefined` to leave it unchanged. `attrs` holds the resolved link attributes.
+   * or `undefined` to leave it unchanged. Values rejected by `md.validateLink()` (such as `javascript:`)
+   * are ignored. `attrs` holds the resolved link attributes.
    */
   rewriteLink?: (href: string, attrs: Record<string, string>) => string | undefined;
   /**
-   * When true, writes BCP-47 tags in canonical case (RFC 5646) in rendered `lang` attributes.
-   * Defaults to false, keeping tags as written (spec R-L1-11).
+   * When true, writes BCP-47 tags in canonical case (RFC 5646) in rendered `lang` attributes on resolved
+   * elements (spans, divs, links, resolved blocks, and glosses). Defaults to false, keeping tags as written (spec R-L1-11).
    */
   canonicalizeLang?: boolean;
 }
@@ -530,11 +531,15 @@ function markNotePrefix(tokens: Token[], idPrefix: string): void {
 
 function fwmdCore(state: StateCore): void {
   const env = state.env as FwmdEnv;
-  const ctx: Ctx = env.fwmd && 'ws' in env.fwmd && env.fwmd.ws && env.fwmd.offset !== undefined
+  const baseCtx: Ctx = env.fwmd && 'ws' in env.fwmd && env.fwmd.ws && env.fwmd.offset !== undefined
     ? (env.fwmd as Ctx)
     : { ws: {}, offset: 0, ...(env.fwmd?.hostWs ? { hostWs: normalizeWsMap(env.fwmd.hostWs) } : {}) };
   const opts = effectiveOptions(state);
   const { idPrefix, rewriteLink, canonicalizeLang } = opts;
+  const optHostWs = normalizeWsMap(opts.hostWs);
+  const ctx: Ctx = optHostWs
+    ? { ...baseCtx, hostWs: baseCtx.hostWs ? { ...optHostWs, ...baseCtx.hostWs } : optHostWs }
+    : baseCtx;
   applyAttrLines(state.tokens);
   const notes = takeNotes(state.tokens, state.Token, state.src.length);
   const hidden = (t: Token) => t.type === 'fwmd_attr_line' || t.type === 'fwmd_refdef';
@@ -592,15 +597,18 @@ function fwmdCore(state: StateCore): void {
   number(main);
 
   const allTokens = main.concat(noteSection(notes.uses, state.Token));
-  const prefixedHeadingIds = new Set<string>();
+  const prefixedIds = new Set<string>();
   if (idPrefix) {
     for (const t of allTokens) {
-      if (t.type === 'heading_open') {
+      if (t.type === 'heading_open' || groups.has(t)) {
         const id = t.attrGet('id');
         if (id) {
-          prefixedHeadingIds.add(id);
+          prefixedIds.add(id);
           t.attrSet('id', idPrefix + id);
         }
+      } else if (slots.has(t)) {
+        const id = t.attrGet('id');
+        if (id) prefixedIds.add(id);
       }
     }
     markNotePrefix(allTokens, idPrefix);
@@ -612,7 +620,8 @@ function fwmdCore(state: StateCore): void {
     out.push(t);
     const slot = slots.get(t);
     if (slot) {
-      const id = t.attrGet('id');
+      const rawId = t.attrGet('id');
+      const id = rawId && idPrefix ? idPrefix + rawId : rawId;
       resolveToken(ctx, t, canonicalizeLang);
       const ext = extAttrs(t, !slot.gloss ? 'gloss-invalid' : slot.member ? 'example-member' : 'example', id);
       t.type = 'html_block';
@@ -644,12 +653,17 @@ function fwmdCore(state: StateCore): void {
           dataPrefix(c);
           let href = c.attrGet('href') || '';
           if (href.startsWith('#') && numbers[href.slice(1)] !== undefined) {
+            const rawTarget = href.slice(1);
+            if (idPrefix) {
+              href = '#' + idPrefix + rawTarget;
+              c.attrSet('href', href);
+            }
             let j = i + 1;
             while (j < ch.length && ch[j].type !== 'link_close') j++;
             const text = new state.Token('text', '', 0);
-            text.content = `(${numbers[href.slice(1)]})`;
+            text.content = `(${numbers[rawTarget]})`;
             ch.splice(i + 1, j - i - 1, text);
-          } else if (idPrefix && href.startsWith('#') && prefixedHeadingIds.has(href.slice(1))) {
+          } else if (idPrefix && href.startsWith('#') && prefixedIds.has(href.slice(1))) {
             href = '#' + idPrefix + href.slice(1);
             c.attrSet('href', href);
           }
@@ -657,7 +671,7 @@ function fwmdCore(state: StateCore): void {
             const attrs: Record<string, string> = {};
             if (c.attrs) for (const [k, v] of c.attrs) attrs[k] = v;
             const next = rewriteLink(href, attrs);
-            if (next !== undefined) c.attrSet('href', next);
+            if (next !== undefined && state.md.validateLink(next)) c.attrSet('href', next);
           }
         } else if (c.type === 'image' || c.type === 'code_inline') {
           dataPrefix(c);
@@ -682,12 +696,10 @@ function frontMatterRule(state: StateCore): void {
   const src = stripBom(state.src);
   state.src = src;
   const env = state.env as FwmdEnv;
-  const prevHostWs = normalizeWsMap(env.fwmd?.hostWs);
-  const optHostWs = normalizeWsMap(effectiveOptions(state).hostWs);
-  const hostWs = optHostWs && prevHostWs ? { ...optHostWs, ...prevHostWs } : (prevHostWs ?? optHostWs);
+  const callerHostWs = normalizeWsMap(env.fwmd?.hostWs);
   const { meta, body, lines } = splitFrontMatter(src);
   const ctx: Ctx = meta ? readMeta(meta, lines) : { ws: {}, offset: 0 };
-  if (hostWs) ctx.hostWs = hostWs;
+  if (callerHostWs) ctx.hostWs = callerHostWs;
   if (meta) state.src = body;
   env.fwmd = ctx;
 }

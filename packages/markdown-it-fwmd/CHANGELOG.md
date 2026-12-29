@@ -6,7 +6,7 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 
 **Added**
 
-- Optional `FwmdOptions` on `fwmd` (and per-render `env.fwmdOptions`, `FwmdEnv` type): `hostWs`, `idPrefix` (scopes heading IDs, matching `#id` links, and footnote IDs/hrefs), `rewriteLink(href, attrs)`, and `canonicalizeLang` (defaults to `false`, preserving authored case per R-L1-11).
+- Optional `FwmdOptions` on `fwmd` (and per-render `env.fwmdOptions`, `FwmdEnv` type): `hostWs`, `idPrefix` (scopes heading, gloss example, and `.example` group IDs, matching `#id` links, and footnote IDs/hrefs), `rewriteLink(href, attrs)` (validated with `md.validateLink()`), and `canonicalizeLang` (defaults to `false`, preserving authored case per R-L1-11).
 - `canonicalizeBcp47(tag)` exported from `markdown-it-fwmd` and `markdown-it-fwmd/ws` (plus `WsProps` type re-export).
 - `CheckOptions.hostWs` so `check()` recognizes host-declared writing systems when checking `fwmd.ws.undeclared` and `fwmd.ws.region-ignored`.
 - Default interlinear stylesheet exported as `markdown-it-fwmd/gloss.css`.

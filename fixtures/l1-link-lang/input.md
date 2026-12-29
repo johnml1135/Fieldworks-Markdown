@@ -10,6 +10,4 @@ writing-systems:
     direction: rtl
 ---
 
-See [a](https://x.org/){.v bold=on}, [b](https://x.org/){.a}, [c](https://x.org/){lang=ar}, [d](https://x.org/){lang=ar dir=ltr}, and [ref][r]{.v}.
-
-[r]: https://y.org/
+See [a](https://x.org/){.v bold=on}, [b](https://x.org/){.a}, [c](https://x.org/){lang=ar}, [d](https://x.org/){lang=ar dir=ltr}, and [e](https://y.org/){.v style="color: red"}.

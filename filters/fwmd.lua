@@ -1501,15 +1501,16 @@ local function link_loc(el)
   else
     local last, i = nil, R:find(']%(')
     while i do last = i; i = R:find(']%(', i + 1) end
-    if not last or R:sub(-1) ~= ')' then return {} end
-    ds, de = r.s + last + 1, r.e - 1
-    while ds < de and T:sub(ds, ds):match('%s') do ds = ds + 1 end
-    if T:sub(ds, ds) == '<' then
-      local g = T:find('>', ds, true)
-      if g and g < de then ds, de = ds + 1, g end
-    else
-      local w = T:find('%s', ds)
-      if w and w < de then de = w end
+    if last and R:sub(-1) == ')' then
+      ds, de = r.s + last + 1, r.e - 1
+      while ds < de and T:sub(ds, ds):match('%s') do ds = ds + 1 end
+      if T:sub(ds, ds) == '<' then
+        local g = T:find('>', ds, true)
+        if g and g < de then ds, de = ds + 1, g end
+      else
+        local w = T:find('%s', ds)
+        if w and w < de then de = w end
+      end
     end
   end
   return {
