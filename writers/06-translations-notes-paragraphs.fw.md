@@ -68,19 +68,19 @@ writing-systems:
 ## Paragraph 2
 
 ```{.gloss #ex-p2-s1 guid=35802d95-24df-5a22-9566-413f0fbca94c}
-\tx     Mako        nena      .
-\mb     mako        nena      *
-\lc     mako        nena      *
-\ge     book        speak     *
-\ps     n           v         *
-\wg     book        speaks    *
-\wc     n           v         *
-\ap     unapproved  approved  *
+\tx     Mako      nena      .
+\mb     mako      nena      *
+\lc     mako      nena      *
+\ge     book      speak     *
+\ps     n         v         *
+\wg     book      speaks    *
+\wc     n         v         *
+\ap     approved  approved  *
 \ft-en  'The book speaks.'
 \ft-fr  'Le livre parle.'
 \nt-en  Second paragraph note.
-\wa     d3296bd8-0290-5996-85ef-2900245ca6ba 6d911633-1e5b-5c8d-afad-8d88952c41fe *
+\wa     afb8fda9-0089-5018-9fb3-930ee8644f68 6d911633-1e5b-5c8d-afad-8d88952c41fe *
 \am     7e6ab834-0424-5123-98c1-facca51c9c3f dace9822-0f19-5548-a5ef-b095a1635a29 *
 \ms     03cc3597-5105-576e-9ca3-db36482cd00e d44fdd4a-90ec-5324-9da8-23fac3c2e7c3 *
-\sn     * eca29a92-001f-5bc5-be16-7112b181c9d7 *
+\sn     0cb5af91-12e8-5b26-9cbe-41e7955ce54a eca29a92-001f-5bc5-be16-7112b181c9d7 *
 ```

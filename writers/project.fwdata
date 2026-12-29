@@ -65,6 +65,9 @@
 <SortSpec val="0" />
 <UnderColor val="0" />
 <UnderStyle val="0" />
+<ReverseAbbr>
+<AUni ws="en">dial. var.</AUni>
+</ReverseAbbr>
 </rt>
 <rt class="WfiMorphBundle" guid="029ca0a2-f561-5d2d-986f-17e495ed0d2c" ownerguid="9be2ba3d-7b5b-5997-900d-330ae1ca9b33">
 <Form>
@@ -328,6 +331,7 @@
 <SpellingStatus val="0" />
 <Analyses>
 <objsur guid="d3296bd8-0290-5996-85ef-2900245ca6ba" t="o" />
+<objsur guid="afb8fda9-0089-5018-9fb3-930ee8644f68" t="o" />
 </Analyses>
 </rt>
 <rt class="WfiGloss" guid="0eb37a70-657d-5d88-a27d-50e0eb5bdd59" ownerguid="dc2123fd-1a12-50f2-92eb-d4a576cc4c48">
@@ -768,7 +772,7 @@
 <objsur guid="3e636909-23d0-570a-a9c7-671a96afaf42" t="r" />
 </Msa>
 <Sense>
-<objsur guid="c3b4ac7e-41b0-555f-bb1f-4f0b880fec3a" t="r" />
+<objsur guid="e2e59236-07c0-5622-ad3e-636c89d2af8e" t="r" />
 </Sense>
 <InflType>
 <objsur guid="837ebe72-8c1d-4864-95d9-fa313c499d78" t="r" />
@@ -789,7 +793,7 @@
 </rt>
 <rt class="WfiGloss" guid="2456a9ca-53d6-58a2-aab9-ce1ab2f7dd20" ownerguid="1a9d04dd-5359-5173-b099-270b1193dd79">
 <Form>
-<AUni ws="en">it.is.reading</AUni>
+<AUni ws="en">it is reading</AUni>
 </Form>
 </rt>
 <rt class="WfiWordform" guid="25371279-439c-5345-a2a0-4e2e52e3d39e">
@@ -1004,7 +1008,7 @@
 </rt>
 <rt class="Segment" guid="35802d95-24df-5a22-9566-413f0fbca94c" ownerguid="a3c009b6-085e-5c1d-9bd1-c4160d87e012">
 <Analyses>
-<objsur guid="79ee77af-377c-5129-bd9d-fadb64629208" t="r" />
+<objsur guid="97be2106-4696-562c-9a37-74a7182726a5" t="r" />
 <objsur guid="c0ac9e6f-28dd-59af-aec9-553a15b5a6ca" t="r" />
 <objsur guid="3e935713-c019-5137-8b80-42d5b2fc6c4f" t="r" />
 </Analyses>
@@ -1448,7 +1452,7 @@
 </rt>
 <rt class="WfiGloss" guid="51fad7e2-b382-5a44-a97d-fe9f4be3d867" ownerguid="ac0ca265-a580-5fa8-952b-dbf61bf1dfc3">
 <Form>
-<AUni ws="en">the.book</AUni>
+<AUni ws="en">the book</AUni>
 </Form>
 </rt>
 <rt class="PhPhonData" guid="532165d8-44d0-4548-bbd2-39f71f46d2c8" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
@@ -1876,6 +1880,22 @@
 <UnderColor val="0" />
 <UnderStyle val="0" />
 </rt>
+<rt class="WfiMorphBundle" guid="73b98b94-3f1d-5441-a5f6-e92bfc05aa99" ownerguid="afb8fda9-0089-5018-9fb3-930ee8644f68">
+<Form>
+<AStr ws="qaa-x-tst">
+<Run ws="qaa-x-tst">mako</Run>
+</AStr>
+</Form>
+<Morph>
+<objsur guid="7e6ab834-0424-5123-98c1-facca51c9c3f" t="r" />
+</Morph>
+<Msa>
+<objsur guid="03cc3597-5105-576e-9ca3-db36482cd00e" t="r" />
+</Msa>
+<Sense>
+<objsur guid="0cb5af91-12e8-5b26-9cbe-41e7955ce54a" t="r" />
+</Sense>
+</rt>
 <rt class="LexSense" guid="73ce8496-f1b8-5b97-8e85-129a113b81e3" ownerguid="e024d89d-e418-5c2e-8869-5cf544d552c3">
 <Gloss>
 <AUni ws="en">book</AUni>
@@ -2226,6 +2246,12 @@
 <SortSpec val="0" />
 <UnderColor val="0" />
 <UnderStyle val="0" />
+<ReverseAbbr>
+<AUni ws="en">pst. var.</AUni>
+</ReverseAbbr>
+<GlossAppend>
+<AUni ws="en">.PST</AUni>
+</GlossAppend>
 </rt>
 <rt class="WfiMorphBundle" guid="84505b71-5b19-5774-abf5-1e8e2651b9d1" ownerguid="09448c9b-3291-508a-b408-deeb9b05aaa3">
 <Form>
@@ -2398,7 +2424,7 @@
 <rt class="WfiMorphBundle" guid="8d2c3b41-e595-5d7e-b90b-e089dd7905c6" ownerguid="6418382f-1600-546d-a5de-fd3b97f1c376">
 <Form>
 <AStr ws="qaa-x-tst">
-<Run ws="qaa-x-tst">kwa.sabi</Run>
+<Run ws="qaa-x-tst">kwa sabi</Run>
 </AStr>
 </Form>
 <Morph>
@@ -2458,9 +2484,6 @@
 <MorphoSyntaxAnalyses>
 <objsur guid="a94cd8cc-a60a-5080-86e6-6e2ae0bb19cd" t="o" />
 </MorphoSyntaxAnalyses>
-<Senses>
-<objsur guid="f9ca5884-abd7-56c7-bc24-1cf4c79d8211" t="o" />
-</Senses>
 </rt>
 <rt class="LexEntry" guid="9039887c-d31a-5abc-99e8-737e2f8f9df0">
 <CitationForm>
@@ -2618,6 +2641,11 @@
 <Str>
 <Run ws="qaa-Arab-x-tst">.</Run>
 </Str>
+</Form>
+</rt>
+<rt class="WfiGloss" guid="97be2106-4696-562c-9a37-74a7182726a5" ownerguid="afb8fda9-0089-5018-9fb3-930ee8644f68">
+<Form>
+<AUni ws="en">book</AUni>
 </Form>
 </rt>
 <rt class="WfiMorphBundle" guid="98964b2f-b7e0-58cf-b733-76507294d308" ownerguid="16ad722b-ea76-550b-bc62-1a32e3a24711">
@@ -3111,7 +3139,7 @@
 </rt>
 <rt class="WfiGloss" guid="acb258a6-e861-56b0-9344-70b7d6264473" ownerguid="4f37cac3-d1c1-5581-9450-e973b1acbe00">
 <Form>
-<AUni ws="en">the.speaking</AUni>
+<AUni ws="en">the speaking</AUni>
 </Form>
 </rt>
 <rt class="LexSense" guid="ad0f472c-0e37-5b45-b065-2ddd69c579b2" ownerguid="5168d203-c41e-59fc-b7b5-56b3b265d3d1">
@@ -3161,6 +3189,20 @@
 <MorphoSyntaxAnalysis>
 <objsur guid="d71d76a6-9548-5b69-8122-6d7b8b4ca99d" t="r" />
 </MorphoSyntaxAnalysis>
+</rt>
+<rt class="WfiAnalysis" guid="afb8fda9-0089-5018-9fb3-930ee8644f68" ownerguid="0ea6c3ce-0b0c-53ef-8076-e64ac669e6d1">
+<Category>
+<objsur guid="76b2a2ce-9b62-58c7-bfd1-354025b4bc7b" t="r" />
+</Category>
+<Evaluations>
+<objsur guid="8caa11bb-cac4-4836-a081-1666245106b9" t="r" />
+</Evaluations>
+<Meanings>
+<objsur guid="97be2106-4696-562c-9a37-74a7182726a5" t="o" />
+</Meanings>
+<MorphBundles>
+<objsur guid="73b98b94-3f1d-5441-a5f6-e92bfc05aa99" t="o" />
+</MorphBundles>
 </rt>
 <rt class="PhPhoneme" guid="b03e631a-3928-41f3-a882-43e173819c2d" ownerguid="ae55eaa4-cd7e-4a08-a5b3-747811ed7671">
 <Codes>
@@ -3503,14 +3545,6 @@
 <objsur guid="0ee697e7-880e-5052-aa11-cc04e6101c96" t="r" />
 </Sense>
 </rt>
-<rt class="LexSense" guid="c3b4ac7e-41b0-555f-bb1f-4f0b880fec3a" ownerguid="f36752ce-6763-5b5a-8e5a-19d76e602214">
-<Gloss>
-<AUni ws="en">go.PST</AUni>
-</Gloss>
-<MorphoSyntaxAnalysis>
-<objsur guid="3e636909-23d0-570a-a9c7-671a96afaf42" t="r" />
-</MorphoSyntaxAnalysis>
-</rt>
 <rt class="WfiWordform" guid="c51ec05e-d142-5657-86fe-350dc8f3ffd6">
 <Form>
 <AUni ws="qaa-x-tst">kura</AUni>
@@ -3609,7 +3643,7 @@
 <objsur guid="a94cd8cc-a60a-5080-86e6-6e2ae0bb19cd" t="r" />
 </Msa>
 <Sense>
-<objsur guid="f9ca5884-abd7-56c7-bc24-1cf4c79d8211" t="r" />
+<objsur guid="eca29a92-001f-5bc5-be16-7112b181c9d7" t="r" />
 </Sense>
 </rt>
 <rt class="WfiGloss" guid="cd6cf023-d54f-59c1-83c6-d73e6e6555cf" ownerguid="c178a4e2-c9ae-5ebc-8439-c62accded691">
@@ -3787,7 +3821,7 @@
 </rt>
 <rt class="WfiGloss" guid="d505229a-877e-5d2c-b7f8-5591c6648d09" ownerguid="6a0a80ef-2bd8-58b4-a713-3d17228cc045">
 <Form>
-<AUni ws="en">they.are.reading</AUni>
+<AUni ws="en">they are reading</AUni>
 </Form>
 </rt>
 <rt class="LexSense" guid="d527ae15-3db0-5ec7-a3c1-925f63e82adf" ownerguid="0c2373e7-5a40-57d2-8f57-5dcc40ecf478">
@@ -4655,9 +4689,6 @@
 <MorphoSyntaxAnalyses>
 <objsur guid="3e636909-23d0-570a-a9c7-671a96afaf42" t="o" />
 </MorphoSyntaxAnalyses>
-<Senses>
-<objsur guid="c3b4ac7e-41b0-555f-bb1f-4f0b880fec3a" t="o" />
-</Senses>
 </rt>
 <rt class="LexSense" guid="f400cba0-93bb-5f33-8113-a5d492eb30f9" ownerguid="939c539f-6ef9-54b3-b77e-7e8555c341db">
 <Gloss>
@@ -4797,14 +4828,6 @@
 <rt class="RnResearchNbk" guid="f9939821-b3d4-4b50-826e-7cbc1f54df4e" ownerguid="da1df9f7-ac80-4988-aeb8-6fd3e811f1a7">
 <DateCreated val="2026-10-08 18:17:42.526" />
 <DateModified val="2026-10-08 18:17:42.526" />
-</rt>
-<rt class="LexSense" guid="f9ca5884-abd7-56c7-bc24-1cf4c79d8211" ownerguid="8f7b7e35-5984-569a-80d5-c3b875cf6fa3">
-<Gloss>
-<AUni ws="en">speak</AUni>
-</Gloss>
-<MorphoSyntaxAnalysis>
-<objsur guid="a94cd8cc-a60a-5080-86e6-6e2ae0bb19cd" t="r" />
-</MorphoSyntaxAnalysis>
 </rt>
 <rt class="MoStemAllomorph" guid="fa4f1368-514d-5822-8159-798af6ac026f" ownerguid="f36752ce-6763-5b5a-8e5a-19d76e602214">
 <Form>

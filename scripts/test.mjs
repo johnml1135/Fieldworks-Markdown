@@ -95,7 +95,7 @@ function inputsOf(name) {
   }
   for (const id of readdirSync(join(root, 'writers'), { recursive: true }).sort()) {
     const path = join(root, 'writers', id);
-    if (/\.\w+$/.test(id)) add(path);
+    if (/\.\w+$/.test(id) && statSync(path).isFile()) add(path);
   }
   for (const f of ['package.json', 'package-lock.json', 'scripts/test.mjs', 'scripts/test-files.mjs', 'scripts/build-conformance-bundle.mjs', 'conformance/bundle.json', 'spec/fwmd.md']) add(join(root, f));
   return hash.digest('hex');

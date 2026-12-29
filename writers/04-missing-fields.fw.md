@@ -31,7 +31,7 @@ writing-systems:
 \tx  kitalo        bepa        mako        .
 \mb  ki-    talo   bepa        mako        *
 \lc  ki-    talo   ?           mako        *
-\ge  SG-    child  ?           book        *
+\ge  SG-    child  ?           ?           *
 \ps  n:Any- n      ?           n           *
 \wg  ?             unknown     book        *
 \wc  ?             n           n           *
