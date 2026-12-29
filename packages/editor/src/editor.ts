@@ -51,6 +51,7 @@ import { pickElementAttrs } from './attrs.js';
 import { fwmdParser, parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal, scrollToTop } from './reveal.js';
 import { edgeBreaksPlugin } from './plugins/edge-breaks.js';
+import { caretBlock } from './plugins/caret-block.js';
 import { breakBesideBlock, headingsOnOneLine, keepBlocks, keepLines } from './plugins/keep-lines.js';
 import { separateLists } from './plugins/separate-lists.js';
 import { attrSpacePlugin } from './plugins/attr-space.js';
@@ -356,6 +357,7 @@ export function createFwmdEditorState(
     buildFwmdKeymap(),
     keepBlocks(),
     keepLines(),
+    caretBlock(),
     keymap(baseKeymap),
     dropCursor(),
     gapCursor(),
