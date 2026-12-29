@@ -1,6 +1,11 @@
+import io
 import json
 import os
+import re
+import subprocess
+import textwrap
 import unicodedata
+import zipfile
 from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
@@ -160,3 +165,96 @@ def test_latex_keeps_block_id_and_language():
                    "\\fwmdswitch{fr}", "\\fwmdswitch{seh}", "\\fwmdswitch{he}"):
         assert needle in out, needle
     assert "\\begin{LTR}" not in out and "\\begin{RTL}" not in out  # only an author's dir makes one
+
+
+def _pandoc_pipe(args, data):
+    from impls import PANDOC
+
+    r = subprocess.run(["nice", "-n", "10", PANDOC, *args], input=data, capture_output=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+def _export_bytes(to, source):
+    """`source` run through the filter to `to`, without a file."""
+    return _pandoc_pipe(["-f", DIALECT, "-L", str(FILTER), "-t", to, "-o", "-"], source.encode())
+
+
+def _export(to, source):
+    """The output as text; a docx as the JSON Pandoc reads back from it."""
+    out = _export_bytes(to, source)
+    return (_pandoc_pipe(["-f", "docx", "-t", "json"], out) if to == "docx" else out).decode()
+
+
+def _nodes(tree, kind):
+    """Every element of a type in Pandoc's JSON."""
+    if isinstance(tree, dict):
+        if tree.get("t") == kind:
+            yield tree["c"]
+        tree = list(tree.values())
+    if isinstance(tree, list):
+        for x in tree:
+            yield from _nodes(x, kind)
+
+
+def _assert_exported(to, out, gloss):
+    """The text of a gloss fence is in the output as written, line for line."""
+    if to == "plain":
+        assert textwrap.indent(gloss, "    ") in out
+    elif to == "latex":
+        assert "\\begin{verbatim}\n%s\n\\end{verbatim}" % gloss in out
+    else:
+        assert gloss in [text for _, text in _nodes(json.loads(out), "CodeBlock")]
+
+
+def _fences(source):
+    return re.findall(r"^```\{\.gloss[^}]*\}\n(.*?)\n```$", source, re.M | re.S)
+
+
+@pytest.mark.parametrize("to", ["plain", "latex", "docx"])
+@pytest.mark.parametrize("case", ["l2-check-gloss-unknown-tier", "l2-check-gloss-misaligned",
+                                  "l2-check-gloss-sn-bad-guid"])
+def test_export_keeps_invalid_gloss(case, to):
+    """R-L2-5: no format drops an example that has an error."""
+    source = (FIX / case / "input.md").read_text()
+    [gloss] = _fences(source)
+    _assert_exported(to, _export(to, source), gloss)
+
+
+@pytest.mark.parametrize("to", ["latex", "docx"])
+def test_export_invalid_gloss_keeps_its_id(to):
+    source = (FIX / "l2-check-gloss-misaligned" / "input.md").read_text() + "\nSee [the example](#ex-bad).\n"
+    out = _export_bytes(to, source)
+    if to == "latex":
+        assert b"\\phantomsection\\label{ex-bad}" in out and b"\\hyperref[ex-bad]" in out
+    else:
+        # Pandoc's docx reader drops the bookmark of a code block, so look at the file itself
+        xml = zipfile.ZipFile(io.BytesIO(out)).read("word/document.xml").decode()
+        [anchor] = re.findall(r'<w:hyperlink w:anchor="([^"]+)"', xml)
+        assert re.search(r'<w:bookmarkStart [^>]*w:name="%s"' % re.escape(anchor), xml)
+
+
+@pytest.mark.parametrize("to", ["plain", "latex", "docx"])
+def test_export_invalid_member(to):
+    """An invalid first member of a group is kept, and in LaTeX it has a list item of its own without a letter."""
+    source = (FIX / "l2-check-example-invalid-member" / "input.md").read_text()
+    out = _export(to, source)
+    _assert_exported(to, out, _fences(source)[0])
+    if to == "latex":
+        assert "\\begin{xlist}\n\n\\item[]" in out
+
+
+@pytest.mark.parametrize("to", ["plain", "latex", "docx"])
+def test_export_leaves_out_sense_ids(to):
+    """R-L2-6: `sn` is not shown."""
+    source = (FIX / "l2-gloss-sn" / "input.md").read_text()
+    out = _export(to, source)
+    assert "ndapalita" in out
+    for needle in ["\\sn"] + re.findall(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", source):
+        assert needle not in out, needle
+
+
+def test_export_slides_keep_invalid_gloss_as_html():
+    """A slide format is HTML, so an invalid gloss stays the <pre> it is in HTML."""
+    out = _export("revealjs", (FIX / "l2-check-gloss-misaligned" / "input.md").read_text())
+    assert '<pre id="ex-bad" class="gloss-invalid">' in out

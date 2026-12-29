@@ -851,6 +851,11 @@ local function on_div(el)
     if is_latex() then
       uses_gb4e = true
       local out = { pandoc.RawBlock('latex', '\\begin{exe}\\ex' .. (id and ('\\label{' .. id .. '}') or '') .. '\\begin{xlist}') }
+      -- an invalid first member is verbatim text, which a list takes only after an item; [] takes no letter
+      local first = el.content[1]
+      if first and first.t == 'CodeBlock' and first.attributes['fwmd-bad'] then
+        out[#out + 1] = pandoc.RawBlock('latex', '\\item[]')
+      end
       for _, b in ipairs(el.content) do out[#out + 1] = b end
       out[#out + 1] = pandoc.RawBlock('latex', '\\end{xlist}\\end{exe}')
       return pandoc.Div(out) -- a Div, not a list, so the walk still descends into the children
@@ -1276,6 +1281,9 @@ local function number_codeblock(cb)
   return cb
 end
 
+-- Pandoc's HTML slide writers, whose names do not say html
+local HTML_SLIDES = { revealjs = true, slidy = true, slideous = true, dzslides = true, s5 = true }
+
 -- Pass 2 (rendering) of a gloss block marked by pass 1.
 local function on_codeblock(el)
   if not has_class(el, 'gloss') then el.attributes['data-pos'] = nil; return nil end
@@ -1291,7 +1299,10 @@ local function on_codeblock(el)
   local g = label and parse_gloss(el.text, 1) or nil
   quiet = false
   local ext = ext_attrs(el, not g and 'gloss-invalid' or member and 'example-member' or 'example')
+  local html = FORMAT:match('html') or FORMAT:match('epub')
   if not g then
+    -- only HTML, slides included, keeps raw HTML. Elsewhere a code block; a class would stop LaTeX's verbatim
+    if not (html or HTML_SLIDES[FORMAT]) then return pandoc.CodeBlock(el.text, pandoc.Attr(el.identifier)) end
     return pandoc.RawBlock('html', '<pre' ..
       (el.identifier ~= '' and (' id="' .. esc(el.identifier) .. '"') or '') .. ext .. '><code>' ..
       esc(el.text) .. '</code></pre>')
@@ -1301,11 +1312,13 @@ local function on_codeblock(el)
   if is_latex() then
     uses_gb4e = true
     return pandoc.RawBlock('latex', gloss_latex(g, id, kind))
-  elseif FORMAT:match('html') or FORMAT:match('epub') then
+  elseif html then
     return pandoc.RawBlock('html', gloss_html(g, id, member and letter_ or label, kind, ext))
   else
     local lines = {}
-    for _, t in ipairs(g.tiers) do lines[#lines + 1] = { pandoc.Str(t.text) } end
+    for _, t in ipairs(g.tiers) do
+      if t.marker ~= 'sn' then lines[#lines + 1] = { pandoc.Str(t.text) } end
+    end
     local classes, attributes = { member and 'example-member' or 'example' }, {}
     for _, c in ipairs(el.classes) do if c ~= 'gloss' then classes[#classes + 1] = c end end
     for k, v in pairs(el.attributes) do
