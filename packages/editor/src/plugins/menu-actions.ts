@@ -17,8 +17,12 @@ import {
   isMarkAllowedAtSelection,
   toggleWritingSystem,
 } from '../commands.js';
+import { afterBlock } from '../field.js';
 import { canInsertFootnote, insertFootnote } from '../footnotes.js';
 import type { WritingSystemOverride } from '../host.js';
+import { displayNameForTag } from '../ws-label.js';
+import { getMetaDefaults } from '../ws-resolve.js';
+import { isExampleDiv } from './example-numbers.js';
 import { getMetaFromState, wsDecorationsPluginKey } from './ws-decorations.js';
 
 export type MenuActionCategory =
@@ -48,6 +52,8 @@ export interface MenuAction {
   shortcut?: string;
   keywords?: readonly string[];
   enabled?: boolean;
+  /** Listed, but shown disabled: it would act on the text, and the keyboard is elsewhere. */
+  blocked?: boolean;
   active?: boolean;
   menuGroup?: MenuGroup;
   slash?: SlashActionMeta;
@@ -65,18 +71,27 @@ export interface MenuActionContext {
   toggleFormatRow?: () => void;
   toggleMetaDrawer: () => void;
   openLink?: () => void;
-  /** The keyboard is in a gloss cell, a caption or a field, not in the document's text. */
-  inField?: boolean;
+  /**
+   * Where the block starts that has the keyboard in a gloss cell, a caption or a field of its own. A new
+   * block then goes after it, and what acts on the text is `blocked`.
+   */
+  fieldBlock?: number;
 }
+
+/** What has no use for the text's caret, so a field leaves it as it is. */
+const ANYWHERE = new Set(['fmt-undo', 'fmt-redo', 'fmt-row-toggle', 'view-source', 'doc-meta']);
+/** What adds a block, besides the language sections. */
+const NEW_BLOCK = new Set(['fmt-codeblock', 'fmt-divider', 'ins-table', 'ins-gloss', 'ins-example-group']);
 
 export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
   const { state, dispatch, view } = ctx;
   const meta = getMetaFromState(state);
   const overrides = ctx.hostWs ?? wsDecorationsPluginKey.getState(state)?.hostWs;
   const availableWs = getAvailableWritingSystems(meta, overrides);
-  const inTable = isInTable(state);
+  const field = ctx.fieldBlock;
+  const inTable = field === undefined && isInTable(state);
 
-  const footnote = !ctx.inField && (view?.editable ?? true) && canInsertFootnote(state);
+  const footnote = field === undefined && (view?.editable ?? true) && canInsertFootnote(state);
 
   const runPm = (cmd: Command) => {
     cmd(state, dispatch, view);
@@ -358,7 +373,8 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       title: 'Insert footnote',
       category: 'Insert',
       keywords: ['footnote', 'note', 'reference', '[^'],
-      enabled: footnote,
+      // In a field it is listed and `blocked`.
+      enabled: footnote || field !== undefined,
       ...(footnote
         ? {
             slash: {
@@ -376,8 +392,8 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       keywords: ['gloss', 'interlinear', 'flex', 'tx', 'mb', 'ge'],
       slash: {
         id: 'gloss',
-        title: 'Interlinear gloss',
-        description: 'FLEx-style interlinear gloss block (\\tx, \\mb, \\ge)',
+        title: 'Interlinear example',
+        description: 'FLEx-style interlinear example (\\tx, \\mb, \\ge)',
         keywords: ['gloss', 'interlinear', 'flex', 'tx', 'mb', 'ge', 'example'],
         group: 'Linguistics',
         order: 8,
@@ -399,54 +415,40 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
       },
       command: insertExampleGroup(),
     }),
-    pmAction({
-      id: 'ins-section-v',
-      title: 'Language section: Vernacular (.v)',
-      category: 'Insert',
-      keywords: ['section', 'div', 'vernacular', 'insert', '.v'],
-      menuGroup: 'section',
-      slash: {
-        id: 'section_v',
-        title: 'Language section (Vernacular .v)',
-        description: 'Fenced section using document vernacular language',
-        keywords: ['language', 'section', 'div', 'vernacular', '.v', ':::'],
-        group: 'Linguistics',
-        order: 10,
-      },
-      command: insertLanguageSection({ via: 'v' }),
-    }),
-    pmAction({
-      id: 'ins-section-a',
-      title: 'Language section: Analysis (.a)',
-      category: 'Insert',
-      keywords: ['section', 'div', 'analysis', 'insert', '.a'],
-      menuGroup: 'section',
-      command: insertLanguageSection({ via: 'a' }),
-    }),
   );
 
-  for (const ws of availableWs) {
-    const label = ws.name ? `${ws.name} (${ws.tag})` : ws.tag;
+  // One section for each language. The document's own two are written as roles, so that they follow a change
+  // of its front matter; both are offered when it declares none.
+  const defaults = getMetaDefaults(meta);
+  const sections: { via?: 'v' | 'a'; tag?: string; name: string; rtl?: boolean }[] = availableWs.map((ws) => ({
+    via: ws.via,
+    tag: ws.tag,
+    name: ws.name || displayNameForTag(ws.tag) || ws.tag,
+    rtl: ws.direction === 'rtl',
+  }));
+  if (!defaults.analysis) sections.unshift({ via: 'a', name: 'Analysis' });
+  if (!defaults.vernacular) sections.unshift({ via: 'v', name: 'Vernacular' });
+
+  for (const { via, tag, name, rtl } of sections) {
+    const shared = sections.filter((other) => other.name === name).length > 1;
+    const title = `Language section: ${shared && tag ? `${name} (${tag})` : name}`;
+    const role = via === 'v' ? ['vernacular', '.v'] : via === 'a' ? ['analysis', '.a'] : [];
+    const keywords = ['section', 'div', 'language', ...role, ...(tag ? [tag] : []), name];
     actions.push(
       pmAction({
-        id: `ins-section-${ws.tag}`,
-        title: `Language section: ${label}`,
+        id: `ins-section-${via ?? tag}`,
+        title,
         category: 'Insert',
-        keywords: ['section', 'div', 'language', 'insert', ws.tag, ...(ws.name ? [ws.name] : [])],
+        keywords: [...keywords, 'insert'],
         menuGroup: 'section',
-        ...(ws.via !== 'v'
-          ? {
-              slash: {
-                id: `section_lang_${ws.tag}`,
-                description: `Fenced section in ${ws.tag}${ws.direction === 'rtl' ? ' (RTL)' : ''}`,
-                keywords: ['language', 'section', 'div', ws.tag, ...(ws.name ? [ws.name] : [])],
-                group: 'Linguistics',
-                order: 11,
-                command: insertLanguageSection(ws.via ? { via: ws.via } : { lang: ws.tag }),
-              },
-            }
-          : {}),
-        command: insertLanguageSection({ lang: ws.tag }),
+        slash: {
+          id: via === 'v' ? 'section_v' : `section_lang_${tag ?? via}`,
+          description: `Fenced section in ${name}${rtl ? ' (RTL)' : ''}`,
+          keywords: [...keywords, ':::'],
+          group: 'Linguistics',
+          order: via === 'v' ? 10 : 11,
+        },
+        command: insertLanguageSection(via ? { via } : { lang: tag }),
       }),
     );
   }
@@ -471,7 +473,16 @@ export function buildMenuActions(ctx: MenuActionContext): MenuAction[] {
     },
   );
 
-  return actions;
+  if (field === undefined) return actions;
+  return actions.map((action) => {
+    if (ANYWHERE.has(action.id)) return action;
+    if (action.command && (NEW_BLOCK.has(action.id) || action.id.startsWith('ins-section-'))) {
+      // A group inside a group would number nothing, so a new one goes after the one the field is in.
+      const command = afterBlock(field, action.command, action.id === 'ins-example-group' ? isExampleDiv : undefined);
+      return { ...action, command, run: () => runPm(command) };
+    }
+    return { ...action, active: false, blocked: true };
+  });
 }
 
 export function getMenuGroupActions(ctx: MenuActionContext, group: MenuGroup): MenuAction[] {

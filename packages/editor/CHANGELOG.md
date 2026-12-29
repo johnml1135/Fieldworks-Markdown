@@ -12,16 +12,24 @@ Published names that are gone, with nothing to replace them. A code block in any
 - The `'compact'` value of `ToolbarMode` (`FwmdEditorHost.toolbar`) and the CSS class `is-compact`. (#247)
 - From `@fwmd/editor/vscode-api`: the types `CustomBlockRenderRequest`, `CustomBlockRenderResult` and `CustomBlockRenderer`, and the `FwmdApi` members `registerCustomBlockRenderer`, `getActiveWritingSystem`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments`, `onDidChangeVisibleLiveDocuments` and `onDidChangeWritingSystems`. (#247)
 
+**Added**
+
+- `@fwmd/editor/font-check`: the missing-font check and its notice, without ProseMirror. The extension's Markdown preview now uses it, so both say the same thing. (#248)
+
 **Fixed**
 
 - Opening a file, or going to a place in it, no longer selects a block without text (raw HTML, an example, a rule, front matter) that the next letter would replace: the caret goes to the text after it. Footnote definitions do not count as that text, and with no other the caret goes to the end of the file, where typing starts a new paragraph. Going to a word in an example shown as source selects the word in that source box. A letter typed at such a block that you did select, now outlined, does nothing. Pasting over it, and some input methods, emoji pickers and dictation, can still replace it; one Undo brings it back. (#245)
 - Text from an input method, begun in a paragraph just made, for example right after Enter on a slow computer, no longer comes twice. (#245)
+- Footnotes are now read by the same rules as the preview. A list indented under a note that itself stands in a list item is shown as a list, not as part of the note. (#248)
+- With the keyboard in a cell of an interlinear example, a caption or another box inside a block, the toolbar and `Alt+/` acted on the paragraph you had last been in. Now a new table, code block, divider, interlinear example, example group or language section goes after that example (inside its example group, though a new group goes after the group) or after the block with the picture (below the whole table, for a picture in one). Headings, lists, quote, footnotes and text formatting are shown disabled there. A `/` left in the text no longer brings its menu back while you type there. (#249)
+- There is one "Language section" entry for each language, by its name, and every menu writes the same thing: `{.v}` or `{.a}` for the document's own two languages and `{lang=...}` for any other. Files you already have are not changed. (#249)
+- The actions are now called "Interlinear example" and "Edit Markdown" everywhere. (#249)
+- For hosts that call `buildMenuActions`: `MenuActionContext.inField` is replaced by `fieldBlock`, the position of the block that has the keyboard, and an action there may be `blocked` (list it, but disabled). The `id` of the two role sections is `ins-section-v` and `ins-section-a` even when the language is declared, and no second `ins-section-<tag>` entry is made for it. (#249)
 
 ## [0.9.0] - 2026-12-29
 
 **Fixed**
 
-- Footnotes are now read by the same rules as the preview. A list indented under a note that itself stands in a list item is shown as a list, not as part of the note. (#248)
 - Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
 - Editing an underlined (`===` or `---`) heading no longer splits it in two when it holds HTML, a link or picture title, a picture description or a `{...}` that runs over two lines. (#238)
 - The missing-font notice now notices when a language is set on a whole block that already has text. (#238)
@@ -30,7 +38,6 @@ Published names that are gone, with nothing to replace them. A code block in any
 
 **Added**
 
-- `@fwmd/editor/font-check`: the missing-font check and its notice, without ProseMirror. The extension's Markdown preview now uses it, so both say the same thing. (#248)
 - A click or tap on an underlined word opens its fixes. You can go on typing: typing, Escape or a click elsewhere closes the list. Dragging, double-clicking and Shift+clicking still select text. (#234)
 - In interlinear examples a problem now underlines the word, morpheme, gloss, category or translation line it is about, not the whole example. Hovering shows that cell's problem, and a click, tap, right-click (where switched on) or Ctrl/Cmd+. there offers its fixes. A problem inside a long free translation underlines the whole line. The whole example is still underlined for a problem about it as a whole, or when its source is shown. Underlines now stay with their words while you type in an example; when an edit leaves it unclear where the words went, the whole example is underlined, with no fixes, until the next check. Coloured underlines added with `setDecorations` are still not shown inside examples. (#235)
 - A new `FwmdEditorHost.quickFixOnContextMenu` setting, off by default, opens the same list on a right-click of an underlined word; with no fix to offer it says "No suggestions". (#234)

@@ -2,11 +2,16 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
-## [0.9.0] - 2026-12-29
+## Unreleased
 
 **Added**
 
 - `noteDefinitionRule`, `noteReferenceRule`, `keepLineEnds` and the `NoteRef` type: the footnote rules, for a reader that keeps a definition's source. (#248)
+
+## [0.9.0] - 2026-12-29
+
+**Added**
+
 - `scriptOfTag(tag)` from `markdown-it-fwmd/ws` gives the script of a language tag: the one written in it, else the likely script of its language and region. (#241)
 - `sourceRange(run, from, to)` from `markdown-it-fwmd/runs` gives the place in the file of a word found in a run, and says whether a suggestion can simply be typed over it without losing formatting. (#237)
 

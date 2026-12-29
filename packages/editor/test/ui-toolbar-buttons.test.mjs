@@ -334,7 +334,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
     await t.test('5. Gloss button & Section dropdown (Example group, Language section)', () => {
       h.editor.setText(`${RICH_FM}Intro.`);
       h.setCursorAt('Intro.', 6);
-      h.clickToolbar('Insert interlinear gloss');
+      h.clickToolbar('Insert interlinear example');
       assert.match(h.editor.getText(), /\\tx-ta\s+word/);
       assert.match(h.editor.getText(), /\\ge-en\s+gloss/);
       h.assertValidMarkdown('after Gloss button');
@@ -345,17 +345,17 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       h.assertValidMarkdown('after Example group');
 
       h.clickToolbar('Section');
-      h.clickDropdownItem('Language section: Vernacular (.v)');
+      h.clickDropdownItem('Language section: Tamil');
       assert.match(h.editor.getText(), /:::\s*\{\.v\}/);
       h.assertValidMarkdown('after .v section');
 
       h.clickToolbar('Section');
-      h.clickDropdownItem('Language section: Analysis (.a)');
+      h.clickDropdownItem('Language section: English');
       assert.match(h.editor.getText(), /:::\s*\{\.a\}/);
       h.assertValidMarkdown('after .a section');
 
       h.clickToolbar('Section');
-      h.clickDropdownItem('Language section: French (fr)');
+      h.clickDropdownItem('Language section: French');
       assert.match(h.editor.getText(), /:::\s*\{lang=fr\}/);
       h.assertValidMarkdown('after fr section');
 
@@ -861,7 +861,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
 
       // 1. empty-doc: Gloss insert + Undo/Redo + Table insert
       resetAndOpen('', () => h.editor.revealRange(0, 0));
-      h.clickToolbar('Insert interlinear gloss');
+      h.clickToolbar('Insert interlinear example');
       assert.match(h.editor.getText(), /\\tx\s+word/);
       assert.equal(h.findToolbarButton('Undo').disabled, false);
       h.assertValidMarkdown('7b empty-doc gloss');
@@ -937,7 +937,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       );
       h.clickToolbar('Bold');
       assert.equal(h.editor.getText(), GLOSS_MD);
-      h.clickToolbar('Insert interlinear gloss');
+      h.clickToolbar('Insert interlinear example');
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 2);
       h.clickToolbar('Undo');
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 1);
@@ -945,11 +945,13 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 2);
       h.assertValidMarkdown('7b nodesel-gloss');
 
-      // 6. reveal-frontmatter: a jump selects no block; WS dropdown no-op, Section Example group + Undo/Redo
+      // 6. reveal-frontmatter: a jump selects no block; WS dropdown disabled, Section Example group + Undo/Redo
       resetAndOpen(FM_BODY_MD, () => h.editor.revealRange(0, 0));
       sameNode(h.container.querySelector('.ProseMirror-selectednode'), null);
+      // The reveal put the keyboard in the front matter box, so what acts on the text is disabled.
+      assert.equal(h.findToolbarButton('Writing system').getAttribute('aria-disabled'), 'true');
       h.clickToolbar('Writing system');
-      h.clickDropdownItem(/^ta|^Vernacular|^Tamil|^French/);
+      assert.equal(h.document.querySelector('.fwmd-dropdown').hidden, true);
       assert.equal(h.editor.getText(), FM_BODY_MD);
       h.clickToolbar('Section');
       h.clickDropdownItem('Example group (:::)');
@@ -1002,7 +1004,7 @@ test('8c. Read-only guard: initial editable: false', () => {
     ro.clickToolbar('Bold');
     ro.clickToolbar('Italic');
     ro.clickToolbar('Vernacular writing system');
-    ro.clickToolbar('Insert interlinear gloss');
+    ro.clickToolbar('Insert interlinear example');
 
     assert.equal(ro.editor.getText(), roText);
     assert.equal(ro.changes.length, 0);
@@ -1031,7 +1033,7 @@ test('8d. Read-only guard: dynamic setEditable(false) -> setEditable(true)', () 
     dyn.selectText('words');
     dyn.pressKey(dyn.pmEl(), 'b', { ctrlKey: true });
     dyn.clickToolbar('Bold');
-    dyn.clickToolbar('Insert interlinear gloss');
+    dyn.clickToolbar('Insert interlinear example');
     assert.equal(dyn.editor.getText(), dynText);
     assert.equal(dyn.changes.length, 0);
 

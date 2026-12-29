@@ -1,6 +1,7 @@
 import { type EditorState, Plugin, PluginKey, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { getActiveBlockType, isMarkActive } from '../commands.js';
+import { fieldAt } from '../field.js';
 import type { WritingSystemOverride } from '../host.js';
 import { fwmdSchema } from '../schema.js';
 import { createFloatingOverlay } from './floating-overlay.js';
@@ -227,7 +228,8 @@ export function slashMenuPlugin(options: SlashMenuPluginOptions): Plugin<SlashMe
 
       const render = (view: EditorView) => {
         const ps = slashMenuPluginKey.getState(view.state);
-        if (!ps || !ps.active || !isActiveAllowed()) {
+        // A `/` left in the text is found again on each change, one typed in a cell too.
+        if (!ps || !ps.active || !isActiveAllowed() || fieldAt(view)) {
           overlay.close('programmatic');
           return;
         }

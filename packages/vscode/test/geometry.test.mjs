@@ -1587,7 +1587,7 @@ const CLICK_DOC = [
   'End para.', '',
 ].join('\n');
 
-test('a new footnote is written with the slash menu, and is not offered from a gloss cell', { skip: skipReason }, async () => {
+test('a new footnote is written with the slash menu, and is disabled from a gloss cell', { skip: skipReason }, async () => {
   const source = 'Word\n\n```{.gloss}\n\\tx ab\n\\mb ab\n\\ge cd\n```\n';
   const file = join(tmpDir, 'footnote.html');
   writeFileSync(file, buildHarnessHtml({ text: source, controls: 'more' }));
@@ -1598,7 +1598,7 @@ test('a new footnote is written with the slash menu, and is not offered from a g
       await wait();
     };
     const offered = () =>
-      page.eval(`return [...document.querySelectorAll('.fwmd-menu-search-title')].map((e) => e.textContent);`);
+      page.eval(`return [...document.querySelectorAll('.fwmd-menu-search-item:not([aria-disabled="true"]) .fwmd-menu-search-title')].map((e) => e.textContent);`);
     await click('[data-fwmd-cell="ge"]');
     await press('/', 'Slash', 191, 1);
     await type('footnote');
@@ -1611,6 +1611,189 @@ test('a new footnote is written with the slash menu, and is not offered from a g
     await press('Enter', 'Enter', 13);
     await type('note');
     assert.equal(await text(), source.replace('Word', 'Word [^1]') + '\n[^1]: note\n');
+  });
+});
+
+const FIELD_DOC = [
+  '---', 'fwmd: 1', 'vernacular: seh', 'analysis: en', '---', '',
+  'intro', '',
+  '::::: {.example}', '```{.gloss}', '\\tx ab', '\\mb ab', '\\ge ingroup', '```', ':::::', '',
+  '```{.gloss}', '\\tx cd', '\\mb cd', '\\ge alone', '```', '',
+  '| a |', '|---|', '| ![cap](x.png) |', '',
+  'last para', '',
+].join('\n');
+
+/** What a new block of each kind starts with in the file. */
+const NEW_BLOCKS = {
+  'Insert 3×3 table': /^\| +\|/,
+  'Code block': /^```\n```/,
+  'Insert divider': /^(---|\*\*\*|___)/,
+  'Insert interlinear example': /^```[^\n]*\n\\tx-seh +word/,
+  'Example group (:::)': /^::+ \{\.example\}\n/,
+  'Language section: English': /^::+ \{\.a\}\n/,
+};
+
+async function fieldPage(controls) {
+  const file = join(tmpDir, `field-${controls}.html`);
+  writeFileSync(file, buildHarnessHtml({ text: FIELD_DOC, controls }));
+  return pathToFileURL(file).href;
+}
+
+/** Tools for a menu: real clicks on the item with this title, and Alt+/. */
+function menuTools({ page, wait, type }) {
+  const mark = async (find) => {
+    const at = await page.eval(`
+      const el = ${find};
+      if (!el) return null;
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    `);
+    assert.ok(at, `nothing to click: ${find}`);
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+    await wait();
+  };
+  const byText = (selector, title) =>
+    `[...document.querySelectorAll('${selector}')].find((e) => e.textContent.startsWith(${JSON.stringify(title)}) && e.getBoundingClientRect().width)`;
+  const button = (label) => mark(`[...document.querySelectorAll('.fwmd-toolbar button[aria-label="${label}"]')].find((e) => e.getBoundingClientRect().width)`);
+  const item = (title) => mark(byText('.fwmd-dropdown-item', title));
+  const search = async (query) => {
+    const key = { key: '/', code: 'Slash', windowsVirtualKeyCode: 191, modifiers: 1 };
+    await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    await wait();
+    await type(query);
+  };
+  const rows = () =>
+    page.eval(`return [...document.querySelectorAll('.fwmd-menu-search-item')].map((e) => [e.querySelector('.fwmd-menu-search-title').textContent, e.ariaDisabled === 'true']);`);
+  return { mark, byText, button, item, search, rows };
+}
+
+/** The text after the block that `end` closes. */
+const textAfter = (text, end) => {
+  const at = text.indexOf(end);
+  assert.ok(at >= 0, `no ${JSON.stringify(end)} in ${text}`);
+  return text.slice(at + end.length).replace(/^[\n:]*\n/, '');
+};
+
+const INSERTS = [
+  { title: 'Insert 3×3 table', open: ['Table', 'Insert 3×3 table'] },
+  { title: 'Code block', open: ['Block type', 'Code block'] },
+  { title: 'Insert divider', open: ['Insert divider'], row: true },
+  { title: 'Insert interlinear example', open: ['Insert interlinear example'] },
+  { title: 'Example group (:::)', open: ['Section', 'Example group (:::)'] },
+  { title: 'Language section: English', open: ['Section', 'Language section: English'] },
+];
+
+for (const { title, open: [first, second], row } of INSERTS) {
+  test(`${title} from a gloss cell goes after that example, not where the text caret was`, { skip: skipReason }, async () => {
+    await withEditor(await fieldPage('more'), async (tools) => {
+      const { button, item, mark, byText } = menuTools(tools);
+      await mark(byText('.ProseMirror > p', 'last para'));
+      await mark(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone')`);
+      if (row) await button('Formatting options');
+      await button(first);
+      if (second) await item(second);
+      const text = await tools.text();
+      assert.match(textAfter(text, '\\ge alone\n```\n'), NEW_BLOCKS[title]);
+      assert.ok(text.endsWith('last para\n'), text);
+    });
+  });
+}
+
+test('in an example group a new block stays in the group, and a new example group goes after it', { skip: skipReason }, async () => {
+  for (const [first, second, inside] of [
+    ['Table', 'Insert 3×3 table', true],
+    ['Section', 'Example group (:::)', false],
+  ]) {
+    await withEditor(await fieldPage('more'), async (tools) => {
+      const { button, item, mark } = menuTools(tools);
+      await mark(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'ingroup')`);
+      await button(first);
+      await item(second);
+      const text = await tools.text();
+      const rest = text.slice(text.indexOf('\\ge ingroup\n```\n') + '\\ge ingroup\n```\n'.length);
+      if (inside) assert.match(rest, /^\n\| +\|[^:]*\n:::::\n/);
+      else assert.match(rest, /^:::::\n\n::+ \{\.example\}\n/);
+    });
+  }
+});
+
+test('in a gloss cell, what acts on the text is shown disabled in the toolbar and Alt+/', { skip: skipReason }, async () => {
+  await withEditor(await fieldPage('more'), async (tools) => {
+    const { button, mark, byText, search, rows } = menuTools(tools);
+    const disabled = () =>
+      tools.page.eval(`return [...document.querySelectorAll('.fwmd-toolbar button:is(:disabled, [aria-disabled="true"])')].map((e) => e.getAttribute('aria-label'));`);
+    await mark(byText('.ProseMirror > p', 'last para'));
+    assert.ok(!(await disabled()).includes('Bullet list'));
+    await mark(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone')`);
+    await button('Formatting options');
+    const off = await disabled();
+    for (const label of ['Bold', 'Link', 'Bullet list', 'Numbered list', 'Blockquote', 'Vernacular writing system', 'Writing system'])
+      assert.ok(off.includes(label), `${label} in ${off}`);
+
+    await button('Bold');
+    assert.equal(await tools.focused(), 'fwmd-flex-cell-input', 'a disabled button leaves the keyboard in the cell');
+
+    await button('Block type');
+    const items = await tools.page.eval(`return [...document.querySelectorAll('.fwmd-dropdown-item')].map((e) => [e.firstChild.textContent, e.ariaDisabled === 'true']);`);
+    assert.deepEqual(items.filter(([, off]) => !off).map(([t]) => t), ['Code block']);
+    assert.ok(items.some(([t]) => t === 'Heading 1') && items.some(([t]) => t === 'Quote'));
+    await mark(byText('.fwmd-dropdown-item', 'Heading 1'));
+    assert.equal(await tools.focused(), 'fwmd-flex-cell-input');
+    await button('Block type');
+
+    for (const [query, title] of [['heading 1', 'Heading 1'], ['bullet', 'Bullet list'], ['footnote', 'Insert footnote'], ['quote', 'Quote']]) {
+      await mark(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone')`);
+      await search(query);
+      assert.deepEqual((await rows()).filter(([t]) => t === title), [[title, true]]);
+      await mark(byText('.fwmd-menu-search-item', title));
+      assert.equal(await tools.focused(), 'fwmd-menu-search-input');
+      await tools.page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+      await tools.page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await tools.wait();
+    }
+    assert.equal(await tools.text(), FIELD_DOC);
+
+    await mark(byText('.ProseMirror > p', 'last para'));
+    assert.ok(!(await disabled()).includes('Bullet list'));
+  });
+});
+
+test('a "/" left in the text does not bring its menu back while a gloss cell is typed in', { skip: skipReason }, async () => {
+  await withEditor(await fieldPage('more'), async (tools) => {
+    const { mark, byText } = menuTools(tools);
+    const open = () => tools.page.eval(`return !document.querySelector('.fwmd-slash-menu').hidden;`);
+    await mark(byText('.ProseMirror > p', 'last para'));
+    await tools.type(' /');
+    assert.equal(await open(), true);
+    await mark(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone')`);
+    await tools.type('x');
+    assert.equal(await open(), false);
+  });
+});
+
+test('Alt+/ from a gloss cell puts a table after that example', { skip: skipReason }, async () => {
+  await withEditor(await fieldPage('fewer'), async (tools) => {
+    const { mark, byText, search } = menuTools(tools);
+    await mark(byText('.ProseMirror > p', 'last para'));
+    await mark(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone')`);
+    await search('table');
+    await mark(byText('.fwmd-menu-search-item', 'Insert 3×3 table'));
+    assert.match(textAfter(await tools.text(), '\\ge alone\n```\n'), NEW_BLOCKS['Insert 3×3 table']);
+  });
+});
+
+test('from a caption, a new block goes after the block with the picture, here a table', { skip: skipReason }, async () => {
+  await withEditor(await fieldPage('fewer'), async (tools) => {
+    const { mark, byText, button, item } = menuTools(tools);
+    await mark(byText('.ProseMirror > p', 'intro'));
+    await tools.click('.fwmd-caption p');
+    await button('Insert');
+    const items = await tools.page.eval(`return [...document.querySelectorAll('.fwmd-dropdown-item')].map((e) => [e.firstChild.textContent, e.ariaDisabled === 'true']);`);
+    assert.deepEqual(items.filter(([, off]) => off).map(([t]) => t), ['Insert footnote']);
+    await item('Insert interlinear example');
+    assert.match(textAfter(await tools.text(), '| ![cap](x.png) |\n'), NEW_BLOCKS['Insert interlinear example']);
   });
 });
 

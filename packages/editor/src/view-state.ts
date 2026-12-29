@@ -200,6 +200,11 @@ function droppedSurface(view: EditorView): HTMLElement | null {
   return element?.isConnected && !element.closest('[hidden]') && (!doc.activeElement || doc.activeElement === doc.body) ? element : null;
 }
 
+/** What has the keyboard, or what had it when the host took it from the frame. */
+export function keyboardElement(view: EditorView): Element | null {
+  return droppedSurface(view) ?? view.dom.ownerDocument.activeElement;
+}
+
 /** Gives the keyboard back to a dropped surface, with the caret it had. False when none was dropped. */
 export function focusDroppedSurface(view: EditorView): boolean {
   const element = droppedSurface(view);

@@ -155,7 +155,7 @@ test('the command is not offered where a reference cannot stand', () => {
     const cell = h.pmEl().querySelector('[data-fwmd-cell="ge"]');
     cell.tabIndex = 0; // jsdom does not focus contenteditable
     cell.focus();
-    assert.equal(search(cell), undefined, 'gloss cell');
+    assert.equal(search(cell)?.getAttribute('aria-disabled'), 'true', 'gloss cell');
     h.pressKey(h.document.querySelector('.fwmd-menu-search-input'), 'Escape');
     let gloss = -1;
     view.state.doc.forEach((node, pos) => {

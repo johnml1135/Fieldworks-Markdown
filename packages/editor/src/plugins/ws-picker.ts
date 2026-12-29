@@ -8,6 +8,7 @@ import {
   isMarkAllowedAtSelection,
   toggleWritingSystem,
 } from '../commands.js';
+import { isBlocked } from '../field.js';
 import { isValidBcp47Tag } from '../gloss-model.js';
 import type { AvailableWritingSystem, WritingSystemOverride } from '../host.js';
 import { fwmdSchema } from '../schema.js';
@@ -157,6 +158,7 @@ export function createWsDropdownButton(options: {
   button.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isBlocked(button)) return;
     onClick(button);
   });
 

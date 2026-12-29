@@ -1328,7 +1328,7 @@ export class FwmdCustomEditorProvider
       bar.tooltip = details.join('\n');
     } else {
       bar.text = '$(book) FWMD';
-      bar.tooltip = 'FieldWorks Markdown Live Editor — click to open as plain text';
+      bar.tooltip = 'FieldWorks Markdown Live Editor — click to Edit Markdown';
     }
     bar.show();
   }

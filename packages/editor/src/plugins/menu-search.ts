@@ -1,4 +1,5 @@
 import type { EditorView } from 'prosemirror-view';
+import { fieldAt, setBlocked } from '../field.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 import {
   buildMenuActions,
@@ -31,7 +32,7 @@ export function createMenuSearchController(options: {
   const input = doc.createElement('input');
   input.type = 'text';
   input.className = 'fwmd-menu-search-input';
-  input.placeholder = 'Search menus (table, gloss, source, bold…)';
+  input.placeholder = 'Search menus (table, example, markdown, bold…)';
   input.setAttribute('aria-label', 'Search menus');
 
   const list = doc.createElement('div');
@@ -44,7 +45,8 @@ export function createMenuSearchController(options: {
 
   let selectedIndex = 0;
   let filtered: MenuAction[] = [];
-  let inField = false;
+  /** The field that had the keyboard when the search opened; its input has it from then. */
+  let field: Element | null = null;
 
   const overlay = createFloatingOverlay({
     doc,
@@ -60,7 +62,7 @@ export function createMenuSearchController(options: {
 
   const runSelected = () => {
     const chosen = filtered[selectedIndex] ?? filtered[0];
-    if (!chosen) return;
+    if (!chosen || chosen.blocked) return;
     overlay.close('programmatic');
     const prevActive = doc.activeElement;
     chosen.run();
@@ -80,13 +82,14 @@ export function createMenuSearchController(options: {
     const ctx = getContext();
     const all = buildMenuActions({
       ...ctx,
-      inField,
+      fieldBlock: fieldAt(view, field)?.block,
       state: view.state,
       dispatch: view.dispatch,
       view,
     });
     filtered = filterMenuActions(all, input.value);
     if (selectedIndex >= filtered.length) selectedIndex = 0;
+    if (filtered[selectedIndex]?.blocked) selectedIndex = Math.max(0, filtered.findIndex((a) => !a.blocked));
 
     list.textContent = '';
     if (filtered.length === 0) {
@@ -100,6 +103,7 @@ export function createMenuSearchController(options: {
     filtered.forEach((action, idx) => {
       const row = doc.createElement('button');
       row.type = 'button';
+      setBlocked(row, Boolean(action.blocked));
       row.className =
         idx === selectedIndex ? 'fwmd-menu-search-item is-selected' : 'fwmd-menu-search-item';
       row.setAttribute('role', 'option');
@@ -131,6 +135,7 @@ export function createMenuSearchController(options: {
       row.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (action.blocked) return;
         selectedIndex = idx;
         runSelected();
       });
@@ -147,8 +152,7 @@ export function createMenuSearchController(options: {
     }
     input.value = '';
     selectedIndex = 0;
-    const active = doc.activeElement;
-    inField = !!active && active !== view.dom && view.dom.contains(active);
+    field = fieldAt(view)?.element ?? null;
     renderList();
     overlay.open(() => {
       const target = anchorEl ?? getDefaultAnchor?.();

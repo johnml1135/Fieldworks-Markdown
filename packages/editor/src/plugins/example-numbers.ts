@@ -21,7 +21,7 @@ function letter(i: number): string {
   return s;
 }
 
-function isExampleDiv(node: PmNode): boolean {
+export function isExampleDiv(node: PmNode): boolean {
   if (node.type.name !== 'fenced_div') return false;
   const classes = node.attrs.classes as readonly string[] | undefined;
   return Array.isArray(classes) && classes.includes('example');

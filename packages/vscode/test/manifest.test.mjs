@@ -106,3 +106,9 @@ test('fwmd-injection.tmLanguage.json is valid JSON with expected injection struc
   assert.ok(glossBegin.test('~~~~{.gloss}'));
   assert.equal(existsSync(resolve(pkgDir, '.vscodeignore')), true);
 });
+
+test('the command that opens the text editor is named Edit Markdown, as in the editor', () => {
+  const manifest = JSON.parse(readFileSync(resolve(pkgDir, 'package.json'), 'utf8'));
+  const command = manifest.contributes.commands.find((c) => c.command === 'fwmd.openText');
+  assert.equal(command.title, 'FieldWorks Markdown: Edit Markdown');
+});

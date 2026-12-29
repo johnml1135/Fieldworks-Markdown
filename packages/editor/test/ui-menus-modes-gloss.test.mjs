@@ -84,7 +84,7 @@ test('menu-search: opens from keyboard/Menus, filters, wraps arrows, executes ac
     h.pressKey(h.pmEl(), '/', { altKey: true });
     const queries = [
       ['table', (titles) => titles.some((t) => t.includes('Insert 3×3 table'))],
-      ['gloss', (titles) => titles.some((t) => t.includes('Insert interlinear gloss'))],
+      ['gloss', (titles) => titles.some((t) => t.includes('Insert interlinear example'))],
       ['bold', (titles) => titles.includes('Bold')],
       ['source', (titles) => titles.some((t) => t === 'Edit Markdown')],
       ['link', (titles) => titles.includes('Link')],
@@ -202,13 +202,13 @@ test('slash-menu: triggers at empty start & after whitespace, ignores mid-word/c
     assert.equal(slashEl().hidden, false);
     assert.ok(getItems().length >= 8);
 
-    // Filter by typing 'gl' -> Interlinear gloss
+    // Filter by typing 'gl' -> Interlinear example
     view.dispatch(view.state.tr.insertText('gl'));
     assert.equal(slashMenuPluginKey.getState(view.state)?.query, 'gl');
     assert.equal(getItems().length, 1);
     assert.equal(
       getItems()[0].querySelector('.fwmd-slash-title')?.textContent,
-      'Interlinear gloss',
+      'Interlinear example',
     );
 
     // Empty query result
