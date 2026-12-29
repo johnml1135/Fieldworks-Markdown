@@ -38,11 +38,10 @@ export const keyOf = (md: MarkdownIt, label: string): string => '\n' + noteKey(m
 
 type NoteDefHook = (tokens: readonly Token[], addedRefs: readonly string[], md: MarkdownIt, env: unknown) => void;
 
-// True end of a blank line whose eMark noteDefinitionRule widened by 1 so enclosing lists stay tight, or null.
-function widenedBlankAt(state: StateBlock, line: number): number | null {
-  const at = state.bMarks[line] + state.tShift[line];
-  if (state.eMarks[line] !== at + 1) return null;
-  return at === state.src.length || state.src.charCodeAt(at) === 0x0a ? at : null;
+// True end of a line in `state.src` before noteDefinitionRule widened a blank line's eMark past `\n` (or EOF).
+function realLineEnd(state: StateBlock, line: number): number {
+  const nl = state.src.indexOf('\n', state.bMarks[line]);
+  return nl < 0 ? state.src.length : nl;
 }
 
 // markdown-it-fwmd reads the footnotes; what it reads is turned here into one token that holds its source.
@@ -53,6 +52,7 @@ function makeDefinitionRule(onNoteDef?: NoteDefHook) {
     const count = state.tokens.length;
     // Leave noteDefinitionRule's widened blank line in place (and tracked by any enclosing keepLineEnds)
     // so lists stay tight and divs re-parse cleanly; temporarily restore it only while reading raw text.
+    // Compare against the actual newline position rather than bMarks + tShift, which an inner blockquote restores.
     if (!noteDefinitionRule(state, startLine, endLine, silent)) return false;
     if (silent) return true;
     (env.references ||= {})['\n' + (state.tokens[count].meta as { label: string }).label] = true;
@@ -60,11 +60,11 @@ function makeDefinitionRule(onNoteDef?: NoteDefHook) {
     state.tokens.length = count;
 
     let end = state.line;
-    while (end > startLine + 1 && (state.isEmpty(end - 1) || widenedBlankAt(state, end - 1) !== null)) end--;
+    while (end > startLine + 1 && state.bMarks[end - 1] + state.tShift[end - 1] >= realLineEnd(state, end - 1)) end--;
     const restored: [line: number, widened: number][] = [];
     for (let l = startLine; l < end; l++) {
-      const real = widenedBlankAt(state, l);
-      if (real !== null) {
+      const real = realLineEnd(state, l);
+      if (state.eMarks[l] > real) {
         restored.push([l, state.eMarks[l]]);
         state.eMarks[l] = real;
       }

@@ -7,6 +7,7 @@ import { normalizeLabel } from 'markdown-it-fwmd/runs';
 import { closeHistory, undo } from 'prosemirror-history';
 import { AllSelection, TextSelection } from 'prosemirror-state';
 import { setHeading, toggleCodeBlock } from '../dist/commands.js';
+import { isSafePastedNoteDef } from '../dist/notes.js';
 import { open } from './_operate.mjs';
 
 /** The positions of `word` in the text the editor shows. */
@@ -240,5 +241,45 @@ test('a list starting with a footnote definition followed by a blank line is tig
   const nested = '[^outer]:\n    - [^a]: x\n\n    - two\n';
   inside(nested, (h) => {
     assert.deepEqual(notes(h), ['[^outer]:\n    - [^a]: x\n\n    - two']);
+  });
+});
+
+test('a nested footnote inside a blockquote inside a footnote preserves exact lines on repeated edits and paste checks', () => {
+  const cases = [
+    '[^outer]:\n    > [^inner]: x\n    >\n    > y\n',
+    '[^outer]:\n    > [^inner]: x\n    >\n    **y**\n',
+    '[^outer]:\n    > > [^inner]: x\n    > >\n    > > y\n',
+    '[^outer]:\n    > [^inner]: x\n    >   \n    > y\n',
+    '[^outer]:\n    > [^inner]: x\n    >\n    >\n    > y\n',
+  ];
+  for (const source of cases) {
+    assert.equal(isSafePastedNoteDef(source.trimEnd(), (u) => u), true, `isSafePastedNoteDef: ${JSON.stringify(source)}`);
+    const h = open(source);
+    try {
+      assert.equal(h.text(), source);
+      assert.deepEqual(notes(h), [source.trimEnd()]);
+      let expected = source;
+      for (let i = 0; i < 4; i++) {
+        h.view.dispatch(h.view.state.tr.insertText('Q', at(h, 'inner')));
+        expected = expected.replace('inner', 'Qinner');
+        assert.equal(h.text(), expected, `edit ${i + 1}: ${JSON.stringify(source)}`);
+        assert.deepEqual(notes(h), [expected.trimEnd()]);
+      }
+    } finally {
+      h.destroy();
+    }
+  }
+  const inList = '- [^outer]:\n      > [^inner]: x\n      >\n      > y\n\n- two\n';
+  const hList = open(inList);
+  try {
+    assert.equal(hList.view.state.doc.child(0).attrs.tight, true);
+    hList.view.dispatch(hList.view.state.tr.insertText('Q', at(hList, 'two')));
+    assert.equal(hList.text(), '- [^outer]:\n      > [^inner]: x\n      >\n      > y\n- Qtwo\n');
+  } finally {
+    hList.destroy();
+  }
+  const inDiv = '::: note\n[^outer]:\n    > [^inner]: x\n    >\n    > y\n\n- a\n  :::\n';
+  inside(inDiv, (h) => {
+    assert.deepEqual(notes(h), ['[^outer]:\n    > [^inner]: x\n    >\n    > y']);
   });
 });
