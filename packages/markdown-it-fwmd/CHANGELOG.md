@@ -9,6 +9,10 @@ All notable changes to this package. 0.2.0 is on npm; later entries ship with th
 - `scriptOfTag(tag)` from `markdown-it-fwmd/ws` gives the script of a language tag: the one written in it, else the likely script of its language and region. (#241)
 - `sourceRange(run, from, to)` from `markdown-it-fwmd/runs` gives the place in the file of a word found in a run, and says whether a suggestion can simply be typed over it without losing formatting. (#237)
 
+**Fixed**
+
+- `filters/fwmd.lua` (in the repository) no longer drops an example that has an error from plain, docx or LaTeX output: it is written as a code block holding its source. Plain and docx output no longer show the `\sn` IDs. (#267)
+
 ## [0.8.1] - 2026-12-25
 
 **Changed**
