@@ -1,0 +1,10 @@
+[
+  {"text":"evde","from":76,"to":80,"map":[[0,76,4,4]],"kind":"tx","group":76,"lang":"tr"},
+  {"text":"ev   -de","from":89,"to":97,"map":[[0,89,8,8]],"kind":"mb","group":89,"lang":"tr"},
+  {"text":"house -LOC","from":106,"to":116,"map":[[0,106,10,10]],"kind":"ge","group":106,"lang":"en"},
+  {"text":"'in the house'","from":125,"to":139,"map":[[0,125,14,14]],"kind":"ft","group":125,"lang":"en"},
+  {"text":"house -LOC","from":220,"to":230,"map":[[0,220,10,10]],"kind":"ge","group":220,"lang":"en"},
+  {"text":"back vowel after ev","from":239,"to":258,"map":[[0,239,19,19]],"kind":"nt","group":239,"lang":"en"},
+  {"text":"evda","from":309,"to":313,"map":[[0,309,4,4]],"kind":"tx","group":309,"lang":"tr"},
+  {"text":"'questionable form'","from":322,"to":341,"map":[[0,322,19,19]],"kind":"ft","group":322,"lang":"en"}
+]

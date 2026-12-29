@@ -1,5 +1,5 @@
 // Gloss fence parsing and HTML rendering. Mirrors filters/fwmd.lua.
-import { SINGLE, readGlossTiers } from './gloss-tiers.js';
+import { PlacedTier, SINGLE, readGlossTiers, validJudgement } from './gloss-tiers.js';
 
 export { validTag } from './gloss-tiers.js';
 
@@ -116,13 +116,15 @@ export function parseGlossDetailed(
   defaults: { vernacular?: string; analysis?: string } = {},
   fenceLine = 0,
   diag?: GlossDiag,
+  judgement?: string | null,
 ): ParseGlossResult {
   const { tiers, error } = readGlossTiers(text, defaults, fenceLine, diag);
-  return error || alignGloss(tiers.map(({ textStart, ...tier }) => tier), fenceLine, diag);
+  return error || alignGloss(tiers, fenceLine, diag, judgement);
 }
 
 // The rules across tiers: which tiers are required and how their words align.
-function alignGloss(tiers: Tier[], fenceLine: number, diag?: GlossDiag): ParseGlossResult {
+function alignGloss(placed: PlacedTier[], fenceLine: number, diag?: GlossDiag, judgement?: string | null): ParseGlossResult {
+  const tiers: Tier[] = placed.map(({ textStart, ...tier }) => tier);
   const err = (code: string, line: number, msg: string, where?: Where) => diag?.report('error', code, line, msg, where);
   const by: { [k: string]: Tier } = {};
   for (const t of tiers) if (SINGLE.has(t.marker)) by[t.marker] = t;
@@ -226,6 +228,17 @@ function alignGloss(tiers: Tier[], fenceLine: number, diag?: GlossDiag): ParseGl
       }
     }
   }
+  if (validJudgement(judgement) && g.txwords.length > 0 && /^[*?#]/.test(g.txwords[0])) {
+    const txPlaced = placed.find((t) => t.marker === 'tx');
+    if (txPlaced) {
+      const raw = 'raw' in txPlaced.where ? txPlaced.where.raw : '';
+      const firstWord = g.txwords[0];
+      const start = txPlaced.textStart;
+      diag?.report('warning', 'fwmd.gloss.duplicate-judgement', txPlaced.line,
+        `gloss has judgement="${judgement}" and \\tx starts with "${firstWord[0]}"`,
+        raw ? { raw, start, end: start + firstWord.length } : undefined);
+    }
+  }
   return { ok: true, gloss: g };
 }
 
@@ -237,7 +250,8 @@ export function parseGloss(
   defaults: { vernacular?: string; analysis?: string } = {},
   fenceLine = 0,
   diag?: GlossDiag,
+  judgement?: string | null,
 ): Gloss | null {
-  const res = parseGlossDetailed(text, defaults, fenceLine, diag);
+  const res = parseGlossDetailed(text, defaults, fenceLine, diag, judgement);
   return res.ok ? res.gloss : null;
 }

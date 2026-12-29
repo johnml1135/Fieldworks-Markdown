@@ -501,3 +501,63 @@ def test_export_markdown_keeps_invalid_gloss_id(to):
     out = _export(to, source)
     assert '<div id="ex-bad">' in out and "(#ex-bad)" in out
     assert "```\n%s\n```" % _fences(source)[0] in out
+
+
+def test_latex_judgement():
+    """R-L2-16: gb4e emits \\ex[<escaped>]{<body>} for *, ?, ??, and # (\\#), including inside xlist."""
+    source = (
+        "---\n"
+        "fwmd: 1\n"
+        "vernacular: tr\n"
+        "analysis: en\n"
+        "---\n\n"
+        "```{.gloss #ex-star judgement=\"*\"}\n"
+        "\\tx-tr  evda\n"
+        "\\ft-en  'ungrammatical'\n"
+        "```\n\n"
+        "```{.gloss #ex-q judgement=\"?\"}\n"
+        "\\tx-tr  evda\n"
+        "```\n\n"
+        "```{.gloss #ex-qq judgement=\"??\"}\n"
+        "\\tx-tr  evda\n"
+        "```\n\n"
+        "```{.gloss #ex-hash judgement=\"#\"}\n"
+        "\\tx-tr  evda\n"
+        "```\n\n"
+        "```{.gloss judgement=\"*\"}\n"
+        "\\tx-tr  evda\n"
+        "```\n\n"
+        "::: {.example #ex-grp}\n\n"
+        "```{.gloss #ex-ok}\n"
+        "\\tx-tr  evde\n"
+        "```\n\n"
+        "```{.gloss #ex-bad judgement=\"*\"}\n"
+        "\\tx-tr  evda\n"
+        "```\n\n"
+        ":::\n"
+    )
+    out = _pandoc_pipe(
+        ["-s", "-f", DIALECT, "-L", str(FILTER), "-t", "latex", "-o", "-"],
+        source.encode(),
+    ).decode()
+    for needle in (
+        "\\ex[*]{\\label{ex-star}\n",
+        "\\ex[?]{\\label{ex-q}\n",
+        "\\ex[??]{\\label{ex-qq}\n",
+        "\\ex[\\#]{\\label{ex-hash}\n",
+        "\\ex[*]{\n",
+        "\\ex[*]{\\label{ex-bad}\n",
+        "\n}\n\\end{exe}",
+        "\n}\n\n\\end{xlist}",
+        "\\usepackage{gb4e}",
+    ):
+        assert needle in out, (needle, out)
+
+
+@pytest.mark.parametrize("to", ["plain", "docx"])
+def test_export_judgement(to):
+    """R-L2-16: plain and docx prefix valid judgement directly before the first visible line."""
+    source = (FIX / "l2-gloss-judgement" / "input.md").read_text()
+    out = _export(to, source)
+    assert "*evda" in out, out
+    assert "??evda" in out, out

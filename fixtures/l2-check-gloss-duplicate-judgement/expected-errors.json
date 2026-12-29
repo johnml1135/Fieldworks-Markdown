@@ -1,0 +1,9 @@
+[
+  {
+    "severity": "warning",
+    "code": "fwmd.gloss.duplicate-judgement",
+    "line": 8,
+    "column": 9,
+    "endColumn": 14
+  }
+]

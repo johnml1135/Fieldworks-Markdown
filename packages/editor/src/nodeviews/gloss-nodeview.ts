@@ -129,6 +129,15 @@ interface CellEntry {
 const isApShown = (model: GlossModel): boolean =>
   model.hasAp && model.words.some((w) => w.ap !== 'approved' && w.ap !== '*');
 
+function getGlossJudgement(node: PmNode): string | null {
+  const extra = (node.attrs.extraAttrs as readonly [string, string][] | undefined) ?? [];
+  let found: string | null = null;
+  for (const [k, v] of extra) {
+    if (k === 'judgement') found = v;
+  }
+  return found !== null && /^\S+$/.test(found) ? found : null;
+}
+
 const apDisplayText = (ap: GlossApproval | undefined): string =>
   !ap || ap === 'approved' || ap === '*' ? '' : ap;
 
@@ -186,6 +195,7 @@ export class GlossNodeView implements NodeView {
   private node: PmNode;
   private rawMode = false;
   private lastCommittedRaw: string;
+  private lastJudgement: string | null;
   private lastEditable: boolean;
   private lastResolver: WsResolver;
   private rendering = false;
@@ -193,6 +203,7 @@ export class GlossNodeView implements NodeView {
   private model: GlossModel | null = null;
   private rawBox: SourceTextarea | null = null;
   private invalidNoteEl: HTMLDivElement | null = null;
+  private judgementEl: HTMLSpanElement | null = null;
   private cells: CellEntry[] = [];
   private lcEls = new Map<string, HTMLElement>();
   private apEls: HTMLElement[] = [];
@@ -218,6 +229,7 @@ export class GlossNodeView implements NodeView {
     this.node = node;
     this.decorations = decorations;
     this.lastCommittedRaw = String(node.attrs.raw || '');
+    this.lastJudgement = getGlossJudgement(node);
     this.lastEditable = isEditable();
     this.lastResolver = getWsResolverFromState(view.state);
     this.unsubscribeEditable = subscribeEditable?.(() => {
@@ -587,12 +599,23 @@ export class GlossNodeView implements NodeView {
     this.rawBox?.destroy();
     this.rawBox = null;
     this.invalidNoteEl = null;
+    this.judgementEl = null;
     // Removing the focused cell fires its `blur`, which is not the person leaving it.
     this.rendering = true;
     this.bodyEl.textContent = '';
     this.rendering = false;
 
     const raw = String(this.node.attrs.raw || '');
+    const judgement = getGlossJudgement(this.node);
+    const prevJudgement = this.lastJudgement;
+    this.lastJudgement = judgement;
+    if (judgement) {
+      if (judgement !== prevJudgement || this.dom.getAttribute?.('data-judgement') !== judgement) {
+        this.dom.setAttribute('data-judgement', judgement);
+      }
+    } else if (prevJudgement) {
+      this.dom.removeAttribute('data-judgement');
+    }
     const parsed = parseGlossTiers(raw, this.lastResolver.defaults);
 
     this.rawToggleBtn.hidden = !editable || !parsed.ok;
@@ -707,6 +730,15 @@ export class GlossNodeView implements NodeView {
       this.apLabelEl.hidden = !showAp;
     }
     line.appendChild(labels);
+
+    if (judgement) {
+      const badge = doc.createElement('span');
+      badge.className = 'fwmd-gloss-judgement';
+      badge.contentEditable = 'false';
+      badge.textContent = judgement;
+      this.judgementEl = badge;
+      line.appendChild(badge);
+    }
 
     const wordsWrap = doc.createElement('div');
     wordsWrap.className = 'fwmd-flex-words';
@@ -1280,13 +1312,15 @@ export class GlossNodeView implements NodeView {
     const editable = this.isEditable();
     const resolver = getWsResolverFromState(this.view.state);
     const nextRaw = String(node.attrs.raw || '');
+    const nextJudgement = getGlossJudgement(node);
+    const judgementChanged = nextJudgement !== this.lastJudgement;
     const editableChanged = editable !== this.lastEditable;
     const resolverChanged = resolver !== this.lastResolver;
     this.lastResolver = resolver;
 
-    if (nextRaw !== this.lastCommittedRaw || editableChanged || resolverChanged) {
+    if (nextRaw !== this.lastCommittedRaw || judgementChanged || editableChanged || resolverChanged) {
       this.lastCommittedRaw = nextRaw;
-      if (this.rawBox && !editableChanged && nextRaw !== this.rawBox.textarea.value) {
+      if (this.rawBox && !editableChanged && !judgementChanged && nextRaw !== this.rawBox.textarea.value) {
         const reparsed = parseGlossTiers(nextRaw, this.lastResolver.defaults);
         if (!this.rawMode && reparsed.ok) {
           this.renderBody();
@@ -1315,6 +1349,7 @@ export class GlossNodeView implements NodeView {
     const target = event.target as Node | null;
     if (!target) return false;
     if (target === this.numEl || target === this.dom) return false;
+    if (this.judgementEl?.contains(target)) return false;
     return this.bodyEl.contains(target) || target === this.rawToggleBtn;
   }
 

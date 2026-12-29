@@ -38,6 +38,27 @@
   min-width: 0;
 }
 
+.gloss[data-judgement] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.25em;
+  align-items: start;
+}
+
+.gloss[data-judgement] > .gloss-judgement {
+  grid-column: 1;
+  grid-row: 1;
+  line-height: inherit;
+}
+
+.gloss[data-judgement] > table.gloss,
+.gloss[data-judgement] > p.lt,
+.gloss[data-judgement] > p.ft,
+.gloss[data-judgement] > p.nt {
+  grid-column: 2;
+  min-width: 0;
+}
+
 table.gloss {
   border-collapse: collapse;
   border-spacing: 0;
