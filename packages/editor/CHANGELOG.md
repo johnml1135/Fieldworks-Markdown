@@ -6,8 +6,8 @@ All notable changes to this package. It is versioned with the repository release
 
 **Fixed**
 
-- Going to a word in an example shown as source now selects the word in that source box, and typing, composing or pasting while a whole block (raw HTML, an example, a rule, front matter, a quote, a list) is selected no longer replaces it: the text goes into a new paragraph after the block, and one Undo removes both. Backspace, Delete and Cut still remove a selected block. Backspace and Delete at the edge of text beside raw HTML or an example now select it instead of removing it, and do nothing beside front matter, except that Backspace still removes an empty paragraph below it. (#245)
-- Text from an input method, begun right after Enter on a slow computer, no longer comes twice. (#245)
+- Opening a file, or going to a place in it, no longer selects a block without text (raw HTML, an example, a rule, front matter) that the next letter would replace: the caret goes to the text after it. Going to a word in an example shown as source selects the word in that source box. A letter typed at such a block that you did select, now outlined, does nothing. Pasting over it, and some input methods, emoji pickers and dictation, can still replace it; one Undo brings it back. (#245)
+- Text from an input method, begun in a paragraph just made, for example right after Enter on a slow computer, no longer comes twice. (#245)
 - Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
 - Editing an underlined (`===` or `---`) heading no longer splits it in two when it holds HTML, a link or picture title, a picture description or a `{...}` that runs over two lines. (#238)
 - The missing-font notice now notices when a language is set on a whole block that already has text. (#238)
