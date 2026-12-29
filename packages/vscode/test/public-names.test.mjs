@@ -187,7 +187,7 @@ function activate() {
 
 test('activate() hands out every member of FwmdApi and of a live editor', async () => {
   const { api, providers, context, open, panel } = activate();
-  assert.equal(api.apiVersion, 1);
+  assert.equal(api.apiVersion, 2);
   assert.deepEqual(Object.keys(api).sort(), [...API_TYPES.FwmdApi].sort());
   assert.equal(api.hasFwmdMarker('---\nfwmd: 1\n---\n'), true, 'the marker is `fwmd: 1`');
   assert.equal(api.hasFwmdMarker('---\nfwmd: 2\n---\n'), false);

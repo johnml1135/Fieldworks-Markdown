@@ -4,6 +4,10 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 
 ## Unreleased
 
+**Changed**
+
+- Bumped `FwmdApi.apiVersion` from `1` to `2` to reflect the breaking removals in #277 (`registerCustomBlockRenderer`, `getActiveWritingSystem`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments`, `onDidChangeVisibleLiveDocuments`, and `onDidChangeWritingSystems`).
+
 **Removed**
 
 Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.

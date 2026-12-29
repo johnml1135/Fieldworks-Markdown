@@ -4,6 +4,10 @@ All notable changes to this package. It is versioned with the repository release
 
 ## Unreleased
 
+**Changed**
+
+- Bumped `FwmdApi.apiVersion` from `1` to `2` in `@fwmd/editor/vscode-api` to reflect the breaking removals in #277.
+
 **Removed**
 
 Published names that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.
