@@ -51,7 +51,7 @@ import { pickElementAttrs } from './attrs.js';
 import { fwmdParser, parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal, scrollToTop } from './reveal.js';
 import { edgeBreaksPlugin } from './plugins/edge-breaks.js';
-import { headingsOnOneLine, keepBlocks, keepLines } from './plugins/keep-lines.js';
+import { breakBesideBlock, headingsOnOneLine, keepBlocks, keepLines } from './plugins/keep-lines.js';
 import { separateLists } from './plugins/separate-lists.js';
 import { attrSpacePlugin } from './plugins/attr-space.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
@@ -245,7 +245,7 @@ function buildFwmdKeymap() {
     state.selection.$from.parent.type.name === 'heading' && enter(state, dispatch, view);
   // So is a table cell, where Enter would make a second paragraph: nothing to do.
   const inCell: Command = (state) => /^table_(cell|header)$/.test(state.selection.$from.node(-1)?.type.name ?? '');
-  const hardBreakCmd = chainCommands(exitCode, inHeading, inCell, (state, dispatch) => {
+  const hardBreakCmd = chainCommands(breakBesideBlock, exitCode, inHeading, inCell, (state, dispatch) => {
     const hb = fwmdSchema.nodes.hard_break;
     if (!hb) return false;
     if (dispatch) {
@@ -353,8 +353,8 @@ export function createFwmdEditorState(
       : []),
     buildFwmdInputRules(),
     attrSpacePlugin(),
-    keepBlocks(),
     buildFwmdKeymap(),
+    keepBlocks(),
     keepLines(),
     keymap(baseKeymap),
     dropCursor(),

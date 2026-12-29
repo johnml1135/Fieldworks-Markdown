@@ -1,9 +1,10 @@
 /** Keeps blocks from being removed by input aimed elsewhere: a key at the text beside one, or typing over a selected one. */
-import { keydownHandler, keymap } from 'prosemirror-keymap';
+import { keymap } from 'prosemirror-keymap';
 import { type Command, type EditorState, NodeSelection, Plugin, Selection, TextSelection, type Transaction } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import { offLine } from '../first-caret.js';
 import { changedRanges, skipInvariantTransactions } from './changed-ranges.js';
+import { isMacPlatform } from './shortcut.js';
 
 /** The blocks that one key at the edge of the text beside them must not remove. */
 const KEPT = new Set(['attr_line', 'raw_html_block', 'gloss_block']);
@@ -56,68 +57,59 @@ export function keepLines() {
   return keymap({ Backspace: back, 'Mod-Backspace': back, Delete: forward, 'Mod-Delete': forward });
 }
 
-/** The selected block, if one is: a whole block selected, however it came to be, that input would replace. */
-const selectedBlock = ({ selection }: EditorState): NodeSelection | null =>
-  selection instanceof NodeSelection && selection.node.isBlock && selection.node.isAtom ? selection : null;
-
 /**
  * Moves the caret to where input aimed at a selected block goes: a new paragraph after it, or after what holds
  * it where no paragraph may stand there. Nothing may go between a `{...}` line and the block it marks, so from
  * a line the caret goes to the text after it.
  */
-function besideBlock(state: EditorState): Transaction | null {
-  const selection = selectedBlock(state);
-  if (!selection) return null;
-  const off = offLine(state.doc, selection);
-  if (off) return state.tr.setSelection(off);
-  const paragraph = state.schema.nodes.paragraph;
+function besideBlock({ doc, schema, selection, tr }: EditorState): Transaction | null {
+  if (!(selection instanceof NodeSelection) || !selection.node.isBlock) return null;
+  const off = offLine(doc, selection);
+  if (off) return tr.setSelection(off).scrollIntoView();
   let $at = selection.$to;
-  while (!$at.parent.canReplaceWith($at.index(), $at.index(), paragraph)) $at = state.doc.resolve($at.after());
-  const tr = state.tr.insert($at.pos, paragraph.create());
-  return tr.setSelection(TextSelection.create(tr.doc, $at.pos + 1));
+  while (!$at.parent.canReplaceWith($at.index(), $at.index(), schema.nodes.paragraph)) $at = doc.resolve($at.after());
+  tr.insert($at.pos, schema.nodes.paragraph.create());
+  return tr.setSelection(TextSelection.create(tr.doc, $at.pos + 1)).scrollIntoView();
 }
 
+/** From a selected block, a line break goes where other input does. */
+export const breakBesideBlock: Command = (state, dispatch) => {
+  const tr = besideBlock(state);
+  if (tr) dispatch?.(tr);
+  return !!tr;
+};
+
 /**
- * Typing, composing, pasting and Shift+Enter never replace a selected block: they go into a new paragraph
- * after it. Backspace, Delete and Cut still remove it.
+ * Typing, composing and pasting never replace a selected block: they go into a new paragraph after it.
+ * Backspace, Delete and Cut still remove it. A drop goes where the pointer is, so it needs nothing here.
  */
 export function keepBlocks(): Plugin {
   const move = (view: EditorView) => {
-    const tr = view.editable ? besideBlock(view.state) : null;
-    if (tr) view.dispatch(tr.scrollIntoView());
+    if (view.editable) breakBesideBlock(view.state, view.dispatch);
     // ProseMirror then carries on at the new caret.
     return false;
   };
   const insert = (view: EditorView, text: string) => {
-    const tr = !view.editable || /[\r\n]/.test(text) ? null : besideBlock(view.state);
+    const tr = view.editable ? besideBlock(view.state) : null;
     // In one step with its paragraph, so that one Undo takes both.
-    if (tr) view.dispatch(tr.insertText(text).scrollIntoView());
+    if (tr) view.dispatch(tr.insertText(text));
     return !!tr;
   };
-  const shiftEnter = keydownHandler({
-    'Shift-Enter': (state, dispatch) => {
-      const tr = besideBlock(state);
-      if (tr) dispatch?.(tr.scrollIntoView());
-      return !!tr;
-    },
-  });
   return new Plugin({
     props: {
+      // A character is put in here, not at keypress: by then Chromium can have moved the caret from a selected
+      // example to the start of the text.
+      handleKeyDown(view, event) {
+        // A key an input method takes: Chromium can lose a composition if the caret moves once it has started.
+        if (event.keyCode === 229) return move(view);
+        // AltGr arrives as Ctrl+Alt, and Option types on a Mac; any other key with these is a shortcut.
+        const shortcut = event.ctrlKey || event.metaKey || (event.altKey && !isMacPlatform());
+        if ([...event.key].length !== 1 || (shortcut && !event.getModifierState('AltGraph'))) return false;
+        return insert(view, event.key);
+      },
+      // Every paste comes here, a picture too, which ProseMirror reads in a second step.
+      handlePaste: (view, _event, slice) => slice.size > 0 && move(view),
       handleDOMEvents: {
-        keydown(view, event) {
-          // 229 is a key an input method takes. The caret has to move before it starts to compose: moving it
-          // under a composition already started leaves the composed text twice.
-          if (event.keyCode === 229) move(view);
-          // A character is put in here, not at keypress: by then Chromium can have moved the caret from a
-          // selected example to the start of the text. AltGr arrives as Ctrl+Alt.
-          const typed =
-            [...event.key].length === 1 &&
-            (event.getModifierState('AltGraph') || !(event.ctrlKey || event.metaKey)) &&
-            insert(view, event.key);
-          if (!typed && !(view.editable && shiftEnter(view, event))) return false;
-          event.preventDefault();
-          return true;
-        },
         // Text with no key press, as from an emoji picker or dictation.
         beforeinput(view, event) {
           const { inputType, data } = event as InputEvent;
@@ -126,8 +118,6 @@ export function keepBlocks(): Plugin {
           return true;
         },
         compositionstart: move,
-        paste: (view, { clipboardData }) =>
-          !!(clipboardData?.getData('text/plain') || clipboardData?.getData('text/html')) && move(view),
       },
     },
   });

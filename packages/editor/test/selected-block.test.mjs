@@ -10,6 +10,9 @@ const BLOCKS = {
   'an example': ['gloss_block', '```{.gloss}\n\\tx  a\n\\mb  a\n\\ge  b\n```'],
   'an unmatched example': ['gloss_block', '```{.gloss}\n\\tx  a b\n\\mb  a\n```'],
   'a rule': ['horizontal_rule', '***'],
+  // Not atoms, as Ctrl+click can select them. A table is not here: prosemirror-tables selects its cells instead.
+  'a quote': ['blockquote', '> a\n>\n> b'],
+  'a list': ['bullet_list', '- a\n- b'],
 };
 const lead = (first, rest, block) => block.split('\n').map((line, i) => (i ? rest : first) + line).join('\n');
 const PLACES = {
@@ -32,9 +35,9 @@ function select(source, type) {
   h.view.dispatch(h.view.state.tr.setSelection(NodeSelection.create(h.view.state.doc, at)));
   const block = h.view.state.doc.nodeAt(at);
   // As a browser does: keypress follows only a keydown nothing took.
-  const typeKey = (key) => {
+  const typeKey = (key, held = {}) => {
     const send = (type, init) =>
-      h.view.dom.dispatchEvent(new h.window.KeyboardEvent(type, { key, bubbles: true, cancelable: true, ...init }));
+      h.view.dom.dispatchEvent(new h.window.KeyboardEvent(type, { key, bubbles: true, cancelable: true, ...held, ...init }));
     if (send('keydown')) send('keypress', { charCode: key.charCodeAt(0) });
   };
   return { ...h, at, block, typeKey };
@@ -64,6 +67,27 @@ for (const [what, [type, markdown]] of Object.entries(BLOCKS)) {
     });
   }
 }
+
+test('a shortcut with Alt writes nothing at a selected block; AltGr and Option on a Mac type', () => {
+  const source = 'Pre.\n\n<div>x</div>\n\nTail.\n';
+  const own = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const after = (key, held, platform = 'Win32') => {
+    const h = select(source, 'raw_html_block');
+    Object.defineProperty(globalThis, 'navigator', { value: { platform }, configurable: true });
+    h.view.dom.dispatchEvent(new h.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held }));
+    Object.defineProperty(globalThis, 'navigator', own);
+    const text = h.text();
+    h.destroy();
+    return text;
+  };
+  const typed = (key) => source.replace('</div>', `</div>\n\n${key}`);
+  for (const [key, held] of [['f', { altKey: true }], ['z', { altKey: true }], ['F', { altKey: true, shiftKey: true }], ['f', { ctrlKey: true, altKey: true }]]) {
+    assert.equal(after(key, held), source, JSON.stringify([key, held]));
+  }
+  assert.equal(after('ŋ', { ctrlKey: true, altKey: true, modifierAltGraph: true }), typed('ŋ'));
+  assert.equal(after('ŋ', { modifierAltGraph: true }), typed('ŋ'));
+  assert.equal(after('ƒ', { altKey: true }, 'MacIntel'), typed('ƒ'));
+});
 
 test('typing at selected front matter goes after it', () => {
   for (const source of ['---\nfwmd: 1\n---\n', '---\nfwmd: 1\n---\n\nTail.\n']) {
