@@ -703,7 +703,8 @@ export function createFwmdEditor(
     });
   };
 
-  const initialParsed = parseFwmd(initialText);
+  const parseOptions = host.eol ? { eol: host.eol } : undefined;
+  const initialParsed = parseFwmd(initialText, undefined, parseOptions);
   if (!initialParsed.ok) {
     reportError(initialParsed);
   } else {
@@ -726,7 +727,7 @@ export function createFwmdEditor(
     setText(text: string): void {
       if (destroyed || text === currentText) return;
       currentText = text;
-      const parsed = parseFwmd(text);
+      const parsed = parseFwmd(text, undefined, parseOptions);
       if (!parsed.ok) {
         destroyView();
         prevSerialize = null;
@@ -920,7 +921,7 @@ export function createFwmdEditor(
       if (edits.length === 0) return true;
       const nextText = applyTextChanges(currentText, edits);
       if (nextText === currentText) return true;
-      const parsed = parseFwmd(nextText);
+      const parsed = parseFwmd(nextText, undefined, parseOptions);
       if (!parsed.ok) {
         host.onError?.({
           reason: parsed.reason,

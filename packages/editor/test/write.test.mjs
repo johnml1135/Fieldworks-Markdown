@@ -113,3 +113,15 @@ test('a backslash in an attribute value is read as it is on a div, a heading and
   const code = same('```{k="C:\\\\.x"}\ny\n```');
   assert.ok(code.includes('k="C:\\\\.x"'), code);
 });
+
+test('a single-line document uses the host line ending until its text has one (#260)', async () => {
+  const { LineIndex, parseFwmd } = await import('../dist/core.js');
+  assert.equal(LineIndex.fromOriginal('hello', '\r\n').eol, '\r\n');
+  assert.equal(LineIndex.fromOriginal('', '\r\n').eol, '\r\n');
+  assert.equal(LineIndex.fromOriginal('hello\nworld', '\r\n').eol, '\n');
+  assert.equal(LineIndex.fromOriginal('hello\r\nworld', '\n').eol, '\r\n');
+  const crlf = parseFwmd('hello', undefined, { eol: '\r\n' });
+  assert.equal(crlf.ok && crlf.eol, '\r\n');
+  const lf = parseFwmd('hello\nworld', undefined, { eol: '\r\n' });
+  assert.equal(lf.ok && lf.eol, '\n');
+});

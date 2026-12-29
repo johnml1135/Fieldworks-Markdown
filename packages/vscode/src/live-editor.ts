@@ -167,7 +167,7 @@ function extractCodeActions(
   pending: Map<string, PendingCodeAction>,
 ): EditorCodeAction[] {
   const actions: EditorCodeAction[] = [];
-  const eol = document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+  const eol = documentEol(document);
   for (const item of items) {
     const plain = typeof item.command === 'string';
     const action = plain ? undefined : (item as vscode.CodeAction);
@@ -458,6 +458,7 @@ class LiveSession {
       type: 'init',
       rev: this.#sync.rev,
       text,
+      eol: documentEol(this.document),
       editable: isDocumentWritable(this.document),
       writingSystems: this.deps.getWritingSystems(this.uriKey),
       diagnostics: mapDiagnostics(this.document, this.#diagnostics),

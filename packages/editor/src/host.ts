@@ -75,6 +75,8 @@ export interface ToggleWritingSystemOptions {
 
 export interface FwmdEditorHost {
   writingSystems?: Record<string, WritingSystemOverride>;
+  /** Line ending to use when the document has no line break yet. Defaults to `'\n'`. */
+  eol?: '\n' | '\r\n';
   editable?: boolean;
   spellcheck?: boolean;
   toolbar?: ToolbarMode;

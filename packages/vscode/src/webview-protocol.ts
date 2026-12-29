@@ -24,6 +24,8 @@ export type HostToWebview =
       /** Numbers the text; the webview sends it back with what it makes of that text. */
       rev?: number;
       text: string;
+      /** The document's line ending, used before the text has a line break of its own. */
+      eol?: '\n' | '\r\n';
       editable: boolean;
       writingSystems: Record<string, WritingSystemOverride>;
       diagnostics: EditorDiagnostic[];

@@ -804,3 +804,14 @@ test('openLink opens safe external schemes (https, http, mailto, silfw) and reje
   await settle();
   assert.deepEqual(log.openedExternal, allowed);
 });
+
+test('init carries the document line ending even for a one-line CRLF file (#260)', async () => {
+  const h = setup();
+  const doc = h.open('/crlf.fw.md', 'hello');
+  doc.ending = '\r\n';
+  const panel = h.openPanel(doc);
+  panel.send({ type: 'ready' });
+  await settle();
+  assert.equal(panel.posted[0].type, 'init');
+  assert.equal(panel.posted[0].eol, '\r\n');
+});

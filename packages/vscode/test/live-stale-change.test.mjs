@@ -174,3 +174,20 @@ test('an open fix menu closes when an outside edit only moves the text', () =>
     await s.drain();
     agree(s, spaced);
   }));
+
+test('the first Enter in a one-line CRLF file writes CRLF and keeps the next letter (#260)', () =>
+  twoSides(
+    'hello',
+    async (s) => {
+      const { view } = s;
+      view.dispatch(view.state.tr.split(3));
+      assert.equal(s.editor.getText(), 'he\r\n\r\nllo');
+      await s.host(s.toHost.length);
+      await s.timers();
+      assert.equal(s.applies.length, 1);
+      s.type('a', 'llo');
+      await s.drain();
+      agree(s, 'he\r\n\r\nlloa');
+    },
+    { eol: '\r\n' },
+  ));
