@@ -1,6 +1,6 @@
 # 0004. Interlinear gloss: a fenced block with tier markers
 
-Status: accepted (draft, 2026-12-14); revised 2026-12-14 with the owner's round-2 decisions
+Status: accepted (draft, 2026-12-14); revised 2026-12-14 with the owner's round-2 decisions; revised 2026-12-28 with the rows for full interlinear texts
 
 ## Context
 
@@ -37,11 +37,37 @@ Sub-examples (owner decision, 2026-12-14): a `::: {.example #id}` div groups glo
 
 Alignment follows Leipzig rule 2: morpheme and gloss counts match, counted by hyphens and spaces. Numbering is by the renderer; references are plain links `[(1)](#ex-palit)` that it renumbers. The block stays readable in any viewer and is one unit for an AI author to write.
 
+## Rows for full interlinear texts
+
+Owner decision, 2026-12-28 (#266). PanGloss writes whole FieldWorks texts as gloss blocks, so a block can also hold these rows. All are optional, and a block without them means what it did before. Not built yet: until the parser, the filter and the spec have them, they are `fwmd.gloss.unknown-tier`.
+
+| Marker | Holds | One value per | Language suffix | Shown |
+|---|---|---|---|---|
+| `lc` | lexical entry (headword, FlexText `cf`) | morpheme | vernacular | yes |
+| `wg` | word gloss | word | analysis | yes |
+| `wc` | word category | word | analysis | yes |
+| `ap` | approval | word | none | only where not `approved` |
+| `wa` | GUID of the analysis | word | none | no |
+| `am` | GUID of the allomorph | morpheme | none | no |
+| `ms` | GUID of the grammatical info (MSA) | morpheme | none | no |
+
+- `lc`, `am` and `ms` are flat lists counted like `sn`; `lc` is not split on hyphens, because a headword has its own.
+- `?` means a value is expected and none is known. `*` means that none applies, or no ID. Punctuation is a word of its own, with `*` in the other rows.
+- `ap` is `approved`, `unapproved`, `parser` or `none`, and `*` for punctuation. `parser` means that the project stores the parser's approval and no person's. With no `ap` row the block says nothing about approval, so a writer that knows it always writes the row.
+- `wg`, `wc`, `ge` and `ps` appear once each, in one language. Repeating them by language can be added later.
+- Writers put `wa`, `am`, `ms` and `sn` last, after the translations and notes.
+- An ID is a claim about the text beside it, and a stale one is worse than none. When a word or morpheme changes, the editor sets the IDs that no longer hold to `*` and the approval to `unapproved`. A reader that has the project checks an ID against the form before it uses it.
+
+The IDs make a long text about three times as large as its text rows alone. They stay because a file must lead from a morpheme to its rules and Guide sections without a second file.
+
 ## Rejected
 
 - Option B: a `:::{.gloss}` div with one paragraph or hard-break line per tier and `lang` spans. Inline attributes on every word cost the author tokens and make alignment checks depend on span structure. Table cells cannot carry per-tier attributes in the portable subset.
 - pandoc-ling syntax (line blocks `| a`, `[@id]` references): line blocks are not in `commonmark_x`; no tier languages; no validation; crash on mismatched counts; refs broken in HTML.
 - ling-md `igl` fence: positional tiers with no language tags.
+- `lx` for the lexical entry: FieldWorks' own Toolbox text import reads it as the baseline text.
+- One compact row with all IDs of a word: the same size, one very long line, and a second home for what `sn` holds.
+- Only the analysis ID, with allomorph and MSA in a separate link list: about 40% smaller, but the file no longer stands alone.
 
 ## Consequences
 
