@@ -1829,6 +1829,28 @@ test('Alt+/ from a gloss cell: real arrows reach every usable row, keep it in si
   });
 });
 
+test('typing in a gloss cell does not bring back the bubble menu of the text selection', { skip: skipReason }, async () => {
+  await withEditor(await fieldPage('fewer'), async (tools) => {
+    const { mark, byText } = menuTools(tools);
+    const bubble = () => tools.page.eval(`return !document.querySelector('.fwmd-bubble-menu').hidden;`);
+    const at = await tools.page.eval(`
+      const range = document.createRange();
+      range.selectNodeContents([...document.querySelectorAll('.ProseMirror > p')].find((e) => e.textContent === 'last para'));
+      const r = range.getBoundingClientRect();
+      return { x: r.x + 8, y: r.y + r.height / 2 };
+    `);
+    for (const clickCount of [1, 2])
+      for (const type of ['mousePressed', 'mouseReleased']) await tools.page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount });
+    await tools.wait();
+    assert.equal(await bubble(), true, 'a double-click selects the word');
+    await mark(`[...document.querySelectorAll('[data-fwmd-cell="ge"]')].find((e) => e.textContent === 'alone')`);
+    await tools.type('x');
+    await tools.wait();
+    assert.equal(await tools.focused(), 'fwmd-flex-cell-input');
+    assert.equal(await bubble(), false);
+  });
+});
+
 test('from a caption, a new block goes after the block with the picture, here a table', { skip: skipReason }, async () => {
   await withEditor(await fieldPage('fewer'), async (tools) => {
     const { mark, byText, button, item } = menuTools(tools);

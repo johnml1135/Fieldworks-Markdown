@@ -20,6 +20,7 @@ Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace 
 - With the keyboard in a cell of an interlinear example, a caption or another box inside a block, the toolbar and `Alt+/` acted on the paragraph you had last been in. Now a new table, code block, divider, interlinear example, example group or language section goes after that example (inside its example group, though a new group goes after the group) or after the block with the picture (below the whole table, for a picture in one). Headings, lists, quote, footnotes and text formatting are shown disabled there. A `/` left in the text no longer brings its menu back while you type there. (#249)
 - There is one "Language section" entry for each language, by its name, and every menu writes the same thing: `{.v}` or `{.a}` for the document's own two languages and `{lang=...}` for any other. Files you already have are not changed. (#249)
 - The actions are now called "Interlinear example" and "Edit Markdown" everywhere, including the command **FieldWorks Markdown: Edit Markdown** (was Open as Plain Text), the banners and the status bar. (#249)
+- Typing in a cell of an interlinear example, a caption or another box inside a block no longer brings back the formatting menu of the text you had selected before. (#249)
 
 ## [0.9.0] - 2026-12-29
 
