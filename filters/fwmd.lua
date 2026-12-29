@@ -1814,7 +1814,18 @@ function Pandoc(doc)
       local line = pos_of(el) or 1
       local loc = link_loc(el)
       on_link_l3(el, loc)
-      return on_link(el, line, loc)
+      local tag = resolve_element(el, line, { block = loc.block, at = loc.block_at })
+      local res = on_link(el, line, loc)
+      if res and res.t == 'RawInline' then return res end
+      el = res or el
+      if latex_switch_needed(tag) then
+        local out = { pandoc.RawInline('latex', '{\\fwmdswitch{' .. tag:lower() .. '}') }
+        for _, i in ipairs(el.content) do out[#out + 1] = i end
+        out[#out + 1] = pandoc.RawInline('latex', '}')
+        el.content = out
+        return el
+      end
+      return res or el
     end,
   }
   if check_mode then doc = doc:walk({ Inlines = place_line_breaks }) end

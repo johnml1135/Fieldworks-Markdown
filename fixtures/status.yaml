@@ -142,6 +142,10 @@ l1-footnote-lang:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail
+l1-link-lang:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
 l1-private-script:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
@@ -259,6 +263,10 @@ l3-check-bad-guid:
   check-markdown-it-fwmd: pass
   mystmd: xfail
 l3-link-object-alias:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l3-link-object-lang:
   pandoc-fwmd: pass
   markdown-it-fwmd: pass
   mystmd: xfail

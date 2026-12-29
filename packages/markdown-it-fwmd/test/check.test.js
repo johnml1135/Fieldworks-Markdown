@@ -216,6 +216,41 @@ function runCheckSuite(label, load) {
       ['fwmd.link.bad-guid', 12, 'bad-oid'],
     ]);
   });
+  test(`${label}: fwmd.lang.* and fwmd.ws.* on links, and hostWs in check()`, async () => {
+    const { check } = await load();
+    const src = [
+      '---',
+      'fwmd: 1',
+      'writing-systems:',
+      '  en: {font: Charis SIL}',
+      '---',
+      '',
+      '[v](/objects/7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d){.v} [a](https://x.org/){.a}',
+      '[bad](u){lang=a_b} [dup](u){.v lang=en} [undecl](u){lang=seh} [reg](u){lang=ta-IN}',
+      '',
+    ].join('\n');
+    const withoutHost = check(src);
+    assert.deepStrictEqual(withoutHost.map((d) => [d.code, d.line, sliceAt(src, d)]), [
+      ['fwmd.lang.no-vernacular', 7, '.v'],
+      ['fwmd.lang.no-analysis', 7, '.a'],
+      ['fwmd.lang.invalid-tag', 8, 'a_b'],
+      ['fwmd.lang.duplicate', 8, '{.v lang=en}'],
+      ['fwmd.ws.undeclared', 8, 'seh'],
+      ['fwmd.ws.undeclared', 8, 'ta-IN'],
+    ]);
+    const withHost = check(src, { hostWs: { SEH: { font: 'Custom Seh' }, ta: { font: 'Noto Serif Tamil' } } });
+    assert.deepStrictEqual(withHost.map((d) => [d.code, d.line, sliceAt(src, d)]), [
+      ['fwmd.lang.no-vernacular', 7, '.v'],
+      ['fwmd.lang.no-analysis', 7, '.a'],
+      ['fwmd.lang.invalid-tag', 8, 'a_b'],
+      ['fwmd.lang.duplicate', 8, '{.v lang=en}'],
+      ['fwmd.ws.region-ignored', 8, 'ta-IN'],
+    ]);
+    // Exact hostWs entry suppresses region-ignored from front matter.
+    const fmTa = '---\nfwmd: 1\nwriting-systems:\n  ta: {font: FM Tamil}\n---\n\n[x]{lang=ta-IN}\n';
+    assert.strictEqual(check(fmTa)[0].code, 'fwmd.ws.region-ignored');
+    assert.deepStrictEqual(check(fmTa, { hostWs: { 'ta-IN': { font: 'Host Tamil IN' } } }), []);
+  });
 }
 
 runCheckSuite('cjs', () => require('markdown-it-fwmd/check'));

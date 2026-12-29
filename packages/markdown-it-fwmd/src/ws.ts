@@ -56,6 +56,44 @@ function likelyScript(lang: string, region = ''): string | undefined {
 }
 
 /**
+ * Formats a BCP 47 language tag in RFC 5646 canonical case: lowercase language, variants and private-use/extension
+ * subtags; titlecase 4-letter script subtag; uppercase 2-letter region subtag (UN M.49 digits stay as written).
+ */
+export function canonicalizeBcp47(tag: string): string {
+  const parts = tag.split('-');
+  let inSingleton = false;
+  let seenScript = false;
+  let seenRegion = false;
+  let seenVariant = false;
+  return parts.map((raw, i) => {
+    const low = raw.toLowerCase();
+    if (i === 0) {
+      if (low === 'x') inSingleton = true;
+      return low;
+    }
+    if (inSingleton) return low;
+    if (low.length === 1) {
+      inSingleton = true;
+      return low;
+    }
+    if (!seenScript && !seenRegion && !seenVariant && /^[a-z]{4}$/.test(low)) {
+      seenScript = true;
+      return low[0].toUpperCase() + low.slice(1);
+    }
+    if (!seenRegion && !seenVariant && /^[a-z]{2}$/.test(low)) {
+      seenRegion = true;
+      return low.toUpperCase();
+    }
+    if (!seenRegion && !seenVariant && /^\d{3}$/.test(low)) {
+      seenRegion = true;
+      return low;
+    }
+    seenVariant = true;
+    return low;
+  }).join('-');
+}
+
+/**
  * The script of a BCP 47 tag: the one written in it, else the likely script of its language and region, else of its
  * language. Undefined when neither says (an unknown language, or a private-use tag).
  */

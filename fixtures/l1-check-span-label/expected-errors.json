@@ -8,6 +8,13 @@
   },
   {
     "severity": "error",
+    "code": "fwmd.lang.no-analysis",
+    "line": 1,
+    "column": 27,
+    "endColumn": 29
+  },
+  {
+    "severity": "error",
     "code": "fwmd.lang.no-vernacular",
     "line": 1,
     "column": 48,

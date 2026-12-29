@@ -184,3 +184,23 @@ test('resolveWritingSystem borrows all but the name across a region, and all for
   assert.deepStrictEqual(resolveWritingSystem('ta-Taml', fm), { tag: 'ta-Taml', name: 'Tamil', ...borrowed });
   assert.deepStrictEqual(resolveWritingSystem('ta-IN', fm), { tag: 'ta-IN', ...borrowed });
 });
+
+test('canonicalizeBcp47 formats tags in RFC 5646 canonical case', () => {
+  const { canonicalizeBcp47 } = require('../dist/cjs/ws');
+  const cases = [
+    ['en-us', 'en-US'],
+    ['SR-LATN-rs', 'sr-Latn-RS'],
+    ['SEH-FONIPA', 'seh-fonipa'],
+    ['ta-taml-in', 'ta-Taml-IN'],
+    ['qaa-X-Kal', 'qaa-x-kal'],
+    ['x-FOO-Bar', 'x-foo-bar'],
+    ['zh-hant-hk', 'zh-Hant-HK'],
+    ['es-419', 'es-419'],
+    ['en-US-u-ca-gregory-x-MyExt', 'en-US-u-ca-gregory-x-myext'],
+    ['en-GB-x-Latn', 'en-GB-x-latn'],
+    ['pt-BR-1996', 'pt-BR-1996'],
+  ];
+  for (const [input, expected] of cases) {
+    assert.strictEqual(canonicalizeBcp47(input), expected, input);
+  }
+});

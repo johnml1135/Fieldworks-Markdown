@@ -1,7 +1,8 @@
 // check(): the FWMD checker for editors. Same codes, severities and lines as filters/fwmd.lua
 // in check mode (spec "Check mode"); the spec is the single source of the rules.
 import MarkdownIt from 'markdown-it';
-import { Ctx, fwmdSyntax } from './plugin.js';
+import { Ctx, fwmdSyntax, normalizeWsMap } from './plugin.js';
+import type { WsProps } from './ws.js';
 import { applyAttrLines } from './attrs.js';
 import { inlineNotes, noteSyntax } from './notes.js';
 import { stripBom } from './yaml.js';
@@ -29,6 +30,8 @@ export interface Diagnostic {
 export interface CheckOptions {
   /** Diagnostic codes to leave out of the result. */
   ignore?: string[];
+  /** Writing-system entries supplied by the host, below front matter (ADR 0005). */
+  hostWs?: { [tag: string]: WsProps };
 }
 
 let parser: MarkdownIt | undefined;
@@ -42,6 +45,7 @@ export function check(src: string, options: CheckOptions = {}): Diagnostic[] {
   const env: { fwmd?: Ctx } = {};
   const parsed = parser.parse(src, env);
   const ctx: Ctx = env.fwmd || { ws: {}, offset: 0 };
+  if (options.hostWs) ctx.hostWs = normalizeWsMap(options.hostWs);
   const srcLines = src.split(/\r?\n/);
   applyAttrLines(parsed);
   const tokens = inlineNotes(parsed, new parser.core.State('', parser, {}).Token, src.length);
