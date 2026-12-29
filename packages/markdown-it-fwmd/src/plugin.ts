@@ -9,7 +9,7 @@ type StateCore = MarkdownIt.StateCore;
 type Token = ReturnType<MarkdownIt['parse']>[number];
 import { Gloss, Tier, parseGloss, validTag } from './gloss.js';
 import { HIDDEN, apVisible } from './gloss-tiers.js';
-import { WsProps, resolveWs, wsEntries } from './ws.js';
+import { WsProps, canonicalizeBcp47, resolveWs, wsEntries } from './ws.js';
 import { attrBlocks, blockAt } from './locate.js';
 import { applyAttrLines, attrSyntax, lineText, ruleOf } from './attrs.js';
 import { NoteRef, keepLineEnds, noteSection, noteSyntax, takeNotes } from './notes.js';
@@ -21,6 +21,55 @@ export interface Ctx {
   offset: number; // front matter lines before the body
   ws: { [lowerTag: string]: WsProps };
   hostWs?: { [lowerTag: string]: WsProps }; // entries a host adds, below front matter
+}
+
+export interface FwmdOptions {
+  /** Host-supplied writing-system entries, below front matter (ADR 0005). Keys match case-insensitively. */
+  hostWs?: { [tag: string]: WsProps };
+  /**
+   * Prefix added to rendered heading, gloss example, and `.example` group `id` attributes (and `#id` links
+   * targeting them) and footnote IDs/hrefs (`fnN`, `fnrefN`, `footnotes`) so multiple documents can share one page.
+   */
+  idPrefix?: string;
+  /**
+   * Rewrites link destinations (`href`) at render time. Return a string to replace `href`,
+   * or `undefined` to leave it unchanged. Values rejected by `md.validateLink()` (such as `javascript:`)
+   * are ignored. `attrs` holds the resolved link attributes.
+   */
+  rewriteLink?: (href: string, attrs: Record<string, string>) => string | undefined;
+  /**
+   * When true, writes BCP-47 tags in canonical case (RFC 5646) in rendered `lang` attributes on resolved
+   * elements (spans, divs, links, resolved blocks, and glosses). Defaults to false, keeping tags as written (spec R-L1-11).
+   */
+  canonicalizeLang?: boolean;
+}
+
+/** Optional per-render overrides on markdown-it's `env`. */
+export interface FwmdEnv {
+  fwmd?: Partial<Ctx>;
+  fwmdOptions?: FwmdOptions;
+}
+
+const pluginOptions = new WeakMap<MarkdownIt, FwmdOptions>();
+
+export function normalizeWsMap(map?: { [tag: string]: WsProps }): { [lowerTag: string]: WsProps } | undefined {
+  if (!map) return undefined;
+  const out: { [lowerTag: string]: WsProps } = {};
+  for (const [k, v] of Object.entries(map)) out[k.toLowerCase()] = v;
+  return out;
+}
+
+function effectiveOptions(state: StateCore): FwmdOptions {
+  const base = pluginOptions.get(state.md);
+  const over = (state.env as FwmdEnv | undefined)?.fwmdOptions;
+  if (!base) return over || {};
+  if (!over) return base;
+  return {
+    hostWs: over.hostWs ? { ...normalizeWsMap(base.hostWs), ...normalizeWsMap(over.hostWs) } : base.hostWs,
+    idPrefix: over.idPrefix ?? base.idPrefix,
+    rewriteLink: over.rewriteLink ?? base.rewriteLink,
+    canonicalizeLang: over.canonicalizeLang ?? base.canonicalizeLang,
+  };
 }
 
 function resolveDirFont(ctx: Ctx, tag: string): { dir?: string; font?: string } {
@@ -46,10 +95,11 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 // A font name may only ever set font-family: drop quotes, backslashes, semicolons, angle brackets, braces, ampersands and control characters.
 const cssFont = (s: string) => s.replace(/[\u0000-\u001f\u007f'"\\;<>&{}]/g, '');
 
-function langAttrs(ctx: Ctx, tag: string | null | undefined): string {
+function langAttrs(ctx: Ctx, tag: string | null | undefined, canonicalizeLang = false): string {
   if (!tag) return '';
   const { dir, font } = resolveDirFont(ctx, tag);
-  let s = ` lang="${esc(tag)}"`;
+  const outTag = canonicalizeLang ? canonicalizeBcp47(tag) : tag;
+  let s = ` lang="${esc(outTag)}"`;
   if (dir) s += ` dir="${dir}"`;
   if (font) s += ` style="font-family: '${esc(cssFont(font))}'"`;
   return s;
@@ -69,7 +119,7 @@ export function tierTag(ctx: Ctx, t: Tier): string | undefined {
 }
 
 // kind 'top' is a numbered example (label "1"); 'member' is a lettered member of an .example group (label "a").
-function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ext: string): string {
+function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ext: string, canonicalizeLang = false): string {
   const out: string[] = [];
   out.push(`<div${ext}>`);
   out.push(kind === 'member' ? `<span class="example-letter">${label}.</span>` : `<span class="example-number">(${label})</span>`);
@@ -80,7 +130,7 @@ function glossHtml(ctx: Ctx, g: Gloss, label: string, kind: 'top' | 'member', ex
   for (const t of g.tiers) {
     if (HIDDEN.has(t.marker)) continue; // not shown
     if (t.marker === 'ap' && !apVisible(g.apwords)) continue;
-    const a = langAttrs(ctx, tierTag(ctx, t));
+    const a = langAttrs(ctx, tierTag(ctx, t), canonicalizeLang);
     let row = `<tr class="${t.marker}">`;
     if (t.marker === 'tx') {
       g.txwords.forEach((w, i) => {
@@ -403,7 +453,7 @@ function dataPrefix(tok: Token): void {
   }
 }
 
-export function resolveToken(ctx: Ctx, tok: Token): void {
+export function resolveToken(ctx: Ctx, tok: Token, canonicalizeLang = false): void {
   const cls = (tok.attrGet('class') || '').split(/\s+/).filter(Boolean);
   const hasV = cls.includes('v');
   const hasA = cls.includes('a');
@@ -425,7 +475,7 @@ export function resolveToken(ctx: Ctx, tok: Token): void {
     drop('a');
   }
   if (!tag || !validTag(tag)) return;
-  tok.attrSet('lang', tag);
+  tok.attrSet('lang', canonicalizeLang ? canonicalizeBcp47(tag) : tag);
   const { dir, font } = resolveDirFont(ctx, tag);
   if (dir && tok.attrGet('dir') === null) tok.attrSet('dir', dir);
   if (font) {
@@ -470,9 +520,26 @@ export function letter(i: number): string { // 1 -> a, 26 -> z, 27 -> aa
 
 interface Slot { gloss: Gloss | null; label?: string; letter?: string; member: boolean }
 
+const NOTE_ID_TOKENS = new Set(['fwmd_note_ref', 'fwmd_notes_open', 'fwmd_note_item_open', 'fwmd_note_back']);
+
+function markNotePrefix(tokens: Token[], idPrefix: string): void {
+  for (const t of tokens) {
+    if (NOTE_ID_TOKENS.has(t.type)) t.meta = { ...(t.meta as object | null), idPrefix };
+    if (t.children) markNotePrefix(t.children, idPrefix);
+  }
+}
+
 function fwmdCore(state: StateCore): void {
-  const env = state.env as { fwmd?: Ctx };
-  const ctx = env.fwmd || { ws: {}, offset: 0 };
+  const env = state.env as FwmdEnv;
+  const baseCtx: Ctx = env.fwmd && 'ws' in env.fwmd && env.fwmd.ws && env.fwmd.offset !== undefined
+    ? (env.fwmd as Ctx)
+    : { ws: {}, offset: 0, ...(env.fwmd?.hostWs ? { hostWs: normalizeWsMap(env.fwmd.hostWs) } : {}) };
+  const opts = effectiveOptions(state);
+  const { idPrefix, rewriteLink, canonicalizeLang } = opts;
+  const optHostWs = normalizeWsMap(opts.hostWs);
+  const ctx: Ctx = optHostWs
+    ? { ...baseCtx, hostWs: baseCtx.hostWs ? { ...optHostWs, ...baseCtx.hostWs } : optHostWs }
+    : baseCtx;
   applyAttrLines(state.tokens);
   const notes = takeNotes(state.tokens, state.Token, state.src.length);
   const hidden = (t: Token) => t.type === 'fwmd_attr_line' || t.type === 'fwmd_refdef';
@@ -529,25 +596,44 @@ function fwmdCore(state: StateCore): void {
   } };
   number(main);
 
+  const allTokens = main.concat(noteSection(notes.uses, state.Token));
+  const prefixedIds = new Set<string>();
+  if (idPrefix) {
+    for (const t of allTokens) {
+      if (t.type === 'heading_open' || groups.has(t)) {
+        const id = t.attrGet('id');
+        if (id) {
+          prefixedIds.add(id);
+          t.attrSet('id', idPrefix + id);
+        }
+      } else if (slots.has(t)) {
+        const id = t.attrGet('id');
+        if (id) prefixedIds.add(id);
+      }
+    }
+    markNotePrefix(allTokens, idPrefix);
+  }
+
   // pass 2: render
   const out: Token[] = [];
-  for (const t of main.concat(noteSection(notes.uses, state.Token))) {
+  for (const t of allTokens) {
     out.push(t);
     const slot = slots.get(t);
     if (slot) {
-      const id = t.attrGet('id');
-      resolveToken(ctx, t);
+      const rawId = t.attrGet('id');
+      const id = rawId && idPrefix ? idPrefix + rawId : rawId;
+      resolveToken(ctx, t, canonicalizeLang);
       const ext = extAttrs(t, !slot.gloss ? 'gloss-invalid' : slot.member ? 'example-member' : 'example', id);
       t.type = 'html_block';
       t.tag = '';
       t.attrs = null;
       t.info = '';
       t.content = slot.gloss
-        ? glossHtml(ctx, slot.gloss, slot.member ? slot.letter! : slot.label!, slot.member ? 'member' : 'top', ext) + '\n'
+        ? glossHtml(ctx, slot.gloss, slot.member ? slot.letter! : slot.label!, slot.member ? 'member' : 'top', ext, canonicalizeLang) + '\n'
         : `<pre${ext}><code>${esc(bodyOf(t))}</code></pre>\n`;
       continue;
     }
-    if (resolvable(t)) resolveToken(ctx, t);
+    if (resolvable(t)) resolveToken(ctx, t, canonicalizeLang);
     if (t.block && t.type !== 'inline') dataPrefix(t);
     if (t.type === 'div_open') {
       const num = groups.get(t);
@@ -561,16 +647,31 @@ function fwmdCore(state: StateCore): void {
       const ch = t.children;
       for (let i = 0; i < ch.length; i++) {
         const c = ch[i];
-        if (c.type === 'span_open') { resolveToken(ctx, c); dataPrefix(c); }
+        if (c.type === 'span_open') { resolveToken(ctx, c, canonicalizeLang); dataPrefix(c); }
         else if (c.type === 'link_open') {
+          resolveToken(ctx, c, canonicalizeLang);
           dataPrefix(c);
-          const href = c.attrGet('href') || '';
+          let href = c.attrGet('href') || '';
           if (href.startsWith('#') && numbers[href.slice(1)] !== undefined) {
+            const rawTarget = href.slice(1);
+            if (idPrefix) {
+              href = '#' + idPrefix + rawTarget;
+              c.attrSet('href', href);
+            }
             let j = i + 1;
             while (j < ch.length && ch[j].type !== 'link_close') j++;
             const text = new state.Token('text', '', 0);
-            text.content = `(${numbers[href.slice(1)]})`;
+            text.content = `(${numbers[rawTarget]})`;
             ch.splice(i + 1, j - i - 1, text);
+          } else if (idPrefix && href.startsWith('#') && prefixedIds.has(href.slice(1))) {
+            href = '#' + idPrefix + href.slice(1);
+            c.attrSet('href', href);
+          }
+          if (rewriteLink) {
+            const attrs: Record<string, string> = {};
+            if (c.attrs) for (const [k, v] of c.attrs) attrs[k] = v;
+            const next = rewriteLink(href, attrs);
+            if (next !== undefined && state.md.validateLink(next)) c.attrSet('href', next);
           }
         } else if (c.type === 'image' || c.type === 'code_inline') {
           dataPrefix(c);
@@ -594,10 +695,13 @@ function plainText(children: Token[]): void {
 function frontMatterRule(state: StateCore): void {
   const src = stripBom(state.src);
   state.src = src;
+  const env = state.env as FwmdEnv;
+  const callerHostWs = normalizeWsMap(env.fwmd?.hostWs);
   const { meta, body, lines } = splitFrontMatter(src);
-  if (!meta) { (state.env as any).fwmd = { ws: {}, offset: 0 }; return; }
-  state.src = body;
-  (state.env as any).fwmd = readMeta(meta, lines);
+  const ctx: Ctx = meta ? readMeta(meta, lines) : { ws: {}, offset: 0 };
+  if (callerHostWs) ctx.hostWs = callerHostWs;
+  if (meta) state.src = body;
+  env.fwmd = ctx;
 }
 
 // markdown-it's table rule borrows blockquote's terminators, so html_block refuses Type 7 tags even though a table
@@ -633,7 +737,8 @@ export function fwmdSyntax(md: MarkdownIt): void {
   md.core.ruler.before('normalize', 'fwmd_front_matter', frontMatterRule);
 }
 
-export default function fwmd(md: MarkdownIt): void {
+export default function fwmd(md: MarkdownIt, options?: FwmdOptions): void {
+  if (options) pluginOptions.set(md, options);
   fwmdSyntax(md);
   noteSyntax(md);
   md.core.ruler.after('fwmd_nested_notes', 'fwmd', fwmdCore);

@@ -1,0 +1,9 @@
+[
+  {"text":"See ","from":46,"to":50,"map":[[0,46,4,4]],"kind":"prose","group":46},
+  {"text":"ev","from":51,"to":53,"map":[[0,51,2,2]],"kind":"prose","group":46,"lang":"seh"},
+  {"text":", ","from":122,"to":124,"map":[[0,122,2,2]],"kind":"prose","group":46},
+  {"text":"palit","from":125,"to":130,"map":[[0,125,5,5]],"kind":"prose","group":46,"lang":"seh"},
+  {"text":", and ","from":199,"to":205,"map":[[0,199,6,6]],"kind":"prose","group":46},
+  {"text":"gloss","from":206,"to":211,"map":[[0,206,5,5]],"kind":"prose","group":46,"lang":"en"},
+  {"text":".","from":280,"to":281,"map":[[0,280,1,1]],"kind":"prose","group":46}
+]

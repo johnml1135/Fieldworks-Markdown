@@ -57,10 +57,12 @@
         "default": "./dist/cjs/runs.js"
       }
     },
+    "./gloss.css": "./gloss.css",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
+    "gloss.css",
     "README.md",
     "LICENSE",
     "CHANGELOG.md",

@@ -72,14 +72,25 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
     return reason !== undefined && reason !== 'region-ignored';
   };
   const wsIds = Object.keys(ctx.ws);
+  const hostWsIds = ctx.hostWs ? Object.keys(ctx.hostWs) : [];
   const declared = (tag: string, line: number, at?: At) => {
     const m = matchWritingSystem(tag, wsIds);
     if (m.reason === 'region-ignored') {
-      report('info', 'fwmd.ws.region-ignored', line,
-        `writing system ${tag} uses the font, direction and keyboard of ${m.id}`, undefined, at);
+      const hm = hostWsIds.length ? matchWritingSystem(tag, hostWsIds) : undefined;
+      if (!hm || hm.reason === 'region-ignored' || hm.id === undefined) {
+        report('info', 'fwmd.ws.region-ignored', line,
+          `writing system ${tag} uses the font, direction and keyboard of ${m.id}`, undefined, at);
+      }
     } else if (m.id === undefined && wsIds.length > 0 && !same(tag, ctx.vernacular) && !same(tag, ctx.analysis)) {
-      const near = m.nearMisses.length ? ` (not used for it: ${m.nearMisses.join(', ')})` : '';
-      report('warning', 'fwmd.ws.undeclared', line, `writing system ${tag} is not in writing-systems${near}`, undefined, at);
+      const hm = hostWsIds.length ? matchWritingSystem(tag, hostWsIds) : undefined;
+      if (hm?.reason === 'region-ignored') {
+        report('info', 'fwmd.ws.region-ignored', line,
+          `writing system ${tag} uses the font, direction and keyboard of ${hm.id}`, undefined, at);
+      } else if (!hm || hm.id === undefined) {
+        const misses = [...new Set([...m.nearMisses, ...(hm?.nearMisses || [])])].sort();
+        const near = misses.length ? ` (not used for it: ${misses.join(', ')})` : '';
+        report('warning', 'fwmd.ws.undeclared', line, `writing system ${tag} is not in writing-systems${near}`, undefined, at);
+      }
     }
   };
   const diag = {
@@ -351,6 +362,7 @@ export function checkTokens(tokens: Token[], ctx: Ctx, srcLines: string[], whole
       } else if (c.type === 'link_open') {
         const block = attrBlockOf(c, region, where);
         const f = mk({ region });
+        resolve(c, line, block ? { block, region } : {});
         const d = destOf(c, region, where);
         const dest = d ? d.text : '';
         const guid = c.attrGet('guid');

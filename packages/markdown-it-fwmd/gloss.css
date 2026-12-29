@@ -1,0 +1,110 @@
+/* Minimal default stylesheet for FieldWorks Markdown (FWMD) interlinear examples. */
+
+.example {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.75em;
+  row-gap: 0.35em;
+  align-items: baseline;
+  margin: 1em 0;
+}
+
+.example > .example-number {
+  grid-column: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.example > .gloss,
+.example > .gloss-invalid,
+.example > .example-member {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.example-member {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.5em;
+  align-items: baseline;
+}
+
+.example-member > .example-letter {
+  grid-column: 1;
+}
+
+.example-member > .gloss,
+.example-member > .gloss-invalid {
+  grid-column: 2;
+  min-width: 0;
+}
+
+table.gloss {
+  border-collapse: collapse;
+  border-spacing: 0;
+  margin: 0;
+  max-width: 100%;
+  display: block;
+  overflow-x: auto;
+}
+
+table.gloss tr {
+  border: none;
+  background: transparent;
+}
+
+table.gloss td {
+  border: none;
+  padding-block: 0 0.15em;
+  padding-inline: 0 0.75em;
+  text-align: start;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+table.gloss td:last-child {
+  padding-inline-end: 0;
+}
+
+table.gloss tr.tx td {
+  font-weight: 500;
+}
+
+table.gloss tr.lc td,
+table.gloss tr.ps td,
+table.gloss tr.wc td {
+  font-size: 0.9em;
+  opacity: 0.85;
+}
+
+table.gloss tr.ap td {
+  font-size: 0.8em;
+  font-style: italic;
+  opacity: 0.75;
+}
+
+table.gloss tr.lt td,
+table.gloss tr.ft td,
+table.gloss tr.nt td {
+  padding-block-start: 0.2em;
+  white-space: normal;
+}
+
+table.gloss tr.nt td {
+  font-size: 0.9em;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+table.gloss tr.wa,
+table.gloss tr.am,
+table.gloss tr.ms,
+table.gloss tr.sn {
+  display: none;
+}
+
+pre.gloss-invalid {
+  margin: 0;
+  padding: 0.5em 0.75em;
+  overflow-x: auto;
+  border-inline-start: 3px solid currentColor;
+}

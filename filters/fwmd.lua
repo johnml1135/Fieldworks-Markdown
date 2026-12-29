@@ -1501,15 +1501,16 @@ local function link_loc(el)
   else
     local last, i = nil, R:find(']%(')
     while i do last = i; i = R:find(']%(', i + 1) end
-    if not last or R:sub(-1) ~= ')' then return {} end
-    ds, de = r.s + last + 1, r.e - 1
-    while ds < de and T:sub(ds, ds):match('%s') do ds = ds + 1 end
-    if T:sub(ds, ds) == '<' then
-      local g = T:find('>', ds, true)
-      if g and g < de then ds, de = ds + 1, g end
-    else
-      local w = T:find('%s', ds)
-      if w and w < de then de = w end
+    if last and R:sub(-1) == ')' then
+      ds, de = r.s + last + 1, r.e - 1
+      while ds < de and T:sub(ds, ds):match('%s') do ds = ds + 1 end
+      if T:sub(ds, ds) == '<' then
+        local g = T:find('>', ds, true)
+        if g and g < de then ds, de = ds + 1, g end
+      else
+        local w = T:find('%s', ds)
+        if w and w < de then de = w end
+      end
     end
   end
   return {
@@ -1814,7 +1815,18 @@ function Pandoc(doc)
       local line = pos_of(el) or 1
       local loc = link_loc(el)
       on_link_l3(el, loc)
-      return on_link(el, line, loc)
+      local tag = resolve_element(el, line, { block = loc.block, at = loc.block_at })
+      local res = on_link(el, line, loc)
+      if res and res.t == 'RawInline' then return res end
+      el = res or el
+      if latex_switch_needed(tag) then
+        local out = { pandoc.RawInline('latex', '{\\fwmdswitch{' .. tag:lower() .. '}') }
+        for _, i in ipairs(el.content) do out[#out + 1] = i end
+        out[#out + 1] = pandoc.RawInline('latex', '}')
+        el.content = out
+        return el
+      end
+      return res or el
     end,
   }
   if check_mode then doc = doc:walk({ Inlines = place_line_breaks }) end

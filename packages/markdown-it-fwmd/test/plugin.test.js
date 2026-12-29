@@ -361,3 +361,173 @@ test('of two ids in one {...} the first wins and of two values of a key the late
   assert.match(md.render('::: {#a}{id=b}\ntexte\n:::\n'), /<div id="a"/);
   assert.match(md.render('[texte]{#a #b lang=fr lang=en}\n'), /<span id="a" lang="en"/);
 });
+
+test('links with .v, .a, or lang= resolve lang, dir, and font like spans', () => {
+  const fwmd = require('markdown-it-fwmd').default;
+  const md = new MarkdownIt({ html: true }).use(fwmd);
+  const src = [
+    '---',
+    'fwmd: 1',
+    'vernacular: seh',
+    'analysis: en',
+    'writing-systems:',
+    '  seh:',
+    '    font: Custom Seh',
+    '---',
+    '',
+    '[ev](/objects/7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d){.v tool=lexiconEdit}',
+    '[palit](/lexicon/palit){.name .v guid=7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d}',
+    '[a](https://x.org/){.a bold=on}',
+    '[ar](https://x.org/){lang=ar dir=ltr style="color: red"}',
+    '[ref][r]{.v} [col][]{.a}',
+    '',
+    '[r]: https://r.org/',
+    '[col]: https://c.org/',
+    '',
+  ].join('\n');
+  const html = md.render(src);
+  assert.match(html, /<a href="\/objects\/7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d" data-tool="lexiconEdit" lang="seh" dir="ltr" style="font-family: 'Custom Seh'">ev<\/a>/);
+  assert.match(html, /<a href="\/lexicon\/palit" data-guid="7d2c9a10-3e4f-4a5b-8c6d-7e8f9a0b1c2d" class="name" lang="seh" dir="ltr" style="font-family: 'Custom Seh'">palit<\/a>/);
+  assert.match(html, /<a href="https:\/\/x\.org\/" data-bold="on" lang="en" dir="ltr" style="font-family: 'Charis SIL'">a<\/a>/);
+  assert.match(html, /<a href="https:\/\/x\.org\/" lang="ar" dir="ltr" style="font-family: 'Scheherazade New'; color: red">ar<\/a>/);
+  assert.match(html, /<a href="https:\/\/r\.org\/" lang="seh" dir="ltr" style="font-family: 'Custom Seh'">ref<\/a>/);
+  assert.match(html, /<a href="https:\/\/c\.org\/" lang="en" dir="ltr" style="font-family: 'Charis SIL'">col<\/a>/);
+});
+
+test('hostWs survives absent and partial front matter, with front matter winning per property, and no doc leak', () => {
+  const fwmd = require('markdown-it-fwmd').default;
+  const mdPlugin = new MarkdownIt({ html: true }).use(fwmd, {
+    hostWs: { seh: { font: 'Host Seh', direction: 'rtl' }, fr: { font: 'Host French' } },
+  });
+  // No front matter: plugin hostWs survives.
+  assert.match(mdPlugin.render('[w]{lang=seh} [x]{lang=FR}\n'), /style="font-family: 'Host Seh'".*style="font-family: 'Host French'"/);
+
+  // Partial front matter: front matter wins per property, hostWs fills gaps.
+  const partial = '---\nfwmd: 1\nvernacular: seh\nwriting-systems:\n  seh:\n    direction: ltr\n---\n\n[w]{.v}\n';
+  assert.match(mdPlugin.render(partial), /<span lang="seh" dir="ltr" style="font-family: 'Host Seh'">w<\/span>/);
+
+  // Per-render env.fwmd.hostWs survives absent front matter and overrides plugin hostWs.
+  const md = new MarkdownIt({ html: true }).use(fwmd);
+  const env = { fwmd: { hostWs: { SEH: { font: 'Env Seh' } } } };
+  assert.match(md.render(partial, env), /<span lang="seh" dir="ltr" style="font-family: 'Env Seh'">w<\/span>/);
+  // Reusing env on a doc with no front matter keeps hostWs but does NOT leak previous doc's vernacular/ws.
+  assert.match(md.render('[w]{lang=seh} [u]{.v}\n', env), /<span lang="seh" dir="ltr" style="font-family: 'Env Seh'">w<\/span> <span class="v">u<\/span>/);
+  // Plugin/fwmdOptions hostWs is NOT persisted onto env.fwmd.hostWs across reused env renders.
+  const reused = {};
+  assert.match(md.render('[w]{lang=seh}\n', { ...reused, fwmdOptions: { hostWs: { seh: { font: 'Run1' } } } }), /font-family: 'Run1'/);
+  assert.match(md.render('[w]{lang=seh}\n', Object.assign(reused, { fwmdOptions: { hostWs: { seh: { font: 'Run1' } } } })), /font-family: 'Run1'/);
+  assert.strictEqual(reused.fwmd.hostWs, undefined);
+  assert.match(md.render('[w]{lang=seh}\n', Object.assign(reused, { fwmdOptions: { hostWs: { seh: { font: 'Run2' } } } })), /font-family: 'Run2'/);
+  const md2 = new MarkdownIt({ html: true }).use(fwmd, { hostWs: { seh: { font: 'Md2' } } });
+  const env2 = {};
+  assert.match(mdPlugin.render('[w]{lang=seh}\n', env2), /font-family: 'Host Seh'/);
+  assert.strictEqual(env2.fwmd.hostWs, undefined);
+  assert.match(md2.render('[w]{lang=seh}\n', env2), /font-family: 'Md2'/);
+});
+
+test('idPrefix scopes heading, gloss, .example group, and footnote IDs and links', () => {
+  const fwmd = require('markdown-it-fwmd').default;
+  const md = new MarkdownIt({ html: true }).use(fwmd);
+  const src = [
+    '[jump](#intro) and [ex](#ex-1) and [grp](#ex-grp) and [mem](#ex-a) and [bad](#ex-bad) and note[^n1]',
+    '',
+    '## Intro {#intro}',
+    '',
+    '```{.gloss #ex-1}',
+    '\\tx-seh palit',
+    '```',
+    '',
+    '::: {.example #ex-grp}',
+    '```{.gloss #ex-a}',
+    '\\tx-seh mwana',
+    '```',
+    ':::',
+    '',
+    '```{.gloss #ex-bad}',
+    'not a tier',
+    '```',
+    '',
+    '[^n1]: footnote text',
+    '',
+  ].join('\n');
+  const html = md.render(src, { fwmdOptions: { idPrefix: 'ch1-' } });
+  assert.match(html, /<a href="#ch1-intro">jump<\/a>/);
+  assert.match(html, /<h2 id="ch1-intro">Intro<\/h2>/);
+  assert.match(html, /<div class="example" id="ch1-ex-1">/);
+  assert.match(html, /<a href="#ch1-ex-1">\(1\)<\/a>/);
+  assert.match(html, /<div class="example" id="ch1-ex-grp">/);
+  assert.match(html, /<a href="#ch1-ex-grp">\(2\)<\/a>/);
+  assert.match(html, /<div class="example-member" id="ch1-ex-a">/);
+  assert.match(html, /<a href="#ch1-ex-a">\(2a\)<\/a>/);
+  assert.match(html, /<pre class="gloss-invalid" id="ch1-ex-bad">/);
+  assert.match(html, /<a href="#ch1-ex-bad">bad<\/a>/);
+  assert.match(html, /<a href="#ch1-fn1" class="footnote-ref" id="ch1-fnref1"/);
+  assert.match(html, /<section id="ch1-footnotes" class="footnotes/);
+  assert.match(html, /<li id="ch1-fn1">/);
+  assert.match(html, /<a href="#ch1-fnref1" class="footnote-back"/);
+  const escaped = md.render('x[^n1]\n\n[^n1]: body\n', { fwmdOptions: { idPrefix: 'a"b-' } });
+  assert.match(escaped, /id="a&quot;b-fnref1"/);
+  assert.match(escaped, /href="#a&quot;b-fn1"/);
+  assert.match(escaped, /id="a&quot;b-footnotes"/);
+});
+
+test('rewriteLink rewrites hrefs using resolved attributes, validates URLs, and undefined leaves href unchanged', () => {
+  const fwmd = require('markdown-it-fwmd').default;
+  const seen = [];
+  const md = new MarkdownIt({ html: true }).use(fwmd, {
+    idPrefix: 's1-',
+    rewriteLink(href, attrs) {
+      seen.push([href, attrs]);
+      if (href.startsWith('/objects/')) return `/entry/${href.slice(9)}?ws=${attrs.lang || ''}`;
+      if (href === '/evil') return 'javascript:alert(1)';
+      if (href === '/data') return 'data:text/html,<script>alert(1)</script>';
+      if (href === '/fw') return 'silfw://localhost/link';
+      return undefined;
+    },
+  });
+  const src = '---\nfwmd: 1\nvernacular: seh\n---\n\n[ev](/objects/abc){.v tool=lexiconEdit} [keep](https://x.org/) [h](#top) [e](/evil) [d](/data) [f](/fw)\n\n# Top {#top}\n';
+  const html = md.render(src);
+  assert.match(html, /<a href="\/entry\/abc\?ws=seh" data-tool="lexiconEdit" lang="seh" dir="ltr" style="font-family: 'Charis SIL'">ev<\/a>/);
+  assert.match(html, /<a href="https:\/\/x\.org\/">keep<\/a>/);
+  assert.match(html, /<a href="#s1-top">h<\/a>/);
+  assert.match(html, /<a href="\/evil">e<\/a>/);
+  assert.match(html, /<a href="\/data">d<\/a>/);
+  assert.match(html, /<a href="silfw:\/\/localhost\/link">f<\/a>/);
+  assert.strictEqual(seen[0][1]['data-tool'], 'lexiconEdit');
+  assert.strictEqual(seen[2][0], '#s1-top');
+});
+
+test('canonicalizeLang formats rendered lang tags only when enabled', () => {
+  const fwmd = require('markdown-it-fwmd').default;
+  const src = [
+    '---',
+    'fwmd: 1',
+    'vernacular: SR-LATN-rs',
+    'analysis: en-us',
+    '---',
+    '',
+    '[s]{.v} [l](u){lang=ta-taml-in}',
+    '',
+    '::: {lang=SEH-FONIPA}',
+    'div',
+    ':::',
+    '',
+    '```{.gloss}',
+    '\\tx palit',
+    '\\ft buy',
+    '```',
+    '',
+  ].join('\n');
+  const raw = new MarkdownIt({ html: true }).use(fwmd).render(src);
+  assert.match(raw, /lang="SR-LATN-rs"/);
+  assert.match(raw, /lang="ta-taml-in"/);
+  assert.match(raw, /lang="SEH-FONIPA"/);
+  assert.match(raw, /lang="en-us"/);
+
+  const canon = new MarkdownIt({ html: true }).use(fwmd, { canonicalizeLang: true }).render(src);
+  assert.match(canon, /<span lang="sr-Latn-RS"/);
+  assert.match(canon, /<a href="u" lang="ta-Taml-IN"/);
+  assert.match(canon, /<div lang="seh-fonipa"/);
+  assert.match(canon, /<td lang="sr-Latn-RS"/);
+  assert.match(canon, /<td lang="en-US"/);
+});

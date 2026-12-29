@@ -373,19 +373,25 @@ export function noteSyntax(md: MarkdownIt): void {
   } catch {
     md.core.ruler.after('inline', 'fwmd_nested_notes', nestedReferences); // without fwmdSyntax: the text reader
   }
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const prefixOf = (tok: Token): string => {
+    const p = (tok.meta as { idPrefix?: string } | null)?.idPrefix;
+    return p ? esc(p) : '';
+  };
   const rules = md.renderer.rules;
   rules.fwmd_note_open = rules.fwmd_note_close = () => '';
   rules.fwmd_note_ref = (tokens, i) => {
     const { n, body, dropped } = tokens[i].meta as NoteRef;
     if (dropped || !n) return '';
-    const id = body ? ` id="fnref${n}"` : '';
-    return `<a href="#fn${n}" class="footnote-ref"${id} role="doc-noteref"><sup>${n}</sup></a>`;
+    const prefix = prefixOf(tokens[i]);
+    const id = body ? ` id="${prefix}fnref${n}"` : '';
+    return `<a href="#${prefix}fn${n}" class="footnote-ref"${id} role="doc-noteref"><sup>${n}</sup></a>`;
   };
-  rules.fwmd_notes_open = () =>
-    '<section id="footnotes" class="footnotes footnotes-end-of-document" role="doc-endnotes">\n<hr>\n<ol>\n';
+  rules.fwmd_notes_open = (tokens, i) =>
+    `<section id="${prefixOf(tokens[i])}footnotes" class="footnotes footnotes-end-of-document" role="doc-endnotes">\n<hr>\n<ol>\n`;
   rules.fwmd_notes_close = () => '</ol>\n</section>\n';
-  rules.fwmd_note_item_open = (tokens, i) => `<li id="fn${tokens[i].meta.n}">\n`;
+  rules.fwmd_note_item_open = (tokens, i) => `<li id="${prefixOf(tokens[i])}fn${tokens[i].meta.n}">\n`;
   rules.fwmd_note_item_close = () => '</li>\n';
   rules.fwmd_note_back = (tokens, i) =>
-    `<a href="#fnref${tokens[i].meta.n}" class="footnote-back" role="doc-backlink">↩︎</a>`;
+    `<a href="#${prefixOf(tokens[i])}fnref${tokens[i].meta.n}" class="footnote-back" role="doc-backlink">↩︎</a>`;
 }

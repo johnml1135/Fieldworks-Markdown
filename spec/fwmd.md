@@ -58,9 +58,9 @@ The key names above (`writing-systems`, `direction`, LDML-style) are fixed by ow
 
 **Spans and divs.** `[text]{lang=seh}` and `::: {lang=ar dir=rtl}`. `lang` is a BCP 47 tag; `dir` is `ltr` or `rtl`. Nothing may follow the attributes or the name on an opening line: `::: {lang=fr} :::` and `::: note :::` are text, as in Pandoc (`l1-div-trailing-colons`). A `:::` line closes the innermost open div whose fence is no longer than it, and any div still open inside that one, even from inside a fenced code block or an HTML block; a line shorter than every open fence is text. A `:::` div with no closing line runs to the end of the container that holds it (the enclosing div, block quote, list item or the file), as in Pandoc.
 
-- R-L1-1: `lang` on a span or div is kept in the output, with `dir` and the resolved font. (`l1-span-lang`, `l1-div-lang-rtl`, `l1-fm-font`)
+- R-L1-1: `lang` on a span, div or link is kept in the output, with `dir` and the resolved font. (`l1-span-lang`, `l1-div-lang-rtl`, `l1-fm-font`, `l1-link-lang`, `l3-link-object-lang`)
 - R-L1-2: A tag is a language of 2-3 letters or `x`, followed by subtags of 1-8 letters or digits. Anything else is `fwmd.lang.invalid-tag`. (`l1-check-bad-tag`)
-- R-L1-3: `.v` and `.a` on a span or div mean the front matter's `vernacular` and `analysis`; the class is replaced by `lang`. (`l1-v-a-defaults`)
+- R-L1-3: `.v` and `.a` on a span, div or link mean the front matter's `vernacular` and `analysis`; the class is replaced by `lang`. (`l1-v-a-defaults`, `l1-link-lang`, `l3-link-object-lang`)
 - R-L1-4: `.v` without `vernacular` is `fwmd.lang.no-vernacular`; `.a` without `analysis` is `fwmd.lang.no-analysis`. The element is left unchanged. (`l1-check-no-vernacular`)
 - R-L1-5: `.v` or `.a` together with `lang=`, or `.v` with `.a`, is `fwmd.lang.duplicate`. (`l1-check-duplicate-lang`)
 - R-L1-6: If `writing-systems` exists and a tag has no entry (R-L1-29, R-L1-30) and names neither the vernacular's nor the analysis' writing system (R-L1-29), the checker warns `fwmd.ws.undeclared`; the message names the entries for the same language (for `qaa` to `qtz`, `mis`, `mul` and `und`, the first subtag after `x` names the language). The same test applies to the tag of a gloss tier (R-L2-11). (`l1-check-undeclared-ws`, `l2-check-gloss-undeclared-ws`)

@@ -575,7 +575,7 @@ function emitInline(
       p.builder.break();
       continue;
     }
-    if (t.type === 'span_open' && ctx) resolveToken(ctx, t); // .v and .a
+    if ((t.type === 'span_open' || t.type === 'link_open') && ctx) resolveToken(ctx, t); // .v and .a
     if (t.nesting === 1) langs.push(ownLang(t, langs[langs.length - 1]));
     else if (t.nesting === -1) {
       if (langs.length > 1) langs.pop();

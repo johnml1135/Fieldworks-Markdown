@@ -1,0 +1,13 @@
+[
+  {"text":"See ","from":135,"to":139,"map":[[0,135,4,4]],"kind":"prose","group":135},
+  {"text":"a","from":140,"to":141,"map":[[0,140,1,1]],"kind":"prose","group":135,"lang":"seh"},
+  {"text":", ","from":170,"to":172,"map":[[0,170,2,2]],"kind":"prose","group":135},
+  {"text":"b","from":173,"to":174,"map":[[0,173,1,1]],"kind":"prose","group":135,"lang":"en"},
+  {"text":", ","from":195,"to":197,"map":[[0,195,2,2]],"kind":"prose","group":135},
+  {"text":"c","from":198,"to":199,"map":[[0,198,1,1]],"kind":"prose","group":135,"lang":"ar"},
+  {"text":", ","from":225,"to":227,"map":[[0,225,2,2]],"kind":"prose","group":135},
+  {"text":"d","from":228,"to":229,"map":[[0,228,1,1]],"kind":"prose","group":135,"lang":"ar"},
+  {"text":", and ","from":263,"to":269,"map":[[0,263,6,6]],"kind":"prose","group":135},
+  {"text":"e","from":270,"to":271,"map":[[0,270,1,1]],"kind":"prose","group":135,"lang":"seh"},
+  {"text":".","from":311,"to":312,"map":[[0,311,1,1]],"kind":"prose","group":135}
+]
