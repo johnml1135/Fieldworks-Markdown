@@ -1,18 +1,11 @@
-/** Keeps blocks from being removed by input aimed elsewhere: a key at the text beside one, or typing over a selected one. */
+/** Keeps a `{...}`, whether a line or one that marks only a space, from being deleted by a key aimed at the text beside it. */
 import { keymap } from 'prosemirror-keymap';
-import { type Command, type EditorState, NodeSelection, Plugin, Selection, TextSelection, type Transaction } from 'prosemirror-state';
-import type { EditorView } from 'prosemirror-view';
-import { offLine } from '../first-caret.js';
+import { type Command, NodeSelection, Plugin, TextSelection } from 'prosemirror-state';
 import { changedRanges, skipInvariantTransactions } from './changed-ranges.js';
-import { isMacPlatform } from './shortcut.js';
-
-/** The blocks that one key at the edge of the text beside them must not remove. */
-const KEPT = new Set(['attr_line', 'raw_html_block', 'gloss_block']);
 
 /**
- * At the edge of a block with text, Backspace and Delete would remove the block beside it, a `{...}` line
- * the reader may not have noticed or all of an example. They select it instead, so that the next press
- * removes it on purpose.
+ * At the edge of a block with text, Backspace and Delete would remove the line beside it, which the
+ * reader may not have noticed. They select it instead, so that the next press removes it on purpose.
  */
 const selectLine =
   (dir: -1 | 1): Command =>
@@ -26,21 +19,12 @@ const selectLine =
       dispatch?.(state.tr.setSelection(NodeSelection.create(state.doc, from)).scrollIntoView());
       return true;
     }
-    if (!$at.depth) return false;
+    if (!$at.depth || !$at.parent.content.size) return false;
     if ($at.parentOffset !== (dir < 0 ? 0 : $at.parent.content.size)) return false;
     const pos = dir < 0 ? $at.before() : $at.after();
     const $pos = state.doc.resolve(pos);
     const beside = dir < 0 ? $pos.nodeBefore : $pos.nodeAfter;
-    // Front matter is often out of sight, and Backspace would remove it: only an empty paragraph below it goes,
-    // while the body has another block.
-    if (beside?.type.name === 'front_matter') {
-      if (!$at.parent.content.size && state.doc.childCount > 2) {
-        const tr = state.tr.delete(pos, $at.after());
-        dispatch?.(tr.setSelection(Selection.near(tr.doc.resolve(pos), 1)).scrollIntoView());
-      }
-      return true;
-    }
-    if (!$at.parent.content.size || !beside || !KEPT.has(beside.type.name)) return false;
+    if (beside?.type.name !== 'attr_line') return false;
     // An empty paragraph above the line, as Enter before the block leaves one, goes first.
     const above = dir < 0 ? state.doc.resolve(pos - beside.nodeSize).nodeBefore : null;
     if (above?.type.name === 'paragraph' && !above.content.size) {
@@ -55,72 +39,6 @@ export function keepLines() {
   const back = selectLine(-1);
   const forward = selectLine(1);
   return keymap({ Backspace: back, 'Mod-Backspace': back, Delete: forward, 'Mod-Delete': forward });
-}
-
-/**
- * Moves the caret to where input aimed at a selected block goes: a new paragraph after it, or after what holds
- * it where no paragraph may stand there. Nothing may go between a `{...}` line and the block it marks, so from
- * a line the caret goes to the text after it.
- */
-function besideBlock({ doc, schema, selection, tr }: EditorState): Transaction | null {
-  if (!(selection instanceof NodeSelection) || !selection.node.isBlock) return null;
-  const off = offLine(doc, selection);
-  if (off) return tr.setSelection(off).scrollIntoView();
-  let $at = selection.$to;
-  while (!$at.parent.canReplaceWith($at.index(), $at.index(), schema.nodes.paragraph)) $at = doc.resolve($at.after());
-  tr.insert($at.pos, schema.nodes.paragraph.create());
-  return tr.setSelection(TextSelection.create(tr.doc, $at.pos + 1)).scrollIntoView();
-}
-
-/** From a selected block, a line break goes where other input does. */
-export const breakBesideBlock: Command = (state, dispatch) => {
-  const tr = besideBlock(state);
-  if (tr) dispatch?.(tr);
-  return !!tr;
-};
-
-/**
- * Typing, composing and pasting never replace a selected block: they go into a new paragraph after it.
- * Backspace, Delete and Cut still remove it. A drop goes where the pointer is, so it needs nothing here.
- */
-export function keepBlocks(): Plugin {
-  const move = (view: EditorView) => {
-    if (view.editable) breakBesideBlock(view.state, view.dispatch);
-    // ProseMirror then carries on at the new caret.
-    return false;
-  };
-  const insert = (view: EditorView, text: string, event?: Event) => {
-    const tr = view.editable ? besideBlock(view.state) : null;
-    // In one step with its paragraph, so that one Undo takes both.
-    if (tr) view.dispatch(tr.insertText(text));
-    if (tr) event?.preventDefault();
-    return !!tr;
-  };
-  return new Plugin({
-    props: {
-      // Every paste comes here, a picture too, which ProseMirror reads in a second step.
-      handlePaste: move,
-      handleTextInput: (view, _from, _to, text) => insert(view, text),
-      handleDOMEvents: {
-        // A character is put in here, before ProseMirror reads the selection: Chromium can move the caret from a
-        // selected example to the start of the text.
-        keydown(view, event) {
-          // A key an input method takes: Chromium can lose a composition if the caret moves once it has started.
-          if (event.keyCode === 229) return move(view);
-          // AltGr arrives as Ctrl+Alt, and Option types on a Mac; any other key with these is a shortcut.
-          const shortcut = event.ctrlKey || event.metaKey || (event.altKey && !isMacPlatform());
-          if ([...event.key].length !== 1 || (shortcut && !event.getModifierState('AltGraph'))) return false;
-          return insert(view, event.key, event);
-        },
-        // Text with no key press, as from an emoji picker or dictation.
-        beforeinput(view, event) {
-          const { inputType, data } = event as InputEvent;
-          return /^insert(Text|ReplacementText)$/.test(inputType) && !!data && insert(view, data, event);
-        },
-        compositionstart: move,
-      },
-    },
-  });
 }
 
 /**

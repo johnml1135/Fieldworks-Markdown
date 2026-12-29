@@ -52,7 +52,7 @@ import { fwmdParser, parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal, scrollToTop } from './reveal.js';
 import { edgeBreaksPlugin } from './plugins/edge-breaks.js';
 import { caretBlock } from './plugins/caret-block.js';
-import { breakBesideBlock, headingsOnOneLine, keepBlocks, keepLines } from './plugins/keep-lines.js';
+import { headingsOnOneLine, keepLines } from './plugins/keep-lines.js';
 import { separateLists } from './plugins/separate-lists.js';
 import { attrSpacePlugin } from './plugins/attr-space.js';
 import { bubbleMenuPlugin } from './plugins/bubble-menu.js';
@@ -88,6 +88,7 @@ import {
   forgetSurface,
   readViewState,
   selectInSurface,
+  holdRevealed,
   sourceOffsetAtPoint,
   type ViewStateContext,
 } from './view-state.js';
@@ -246,7 +247,7 @@ function buildFwmdKeymap() {
     state.selection.$from.parent.type.name === 'heading' && enter(state, dispatch, view);
   // So is a table cell, where Enter would make a second paragraph: nothing to do.
   const inCell: Command = (state) => /^table_(cell|header)$/.test(state.selection.$from.node(-1)?.type.name ?? '');
-  const hardBreakCmd = chainCommands(breakBesideBlock, exitCode, inHeading, inCell, (state, dispatch) => {
+  const hardBreakCmd = chainCommands(exitCode, inHeading, inCell, (state, dispatch) => {
     const hb = fwmdSchema.nodes.hard_break;
     if (!hb) return false;
     if (dispatch) {
@@ -355,7 +356,6 @@ export function createFwmdEditorState(
     buildFwmdInputRules(),
     attrSpacePlugin(),
     buildFwmdKeymap(),
-    keepBlocks(),
     keepLines(),
     caretBlock(),
     keymap(baseKeymap),
@@ -629,6 +629,9 @@ export function createFwmdEditor(
       state,
       editable: () => isEditable,
       handleClick: (_view, _pos, event) => opensLink(event),
+      // A letter would replace a selected block that holds no text, so there it does nothing.
+      handleTextInput: ({ state: { selection } }) =>
+        selection instanceof NodeSelection && selection.node.isBlock && selection.node.isAtom,
       attributes: {
         class: 'fwmd-pm',
         spellcheck: host.spellcheck ? 'true' : 'false',
@@ -888,7 +891,9 @@ export function createFwmdEditor(
         sel = Selection.near($from);
       }
       forgetSurface(view);
-      view.dispatch(view.state.tr.setSelection(sel));
+      // A jump does not select a block that holds no text: the next key would act on it.
+      const off = offLine(view.state.doc, sel);
+      view.dispatch(view.state.tr.setSelection(off ?? sel));
       const focus = options?.focus !== false;
       if (focus) {
         view.focus();
@@ -899,6 +904,8 @@ export function createFwmdEditor(
       }
       const ctx = viewStateContext();
       if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus })) return;
+      // With the caret moved off the block, the host still hears of the range it asked for.
+      if (off) holdRevealed(view, { anchor: mdFrom, head: mdTo ?? mdFrom });
       if (sel instanceof NodeSelection) {
         scrollToReveal(view.nodeDOM(sel.from) as Element | null);
         return;

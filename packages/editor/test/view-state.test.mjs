@@ -360,18 +360,3 @@ test('scrollToSource leaves the caret where it was', () => {
   assert.equal(h.caret(), at);
   h.destroy();
 });
-
-for (const [what, block] of [
-  ['raw HTML', '<div>x</div>'],
-  ['an example', '```{.gloss}\n\\tx  a\n```'],
-  ['front matter', '---\nfwmd: 1\n---'],
-]) {
-  test(`Backspace at the start of the text after ${what} does not remove it`, () => {
-    const text = `${block}\n\nTail.\n`;
-    const h = open(text);
-    h.editor.revealRange(text.indexOf('Tail'));
-    h.pressKey(null, 'Backspace');
-    assert.equal(h.source(), text);
-    h.destroy();
-  });
-}

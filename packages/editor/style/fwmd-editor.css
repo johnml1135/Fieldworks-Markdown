@@ -2005,7 +2005,7 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
   outline-offset: 1px;
 }
 
-/* A selected block has to show: typing then goes after it. */
+/* A selected block has to show: Backspace and a paste act on it. */
 .fwmd-pm pre.fwmd-raw-html.ProseMirror-selectednode,
 .fwmd-pm hr.ProseMirror-selectednode,
 .fwmd-pm .fwmd-gloss.ProseMirror-selectednode,

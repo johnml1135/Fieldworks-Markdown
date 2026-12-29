@@ -841,6 +841,15 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       const GLOSS_MD = '```{.gloss}\n\\tx-ta  word\n\\mb-ta  word\n\\ge-en  gloss\n\\ft-en  \'\'\n```';
       const FM_BODY_MD = '---\nfwmd: 1\nvernacular: ta\nanalysis: en\n---\n\nBody line.';
 
+      // A click on its frame selects a block; a jump does not. jsdom has no layout: it is told what is under it.
+      const clickOn = (selector) => () => {
+        const block = h.container.querySelector(selector);
+        h.document.elementFromPoint = () => block;
+        for (const type of ['mousedown', 'mouseup']) {
+          block.dispatchEvent(new h.window.MouseEvent(type, { bubbles: true, button: 0 }));
+        }
+      };
+
       const resetAndOpen = (md, selectFn) => {
         h.editor.setText(md);
         selectFn();
@@ -921,7 +930,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       h.assertValidMarkdown('7b tablecell-middle');
 
       // 5. nodesel-gloss: NodeSelection preserved, Bold no-op, Insert gloss + Undo/Redo
-      resetAndOpen(GLOSS_MD, () => h.editor.revealRange(0, 0));
+      resetAndOpen(GLOSS_MD, clickOn('.fwmd-gloss'));
       assert.ok(
         h.container.querySelector('.fwmd-gloss.ProseMirror-selectednode'),
         'nodesel-gloss should select gloss_block node',
@@ -936,12 +945,9 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 2);
       h.assertValidMarkdown('7b nodesel-gloss');
 
-      // 6. nodesel-frontmatter: NodeSelection preserved, WS dropdown no-op, Section Example group + Undo/Redo
+      // 6. reveal-frontmatter: a jump selects no block; WS dropdown no-op, Section Example group + Undo/Redo
       resetAndOpen(FM_BODY_MD, () => h.editor.revealRange(0, 0));
-      assert.ok(
-        h.container.querySelector('.fwmd-frontmatter.ProseMirror-selectednode'),
-        'nodesel-frontmatter should select front_matter node',
-      );
+      sameNode(h.container.querySelector('.ProseMirror-selectednode'), null);
       h.clickToolbar('Writing system');
       h.clickDropdownItem(/^ta|^Vernacular|^Tamil|^French/);
       assert.equal(h.editor.getText(), FM_BODY_MD);
@@ -953,7 +959,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.editor.getText(), FM_BODY_MD);
       h.clickToolbar('Redo');
       assert.match(h.editor.getText(), /:::\s*\{\.example\}/);
-      h.assertValidMarkdown('7b nodesel-frontmatter');
+      h.assertValidMarkdown('7b reveal-frontmatter');
 
       sameNode(h.document.querySelector('.fwmd-link-popover'), null);
       assert.equal(h.document.querySelector('.fwmd-dropdown')?.hidden, true);

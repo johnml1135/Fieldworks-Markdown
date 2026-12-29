@@ -5,7 +5,7 @@ import { offLine } from './first-caret.js';
 /** A transaction that makes the document `next` while replacing as little of it as it can. */
 export function replaceDocument(state: EditorState, next: PmNode): Transaction {
   const tr = replaceRange(state, next);
-  // A caret whose text went away must not come down on a line, which the next key would replace.
+  // A caret whose text went away must not come down on a block without text, which the next key would act on.
   const caret = state.selection instanceof NodeSelection ? null : offLine(tr.doc, tr.selection);
   return caret ? tr.setSelection(caret) : tr;
 }

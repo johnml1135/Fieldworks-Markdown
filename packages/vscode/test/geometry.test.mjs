@@ -1879,15 +1879,6 @@ async function openForTyping(text, name) {
         const last = window.__sent.filter((m) => m.type === 'viewState').at(-1);
         return [last.anchor, last.head];
       `),
-    async press(key, ctrl = false) {
-      const code = { Backspace: 8, Enter: 13, ArrowLeft: 37, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35, z: 90, y: 89 }[key];
-      const name = key.length === 1 ? `Key${key.toUpperCase()}` : key;
-      for (const type of ['keyDown', 'keyUp']) {
-        const text = key === 'Enter' && type === 'keyDown' ? { text: '\r' } : {};
-        await page.send('Input.dispatchKeyEvent', { type, key, code: name, windowsVirtualKeyCode: code, modifiers: ctrl ? 2 : 0, ...text });
-      }
-      await new Promise((r) => setTimeout(r, 50));
-    },
     /** A click at the left edge of the first match, as a person selects a block. */
     async click(selector) {
       const [x, y] = await page.eval(`
@@ -1905,7 +1896,6 @@ async function openForTyping(text, name) {
       const el = document.querySelector('.fwmd-pm .ProseMirror-selectednode');
       return el ? [el.className, getComputedStyle(el).outlineStyle] : null;
     `),
-    focused: () => page.eval(`return !!document.querySelector('.fwmd-editor').contains(document.activeElement);`),
   };
 }
 
@@ -1939,78 +1929,42 @@ test('typing after revealRange into the source of a valid example changes only t
 });
 
 
-/** `text` with `ch` in a paragraph of its own after `block`. */
-const beside = (text, block, ch) => text.replace(`${block}\n`, `${block}\n\n${ch}\n`);
-
 const HH = '<div>hh</div>';
-/** The ways a whole block comes to be selected. `open` is only for a document that starts with it. */
-const ROUTES = {
-  reveal: async (h, doc) => h.reveal(doc.indexOf('hh'), doc.indexOf('hh') + 2),
-  click: async (h) => h.click('.fwmd-raw-html'),
-  open: async (h) => h.page.eval(`document.querySelector('.fwmd-pm').focus(); await new Promise((r) => setTimeout(r, 50));`),
-  arrows: async (h, doc) => {
-    const first = doc.startsWith(HH);
-    const at = first ? doc.indexOf('Tail') : doc.indexOf('Pre.') + 4;
-    await h.reveal(at, at);
-    await h.press(first ? 'ArrowLeft' : 'ArrowRight');
-  },
-};
 
-for (const [name, doc, routes] of [
-  ['first', `${HH}\n\nTail.\n`, ['reveal', 'click', 'open', 'arrows']],
-  ['alone', `${HH}\n`, ['reveal', 'click', 'open']],
-  ['between text', `Pre.\n\n${HH}\n\nTail.\n`, ['reveal', 'click', 'arrows']],
+for (const [what, block, selector] of [
+  ['raw HTML', HH, '.fwmd-raw-html'],
+  ['an example', GOOD_EXAMPLE, '.fwmd-gloss'],
+  ['a rule', '***', '.fwmd-pm > hr'],
 ]) {
-  for (const route of routes) {
-    test(`a selected block is kept by typing, Undo and Redo: ${name}, by ${route}`, { skip: skipReason }, async () => {
-      const h = await openForTyping(doc, 'selected');
+  const doc = `${block}\n\nTail.\n`;
+  for (const [route, go] of [
+    ['opening', (h) => h.page.eval(`document.querySelector('.fwmd-pm').focus(); await new Promise((r) => setTimeout(r, 50));`)],
+    ['a jump', (h) => h.reveal(0, 0)],
+  ]) {
+    test(`a letter after ${route} keeps ${what}, which is not selected`, { skip: skipReason }, async () => {
+      const h = await openForTyping(doc, 'unselected');
       try {
-        await ROUTES[route](h, doc);
-        const [, outline] = (await h.selected()) ?? [];
-        assert.equal(outline, 'solid', 'the selected block is outlined');
+        await go(h);
+        assert.equal(await h.selected(), null);
         await h.type('q');
-        assert.equal(await h.text(), beside(doc, HH, 'q'));
-        await h.press('z', true);
-        assert.equal(await h.text(), doc, 'one Undo takes the letter and its paragraph');
-        await h.press('y', true);
-        await h.press('z', true);
-        await h.type('r');
-        assert.ok((await h.text()).includes(HH), await h.text());
-        await h.press('z', true);
-        await h.type('s');
-        assert.ok((await h.text()).includes(HH), await h.text());
+        assert.equal(await h.text(), doc.replace('Tail', 'qTail'));
       } finally {
         await h.close();
       }
     });
   }
-}
-
-// Backspace removes a selected block, on purpose; what is above it must not go with the next letter.
-for (const [what, above, left] of [
-  ['raw HTML', '<p>pre</p>', '<p>pre</p>'],
-  ['an example', BAD_EXAMPLE, BAD_EXAMPLE],
-  ['a table', '| a | b |\n| --- | --- |\n| one | two |', '| one |'],
-  ['a list', '- one\n- two', '- one'],
-  ['a rule', 'Alpha.\n\n---', 'Alpha'],
-  ['text', 'Alpha.', 'Alpha'],
-]) {
-  for (const route of ['reveal', 'click']) {
-    test(`Backspace then a letter keeps ${what} above, by ${route}`, { skip: skipReason }, async () => {
-      const doc = `${above}\n\n${HH}\n`;
-      const h = await openForTyping(doc, 'backspace');
-      try {
-        await ROUTES[route](h, doc);
-        await h.press('Backspace');
-        await h.type('q');
-        const text = await h.text();
-        assert.ok(text.includes(left), text);
-        assert.ok(!text.includes(HH), text);
-      } finally {
-        await h.close();
-      }
-    });
-  }
+  test(`a letter after a click does nothing at ${what}, which is outlined`, { skip: skipReason }, async () => {
+    const between = `Pre.\n\n${block}\n\nTail.\n`;
+    const h = await openForTyping(between, 'clicked');
+    try {
+      await h.click(selector);
+      assert.equal((await h.selected())?.[1], 'solid');
+      await h.type('q');
+      assert.equal(await h.text(), between);
+    } finally {
+      await h.close();
+    }
+  });
 }
 
 /** Composes 'ka' as an input method does, on a computer slow enough that no frame comes between the events. */
@@ -2044,110 +1998,20 @@ test('composing right after Enter puts the text in once', { skip: skipReason }, 
   }
 });
 
-test('pasting, composing and inserting text at a selected block keep it, each undone at once', { skip: skipReason }, async () => {
-  for (const [needle, block, doc = REVEAL_DOC] of [['htmltarget', '<div>htmltarget</div>'], ['```{.gloss}', GOOD_EXAMPLE, `Pre.\n\n${GOOD_EXAMPLE}\n\nTail.\n`], ['---\n\nTail', '---']]) {
-    for (const [how, input, typed] of [
-      ['paste', (h) => h.page.eval(`
-        const data = new DataTransfer();
-        data.setData('text/plain', 'pasted');
-        document.querySelector('.fwmd-pm').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-      `), 'pasted'],
-      ['composition', (h) => compose(h, true), 'ka'],
-      ['composition with no key', (h) => compose(h, false), 'ka'],
-      ['insertText', (h) => h.page.send('Input.insertText', { text: 'emoji' }), 'emoji'],
-    ]) {
-      const h = await openForTyping(doc, 'inputs');
-      try {
-        const from = doc.indexOf(needle);
-        await h.reveal(from, from + 3);
-        assert.ok(await h.selected(), `${how} ${needle}: nothing is selected`);
-        await input(h);
-        await new Promise((r) => setTimeout(r, 100));
-        // Known limit: with no key first, Chromium loses its place at an example and the text can come twice.
-        if (how === 'composition with no key' && block === GOOD_EXAMPLE) assert.ok((await h.text()).includes(block));
-        else assert.equal(await h.text(), beside(doc, block, typed), `${how} ${needle}`);
-        await h.press('z', true);
-        assert.equal(await h.text(), doc, `${how} ${needle}: one Undo`);
-      } finally {
-        await h.close();
-      }
-    }
-  }
-});
-
-test('a pasted picture, a drop and a shortcut with Alt leave a selected block alone', { skip: skipReason }, async () => {
-  const doc = `Pre.\n\n${HH}\n\nTail.\n`;
-  const at = [doc.indexOf('hh'), doc.indexOf('hh') + 2];
-  for (const [how, input, want] of [
-    ['picture', async ({ page }) => {
-      const { result } = await page.send('Runtime.evaluate', {
-        userGesture: true, awaitPromise: true, returnByValue: true,
-        expression: `(async () => {
-          const canvas = Object.assign(document.createElement('canvas'), { width: 4, height: 4 });
-          const png = await new Promise((done) => canvas.toBlob(done));
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-          return 'copied';
-        })()`,
-      });
-      assert.equal(result.value, 'copied');
-      await page.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86, modifiers: 2, commands: ['paste'] });
-    }, /^Pre\.\n\n<div>hh<\/div>\n\n!\[\]\(data:image\/png;base64,[^)]+\)\n\nTail\.\n$/],
-    ['drop', ({ page }) => page.eval(`
-      const r = document.querySelector('.fwmd-raw-html').getBoundingClientRect();
-      const dataTransfer = new DataTransfer();
-      dataTransfer.setData('text/plain', 'dropped');
-      const at = { clientX: r.left + 20, clientY: r.top + r.height / 2 };
-      document.querySelector('.fwmd-raw-html').dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true, ...at }));
-    `), /^(?=[^]*dropped)(?=[^]*Pre\.)(?=[^]*Tail\.)[^]*<div>hh<\/div>/],
-    ['Alt+F', async ({ page }) => {
-      for (const type of ['rawKeyDown', 'keyUp']) {
-        await page.send('Input.dispatchKeyEvent', { type, key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers: 1 });
-      }
-    }, /^Pre\.\n\n<div>hh<\/div>\n\nTail\.\n$/],
-  ]) {
-    const h = await openForTyping(doc, 'picture');
+test('composing after a jump to a block with no text after it puts the text in once', { skip: skipReason }, async () => {
+  for (let i = 0; i < 4; i++) {
+    const doc = `Pre.\n\n${HH}\n`;
+    const h = await openForTyping(doc, 'gap');
     try {
-      await h.reveal(...at);
-      assert.ok(await h.selected(), how);
-      await input(h);
-      await new Promise((r) => setTimeout(r, 300)); // ProseMirror reads a pasted picture 50 ms later
-      assert.match(await h.text(), want, how);
-      await h.press('z', true);
-      assert.equal(await h.text(), doc, `${how}: one Undo`);
+      await h.reveal(doc.indexOf('hh'), doc.indexOf('hh') + 2);
+      await compose(h, true);
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(await h.text(), `${doc}\nka\n`);
+      // The doubling needs bad luck with frames; its cause does not.
+      const shown = await h.page.eval(`return getComputedStyle(document.querySelector('.fwmd-pm > p:last-of-type')).contentVisibility;`);
+      assert.equal(shown, 'visible');
     } finally {
       await h.close();
     }
   }
 });
-
-test('typing in a cell of an example, a selected block to ProseMirror, stays in the cell', { skip: skipReason }, async () => {
-  const h = await openForTyping(REVEAL_DOC, 'cell');
-  try {
-    const from = REVEAL_DOC.indexOf('two\n\\mb-seh  goodword');
-    await h.reveal(from, from + 3);
-    await h.type('q');
-    assert.equal((await h.text()).split('\n\n').length, REVEAL_DOC.split('\n\n').length, 'no new paragraph');
-    assert.match(await h.text(), /\\tx-seh +goodword +q\n/);
-  } finally {
-    await h.close();
-  }
-});
-
-// Only with text around it: Chromium can move the caret off an example that has another such block on each
-// side, before the editor sees the key.
-for (const route of ['reveal', 'click']) {
-  test(`typing at a selected example goes after it, by ${route}`, { skip: skipReason }, async () => {
-    const doc = `Pre.\n\n${GOOD_EXAMPLE}\n\nTail.\n`;
-    const h = await openForTyping(doc, 'example');
-    try {
-      if (route === 'click') await h.click('.fwmd-gloss');
-      else await h.reveal(doc.indexOf('```'), doc.indexOf('```') + 3);
-      await h.type('q');
-      assert.equal(await h.text(), beside(doc, GOOD_EXAMPLE, 'q'));
-      await h.press('z', true);
-      assert.equal(await h.text(), doc);
-    } finally {
-      await h.close();
-    }
-  });
-}

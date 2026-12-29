@@ -145,7 +145,7 @@ interface Revealed extends Offsets {
 
 const revealed = new WeakMap<EditorView, Revealed>();
 
-function holdRevealed(view: EditorView, offsets: Offsets): void {
+export function holdRevealed(view: EditorView, offsets: Offsets): void {
   revealed.get(view)?.release();
   const events = ['focusin', 'mousedown'] as const;
   const release = () => {
