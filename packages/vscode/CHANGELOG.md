@@ -13,6 +13,7 @@ Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace 
 
 **Fixed**
 
+- When something else changes the file while you type (git, another editor, format on save), the caret and a text selection now stay with their text in the Rich Text Editor, so your next letters no longer go into the changed paragraph. The outside change still wins: what you typed in that instant is still dropped. (#275)
 - Opening a file, or going to a place in it, no longer selects a block without text (raw HTML, an example, a rule, front matter) that the next letter would replace: the caret goes to the text after it. Footnote definitions do not count as that text, and with no other the caret goes to the end of the file, where typing starts a new paragraph. Going to a word in an example shown as source selects the word in that source box. A letter typed at such a block that you did select, now outlined, does nothing. Pasting over it, and some input methods, emoji pickers and dictation, can still replace it; one Undo brings it back. (#245)
 - Text from an input method, begun in a paragraph just made, for example right after Enter on a slow computer, no longer comes twice. (#245)
 - The Markdown preview and the Rich Text Editor now check for missing fonts with the same code. The notices look and behave as before. (#248)
