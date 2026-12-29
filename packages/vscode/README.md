@@ -134,7 +134,7 @@ context.subscriptions.push(
 await api.revealRange(uri, range, { preserveFocus: true }); // selects and scrolls; false if no Rich editor shows the file
 ```
 
-- Positions fit the text of `document` at `documentVersion`. Typing reaches the document about 250 ms late, so a caret on newer text is sent once that text is there. After another edit, `getActiveLiveEditor()` returns positions moved along with it.
+- Positions fit the text of `document` at `documentVersion`. Typing reaches the document about 250 ms after a pause, and at most half a second late while you go on typing, so a caret on newer text is sent once that text is there. After another edit, `getActiveLiveEditor()` returns positions moved along with it.
 - The active editor follows `vscode.window.activeTextEditor`: it stays active while focus is in the Side Bar or Panel, and is `undefined` once another editor tab takes over.
 - `visibleLiveEditors` has one entry per visible panel, so a document shown twice appears twice. Selection and visible-range events also fire for visible editors that are not active. `onDidChangeVisibleLiveEditors` fires only when the set of editors changes.
 - A panel appears once its editor has loaded. `visibleRanges` covers whole blocks.
@@ -177,7 +177,7 @@ A change to any of these needs a changelog entry and a message to vern. A new me
 From a release `.vsix` file:
 
 ```sh
-code --install-extension fwmd-0.8.0.vsix
+code --install-extension fwmd-0.9.0.vsix
 ```
 
 Or build and package from the monorepo root:
@@ -186,5 +186,5 @@ Or build and package from the monorepo root:
 npm install
 npm run build
 npm --workspace=fwmd run package
-code --install-extension packages/vscode/fwmd-0.8.0.vsix
+code --install-extension packages/vscode/fwmd-0.9.0.vsix
 ```
