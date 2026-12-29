@@ -650,6 +650,7 @@ class LiveSession {
           this.#codeActionMenu = msg.menu;
           this.#codeActions = new Map();
         }
+        const expected = this.#codeActions;
         try {
           // The providers read the document, so it must hold the text the offsets were measured on.
           await this.#applyPendingEdits();
@@ -665,8 +666,8 @@ class LiveSession {
               undefined,
               CODE_ACTION_RESOLVE_COUNT,
             )) ?? [];
-          // A late reply for an earlier menu adds nothing to the one now shown.
-          const pending = msg.menu === this.#codeActionMenu ? this.#codeActions : new Map();
+          // A late reply for an earlier menu or before a reload/edit adds nothing to the one now shown.
+          const pending = this.#codeActions === expected ? expected : new Map();
           actions = extractCodeActions(raw, this.document, pending);
         } catch {
           actions = null;
