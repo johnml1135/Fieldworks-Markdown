@@ -661,6 +661,22 @@ describe('gloss-model & editor \\wt and \\wq support', () => {
     assert.equal(m.words[2].wq, 'llm:doubt;left=1;partial');
   });
 
+  test('insertMorpheme and deleteMorpheme reset word wq to * alongside wa and ap', () => {
+    const m1 = parseFull(WT_WQ_RAW);
+    insertMorpheme(m1, 2, 0, 'ka-');
+    assert.equal(m1.words[2].wq, '*');
+    assert.equal(m1.words[2].wa, '*');
+    assert.equal(m1.words[2].ap, 'unapproved');
+    assert.equal(m1.words[3].wq, 'dict');
+
+    const m2 = parseFull(WT_WQ_RAW);
+    deleteMorpheme(m2, 2, 0);
+    assert.equal(m2.words[2].wq, '*');
+    assert.equal(m2.words[2].wa, '*');
+    assert.equal(m2.words[2].ap, 'unapproved');
+    assert.equal(m2.words[3].wq, 'dict');
+  });
+
   test('glossSpans emits wt spans and omits hidden wq spans', () => {
     const spans = glossSpans(WT_WQ_RAW);
     assert.equal(spans.some((s) => s.kind === 'wt'), true);

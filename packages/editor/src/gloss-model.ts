@@ -449,7 +449,7 @@ export function deleteWord(model: GlossModel, wordIdx: number): void {
   model.words.splice(wordIdx, 1);
 }
 
-/** Inserts a new morpheme in `wordIdx` at `morphIdx`, resetting the word's `wa` to `*` and `ap` to `unapproved`. */
+/** Inserts a new morpheme in `wordIdx` at `morphIdx`, resetting the word's `wa`/`wq` to `*` and `ap` to `unapproved`. */
 export function insertMorpheme(model: GlossModel, wordIdx: number, morphIdx: number, mb = '?'): void {
   const word = model.words[wordIdx];
   if (!word || !model.hasMorphemes) return;
@@ -458,16 +458,18 @@ export function insertMorpheme(model: GlossModel, wordIdx: number, morphIdx: num
   word.morphs.splice(at, 0, m);
   m.mb = glossCellText('mb', mb, morphEdges(model, wordIdx, at));
   if (model.hasWa) word.wa = '*';
+  if (model.hasWq) word.wq = '*';
   if (model.hasAp) word.ap = 'unapproved';
 }
 
-/** Removes the morpheme at `morphIdx` from `wordIdx` (keeping at least one morpheme), resetting `wa` and `ap`. */
+/** Removes the morpheme at `morphIdx` from `wordIdx` (keeping at least one morpheme), resetting `wa`/`wq` and `ap`. */
 export function deleteMorpheme(model: GlossModel, wordIdx: number, morphIdx: number): void {
   const word = model.words[wordIdx];
   if (!word || !model.hasMorphemes || word.morphs.length <= 1) return;
   if (morphIdx < 0 || morphIdx >= word.morphs.length) return;
   word.morphs.splice(morphIdx, 1);
   if (model.hasWa) word.wa = '*';
+  if (model.hasWq) word.wq = '*';
   if (model.hasAp) word.ap = 'unapproved';
 }
 
