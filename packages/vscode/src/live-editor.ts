@@ -144,21 +144,78 @@ interface PendingCodeAction {
   command?: vscode.Command;
   /** The webview applies some text, so an edit that is left empty is no failure. */
   hasText: boolean;
-  /** Equal for two fixes that do the same; absent where that cannot be told. */
-  same?: string;
+  /** What a fix does when its title, text edits and command say all of it. */
+  same?: { edits: TextChange[]; command: vscode.Command | undefined };
 }
 
-/** What a fix does, when its title, its text edits and its command say all of it. */
-function fixKey(title: string, edits: TextChange[], command: vscode.Command | undefined): string | undefined {
-  if (!command && edits.length === 0) return undefined;
-  try {
-    return JSON.stringify([title, edits, command?.command, command?.arguments]);
-  } catch {
-    return undefined;
+/** Strict structural equality for plain JSON-like values; distinct class instances never match. */
+function samePlainValue(a: unknown, b: unknown, seen = new WeakSet<object>()): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  const protoA = Object.getPrototypeOf(a);
+  const protoB = Object.getPrototypeOf(b);
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    if (seen.has(a)) return false;
+    seen.add(a);
+    for (let i = 0; i < a.length; i++) {
+      if (Object.hasOwn(a, i) !== Object.hasOwn(b, i) || !samePlainValue(a[i], b[i], seen)) {
+        seen.delete(a);
+        return false;
+      }
+    }
+    seen.delete(a);
+    return true;
   }
+  if ((protoA !== Object.prototype && protoA !== null) || (protoB !== Object.prototype && protoB !== null)) {
+    return false;
+  }
+  if (seen.has(a)) return false;
+  seen.add(a);
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) {
+    seen.delete(a);
+    return false;
+  }
+  for (const key of keysA) {
+    if (
+      !Object.hasOwn(b, key) ||
+      !samePlainValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], seen)
+    ) {
+      seen.delete(a);
+      return false;
+    }
+  }
+  seen.delete(a);
+  return true;
+}
+
+function sameEdits(a: readonly TextChange[], b: readonly TextChange[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((e, i) => e.from === b[i].from && e.to === b[i].to && e.insert === b[i].insert)
+  );
+}
+
+function samePendingFix(
+  pending: PendingCodeAction,
+  title: string,
+  edits: readonly TextChange[],
+  command: vscode.Command | undefined,
+): boolean {
+  const same = pending.same;
+  if (!same || pending.title !== title) return false;
+  if (!sameEdits(same.edits, edits)) return false;
+  if (same.command?.command !== command?.command) return false;
+  return samePlainValue(same.command?.arguments, command?.arguments);
 }
 
 let nextCodeActionId = 1;
+
+function documentEol(document: vscode.TextDocument): '\n' | '\r\n' {
+  return document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+}
 
 function extractCodeActions(
   items: readonly (vscode.CodeAction | vscode.Command)[],
@@ -187,10 +244,10 @@ function extractCodeActions(
     if (edits.length === 0 && !edit && !command) continue;
     let id: string | undefined;
     if (edit || command) {
-      // An edit left for other files may differ where the key cannot see it.
-      const same = edit?.size ? undefined : fixKey(item.title, edits, command);
+      // An edit left for other files may differ where the check cannot see it.
+      const same = !edit?.size && (command || edits.length > 0) ? { edits, command } : undefined;
       // One id for a fix that two findings both have, so that the menu lists it once.
-      id = same === undefined ? undefined : [...pending].find(([, p]) => p.same === same)?.[0];
+      id = same ? [...pending].find(([, p]) => samePendingFix(p, item.title, edits, command))?.[0] : undefined;
       id ??= String(nextCodeActionId++);
       pending.set(id, { title: item.title, edit, command, hasText: edits.length > 0, same });
     }
@@ -441,8 +498,14 @@ class LiveSession {
     return byteLength > limitBytes ? { byteLength, limitBytes } : null;
   }
 
+  #resetCodeActions(): void {
+    this.#codeActions = new Map();
+    this.#codeActionMenu = undefined;
+  }
+
   #sendTooLarge(byteLength: number, limitBytes: number): void {
     this.#tooLarge = true;
+    this.#resetCodeActions();
     this.post({
       type: 'tooLarge',
       byteLength,
@@ -453,6 +516,7 @@ class LiveSession {
 
   #sendInit(text: string): void {
     this.#tooLarge = false;
+    this.#resetCodeActions();
     this.#sync.markReady(text);
     this.post({
       type: 'init',
