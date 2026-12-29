@@ -445,6 +445,49 @@ def test_export_leaves_out_all_id_rows(to):
     assert "children" in hidden_ap_out and "approved" not in hidden_ap_out
 
 
+def test_latex_wt_wq():
+    """R-L2-9 / R-L2-15: \\wt prints after \\ge as a plain line; \\wq is omitted; broken-gloss fallback switches \\wt and leaves \\wq plain."""
+    out = _latex("l2-gloss-wt-wq")
+    lines = out.splitlines()
+    gll_idx = next(i for i, line in enumerate(lines) if line.startswith("\\gll "))
+    assert "2-" in lines[gll_idx + 1] and "child" in lines[gll_idx + 1], lines[gll_idx:gll_idx + 5]
+    assert "they.are.reading|they.read" in lines[gll_idx + 2], lines[gll_idx:gll_idx + 5]
+    assert not re.search(r"\\\\\s*\\\\", out), out
+    for hidden in ("\\wq", "llm:gloss,guess;left=1;partial", "lex"):
+        assert hidden not in out, hidden
+    # Broken gloss fallback: \wt gets analysis-language \fwmdswitch, \wq stays plain.
+    broken = (
+        "---\n"
+        "fwmd: 1\n"
+        "vernacular: sw\n"
+        "analysis: en\n"
+        "writing-systems:\n"
+        "  en: { font: DejaVu Sans }\n"
+        "---\n\n"
+        "```{.gloss}\n"
+        "\\tx  Watoto  kitabu\n"
+        "\\wt  children\n"
+        "\\wq  lex  llm:guess\n"
+        "```\n"
+    )
+    broken_out = _pandoc_pipe(
+        ["-s", "-f", DIALECT, "-L", str(FILTER), "-t", "latex", "-o", "-"],
+        broken.encode(),
+    ).decode()
+    assert "\\textbackslash{}wt\\ \\ {\\fwmdswitch{en}children}" in broken_out, broken_out
+    assert "\\textbackslash{}wq\\ \\ lex\\ \\ llm:guess" in broken_out, broken_out
+
+
+@pytest.mark.parametrize("to", ["plain", "latex", "docx"])
+def test_export_leaves_out_wq(to):
+    """R-L2-6 / R-L2-15: \\wt is exported verbatim while \\wq is omitted in plain, docx and LaTeX."""
+    source = (FIX / "l2-gloss-wt-wq" / "input.md").read_text()
+    out = _export(to, source)
+    assert "they.are.reading|they.read" in out, out
+    for hidden in ("\\wq", "llm:gloss,guess;left=1;partial", "lex"):
+        assert hidden not in out, hidden
+
+
 def test_export_slides_keep_invalid_gloss_as_html():
     """A slide format is HTML, so an invalid gloss stays the <pre> it is in HTML."""
     out = _export("revealjs", (FIX / "l2-check-gloss-misaligned" / "input.md").read_text())

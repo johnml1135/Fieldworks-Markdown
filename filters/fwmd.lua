@@ -887,20 +887,20 @@ end
 
 local FALLBACK = {
   tx = 'vernacular', mb = 'vernacular', lc = 'vernacular',
-  ge = 'analysis', ps = 'analysis', wg = 'analysis', wc = 'analysis',
+  ge = 'analysis', ps = 'analysis', wg = 'analysis', wc = 'analysis', wt = 'analysis',
   ft = 'analysis', lt = 'analysis', nt = 'analysis',
 }
 
 local KNOWN = {
-  tx = true, mb = true, lc = true, ge = true, ps = true, wg = true, wc = true,
-  ap = true, wa = true, am = true, ms = true, sn = true, ft = true, lt = true, nt = true,
+  tx = true, mb = true, lc = true, ge = true, ps = true, wg = true, wc = true, wt = true,
+  ap = true, wa = true, am = true, ms = true, sn = true, wq = true, ft = true, lt = true, nt = true,
 }
 local SINGLE = {
-  tx = true, mb = true, lc = true, ge = true, ps = true, wg = true, wc = true,
-  ap = true, wa = true, am = true, ms = true, sn = true,
+  tx = true, mb = true, lc = true, ge = true, ps = true, wg = true, wc = true, wt = true,
+  ap = true, wa = true, am = true, ms = true, sn = true, wq = true,
 }
-local NO_LANG = { ap = true, wa = true, am = true, ms = true, sn = true }
-local HIDDEN = { wa = true, am = true, ms = true, sn = true }
+local NO_LANG = { ap = true, wa = true, am = true, ms = true, sn = true, wq = true }
+local HIDDEN = { wa = true, am = true, ms = true, sn = true, wq = true }
 local GUID_TIERS = { wa = true, am = true, ms = true, sn = true }
 local APPROVAL = { approved = true, unapproved = true, parser = true, none = true, ['*'] = true }
 local GUID_PAT = '^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$'
@@ -1136,11 +1136,17 @@ local function parse_gloss(text, fence_line)
       end
     end
   end
+  if by.wq and not by.wt then
+    report('error', 'fwmd.gloss.missing-tier', by.wq.line, '\\wq needs \\wt: it annotates the word translations', by.wq.at)
+    return nil
+  end
   for _, spec in ipairs({
     { 'wg', 'wgwords', 'words' },
     { 'wc', 'wcwords', 'words' },
+    { 'wt', 'wtwords', 'words' },
     { 'ap', 'apwords', 'words' },
     { 'wa', 'wawords', 'analyses' },
+    { 'wq', 'wqwords', 'metadata' },
   }) do
     local mk, field, noun = spec[1], spec[2], spec[3]
     if by[mk] then
@@ -1240,12 +1246,14 @@ local function gloss_html(g, id, label, kind, ext)
           row = row .. '<td' .. a .. '>' .. (blank and '' or esc(m)) .. '</td>'
         end
       end
-    elseif t.marker == 'wg' or t.marker == 'wc' then
-      local words = t.marker == 'wg' and g.wgwords or g.wcwords
+    elseif t.marker == 'wg' or t.marker == 'wc' or t.marker == 'wt' then
+      local words = t.marker == 'wg' and g.wgwords or (t.marker == 'wc' and g.wcwords or g.wtwords)
       for wi, v in ipairs(words) do
         local span = g.mbwords and math.max(#g.mbwords[wi], 1) or 1
         local blank = g.apwords and g.apwords[wi] == '*' and v == '*'
-        row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. a .. '>' .. (blank and '' or esc(v)) .. '</td>'
+        local wq = (t.marker == 'wt' and g.wqwords and g.wqwords[wi] ~= '*')
+          and (' data-wt-meta="' .. esc(g.wqwords[wi]) .. '"') or ''
+        row = row .. '<td' .. (span > 1 and (' colspan="' .. span .. '"') or '') .. wq .. a .. '>' .. (blank and '' or esc(v)) .. '</td>'
       end
     elseif t.marker == 'ap' then
       for wi, v in ipairs(g.apwords) do
@@ -1345,7 +1353,7 @@ local function gloss_latex(g, id, kind)
       local line = join(g.pswords, tag)
       o[#o + 1] = (ended_break and '' or '\\\\ ') .. line
       ended_break = false
-    elseif t.marker == 'lc' or t.marker == 'wg' or t.marker == 'wc' or t.marker == 'ap' then
+    elseif t.marker == 'lc' or t.marker == 'wg' or t.marker == 'wc' or t.marker == 'wt' or t.marker == 'ap' then
       local line = latex_lang(tag, t.text)
       o[#o + 1] = (ended_break and '' or '\\\\ ') .. line
       ended_break = false

@@ -1,0 +1,7 @@
+[
+  {"text":"Watoto        wanasoma                    kitabu  .","from":72,"to":123,"map":[[0,72,51,51]],"kind":"tx","group":72,"lang":"sw"},
+  {"text":"wa-    toto   wa-    na-    som   -a      ki-     tabu  *","from":129,"to":186,"map":[[0,129,57,57]],"kind":"mb","group":129,"lang":"sw"},
+  {"text":"2-     child  2SBJ-  PRS-   read- FV      7-      book  *","from":192,"to":249,"map":[[0,192,57,57]],"kind":"ge","group":192,"lang":"en"},
+  {"text":"children      they.are.reading|they.read  book    *","from":255,"to":306,"map":[[0,255,51,51]],"kind":"wt","group":255,"lang":"en"},
+  {"text":"'The children are reading a book.'","from":369,"to":403,"map":[[0,369,34,34]],"kind":"ft","group":369,"lang":"en"}
+]

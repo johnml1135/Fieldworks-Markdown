@@ -812,3 +812,31 @@ l2-check-gloss-wa-misaligned:
   check-pandoc-fwmd: pass
   check-markdown-it-fwmd: pass
   mystmd: xfail
+l2-gloss-wt-wq:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-wq-no-wt:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-wq-suffix:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-wt-misaligned:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail
+l2-check-gloss-wq-misaligned:
+  pandoc-fwmd: pass
+  markdown-it-fwmd: pass
+  check-pandoc-fwmd: pass
+  check-markdown-it-fwmd: pass
+  mystmd: xfail

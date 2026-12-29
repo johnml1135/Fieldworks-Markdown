@@ -31,7 +31,7 @@ type Token = ReturnType<MarkdownIt['parse']>[number];
 
 export type { Diagnostic } from './check.js';
 
-export type RunKind = 'prose' | 'tx' | 'mb' | 'lc' | 'ge' | 'ps' | 'wg' | 'wc' | 'ft' | 'lt' | 'nt';
+export type RunKind = 'prose' | 'tx' | 'mb' | 'lc' | 'ge' | 'ps' | 'wg' | 'wc' | 'wt' | 'ft' | 'lt' | 'nt';
 
 export interface Run {
   /** The text, with entities and escapes decoded. A line break is `\n`. */

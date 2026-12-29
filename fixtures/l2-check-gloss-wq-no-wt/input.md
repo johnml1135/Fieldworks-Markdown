@@ -1,0 +1,10 @@
+---
+fwmd: 1
+vernacular: sw
+analysis: en
+---
+
+```{.gloss}
+\tx  Watoto
+\wq  lex
+```

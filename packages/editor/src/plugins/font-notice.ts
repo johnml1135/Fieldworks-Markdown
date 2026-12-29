@@ -114,6 +114,9 @@ function walkRange(
         if (parsed.hasWc) {
           onRef(parsed.wcTag ?? defaults.analysis, parsed.words.map((w) => w.wc ?? '').join(''));
         }
+        if (parsed.hasWt) {
+          onRef(parsed.wtTag ?? defaults.analysis, parsed.words.map((w) => w.wt ?? '').join(''));
+        }
         for (const ft of parsed.freeTiers) onRef(ft.tag ?? defaults.analysis, ft.text);
       }
       return false;

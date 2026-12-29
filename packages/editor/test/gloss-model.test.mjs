@@ -260,6 +260,25 @@ test('\\sn survives editing a gloss, mb or ps cell and keeps its alignment', () 
   assert.match(ser, new RegExp(`\\\\sn {6}${SN_A} \\* ${SN_B} \\*$`, 'm'));
 });
 
+test('\\wt and \\wq parse, preserve tags/metadata, and serialize in ADR 0004 order', () => {
+  const raw = [
+    '\\wq  lex *',
+    '\\wt-en  children  book',
+    '\\tx-sw  Watoto  kitabu',
+  ].join('\n');
+  const parsed = parseGlossTiers(raw);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.hasWt, true);
+  assert.equal(parsed.hasWq, true);
+  assert.equal(parsed.wtTag, 'en');
+  assert.deepEqual(parsed.words.map((w) => [w.wt, w.wq]), [['children', 'lex'], ['book', '*']]);
+  assert.deepEqual(
+    serializeGlossTiers(parsed).split('\n').map((l) => l.match(/^\\([a-z]+)/)?.[1]),
+    ['tx', 'wt', 'wq'],
+  );
+});
+
 test('\\sn misalignment, bad GUID and a language suffix are rejected', () => {
   const base = ['\\tx-seh  ab', '\\mb-seh  a-b', '\\ge-en   x-y'];
   const bad = (sn) => parseGlossTiers([...base, sn].join('\n'));

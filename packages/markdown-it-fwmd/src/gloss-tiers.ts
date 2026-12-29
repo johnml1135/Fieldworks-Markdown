@@ -6,10 +6,10 @@ export interface PlacedTier extends Tier {
   textStart: number;
 }
 
-const KNOWN = new Set(['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'ap', 'wa', 'am', 'ms', 'sn', 'ft', 'lt', 'nt']);
-export const SINGLE = new Set(['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'ap', 'wa', 'am', 'ms', 'sn']);
-export const NO_LANG = new Set(['ap', 'wa', 'am', 'ms', 'sn']);
-export const HIDDEN = new Set(['wa', 'am', 'ms', 'sn']);
+const KNOWN = new Set(['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'wt', 'ap', 'wa', 'am', 'ms', 'sn', 'wq', 'ft', 'lt', 'nt']);
+export const SINGLE = new Set(['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'wt', 'ap', 'wa', 'am', 'ms', 'sn', 'wq']);
+export const NO_LANG = new Set(['ap', 'wa', 'am', 'ms', 'sn', 'wq']);
+export const HIDDEN = new Set(['wa', 'am', 'ms', 'sn', 'wq']);
 const GUID_TIERS = new Set(['wa', 'am', 'ms', 'sn']);
 const APPROVAL = new Set(['approved', 'unapproved', 'parser', 'none', '*']);
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;

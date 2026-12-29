@@ -24,6 +24,8 @@ export interface Gloss {
   wgwords?: string[];
   /** One word category, `?`, or `*` per word of `\tx`. */
   wcwords?: string[];
+  /** One word-level free translation, `?`, or `*` per word of `\tx`. */
+  wtwords?: string[];
   /** One approval token (`approved`, `unapproved`, `parser`, `none`, or `*`) per word of `\tx`. */
   apwords?: string[];
   /** One analysis GUID or `*` per word of `\tx`. */
@@ -34,6 +36,8 @@ export interface Gloss {
   msmorphs?: string[];
   /** One sense GUID or `*` per morpheme of `\mb`, flat across words. */
   snmorphs?: string[];
+  /** One opaque word-translation metadata token or `*` per word of `\tx`. */
+  wqwords?: string[];
 }
 
 const isSep = (c: string) => c === '-' || c === '=';
@@ -197,11 +201,20 @@ function alignGloss(tiers: Tier[], fenceLine: number, diag?: GlossDiag): ParseGl
       }
     }
   }
-  const wordTiers: [mk: 'wg' | 'wc' | 'ap' | 'wa', field: 'wgwords' | 'wcwords' | 'apwords' | 'wawords', noun: string][] = [
+  if (by.wq && !by.wt) {
+    return fail('missing-tier', 'fwmd.gloss.missing-tier', by.wq.line, '\\wq needs \\wt: it annotates the word translations', by.wq.where);
+  }
+  const wordTiers: [
+    mk: 'wg' | 'wc' | 'wt' | 'ap' | 'wa' | 'wq',
+    field: 'wgwords' | 'wcwords' | 'wtwords' | 'apwords' | 'wawords' | 'wqwords',
+    noun: string,
+  ][] = [
     ['wg', 'wgwords', 'words'],
     ['wc', 'wcwords', 'words'],
+    ['wt', 'wtwords', 'words'],
     ['ap', 'apwords', 'words'],
     ['wa', 'wawords', 'analyses'],
+    ['wq', 'wqwords', 'metadata'],
   ];
   for (const [mk, field, noun] of wordTiers) {
     if (by[mk]) {

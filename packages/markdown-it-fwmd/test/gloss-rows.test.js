@@ -204,3 +204,101 @@ test('runs emits lc/wg/wc and skips ap/wa/am/ms/sn', () => {
     ],
   );
 });
+
+test('parses \\wt and \\wq with opaque tokens, requires \\wt, rejects \\wq suffix, and enforces alignment', () => {
+  const diags = [];
+  const declared = [];
+  const diag = {
+    report: (severity, code, line, message, where) => diags.push({ severity, code, line, message, where }),
+    declared: (tag, line, where) => declared.push({ tag, line, where }),
+  };
+  const body = [
+    '\\tx  Watoto  wanasoma  .',
+    '\\wt  children  they.are.reading|they.read  *',
+    '\\wq  lex  llm:gloss,doubt;left=1;partial;trunc  *',
+  ].join('\n');
+  const r = parseGlossDetailed(body, dflt, 1, diag);
+  assert.equal(r.ok, true);
+  assert.deepEqual(diags, []);
+  assert.deepEqual(declared, []);
+  assert.deepEqual(r.gloss.wtwords, ['children', 'they.are.reading|they.read', '*']);
+  assert.deepEqual(r.gloss.wqwords, ['lex', 'llm:gloss,doubt;left=1;partial;trunc', '*']);
+
+  // \wq requires \wt
+  const noWt = parseGlossDetailed('\\tx Watoto\n\\wq lex', dflt);
+  assert.equal(noWt.ok, false);
+  assert.equal(noWt.code, 'fwmd.gloss.missing-tier');
+
+  // \wq takes no language suffix and never raises missing-lang
+  const suffix = parseGlossDetailed('\\tx-sw a\n\\wt-en A\n\\wq-en lex', dflt);
+  assert.equal(suffix.ok, false);
+  assert.equal(suffix.code, 'fwmd.gloss.bad-line');
+  const dNoDefault = [];
+  const okNoDefault = parseGlossDetailed('\\tx-sw a\n\\wt-en A\n\\wq lex', {}, 1, {
+    report: (s, c, l, m, w) => dNoDefault.push({ s, c, l, m, w }),
+    declared: () => {},
+  });
+  assert.equal(okNoDefault.ok, true);
+  assert.deepEqual(dNoDefault, []);
+
+  // Duplicate \wt or \wq
+  for (const [mk, val] of [['wt', 'x'], ['wq', 'lex']]) {
+    const dup = parseGlossDetailed(`\\tx a\n\\wt x\n\\wq lex\n\\${mk} ${val}`, dflt);
+    assert.equal(dup.ok, false, mk);
+    assert.equal(dup.code, 'fwmd.gloss.duplicate-tier', mk);
+  }
+
+  // Misaligned \wt and \wq (including empty lines)
+  for (const [mk, val] of [['wt', 'x y'], ['wt', ''], ['wq', 'a b'], ['wq', '']]) {
+    const mis = parseGlossDetailed(`\\tx a\n\\wt x\n\\${mk} ${val}`, dflt);
+    if (mk === 'wt') {
+      // avoid duplicate wt: test directly
+      const misWt = parseGlossDetailed(`\\tx a\n\\wt ${val}`, dflt);
+      assert.equal(misWt.ok, false, `wt "${val}"`);
+      assert.equal(misWt.code, 'fwmd.gloss.misaligned', `wt "${val}"`);
+    } else {
+      assert.equal(mis.ok, false, `wq "${val}"`);
+      assert.equal(mis.code, 'fwmd.gloss.misaligned', `wq "${val}"`);
+    }
+  }
+});
+
+test('HTML emits <tr class="wt"> with data-wt-meta (omitting *), hides \\wq, blanks \\wt * when \\ap *, and runs emits wt only', () => {
+  const md = new MarkdownIt({ html: true }).use(fwmd);
+  const src = [
+    '---',
+    'fwmd: 1',
+    'vernacular: sw',
+    'analysis: en',
+    '---',
+    '',
+    '```{.gloss}',
+    '\\tx  Watoto  wanasoma  kitabu  .',
+    '\\mb  wa- toto  wa- na- som -a  ki- tabu  *',
+    '\\ge  2- child  2SBJ- PRS- read- FV  7- book  *',
+    '\\wt  children  they.are.reading|they.read  book  *',
+    '\\ap  approved  unapproved  parser  *',
+    '\\wq  lex  llm:doubt;left=1;partial  *  *',
+    '```',
+    '',
+  ].join('\n');
+  const html = md.render(src);
+  assert.match(html, /<tr class="wt">/);
+  assert.match(html, /colspan="2" data-wt-meta="lex" lang="en" dir="ltr"[^>]*>children<\/td>/);
+  assert.match(html, /colspan="4" data-wt-meta="llm:doubt;left=1;partial" lang="en" dir="ltr"[^>]*>they\.are\.reading\|they\.read<\/td>/);
+  assert.match(html, /<td colspan="2" lang="en" dir="ltr"[^>]*>book<\/td>/);
+  assert.ok(!html.includes('class="wq"'));
+  assert.ok(!html.includes('>*<'));
+  assert.ok(!html.includes('data-wt-meta="*"'));
+
+  const { runs } = readBlock(src, { context: readContext(src, true), offset: 0 });
+  assert.deepEqual(
+    runs.map((r) => [r.kind, r.lang, r.text]),
+    [
+      ['tx', 'sw', 'Watoto  wanasoma  kitabu  .'],
+      ['mb', 'sw', 'wa- toto  wa- na- som -a  ki- tabu  *'],
+      ['ge', 'en', '2- child  2SBJ- PRS- read- FV  7- book  *'],
+      ['wt', 'en', 'children  they.are.reading|they.read  book  *'],
+    ],
+  );
+});

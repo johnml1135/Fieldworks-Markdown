@@ -596,3 +596,122 @@ describe('node view, clipboard, and font-notice for full interlinear rows', () =
     assert.equal(declared.some((d) => d.sample.includes(WA1) || d.sample.includes('parser')), false);
   });
 });
+
+describe('gloss-model & editor \\wt and \\wq support', () => {
+  const WT_WQ_RAW = [
+    '\\tx  Juma  ,  Watoto        wanasoma',
+    '\\mb  ?     *  wa-    toto   soma',
+    '\\lc  ?     *  wa-    toto   soma-1',
+    '\\ge  ?     *  2-     child  read',
+    '\\ps  ?     *  n:Any- n      v',
+    '\\wg  ?     *  children      reads',
+    '\\wc  ?     *  n             v',
+    '\\wt  Juma  *  the.children  they.read|read',
+    '\\ap  none  *  approved      parser',
+    "\\ft  'Juma, the children read.'",
+    "\\lt  'Juma, child read.'",
+    '\\nt  Note.',
+    `\\wa  * * ${WA1} ${WA2}`,
+    `\\am  * * ${AM1} ${AM2} ${AM3}`,
+    `\\ms  * * ${MS1} ${MS2} ${MS3}`,
+    `\\sn  * * ${SN1} ${SN2} ${SN3}`,
+    '\\wq  lex * llm:doubt;left=1;partial dict',
+  ].join('\n');
+
+  test('canonical writer order puts wt after wc (before ap) and wq last after sn', () => {
+    const parsed = parseGlossTiers(WT_WQ_RAW, DEFAULTS);
+    assert.equal(parsed.ok, true);
+    const out = serializeGlossTiers(parsed);
+    assert.deepEqual(
+      out.split('\n').map(markerOf),
+      ['tx', 'mb', 'lc', 'ge', 'ps', 'wg', 'wc', 'wt', 'ap', 'ft', 'lt', 'nt', 'wa', 'am', 'ms', 'sn', 'wq'],
+    );
+    const wr = writeGlossTiers(parsed, DEFAULTS);
+    assert.equal(wr.ok, true);
+    assert.equal(wr.raw, out);
+  });
+
+  test('editing tx, mb, ge, or wt clears that word wq to *; wg, wc, ps leave wq intact', () => {
+    for (const [fn, expected] of [
+      [(m) => editWordCell(m, 2, 'tx', 'Watoto2'), '*'],
+      [(m) => editMorphCell(m, 2, 0, 'mb', 'mi-'), '*'],
+      [(m) => editMorphCell(m, 2, 1, 'ge', 'kid'), '*'],
+      [(m) => editWordCell(m, 2, 'wt', 'kids'), '*'],
+      [(m) => splitMorphCell(m, 2, 1, 'to-to'), '*'],
+      [(m) => editWordCell(m, 2, 'wg', 'kids'), 'llm:doubt;left=1;partial'],
+      [(m) => editWordCell(m, 2, 'wc', 'pn'), 'llm:doubt;left=1;partial'],
+      [(m) => editMorphCell(m, 2, 1, 'ps', 'n:Com'), 'llm:doubt;left=1;partial'],
+    ]) {
+      const m = parseFull(WT_WQ_RAW);
+      fn(m);
+      assert.equal(m.words[2].wq, expected);
+      assert.equal(m.words[3].wq, 'dict');
+    }
+  });
+
+  test('insertWord and deleteWord keep wt and wq aligned with tx', () => {
+    const m = parseFull(WT_WQ_RAW);
+    insertWord(m, 2, 'sana');
+    assert.equal(m.words[2].wt, '?');
+    assert.equal(m.words[2].wq, '*');
+    assert.equal(m.words[3].wt, 'the.children');
+    assert.equal(m.words[3].wq, 'llm:doubt;left=1;partial');
+    deleteWord(m, 2);
+    assert.equal(m.words[2].wt, 'the.children');
+    assert.equal(m.words[2].wq, 'llm:doubt;left=1;partial');
+  });
+
+  test('glossSpans emits wt spans and omits hidden wq spans', () => {
+    const spans = glossSpans(WT_WQ_RAW);
+    assert.equal(spans.some((s) => s.kind === 'wt'), true);
+    assert.equal(spans.some((s) => s.kind === 'wq'), false);
+  });
+
+  test('DOM renders editable wt cells and hides wq; clipboard and font-notice include wt and omit wq', () => {
+    const doc = [
+      '---',
+      'fwmd: 1',
+      'vernacular: sw',
+      'analysis: en',
+      'writing-systems:',
+      '  qaa-x-wt:',
+      '    name: WtFont',
+      '    font: FakeWtFont',
+      '---',
+      '',
+      '```{.gloss}',
+      '\\tx-sw  Watoto  wanasoma',
+      '\\mb-sw  wa- toto  soma',
+      '\\ge-en  2- child  read',
+      '\\wt-qaa-x-wt  children  they.read',
+      '\\wq  lex  llm:doubt;left=1',
+      '```',
+      '',
+    ].join('\n');
+    const parsed = parseFwmd(doc);
+    assert.equal(parsed.ok, true);
+    const declared = collectDeclaredFonts(parsed.doc, parsed.meta);
+    const wtFont = declared.find((d) => d.font === 'FakeWtFont');
+    assert.equal(wtFont?.sample, 'childrenthey.read');
+    assert.equal(declared.some((d) => d.sample.includes('llm:doubt')), false);
+
+    const h = open(doc);
+    try {
+      const wtCells = [...h.view.dom.querySelectorAll('[data-fwmd-cell="wt"]')];
+      assert.deepEqual(wtCells.map((el) => el.textContent), ['children', 'they.read']);
+      assert.equal(h.view.dom.textContent.includes('llm:doubt'), false);
+      assert.equal(h.view.dom.querySelectorAll('[data-fwmd-cell="wq"]').length, 0);
+
+      // Copy clipboard HTML and plain text
+      const { view } = h;
+      view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)));
+      const { dom, text } = view.serializeForClipboard(view.state.selection.content());
+      assert.equal(dom.textContent.includes('they.read'), true);
+      assert.equal(text.includes('they.read'), true);
+      assert.equal(dom.textContent.includes('llm:doubt'), false);
+      assert.equal(text.includes('llm:doubt'), false);
+    } finally {
+      h.destroy();
+    }
+  });
+});

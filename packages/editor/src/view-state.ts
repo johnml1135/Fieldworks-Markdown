@@ -207,7 +207,8 @@ function surfaceSelection(ctx: ViewStateContext, active: HTMLElement | null): Of
               span.kind === 'ge' ||
               span.kind === 'ps' ||
               span.kind === 'wg' ||
-              span.kind === 'wc'
+              span.kind === 'wc' ||
+              span.kind === 'wt'
             ? glossCellText(span.kind, text).length - 1
             : before.trimStart().length;
       return starts[span.line] + span.from + Math.min(length, span.to - span.from);
