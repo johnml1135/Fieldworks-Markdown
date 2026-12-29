@@ -12,10 +12,11 @@ All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 wer
 **Fixed**
 
 - Hiding another spell checker's findings now works out the analysis language's script from the writing-system data instead of a short list, so Serbian, Georgian, Armenian and other languages not written in Latin letters are no longer treated as Latin. A font declared for the analysis language no longer changes this. (#241)
-- Typing in the Rich Text Editor at the moment something else changes the file (a companion's fix, git, another editor, format on save) no longer puts text in the wrong place or undoes that change. The outside change is kept, and what was typed in that instant is dropped. (#244)
+- Typing in the Rich Text Editor at the moment something else changes the file (a companion's fix, git, another editor, format on save) no longer scrambles the file's text or undoes that change. The outside change is kept, and what was typed in that instant is dropped. The caret can jump after an outside change, so the next letters may go there (#275). (#244)
 - A companion adding or removing a custom block renderer while typing is still being saved no longer stops the extension from reporting the caret to other extensions.
 - A list of fixes left open closes when the text changes in a way that does not show, such as an added blank line, so a fix picked there no longer lands in the wrong place.
 - Typing without a pause in the Rich Text Editor now reaches the file at least every half second. Before, none of it did until you stopped, so a change to the file from somewhere else could throw all of it away. (#254)
+- If the file changes on disk while typing is not saved yet, saving now shows VS Code's usual conflict message, where 0.8.0 reloaded the file and lost the typing.
 
 ## [0.8.0] - 2026-12-25
 
