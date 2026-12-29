@@ -89,10 +89,11 @@ export function keepBlocks(): Plugin {
     // ProseMirror then carries on at the new caret.
     return false;
   };
-  const insert = (view: EditorView, text: string) => {
+  const insert = (view: EditorView, text: string, event?: Event) => {
     const tr = view.editable ? besideBlock(view.state) : null;
     // In one step with its paragraph, so that one Undo takes both.
     if (tr) view.dispatch(tr.insertText(text));
+    if (tr) event?.preventDefault();
     return !!tr;
   };
   return new Plugin({
@@ -103,25 +104,24 @@ export function keepBlocks(): Plugin {
         if (!$head.depth) return null;
         return DecorationSet.create(doc, [Decoration.node($head.before(1), $head.after(1), { class: 'fwmd-caret-block' })]);
       },
-      // A character is put in here, not at keypress: by then Chromium can have moved the caret from a selected
-      // example to the start of the text.
-      handleKeyDown(view, event) {
-        // A key an input method takes: Chromium can lose a composition if the caret moves once it has started.
-        if (event.keyCode === 229) return move(view);
-        // AltGr arrives as Ctrl+Alt, and Option types on a Mac; any other key with these is a shortcut.
-        const shortcut = event.ctrlKey || event.metaKey || (event.altKey && !isMacPlatform());
-        if ([...event.key].length !== 1 || (shortcut && !event.getModifierState('AltGraph'))) return false;
-        return insert(view, event.key);
-      },
       // Every paste comes here, a picture too, which ProseMirror reads in a second step.
-      handlePaste: (view, _event, slice) => slice.size > 0 && move(view),
+      handlePaste: move,
+      handleTextInput: (view, _from, _to, text) => insert(view, text),
       handleDOMEvents: {
+        // A character is put in here, before ProseMirror reads the selection: Chromium can move the caret from a
+        // selected example to the start of the text.
+        keydown(view, event) {
+          // A key an input method takes: Chromium can lose a composition if the caret moves once it has started.
+          if (event.keyCode === 229) return move(view);
+          // AltGr arrives as Ctrl+Alt, and Option types on a Mac; any other key with these is a shortcut.
+          const shortcut = event.ctrlKey || event.metaKey || (event.altKey && !isMacPlatform());
+          if ([...event.key].length !== 1 || (shortcut && !event.getModifierState('AltGraph'))) return false;
+          return insert(view, event.key, event);
+        },
         // Text with no key press, as from an emoji picker or dictation.
         beforeinput(view, event) {
           const { inputType, data } = event as InputEvent;
-          if (!/^insert(Text|ReplacementText)$/.test(inputType) || !data || !insert(view, data)) return false;
-          event.preventDefault();
-          return true;
+          return /^insert(Text|ReplacementText)$/.test(inputType) && !!data && insert(view, data, event);
         },
         compositionstart: move,
       },

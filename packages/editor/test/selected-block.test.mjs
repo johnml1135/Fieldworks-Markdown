@@ -89,6 +89,22 @@ test('a shortcut with Alt writes nothing at a selected block; AltGr and Option o
   assert.equal(after('ƒ', { altKey: true }, 'MacIntel'), typed('ƒ'));
 });
 
+test('a paste with nothing in it, and a character that comes by keypress alone, keep a selected block', () => {
+  for (const html of ['<p></p>', '<span></span>', '<!-- c -->', '<br>', '<style>p{}</style>']) {
+    const h = select('Pre.\n\n<div>x</div>\n\nTail.\n', 'raw_html_block');
+    h.pasteText(h.view.dom, '', html);
+    keptWithAfter(h, '');
+    assert.equal(h.text(), 'Pre.\n\n<div>x</div>\n\nTail.\n', 'an empty paragraph is not written');
+    h.destroy();
+  }
+  const h = select('<div>x</div>\n', 'raw_html_block');
+  h.view.dom.dispatchEvent(
+    new h.window.KeyboardEvent('keypress', { key: 'f', charCode: 102, altKey: true, bubbles: true, cancelable: true }),
+  );
+  keptWithAfter(h, 'f');
+  h.destroy();
+});
+
 test('typing at selected front matter goes after it', () => {
   for (const source of ['---\nfwmd: 1\n---\n', '---\nfwmd: 1\n---\n\nTail.\n']) {
     const h = select(source, 'front_matter');
