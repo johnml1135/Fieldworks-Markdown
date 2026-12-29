@@ -100,10 +100,19 @@ function walkRange(
         onRef(parsed.txTag ?? defaults.vernacular, parsed.words.map((w) => w.tx).join(''));
         if (parsed.hasMorphemes) {
           onRef(parsed.mbTag ?? defaults.vernacular, parsed.words.flatMap((w) => w.morphs.map((m) => m.mb)).join(''));
+          if (parsed.hasLc) {
+            onRef(parsed.lcTag ?? defaults.vernacular, parsed.words.flatMap((w) => w.morphs.map((m) => m.lc ?? '')).join(''));
+          }
           onRef(parsed.geTag ?? defaults.analysis, parsed.words.flatMap((w) => w.morphs.map((m) => m.ge)).join(''));
         }
         if (parsed.hasPs) {
           onRef(parsed.psTag ?? defaults.analysis, parsed.words.flatMap((w) => w.morphs.map((m) => m.ps ?? '')).join(''));
+        }
+        if (parsed.hasWg) {
+          onRef(parsed.wgTag ?? defaults.analysis, parsed.words.map((w) => w.wg ?? '').join(''));
+        }
+        if (parsed.hasWc) {
+          onRef(parsed.wcTag ?? defaults.analysis, parsed.words.map((w) => w.wc ?? '').join(''));
         }
         for (const ft of parsed.freeTiers) onRef(ft.tag ?? defaults.analysis, ft.text);
       }

@@ -18,6 +18,7 @@ Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace 
 **Fixed**
 
 - A list starting with a footnote definition followed by a blank line (`- [^a]: x`, blank line, `- two`) is now shown as tight in the Rich Text Editor, matching the preview and Pandoc. (#259)
+- Interlinear examples with the full-interlinear gloss rows (`\lc`, `\wg`, `\wc`, `\ap`, `\wa`, `\am`, `\ms`) now open in the grid view of the Rich Text Editor instead of raw source mode, with editable `\wg`/`\wc` cells, read-only `\lc` and conditional `\ap`, hidden ID rows serialized last, and automatic stale-ID/approval resets on edit. (#266)
 - Vernacular and non-Latin words in picture captions now follow the same cSpell suppression rule as ordinary text, and an `fwmd` finding in the front matter now marks the **Document settings** toolbar button (with its message in the tooltip). (#250)
 - Clicking and typing at a selected interlinear example or raw HTML block standing after a raw HTML block no longer snaps the caret to the start of the file in Chromium. (#264)
 - A late code action reply for an earlier request with the same menu number can no longer add stale actions or overwrite fixes in the current menu after a reload or edit.

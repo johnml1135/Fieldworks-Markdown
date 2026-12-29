@@ -18,6 +18,7 @@ Published names that are gone, with nothing to replace them. A code block in any
 
 **Added**
 
+- Interlinear examples now support the full-interlinear gloss rows (`\lc`, `\wg`, `\wc`, `\ap`, `\wa`, `\am`, `\ms`) in the Rich Text Editor: `\wg` and `\wc` are editable word cells, `\lc` and conditional `\ap` are read-only, hidden ID rows (`\wa`, `\am`, `\ms`, `\sn`) stay hidden and serialize last (unpadded), and edits reset stale IDs and approval per ADR 0004 (including `\ps` edits resetting `\sn`). Added `editWordCell`, `insertWord`, `deleteWord`, `insertMorpheme`, `deleteMorpheme` and `GlossApproval`. (#266)
 - `@fwmd/editor/font-check`: the missing-font check and its notice, without ProseMirror. The extension's Markdown preview now uses it, so both say the same thing. (#248)
 - `FwmdEditorHost.eol` (optional, and `ParseOptions.eol`): tells the editor a document's line ending before its text has a line break of its own. (#260)
 - `FwmdEditorHost.onCommandNotApplied` (optional): called when `toggleWritingSystem` or `exitWritingSystem` cannot run because the keyboard is in an example cell, caption or front matter box. (#263)

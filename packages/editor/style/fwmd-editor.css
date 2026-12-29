@@ -514,6 +514,17 @@
   color: var(--fwmd-ws-fg);
 }
 
+.fwmd-flex-lc {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--fwmd-muted);
+  padding: 0 2px;
+  white-space: nowrap;
+  user-select: text;
+}
+
 .fwmd-flex-ge {
   height: 22px;
   display: flex;
@@ -529,6 +540,53 @@
   font-size: 11px;
   font-style: italic;
   color: var(--fwmd-muted);
+}
+
+.fwmd-flex-wg {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--fwmd-fg);
+}
+
+.fwmd-flex-wc {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--fwmd-muted);
+}
+
+.fwmd-flex-ap {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  font-size: 10.5px;
+  color: var(--fwmd-muted);
+  padding: 0 2px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.fwmd-flex-ap[hidden],
+.fwmd-flex-lbl[hidden] {
+  display: none;
+}
+
+.fwmd-flex-ap.is-unapproved {
+  color: var(--fwmd-warning);
+  font-style: italic;
+}
+
+.fwmd-flex-ap.is-parser {
+  color: var(--fwmd-info);
+  font-style: italic;
+}
+
+.fwmd-flex-ap.is-none {
+  opacity: 0.7;
 }
 
 .fwmd-flex-cell {
@@ -2028,7 +2086,8 @@ body.vscode-high-contrast .fwmd-controls-fewer .fwmd-pm span.fwmd-attr-space {
 /* Keep Chromium from snapping a NodeSelection on a non-editable block with text inside it
    to the start of the document when adjacent blocks are also non-editable (#264). */
 .fwmd-editor:not(.fwmd-readonly) .fwmd-pm pre.fwmd-raw-html,
-.fwmd-editor:not(.fwmd-readonly) .fwmd-pm .fwmd-gloss.ProseMirror-selectednode {
+.fwmd-editor:not(.fwmd-readonly) .fwmd-pm .fwmd-gloss.ProseMirror-selectednode,
+.fwmd-editor:not(.fwmd-readonly) .fwmd-pm .fwmd-gloss.ProseMirror-selectednode .fwmd-flex-lc {
   user-select: none;
 }
 

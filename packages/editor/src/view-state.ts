@@ -199,7 +199,17 @@ function surfaceSelection(ctx: ViewStateContext, active: HTMLElement | null): Of
         span = own[k];
         text = pieces[k];
       }
-      const length = span.kind === 'free' ? before.trimStart().length : glossCellText(span.kind, text).length - 1;
+      const length =
+        span.kind === 'free'
+          ? before.trimStart().length
+          : span.kind === 'tx' ||
+              span.kind === 'mb' ||
+              span.kind === 'ge' ||
+              span.kind === 'ps' ||
+              span.kind === 'wg' ||
+              span.kind === 'wc'
+            ? glossCellText(span.kind, text).length - 1
+            : before.trimStart().length;
       return starts[span.line] + span.from + Math.min(length, span.to - span.from);
     };
     return toMd(
