@@ -1,4 +1,4 @@
-# markdown-it-fwmd (`0.9.0`)
+# markdown-it-fwmd (`0.10.0`)
 
 A [markdown-it](https://github.com/markdown-it/markdown-it) plugin for FieldWorks Markdown (FWMD): interlinear glosses, writing-system spans and divs, footnotes, and front matter, on top of `markdown-it-bracketed-spans`. It reads `{...}` attributes itself, as Pandoc does.
 
@@ -14,11 +14,12 @@ npm install markdown-it-fwmd markdown-it
 
 | Import | Contains | `markdown-it` needed |
 |---|---|---|
-| `markdown-it-fwmd` | default plugin, `fwmdSyntax`, `readMeta`, `check`, `resolveWritingSystem`, `matchWritingSystem`, `parseFrontMatter`, `trackPositions`, `checkSegments`, `placeLines`, `alignLine`, `cellsOf`, `same`, `noteLabelEnd`, `noteKey`, types `Ctx`, `Tracked`, `LineEntry`, `OpenItem`, `TableCellMeta`, `SpanRange` | yes |
-| `markdown-it-fwmd/runs` | `readContext`, `readBlock`, `readBlockSteps`, `advanceDivs`, `readDefinitions`, `normalizeLabel`, `isGlossFenceLine`, `canCutBefore`, `canSkipFindCuts`, `findCuts`, `updateCuts` | yes |
-| `markdown-it-fwmd/check` | `check()` | yes |
-| `markdown-it-fwmd/ws` | `resolveWritingSystem`, `matchWritingSystem`, `parseFrontMatter` | no (a few KB: use in a webview or editor that only needs fonts and direction) |
-| `markdown-it-fwmd/gloss` | `parseGloss`, `parseGlossDetailed`, `wordsOfLine`, `morphsOfToken`, `validTag` | no (standalone `{.gloss}` tier parser and alignment checker) |
+| `markdown-it-fwmd` | default plugin, `fwmdSyntax`, `readMeta`, `check`, `resolveWritingSystem`, `matchWritingSystem`, `parseFrontMatter`, `canonicalizeBcp47`, `trackPositions`, `checkSegments`, `placeLines`, `alignLine`, `cellsOf`, `same`, `noteLabelEnd`, `noteKey`, `noteDefinitionRule`, `noteReferenceRule`, `keepLineEnds`, types `Ctx`, `FwmdOptions`, `FwmdEnv`, `CheckOptions`, `WsProps`, `NoteRef`, `Tracked`, `LineEntry`, `OpenItem`, `TableCellMeta`, `SpanRange` | yes |
+| `markdown-it-fwmd/runs` | `readContext`, `readBlock`, `readBlockSteps`, `advanceDivs`, `readDefinitions`, `normalizeLabel`, `isGlossFenceLine`, `canCutBefore`, `canSkipFindCuts`, `findCuts`, `updateCuts`, `sourceRange` (`RunKind` includes `'lc' \| 'wg' \| 'wc'`) | yes |
+| `markdown-it-fwmd/check` | `check()` (`CheckOptions` supports `ignore` and `hostWs`) | yes |
+| `markdown-it-fwmd/ws` | `resolveWritingSystem`, `matchWritingSystem`, `parseFrontMatter`, `canonicalizeBcp47`, `scriptOfTag`, `WsProps` | no (a few KB: use in a webview or editor that only needs fonts and direction) |
+| `markdown-it-fwmd/gloss` | `parseGloss`, `parseGlossDetailed`, `wordsOfLine`, `morphsOfToken`, `validTag` (supports `\tx`, `\mb`, `\lc`, `\ge`, `\ps`, `\wg`, `\wc`, `\ap`, `\wa`, `\am`, `\ms`, `\sn`, `\ft`, `\lt`, `\nt`) | no (standalone `{.gloss}` tier parser and alignment checker) |
+| `markdown-it-fwmd/gloss.css` | Default stylesheet for rendered interlinear glosses | no |
 
 The package is marked `"sideEffects": false`, so a bundler drops what you do not import.
 
@@ -46,6 +47,36 @@ const { frontMatter } = parseFrontMatter(documentText);
 const ws = resolveWritingSystem('seh', frontMatter);
 // { tag, name?, font?, direction?, keyboard? }: switch the font, text direction and keyboard to match.
 ```
+
+### Static-host options, links, gloss rows, and CSS
+
+Pass `FwmdOptions` to `md.use(fwmd, options)` or per render on `env.fwmdOptions` (typed as `FwmdEnv`), and pass `hostWs` to `check(text, { hostWs })` so host-declared writing systems are recognized when checking `fwmd.ws.undeclared` and `fwmd.ws.region-ignored`:
+
+```ts
+import MarkdownIt from 'markdown-it';
+import fwmd, { canonicalizeBcp47, check, type FwmdEnv } from 'markdown-it-fwmd';
+import 'markdown-it-fwmd/gloss.css';
+
+const md = new MarkdownIt({ html: false }).use(fwmd, {
+  hostWs: { seh: { name: 'Sena', font: 'Charis SIL', direction: 'ltr' } },
+  idPrefix: 'doc1-',
+  rewriteLink: (href, attrs) => (href.startsWith('/') ? `/site${href}` : undefined),
+  canonicalizeLang: false, // default: preserves authored case (spec R-L1-11)
+});
+
+const env: FwmdEnv = { fwmdOptions: { idPrefix: 'ch2-' } };
+const html = md.render(documentText, env);
+const diags = check(documentText, { hostWs: { seh: { name: 'Sena' } } });
+canonicalizeBcp47('en-latn-us'); // 'en-Latn-US'
+```
+
+- **`hostWs`:** supplies writing-system properties below front matter (front matter wins per property, ADR 0005). Per-render `env.fwmd.hostWs` is also preserved when front matter is absent or partial without leaking between reused `env` objects.
+- **`idPrefix`:** scopes rendered heading, gloss example, and `.example` group IDs, matching `#id` links, and footnote IDs/hrefs so multiple documents can share one page.
+- **`rewriteLink(href, attrs)`:** rewrites link destinations at render time; returned values rejected by `md.validateLink()` are ignored.
+- **`canonicalizeLang` / `canonicalizeBcp47(tag)`:** `canonicalizeLang` defaults to `false` to preserve authored BCP 47 case (R-L1-11); set `true` for RFC 5646 canonical case, or call `canonicalizeBcp47(tag)` directly from `markdown-it-fwmd` or `markdown-it-fwmd/ws`.
+- **Links with writing systems:** links with `lang=`, `.v`, or `.a` resolve like spans in rendering, `runs`, `check()`, and `filters/fwmd.lua` (`.v`/`.a` is replaced by `lang`, with `dir` and resolved `font-family`).
+- **Full-interlinear gloss rows:** in addition to `\tx`, `\mb`, `\ge`, `\ps`, `\sn`, `\ft`, `\lt`, and `\nt`, the plugin and `./gloss` parser support `\lc`, `\wg`, `\wc`, `\ap` (approval display and `*` blanking rules; invalid values report `fwmd.gloss.bad-approval`), and hidden ID rows `\wa`, `\am`, `\ms` (rendered as `data-analysis`, `data-allomorph`, `data-msa`, alongside `data-sense` for `\sn`).
+- **Default stylesheet:** import `markdown-it-fwmd/gloss.css` for base interlinear gloss layout.
 
 Footnotes (`[^a]` and `[^a]: ...`) render as Pandoc writes them; the plugin reads them itself, so do not add `markdown-it-footnote`. Use `fwmdSyntax` and `readMeta` when integrating FWMD syntax rules into a custom markdown-it pipeline or reading parsed front-matter metadata (`Ctx`) without running the full default setup. `fwmdSyntax` alone does not read footnotes.
 
@@ -89,7 +120,7 @@ const { runs, diagnostics } = readBlock(src, { context, offset: 0 });
 **Runs.**
 
 - `text` is decoded. A line break inside a paragraph is `\n`.
-- `kind` is `prose` or a gloss tier: `tx`, `mb`, `ge`, `ps`, `ft`, `lt`, `nt`. Each tier line is its own run; `\sn` gives none. A gloss that is not valid still gives its well-formed tier lines.
+- `kind` is `prose` or a gloss tier: `tx`, `mb`, `lc`, `ge`, `ps`, `wg`, `wc`, `ft`, `lt`, `nt`. Each tier line is its own run; `\ap`, `\wa`, `\am`, `\ms`, and `\sn` give none. A gloss that is not valid still gives its well-formed tier lines.
 - Code, HTML, pictures (alt text too), autolinks (`<http://…>`) and front matter give no text, and a word never joins across code, HTML, a picture or an autolink. A URL written without angle brackets is ordinary text.
 - Link targets and attribute blocks give no text either, but do not break a word: `[a](url)b` and `*a*{.x}b` give `ab`. Nor do bold, italic, strikethrough and links.
 - A footnote's text is given where it is defined, in file order, once, whether no reference uses it or several do; so is a second definition of a label, though nothing shows it. It takes no language from the text around the definition. A reference `[^a]` gives no text and no word joins across it.
