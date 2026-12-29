@@ -122,3 +122,28 @@ test('Alt+/ with no row that can be used selects none, and Enter writes nothing'
   assert.deepEqual(h.uncaughtErrors, []);
   h.destroy();
 });
+
+test('from the front matter box of a document without front matter, a new block goes at the start', () => {
+  for (const [title, start] of [
+    ['Insert interlinear example', /^```[^\n]*\n\\tx/],
+    ['Insert 3×3 table', /^\| +\|/],
+    ['Divider', /^(---|\*\*\*|___)\n/],
+    ['Code block', /^```\n```/],
+    ['Example group (:::)', /^::+ \{\.example\}\n/],
+    ['Language section: Analysis', /^::+ \{\.a\}\n/],
+  ]) {
+    const h = open('first para\n\nlast para\n', { controls: 'more' });
+    h.setCursorAt('last', 2);
+    h.clickToolbar('Document settings');
+    const box = h.container.querySelector('.fwmd-meta-textarea');
+    box.focus();
+    h.pressKey(box, '/', { altKey: true });
+    h.typeIn(document.querySelector('.fwmd-menu-search-input'), title);
+    const row = searchRows().find((r) => r.querySelector('.fwmd-menu-search-title').textContent === title);
+    assert.ok(row, `no row ${title}`);
+    h.clickButton(row);
+    assert.match(h.text(), start, title);
+    assert.ok(h.text().endsWith('first para\n\nlast para\n'), `${title}: ${h.text()}`);
+    h.destroy();
+  }
+});
