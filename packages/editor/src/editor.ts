@@ -43,7 +43,7 @@ import type {
   ToolbarMode,
   WritingSystemOverride,
 } from './host.js';
-import { CustomBlockNodeView } from './nodeviews/custom-block-nodeview.js';
+import { CodeBlockNodeView } from './nodeviews/code-block-nodeview.js';
 import { FrontMatterNodeView } from './nodeviews/front-matter-nodeview.js';
 import { ImageNodeView } from './nodeviews/image-nodeview.js';
 import { GlossNodeView } from './nodeviews/gloss-nodeview.js';
@@ -51,6 +51,7 @@ import { pickElementAttrs } from './attrs.js';
 import { fwmdParser, parseFwmd, type ParsedDoc } from './parse.js';
 import { scrollToReveal, scrollToTop } from './reveal.js';
 import { edgeBreaksPlugin } from './plugins/edge-breaks.js';
+import { caretBlock } from './plugins/caret-block.js';
 import { headingsOnOneLine, keepLines } from './plugins/keep-lines.js';
 import { separateLists } from './plugins/separate-lists.js';
 import { attrSpacePlugin } from './plugins/attr-space.js';
@@ -87,6 +88,7 @@ import {
   forgetSurface,
   readViewState,
   selectInSurface,
+  holdRevealed,
   sourceOffsetAtPoint,
   type ViewStateContext,
 } from './view-state.js';
@@ -100,7 +102,7 @@ import {
 } from './serialize.js';
 import { SourceStep } from './history-source.js';
 import { APPLY_EDITS_META, loadCountPlugin } from './meta.js';
-import { offLine } from './first-caret.js';
+import { offLine, openingCaret } from './first-caret.js';
 import { replaceDocument } from './replace-document.js';
 import { computeMinimalChanges } from './text-change.js';
 
@@ -355,6 +357,7 @@ export function createFwmdEditorState(
     attrSpacePlugin(),
     buildFwmdKeymap(),
     keepLines(),
+    caretBlock(),
     keymap(baseKeymap),
     dropCursor(),
     gapCursor(),
@@ -426,7 +429,7 @@ export function createFwmdEditorState(
   return EditorState.create({
     schema: fwmdSchema,
     doc: docNode,
-    selection: offLine(docNode, Selection.atStart(docNode)) ?? undefined,
+    selection: openingCaret(docNode),
     plugins,
   });
 }
@@ -501,7 +504,7 @@ export function createFwmdEditor(
       const button = doc.createElement('button');
       button.type = 'button';
       button.className = 'fwmd-tb-btn';
-      button.textContent = 'Open source';
+      button.textContent = 'Edit Markdown';
       button.addEventListener('click', () => openSource());
       banner.appendChild(button);
     }
@@ -626,6 +629,9 @@ export function createFwmdEditor(
       state,
       editable: () => isEditable,
       handleClick: (_view, _pos, event) => opensLink(event),
+      // A letter would replace a selected block that holds no text, so there it does nothing.
+      handleTextInput: ({ state: { selection } }) =>
+        selection instanceof NodeSelection && selection.node.isBlock && selection.node.isAtom,
       attributes: {
         class: 'fwmd-pm',
         spellcheck: host.spellcheck ? 'true' : 'false',
@@ -645,15 +651,7 @@ export function createFwmdEditor(
           ),
         front_matter: (node, editorView, getPos) =>
           new FrontMatterNodeView(node, editorView, getPos, () => isEditable, subscribeEditable),
-        code_block: (node, editorView, getPos) =>
-          new CustomBlockNodeView(
-            node,
-            editorView,
-            getPos,
-            host,
-            () => isEditable,
-            subscribeEditable,
-          ),
+        code_block: (node, editorView) => new CodeBlockNodeView(node, editorView.dom.ownerDocument),
       },
       dispatchTransaction(tr: Transaction) {
         if (!view || destroyed) return;
@@ -885,7 +883,9 @@ export function createFwmdEditor(
         sel = Selection.near($from);
       }
       forgetSurface(view);
-      view.dispatch(view.state.tr.setSelection(sel));
+      // A jump does not select a block that holds no text: the next key would act on it.
+      const off = offLine(view.state.doc, sel);
+      view.dispatch(view.state.tr.setSelection(off ?? sel));
       const focus = options?.focus !== false;
       if (focus) {
         view.focus();
@@ -896,6 +896,8 @@ export function createFwmdEditor(
       }
       const ctx = viewStateContext();
       if (ctx && selectInSurface(ctx, mdFrom, mdTo ?? mdFrom, { focus })) return;
+      // With the caret moved off the block, the host still hears of the range it asked for.
+      if (off) holdRevealed(view, { anchor: mdFrom, head: mdTo ?? mdFrom });
       if (sel instanceof NodeSelection) {
         scrollToReveal(view.nodeDOM(sel.from) as Element | null);
         return;

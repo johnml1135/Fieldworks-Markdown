@@ -87,7 +87,7 @@ test('controls: "fewer" default shows slim toolbar, plain labels, Insert menu, k
       'Vernacular writing system',
       'Analysis writing system',
       'Table',
-      'Insert interlinear gloss',
+      'Insert interlinear example',
       'Section',
     ]) {
       const btn = h.findToolbarButton(label);
@@ -102,7 +102,7 @@ test('controls: "fewer" default shows slim toolbar, plain labels, Insert menu, k
       .filter((el) => !isHidden(el))
       .map((el) => el.textContent?.trim() || '');
     assert.ok(insertItems.some((t) => t.startsWith('Insert 3×3 table')), `missing table in [${insertItems}]`);
-    assert.ok(insertItems.some((t) => t.startsWith('Insert interlinear gloss')), `missing gloss in [${insertItems}]`);
+    assert.ok(insertItems.some((t) => t.startsWith('Insert interlinear example')), `missing gloss in [${insertItems}]`);
     assert.ok(insertItems.some((t) => t.startsWith('Insert footnote')), `missing footnote in [${insertItems}]`);
     assert.ok(insertItems.some((t) => t.includes('Language section')), `missing section in [${insertItems}]`);
     h.clickDropdownItem('Insert 3×3 table');
@@ -155,7 +155,7 @@ test('controls: live switching fewer <-> more updates toolbar, bubble, format ro
     assert.equal(isHidden(h.findToolbarButton('Vernacular writing system')), false);
     assert.equal(isHidden(h.findToolbarButton('Analysis writing system')), false);
     assert.equal(isHidden(h.findToolbarButton('Table')), false);
-    assert.equal(isHidden(h.findToolbarButton('Insert interlinear gloss')), false);
+    assert.equal(isHidden(h.findToolbarButton('Insert interlinear example')), false);
     assert.equal(isHidden(h.findToolbarButton('Section')), false);
     assert.equal(isHidden(h.findToolbarButton('Insert')), true);
 

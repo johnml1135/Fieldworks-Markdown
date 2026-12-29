@@ -3,6 +3,7 @@ import type { Mark, Node as PmNode } from 'prosemirror-model';
 import { type EditorState, Plugin, PluginKey, type Transaction } from 'prosemirror-state';
 import { Decoration, DecorationSet } from 'prosemirror-view';
 import { languageOf } from '../attrs.js';
+import { escapeCssFontName } from '../font-check.js';
 import type { ActiveSpanInfo, WritingSystemOverride } from '../host.js';
 import { displayNameForTag } from '../ws-label.js';
 import { createWsResolver, type WsResolver } from '../ws-resolve.js';
@@ -17,6 +18,7 @@ export interface WsDecorationsState {
   activeInfo: ActiveSpanInfo | null;
 }
 
+export { escapeCssFontName };
 export const wsDecorationsPluginKey = new PluginKey<WsDecorationsState>('fwmd-ws-decorations');
 export const setWritingSystemsMeta = 'fwmd-set-writing-systems';
 
@@ -26,11 +28,6 @@ function readMetaFromDoc(doc: PmNode): Meta | null {
     return parseFrontMatter(raw).frontMatter;
   }
   return null;
-}
-
-/** Same character set markdown-it-fwmd's cssFont and fwmd.lua's css_font strip: a font name can only set font-family. */
-export function escapeCssFontName(font: string): string {
-  return font.replace(/[\u0000-\u001f\u007f'"\\;<>&{}]/g, '');
 }
 
 function buildStyleAttr(font?: string, fontSizeScale?: number): string {

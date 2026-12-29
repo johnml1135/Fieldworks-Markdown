@@ -2,6 +2,31 @@
 
 All notable changes to this package. It is versioned with the repository releases (v0.1.0 to v0.1.4 were GitHub releases; 0.2.0 is the first version on npm; 0.0.1 was a placeholder that reserved the name).
 
+## Unreleased
+
+**Removed**
+
+Published names that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.
+
+- Custom block renderers: `FwmdEditorHost.renderCustomBlock`, the types `CustomBlockContext`, `CustomBlockInstance` and `CustomBlockRenderer`, `CUSTOM_BLOCK_HTML_POLICY`, and the CSS class `fwmd-custom-block`. (#247)
+- The `'compact'` value of `ToolbarMode` (`FwmdEditorHost.toolbar`) and the CSS class `is-compact`. (#247)
+- From `@fwmd/editor/vscode-api`: the types `CustomBlockRenderRequest`, `CustomBlockRenderResult` and `CustomBlockRenderer`, and the `FwmdApi` members `registerCustomBlockRenderer`, `getActiveWritingSystem`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments`, `onDidChangeVisibleLiveDocuments` and `onDidChangeWritingSystems`. (#247)
+
+**Added**
+
+- `@fwmd/editor/font-check`: the missing-font check and its notice, without ProseMirror. The extension's Markdown preview now uses it, so both say the same thing. (#248)
+
+**Fixed**
+
+- Opening a file, or going to a place in it, no longer selects a block without text (raw HTML, an example, a rule, front matter) that the next letter would replace: the caret goes to the text after it. Footnote definitions do not count as that text, and with no other the caret goes to the end of the file, where typing starts a new paragraph. Going to a word in an example shown as source selects the word in that source box. A letter typed at such a block that you did select, now outlined, does nothing. Pasting over it, and some input methods, emoji pickers and dictation, can still replace it; one Undo brings it back. (#245)
+- Text from an input method, begun in a paragraph just made, for example right after Enter on a slow computer, no longer comes twice. (#245)
+- Footnotes are now read by the same rules as the preview. A list indented under a note that itself stands in a list item is shown as a list, not as part of the note. (#248)
+- With the keyboard in a cell of an interlinear example, a caption or another box inside a block, the toolbar and `Alt+/` acted on the paragraph you had last been in. Now a new table, code block, divider, interlinear example, example group or language section goes after that example (inside its example group, though a new group goes after the group) or after the block with the picture (below the whole table, for a picture in one). Headings, lists, quote, footnotes and text formatting are shown disabled there. A `/` left in the text no longer brings its menu back while you type there. (#249)
+- There is one "Language section" entry for each language, by its name, and every menu writes the same thing: `{.v}` or `{.a}` for the document's own two languages and `{lang=...}` for any other. Files you already have are not changed. (#249)
+- The actions are now called "Interlinear example" and "Edit Markdown" everywhere. (#249)
+- Typing in a cell of an interlinear example, a caption or another box inside a block no longer brings back the formatting menu of the text you had selected before. (#249)
+- For hosts that call `buildMenuActions`: `MenuActionContext.inField` is replaced by `fieldBlock`, the position of the block that has the keyboard, and an action there may be `blocked` (list it, but disabled). The `id` of the two role sections is `ins-section-v` and `ins-section-a` even when the language is declared, and no second `ins-section-<tag>` entry is made for it. (#249)
+
 ## [0.9.0] - 2026-12-29
 
 **Fixed**

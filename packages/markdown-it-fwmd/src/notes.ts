@@ -88,7 +88,8 @@ export function keepLineEnds(state: StateBlock): () => void {
   };
 }
 
-function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
+/** The block rule. It reads `[^label]: ...` as `fwmd_note_open`, the note's blocks and `fwmd_note_close`. */
+export function definitionRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
   const start = state.bMarks[startLine] + state.tShift[startLine];
   const max = state.eMarks[startLine];
@@ -170,7 +171,8 @@ function noteOwners(state: StateCore): void {
   }
 }
 
-function referenceRule(state: StateInline, silent: boolean): boolean {
+/** The inline rule. It reads `[^label]` as `fwmd_note_ref` when `env.fwmdNotes` has the label. */
+export function referenceRule(state: StateInline, silent: boolean): boolean {
   const notes = (state.env as NoteEnv).fwmdNotes;
   if (!notes) return false;
   const bang = state.src.charCodeAt(state.pos) === 0x21; // `![^a]` is `!` and a note, not a picture

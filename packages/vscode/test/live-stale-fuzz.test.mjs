@@ -10,7 +10,7 @@ const T = '---\nfwmd: 1\n---\n\nAlpha one.\n\nBravo two.\n\n```mermaid\ngraph\n`
 const FROM = Number(process.env.FWMD_FUZZ_FROM ?? 1);
 const SEEDS = Number(process.env.FWMD_FUZZ_SEEDS ?? 8);
 
-const common = ['type', 'type', 'type', 'host', 'host', 'host', 'web', 'web', 'apply', 'timer', 'timer', 'remount'];
+const common = ['type', 'type', 'type', 'host', 'host', 'host', 'web', 'web', 'apply', 'timer', 'timer'];
 const MODES = {
   quiet: [...common, 'erase', 'save', 'enter'],
   undo: [...common, 'undo', 'redo'],
@@ -68,7 +68,6 @@ function run(ops, seed, eol) {
       else if (op === 'apply') await s.settleApply();
       else if (op === 'refuse') await s.settleApply({ refuse: true });
       else if (op === 'timer') await s.timer();
-      else if (op === 'remount') s.changeLanguages();
       else if (op === 'save') saves.push(s.save());
       else if (op === 'undo') undone = s.undo() || undone;
       else if (op === 'redo') s.redo();

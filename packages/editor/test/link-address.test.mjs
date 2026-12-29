@@ -6,7 +6,6 @@ import { DOMParser as PmDOMParser } from 'prosemirror-model';
 import { TextSelection } from 'prosemirror-state';
 
 import {
-  CUSTOM_BLOCK_HTML_POLICY,
   fwmdSchema,
   getActiveLinkAttrs,
   parseFwmd,
@@ -14,7 +13,7 @@ import {
   setLink,
   toggleBold,
 } from '../dist/index.js';
-import { sanitizeUrl } from '../dist/html-sanitize.js';
+import { DOCUMENT_URL_POLICY, sanitizeUrl } from '../dist/html-sanitize.js';
 import { isSafePastedNoteDef } from '../dist/notes.js';
 import { getPlainParser } from '../dist/parse.js';
 import { captionText } from '../dist/serialize.js';
@@ -328,10 +327,10 @@ describe('security with unencoded href/src', () => {
     const dom = new JSDOM('');
     const pmParser = PmDOMParser.fromSchema(fwmdSchema);
     const pastedUrl = (url, kind) =>
-      /^silfw:[^\u0000-\u001f\u007f]*$/i.test(url.trim()) ? url.trim() : sanitizeUrl(url, kind, CUSTOM_BLOCK_HTML_POLICY);
+      /^silfw:[^\u0000-\u001f\u007f]*$/i.test(url.trim()) ? url.trim() : sanitizeUrl(url, kind, DOCUMENT_URL_POLICY);
 
     for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'vbscript:x', 'java\tscript:alert(1)', 'file:///etc/passwd']) {
-      assert.equal(sanitizeUrl(bad, 'href', CUSTOM_BLOCK_HTML_POLICY), null, `sanitizeUrl(${JSON.stringify(bad)})`);
+      assert.equal(sanitizeUrl(bad, 'href', DOCUMENT_URL_POLICY), null, `sanitizeUrl(${JSON.stringify(bad)})`);
       assert.equal(isSafePastedNoteDef(`[^n]: [x](<${bad}>)`, pastedUrl), false, `noteDef(${JSON.stringify(bad)})`);
       const doc = new dom.window.DOMParser().parseFromString(`<p><a href="${bad}">x</a><img src="${bad}" alt="i"></p>`, 'text/html');
       const parsed = pmParser.parse(doc.body);
@@ -347,7 +346,7 @@ describe('security with unencoded href/src', () => {
 
     // Benign unencoded URLs pass
     for (const good of ['https://é.org/x', 'https://example.org/%', 'a b']) {
-      assert.equal(sanitizeUrl(good, 'href', CUSTOM_BLOCK_HTML_POLICY), good);
+      assert.equal(sanitizeUrl(good, 'href', DOCUMENT_URL_POLICY), good);
       assert.equal(isSafePastedNoteDef(`[^n]: [x](<${good}>)`, pastedUrl), true, `good noteDef ${good}`);
     }
     assert.equal(isSafePastedNoteDef('[^n]: [x](https://é.org/x)', pastedUrl), true);

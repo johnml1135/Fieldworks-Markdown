@@ -2,6 +2,26 @@
 
 All notable changes to the extension `johnml1135.fwmd`. Versions up to 0.1.4 were GitHub releases with a downloadable vsix; 0.2.0 is the first Marketplace release.
 
+## Unreleased
+
+**Removed**
+
+Parts of the extension's API (`FwmdApi`) that are gone, with nothing to replace them. A code block in any language is still shown as a code block with its language badge.
+
+- `FwmdApi.registerCustomBlockRenderer`, with the types `CustomBlockRenderRequest`, `CustomBlockRenderResult` and `CustomBlockRenderer`. With them goes the reload of the Rich Text Editor that lost undo history and the caret whenever a renderer was added or removed. (#247)
+- `FwmdApi.getActiveWritingSystem`, `onDidChangeActiveWritingSystem`, `getVisibleLiveDocuments`, `onDidChangeVisibleLiveDocuments` and `onDidChangeWritingSystems`. The status bar still shows the writing system at the caret. (#247)
+
+**Fixed**
+
+- Opening a file, or going to a place in it, no longer selects a block without text (raw HTML, an example, a rule, front matter) that the next letter would replace: the caret goes to the text after it. Footnote definitions do not count as that text, and with no other the caret goes to the end of the file, where typing starts a new paragraph. Going to a word in an example shown as source selects the word in that source box. A letter typed at such a block that you did select, now outlined, does nothing. Pasting over it, and some input methods, emoji pickers and dictation, can still replace it; one Undo brings it back. (#245)
+- Text from an input method, begun in a paragraph just made, for example right after Enter on a slow computer, no longer comes twice. (#245)
+- The Markdown preview and the Rich Text Editor now check for missing fonts with the same code. The notices look and behave as before. (#248)
+- In the Rich Text Editor, a list indented under a footnote that stands in a list item is shown as a list, as in the preview, not as part of the note. (#248)
+- With the keyboard in a cell of an interlinear example, a caption or another box inside a block, the toolbar and `Alt+/` acted on the paragraph you had last been in. Now a new table, code block, divider, interlinear example, example group or language section goes after that example (inside its example group, though a new group goes after the group) or after the block with the picture (below the whole table, for a picture in one). Headings, lists, quote, footnotes and text formatting are shown disabled there. A `/` left in the text no longer brings its menu back while you type there. (#249)
+- There is one "Language section" entry for each language, by its name, and every menu writes the same thing: `{.v}` or `{.a}` for the document's own two languages and `{lang=...}` for any other. Files you already have are not changed. (#249)
+- The actions are now called "Interlinear example" and "Edit Markdown" everywhere, including the command **FieldWorks Markdown: Edit Markdown** (was Open as Plain Text), the banners and the status bar. (#249)
+- Typing in a cell of an interlinear example, a caption or another box inside a block no longer brings back the formatting menu of the text you had selected before. (#249)
+
 ## [0.9.0] - 2026-12-29
 
 **Added**

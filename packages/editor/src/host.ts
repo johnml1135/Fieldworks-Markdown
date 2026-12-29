@@ -48,29 +48,13 @@ export interface EditorCodeAction {
   id?: string;
 }
 
-export interface CustomBlockContext {
-  info: string;
-  language: string;
-  body: string;
-  editable: boolean;
-  updateBody(next: string): void;
-}
-
-export interface CustomBlockInstance {
-  dom: HTMLElement;
-  update?(body: string, editable?: boolean): void;
-  destroy?(): void;
-}
-
-export type CustomBlockRenderer = (ctx: CustomBlockContext) => CustomBlockInstance | null;
-
 export interface EditorChangeEvent {
   text: string;
   changes: TextChange[];
   version: number;
 }
 
-export type ToolbarMode = 'full' | 'compact' | 'none';
+export type ToolbarMode = 'full' | 'none';
 
 export type ControlsMode = 'fewer' | 'more';
 
@@ -116,7 +100,6 @@ export interface FwmdEditorHost {
   pickerKinds?: readonly PickerKind[];
   /** A picked entry was not written, because the morpheme it was picked for changed or is gone. */
   onPickNotApplied?(message: string): void;
-  renderCustomBlock?: CustomBlockRenderer;
   /** Maps a picture path in the text to the URL the host can load (for example a webview URI). */
   resolveImageSrc?(src: string): string;
   /** Reports whether a drawn picture loaded (for hosts that want to know, and for tests). */
@@ -159,7 +142,7 @@ export interface FwmdEditor {
    * The UTF-16 offset in the Markdown source of the text at a screen point, without moving the caret, the focus or
    * the scroll. It is the caret place nearest the point. Null when the point is not on a letter or space of the
    * text, when there is no Rich view, and where the offset cannot be told exactly: the front matter, picture
-   * captions, custom blocks, and an example cell that does not show its source as it is written.
+   * captions, and an example cell that does not show its source as it is written.
    */
   sourceOffsetAtPoint(clientX: number, clientY: number): number | null;
   /** Scrolls until the text at this offset is at the top of the view. The caret does not move. */

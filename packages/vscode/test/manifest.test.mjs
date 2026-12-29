@@ -20,10 +20,10 @@ test('package.json declares Phase 1 and Phase 2 extension metadata with zero ext
 
   assert.equal(pkg.contributes['markdown.markdownItPlugins'], true);
   assert.deepEqual(pkg.contributes['markdown.previewStyles'], ['./media/fwmd-preview.css']);
-  assert.deepEqual(pkg.contributes['markdown.previewScripts'], ['./media/fwmd-preview.js']);
+  assert.deepEqual(pkg.contributes['markdown.previewScripts'], ['./dist/fwmd-preview.js']);
   assert.equal(pkg.contributes.languages, undefined);
   assert.equal(existsSync(resolve(pkgDir, 'media/fwmd-preview.css')), true);
-  assert.equal(existsSync(resolve(pkgDir, 'media/fwmd-preview.js')), true);
+  assert.equal(existsSync(resolve(pkgDir, 'dist/fwmd-preview.js')), true);
 
   assert.deepEqual(pkg.contributes.grammars, [
     {
@@ -105,4 +105,10 @@ test('fwmd-injection.tmLanguage.json is valid JSON with expected injection struc
   assert.ok(glossBegin.test('````{.gloss #ex1}'));
   assert.ok(glossBegin.test('~~~~{.gloss}'));
   assert.equal(existsSync(resolve(pkgDir, '.vscodeignore')), true);
+});
+
+test('the command that opens the text editor is named Edit Markdown, as in the editor', () => {
+  const manifest = JSON.parse(readFileSync(resolve(pkgDir, 'package.json'), 'utf8'));
+  const command = manifest.contributes.commands.find((c) => c.command === 'fwmd.openText');
+  assert.equal(command.title, 'FieldWorks Markdown: Edit Markdown');
 });

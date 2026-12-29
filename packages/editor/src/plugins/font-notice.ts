@@ -1,4 +1,4 @@
-import { matchWritingSystem, resolveWs, wsEntries, type Meta, type WsProps } from 'markdown-it-fwmd/ws';
+import { wsEntries, type Meta, type WsProps } from 'markdown-it-fwmd/ws';
 import type { Node as PmNode } from 'prosemirror-model';
 import { type EditorState, Plugin, PluginKey, type Transaction } from 'prosemirror-state';
 import { ReplaceAroundStep } from 'prosemirror-transform';
@@ -7,42 +7,35 @@ import { languageOf } from '../attrs.js';
 import { parseGlossTiers } from '../gloss-model.js';
 import type { WritingSystemOverride } from '../host.js';
 import { loadedSince } from '../meta.js';
-import { displayNameForTag } from '../ws-label.js';
 import { getMetaDefaults, normalizeHostWs, resolveWsTag, type MetaDefaults } from '../ws-resolve.js';
 import { changedRanges, mapSteps, mergeRanges, type Range } from './changed-ranges.js';
 import {
+  appendSample,
+  type DeclaredFont,
+  declaredFontFor,
+  dismissFonts,
+  fontNoticeElement,
+  isFontAvailable,
+  missingFonts,
+  needsDocumentSample,
+  sessionDismissedFonts,
+} from '../font-check.js';
+import {
   blockLanguageOf,
-  escapeCssFontName,
   getMetaFromState,
   languageMark,
   wsDecorationsPluginKey,
 } from './ws-decorations.js';
 
-export const DEFAULT_FONT_SAMPLE = 'mmmmmmmmmmlli1234567890';
-export const DISMISSED_FONTS_STORAGE_KEY = 'fwmd.dismissedFonts';
-
-const BASE_FONTS = ['monospace', 'sans-serif', 'serif'] as const;
-const WIDTH_EPSILON = 0.1;
-const MAX_SAMPLE_CHARS = 24;
-const GENERIC_FONT_FAMILIES = new Set([
-  'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui',
-  'ui-serif', 'ui-sans-serif', 'ui-monospace', 'emoji', 'math', 'fangsong',
-]);
-
-export interface DeclaredFont {
-  font: string;
-  tag: string;
-  name: string;
-  sample: string;
-  /** True when only non-Latin tag(s) use this font and the document has no sample text yet. */
-  deferProbe?: boolean;
-}
-
-export interface FontProbeDeps {
-  doc?: Document;
-  fonts?: Iterable<Pick<FontFace, 'family' | 'status'>> | null;
-  createCanvas?: () => { getContext(id: '2d'): { font: string; measureText(text: string): { width: number } } | null } | null;
-}
+export {
+  DEFAULT_FONT_SAMPLE,
+  DISMISSED_FONTS_STORAGE_KEY,
+  type DeclaredFont,
+  type FontProbeDeps,
+  formatMissingFontMessage,
+  isFontAvailable,
+  primaryFontFamily,
+} from '../font-check.js';
 
 export interface FontNoticePluginOptions {
   getHostWs?: () => Record<string, WritingSystemOverride>;
@@ -57,97 +50,6 @@ export interface FontNoticeController {
   render(declared: readonly DeclaredFont[]): void;
   destroy(): void;
 }
-
-const canvasCtxCache = new WeakMap<Document, CanvasRenderingContext2D | null>();
-const sessionDismissed = new Set<string>();
-let sessionLoaded = false;
-
-const stripOuterQuotes = (value: string): string => {
-  const s = value.trim();
-  const q = s[0];
-  return s.length >= 2 && (q === '"' || q === "'") && s[s.length - 1] === q ? s.slice(1, -1).trim() : s;
-};
-
-/**
- * Extracts the first non-generic CSS font family name from a declared `font` value
- * (handling quoted names and comma-separated fallback lists).
- */
-export function primaryFontFamily(raw: string | undefined | null): string | null {
-  if (!raw || typeof raw !== 'string') return null;
-  for (const part of raw.match(/(?:"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|[^,])+/g) ?? []) {
-    const unquoted = stripOuterQuotes(part);
-    if (!unquoted || GENERIC_FONT_FAMILIES.has(unquoted.toLowerCase())) continue;
-    const safe = escapeCssFontName(unquoted).trim();
-    if (safe && !GENERIC_FONT_FAMILIES.has(safe.toLowerCase())) return safe;
-  }
-  return null;
-}
-
-function getProbeContext(deps?: FontProbeDeps) {
-  if (deps?.createCanvas) {
-    try { return deps.createCanvas()?.getContext('2d') ?? null; } catch { return null; }
-  }
-  const doc = deps?.doc ?? (typeof document !== 'undefined' ? document : undefined);
-  if (!doc) return null;
-  if (canvasCtxCache.has(doc)) return canvasCtxCache.get(doc) ?? null;
-  let ctx: CanvasRenderingContext2D | null = null;
-  try { ctx = doc.createElement('canvas')?.getContext?.('2d') ?? null; } catch { ctx = null; }
-  canvasCtxCache.set(doc, ctx);
-  return ctx;
-}
-
-function isLoadedFontFace(fonts: FontProbeDeps['fonts'], lowerFont: string): boolean {
-  if (!fonts) return false;
-  try {
-    for (const face of fonts) {
-      if (face?.status === 'loaded' && typeof face.family === 'string' && stripOuterQuotes(face.family).toLowerCase() === lowerFont) {
-        return true;
-      }
-    }
-  } catch { /* ignore broken FontFaceSet iterables */ }
-  return false;
-}
-
-function appendSample(cur: string, text: string | undefined): string {
-  if (!text || cur.length >= MAX_SAMPLE_CHARS) return cur;
-  const cleaned = text.replace(/\s+/g, '');
-  return cleaned ? [...(cur + cleaned)].slice(0, MAX_SAMPLE_CHARS).join('') : cur;
-}
-
-/**
- * Checks whether an OS or web font is actually installed/loaded.
- * Fails open (`true`) in environments without real canvas font metrics (e.g., JSDOM).
- */
-export function isFontAvailable(fontName: string, sampleText?: string, deps?: FontProbeDeps): boolean {
-  const safeFont = primaryFontFamily(fontName);
-  if (!safeFont) return true;
-  const doc = deps?.doc ?? (typeof document !== 'undefined' ? document : undefined);
-  const fonts = deps && 'fonts' in deps ? deps.fonts : (doc?.fonts ?? null);
-  if (isLoadedFontFace(fonts, safeFont.toLowerCase())) return true;
-  const ctx = getProbeContext(deps);
-  if (!ctx) return true;
-
-  const extra = appendSample('', sampleText);
-  const sample = extra ? DEFAULT_FONT_SAMPLE + extra : DEFAULT_FONT_SAMPLE;
-  try {
-    for (const base of BASE_FONTS) {
-      ctx.font = `72px ${base}`;
-      const baseWidth = ctx.measureText(sample).width;
-      ctx.font = `72px "${safeFont}", ${base}`;
-      const testWidth = ctx.measureText(sample).width;
-      if (!Number.isFinite(baseWidth) || baseWidth <= 0 || !Number.isFinite(testWidth) || testWidth <= 0) return true;
-      if (Math.abs(testWidth - baseWidth) > WIDTH_EPSILON) return true;
-    }
-    return false;
-  } catch {
-    return true;
-  }
-}
-
-const needsDocumentSample = (tag: string): boolean => {
-  const { font } = resolveWs({}, tag);
-  return font !== undefined && font !== 'Charis SIL';
-};
 
 const fmRawOf = (doc: PmNode): string | null =>
   doc.childCount > 0 && doc.child(0).type.name === 'front_matter' ? String(doc.child(0).attrs.raw || '') : null;
@@ -173,18 +75,7 @@ interface FontNoticeState {
 function lookupDeclaredFont(tag: string, ctx: TagLookupContext): { font: string; name: string } | null {
   const key = tag.toLowerCase();
   if (ctx.tagFontCache.has(key)) return ctx.tagFontCache.get(key) ?? null;
-  const fmMatch = matchWritingSystem(tag, ctx.fmIds);
-  const hostMatch = matchWritingSystem(tag, ctx.hostIds);
-  const fmEntry = fmMatch.id !== undefined ? ctx.fmMap[fmMatch.id] : undefined;
-  const hostEntry = hostMatch.id !== undefined ? ctx.hostMap[hostMatch.id] : undefined;
-  const font = primaryFontFamily(fmEntry?.font || hostEntry?.font);
-  if (!font) {
-    ctx.tagFontCache.set(key, null);
-    return null;
-  }
-  const fmName = fmMatch.reason !== 'region-ignored' ? fmEntry?.name : undefined;
-  const hostName = hostMatch.reason !== 'region-ignored' ? hostEntry?.name : undefined;
-  const result = { font, name: fmName || hostName || displayNameForTag(tag) || tag };
+  const result = declaredFontFor(tag, ctx.fmMap, ctx.fmIds, ctx.hostMap, ctx.hostIds);
   ctx.tagFontCache.set(key, result);
   return result;
 }
@@ -320,30 +211,12 @@ function touchedRanges(tr: Transaction, newState: EditorState): Range[] {
   return mergeRanges(out);
 }
 
-function getDefaultDismissedSet(): Set<string> {
-  if (!sessionLoaded) {
-    sessionLoaded = true;
-    try {
-      const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(DISMISSED_FONTS_STORAGE_KEY) : null;
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) if (typeof item === 'string' && item) sessionDismissed.add(item.toLowerCase());
-      }
-    } catch { /* sessionStorage may be unavailable */ }
-  }
-  return sessionDismissed;
-}
-
-export const formatMissingFontMessage = (entry: Pick<DeclaredFont, 'font' | 'name' | 'tag'>): string =>
-  `Missing font: "${entry.font}" (${entry.name || entry.tag}) is not installed on this machine.`;
-
 const declarationSignature = (declared: readonly DeclaredFont[]): string =>
   declared.map((d) => `${d.font.toLowerCase()}\0${d.tag}\0${d.name}\0${d.sample ? '1' : '0'}\0${d.deferProbe ? '1' : '0'}`).join('\n');
 
 export function createFontNoticeController(view: EditorView, options: FontNoticePluginOptions = {}): FontNoticeController {
   const doc = view.dom.ownerDocument;
-  const usingDefaultDismissed = !options.dismissed;
-  const dismissed = options.dismissed ?? getDefaultDismissedSet();
+  const dismissed = options.dismissed ?? sessionDismissedFonts();
   let bannerEl: HTMLElement | null = null;
   let lastSignature: string | null = null;
   let runId = 0;
@@ -358,39 +231,10 @@ export function createFontNoticeController(view: EditorView, options: FontNotice
     if (missing.length === 0) return removeBanner();
     const parent = view.dom.parentNode as HTMLElement | null;
     if (!parent) return;
-    const aside = doc.createElement('aside');
-    aside.className = 'fwmd-font-notice';
-    aside.setAttribute('role', 'status');
-    aside.setAttribute('aria-live', 'polite');
-
-    const list = doc.createElement('div');
-    list.className = 'fwmd-font-notice-list';
-    for (const entry of missing) {
-      const item = doc.createElement('div');
-      item.className = 'fwmd-font-notice-item';
-      item.textContent = formatMissingFontMessage(entry);
-      list.appendChild(item);
-    }
-
-    const dismissBtn = doc.createElement('button');
-    dismissBtn.type = 'button';
-    dismissBtn.className = 'fwmd-font-notice-dismiss';
-    dismissBtn.setAttribute('aria-label', 'Dismiss missing font notice');
-    dismissBtn.title = 'Dismiss';
-    dismissBtn.textContent = '×';
-    dismissBtn.addEventListener('click', () => {
-      for (const entry of missing) dismissed.add(entry.font.toLowerCase());
-      if (usingDefaultDismissed) {
-        try {
-          if (typeof sessionStorage !== 'undefined') {
-            sessionStorage.setItem(DISMISSED_FONTS_STORAGE_KEY, JSON.stringify([...sessionDismissed]));
-          }
-        } catch { /* ignore storage errors */ }
-      }
+    const aside = fontNoticeElement(doc, missing, () => {
+      dismissFonts(dismissed, missing);
       removeBanner();
     });
-
-    aside.append(list, dismissBtn);
     if (bannerEl) bannerEl.replaceWith(aside);
     else parent.insertBefore(aside, view.dom);
     bannerEl = aside;
@@ -398,7 +242,7 @@ export function createFontNoticeController(view: EditorView, options: FontNotice
 
   const probeAndRender = (declared: readonly DeclaredFont[]) => {
     const checkFn = options.checkFont ?? ((font: string, sample: string) => isFontAvailable(font, sample, { doc }));
-    renderBanner(declared.filter((e) => !e.deferProbe && !dismissed.has(e.font.toLowerCase()) && !checkFn(e.font, e.sample)));
+    renderBanner(missingFonts(declared.filter((e) => !e.deferProbe), dismissed, checkFn));
   };
 
   const render = (declared: readonly DeclaredFont[]) => {

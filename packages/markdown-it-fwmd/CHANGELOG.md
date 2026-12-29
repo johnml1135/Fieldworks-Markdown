@@ -2,6 +2,12 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
+## Unreleased
+
+**Added**
+
+- `noteDefinitionRule`, `noteReferenceRule`, `keepLineEnds` and the `NoteRef` type: the footnote rules, for a reader that keeps a definition's source. (#248)
+
 ## [0.9.0] - 2026-12-29
 
 **Added**

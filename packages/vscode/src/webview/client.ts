@@ -1,30 +1,16 @@
 import {
   describeRewrite,
-  CUSTOM_BLOCK_HTML_POLICY,
   createFwmdEditor,
   isMacPlatform,
   isShortcut,
-  renderSanitizedHtml,
-  type ControlsMode,
-  type CustomBlockContext,
-  type CustomBlockInstance,
   type EditorCodeAction,
-  type EditorDiagnostic,
   type EditorHover,
-  type ExternalDecoration,
   type FwmdEditor,
-  type PickerKind,
   type PickerResult,
-  type WritingSystemOverride,
 } from '@fwmd/editor';
 import { hasFwmdMarker } from '../marker.js';
 import { resolveImageSrc } from './image-base.js';
-import type {
-  CustomBlockRenderResult,
-  HostToWebview,
-  WebviewToHost,
-} from '../webview-protocol.js';
-import { hasMatchingCodeBlockFence } from './custom-block-match.js';
+import type { HostToWebview, WebviewToHost } from '../webview-protocol.js';
 import { testDrive } from './test-drive.js';
 
 const VIEW_STATE_THROTTLE_MS = 50;
@@ -46,14 +32,13 @@ function describeTooLarge(byteLength: number, limitBytes: number): string {
   const sizeLabel = formatByteSize(byteLength);
   const limitLabel = formatByteSize(limitBytes);
   const actual = sizeLabel === limitLabel ? `just over ${limitLabel}` : sizeLabel;
-  return `This file is ${actual}, which is above the ${limitLabel} limit for the Rich Text Editor. Large files are faster to edit as plain text.`;
+  return `This file is ${actual}, which is above the ${limitLabel} limit for the Rich Text Editor. Large files are faster with Edit Markdown.`;
 }
 
 export interface WebviewClientHost {
   postMessage(message: WebviewToHost): void;
   onMessage(handler: (message: HostToWebview) => void): () => void;
   createEditor?: typeof createFwmdEditor;
-  renderSanitizedHtml?: typeof renderSanitizedHtml;
   requestTimeoutMs?: number;
   pickerTimeoutMs?: number;
 }
@@ -70,7 +55,7 @@ interface PendingRequest {
 
 /**
  * Mounts the FWMD webview client protocol handler, status/error banners,
- * custom-block host bridge, and editor lifecycle inside `root`.
+ * and editor lifecycle inside `root`.
  */
 export function mountWebviewClient(
   root: HTMLElement,
@@ -78,7 +63,6 @@ export function mountWebviewClient(
 ): WebviewClientHandle {
   const doc = root.ownerDocument;
   const createEditor = host.createEditor ?? createFwmdEditor;
-  const renderHtml = host.renderSanitizedHtml ?? renderSanitizedHtml;
   const defaultTimeoutMs = host.requestTimeoutMs ?? 10_000;
   // No time limit unless the host asks for one: a large grammar can take long to load, and no pick is lost.
   const pickerTimeoutMs = host.pickerTimeoutMs ?? Infinity;
@@ -101,14 +85,6 @@ export function mountWebviewClient(
   let editor: FwmdEditor | null = null;
   let infoBannerDismissed = false;
   let hasActiveError = false;
-  let customBlockLanguages = new Set<string>();
-  let lastWritingSystems: Record<string, WritingSystemOverride> = {};
-  let lastEditable = true;
-  let lastPickerKinds: PickerKind[] | undefined;
-  let lastDiagnostics: EditorDiagnostic[] = [];
-  let lastIgnoreDiagnosticSources: string[] = ['cSpell'];
-  let lastControls: ControlsMode = 'fewer';
-  const lastDecorationsByOwner = new Map<string, ExternalDecoration[]>();
   let localEditorVersion = 0;
   /** The host's number for the text the editor holds. */
   let hostRev = 0;
@@ -252,7 +228,7 @@ export function mountWebviewClient(
     const openTextBtn = doc.createElement('button');
     openTextBtn.type = 'button';
     openTextBtn.className = 'fwmd-host-banner-btn';
-    openTextBtn.textContent = 'Open as Plain Text';
+    openTextBtn.textContent = 'Edit Markdown';
     openTextBtn.addEventListener('click', () => {
       host.postMessage({ type: 'openAsText' });
     });
@@ -299,7 +275,7 @@ export function mountWebviewClient(
     const openTextBtn = doc.createElement('button');
     openTextBtn.type = 'button';
     openTextBtn.className = 'fwmd-host-banner-btn';
-    openTextBtn.textContent = 'Open as Plain Text';
+    openTextBtn.textContent = 'Edit Markdown';
     openTextBtn.addEventListener('click', () => {
       host.postMessage({ type: 'openAsText' });
     });
@@ -331,7 +307,7 @@ export function mountWebviewClient(
     }
     if (!infoBannerDismissed && text.trim().length > 0) {
       showBanner({
-        text: 'This file does not declare `fwmd: 1` front matter. You can still edit visually or switch to plain text.',
+        text: 'This file does not declare `fwmd: 1` front matter. You can still edit visually or use Edit Markdown.',
         isInfo: true,
         dismissible: true,
       });
@@ -340,86 +316,12 @@ export function mountWebviewClient(
     }
   }
 
-  function renderFallbackCodeBlock(target: HTMLElement, body: string): void {
-    target.textContent = '';
-    const pre = doc.createElement('pre');
-    const code = doc.createElement('code');
-    code.textContent = body;
-    pre.appendChild(code);
-    target.appendChild(pre);
-  }
-
-  function createHostCustomBlock(ctx: CustomBlockContext): CustomBlockInstance | null {
-    const key = ctx.language.trim().toLowerCase();
-    if (!key || !customBlockLanguages.has(key)) {
-      return null;
-    }
-
-    const dom = doc.createElement('div');
-    dom.className = 'fwmd-custom-block-host';
-    renderFallbackCodeBlock(dom, ctx.body);
-
-    let destroyed = false;
-    let seq = 0;
-
-    const refresh = (body: string, editable: boolean) => {
-      const mySeq = ++seq;
-      void sendRequest<CustomBlockRenderResult | null>(
-        (id) => ({
-          type: 'customBlockRequest',
-          id,
-          language: ctx.language,
-          info: ctx.info,
-          body,
-          editable,
-        }),
-        defaultTimeoutMs,
-        null,
-      ).then((rendered) => {
-        if (destroyed || disposed || mySeq !== seq) return;
-        if (!rendered) {
-          renderFallbackCodeBlock(dom, body);
-          return;
-        }
-        if (rendered.text !== undefined) {
-          dom.textContent = rendered.text;
-        } else if (rendered.html !== undefined) {
-          renderHtml(dom, rendered.html, CUSTOM_BLOCK_HTML_POLICY);
-        } else {
-          renderFallbackCodeBlock(dom, body);
-        }
-      });
-    };
-
-    refresh(ctx.body, ctx.editable);
-
-    return {
-      dom,
-      update(body: string, editable?: boolean) {
-        refresh(body, editable ?? ctx.editable);
-      },
-      destroy() {
-        destroyed = true;
-        seq++;
-      },
-    };
-  }
-
   function mountEditor(msg: Extract<HostToWebview, { type: 'init' }>): void {
     editor?.destroy();
     editor = null;
     clearTooLarge();
     hasActiveError = false;
     localEditorVersion = 0;
-    lastWritingSystems = msg.writingSystems;
-    lastEditable = msg.editable;
-    lastDiagnostics = msg.diagnostics;
-    lastPickerKinds = msg.pickerKinds;
-    lastIgnoreDiagnosticSources = msg.ignoreDiagnosticSourcesInVernacular ?? ['cSpell'];
-    lastControls = msg.controls ?? 'fewer';
-    customBlockLanguages = new Set(
-      (msg.customBlockLanguages ?? []).map((lang) => lang.trim().toLowerCase()).filter(Boolean),
-    );
     updateNonFwmdNotice(msg.text);
 
     editor = createEditor(editorSlot, msg.text, {
@@ -427,9 +329,9 @@ export function mountWebviewClient(
       onImageLoad: (info) => host.postMessage({ type: 'pictureStatus', ...info }),
       writingSystems: msg.writingSystems,
       editable: msg.editable,
-      controls: lastControls,
-      pickerKinds: lastPickerKinds,
-      ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
+      controls: msg.controls ?? 'fewer',
+      pickerKinds: msg.pickerKinds,
+      ignoreDiagnosticSourcesInVernacular: msg.ignoreDiagnosticSourcesInVernacular ?? ['cSpell'],
       onOpenLink: (href) => host.postMessage({ type: 'openLink', href }),
       onRequestNativeSource: () => host.postMessage({ type: 'openAsText' }),
       onChange(event) {
@@ -490,7 +392,6 @@ export function mountWebviewClient(
       onPickNotApplied(message) {
         host.postMessage({ type: 'pickNotApplied', message });
       },
-      renderCustomBlock: createHostCustomBlock,
       onError(error) {
         hasActiveError = true;
         showBanner({
@@ -509,9 +410,6 @@ export function mountWebviewClient(
 
     if (Array.isArray(msg.diagnostics) && msg.diagnostics.length > 0) {
       editor.setDiagnostics(msg.diagnostics, msg.diagnosticsVersion);
-    }
-    for (const [owner, decorations] of lastDecorationsByOwner) {
-      editor.setDecorations?.(owner, decorations);
     }
     host.postMessage({ type: 'activeWs', info: editor.getActiveWritingSystem() });
     focusText();
@@ -535,11 +433,7 @@ export function mountWebviewClient(
         hasActiveError = false;
         clearBanners();
         if (msg.editable !== undefined) {
-          lastEditable = msg.editable;
           editor?.setEditable(msg.editable);
-        }
-        if (msg.text !== prevText) {
-          lastDiagnostics = [];
         }
         editor?.setText(msg.text);
         if (editor && msg.text !== prevText && !hasActiveError) {
@@ -551,43 +445,29 @@ export function mountWebviewClient(
         break;
       }
       case 'setEditable':
-        lastEditable = msg.editable;
         editor?.setEditable(msg.editable);
         break;
       case 'setControls':
-        lastControls = msg.controls;
         editor?.setControls?.(msg.controls);
         break;
       case 'setPickerKinds':
-        lastPickerKinds = msg.kinds;
         editor?.setPickerKinds?.(msg.kinds);
         break;
       case 'setWritingSystems':
-        lastWritingSystems = msg.writingSystems;
         editor?.setWritingSystems(msg.writingSystems);
         if (editor) {
           host.postMessage({ type: 'activeWs', info: editor.getActiveWritingSystem() });
         }
         break;
       case 'setIgnoreDiagnosticSources':
-        lastIgnoreDiagnosticSources = msg.sources;
         editor?.setIgnoreDiagnosticSourcesInVernacular?.(msg.sources);
         break;
       case 'setDiagnostics':
-        if (msg.version >= localEditorVersion) {
-          lastDiagnostics = msg.diagnostics;
-        }
         editor?.setDiagnostics(msg.diagnostics, msg.version);
         break;
       case 'setDecorations': {
         if (typeof msg.owner !== 'string' || !msg.owner) break;
-        const decorations = Array.isArray(msg.decorations) ? msg.decorations : [];
-        if (decorations.length === 0) {
-          lastDecorationsByOwner.delete(msg.owner);
-        } else {
-          lastDecorationsByOwner.set(msg.owner, decorations);
-        }
-        editor?.setDecorations?.(msg.owner, decorations);
+        editor?.setDecorations?.(msg.owner, Array.isArray(msg.decorations) ? msg.decorations : []);
         break;
       }
       case 'testDrive':
@@ -619,40 +499,6 @@ export function mountWebviewClient(
           editor.insertGlossExample();
         }
         break;
-      case 'setCustomBlockLanguages': {
-        const nextLanguages = new Set(
-          msg.languages.map((lang) => lang.trim().toLowerCase()).filter(Boolean),
-        );
-        const changed = new Set<string>();
-        for (const lang of nextLanguages) {
-          if (!customBlockLanguages.has(lang)) changed.add(lang);
-        }
-        for (const lang of customBlockLanguages) {
-          if (!nextLanguages.has(lang)) changed.add(lang);
-        }
-        customBlockLanguages = nextLanguages;
-        if (
-          changed.size > 0 &&
-          editor &&
-          !hasActiveError &&
-          hasMatchingCodeBlockFence(editor.getText(), changed)
-        ) {
-          mountEditor({
-            type: 'init',
-            text: editor.getText(),
-            editable: lastEditable,
-            writingSystems: lastWritingSystems,
-            diagnostics: lastDiagnostics,
-            diagnosticsVersion: 0,
-            customBlockLanguages: [...customBlockLanguages],
-            pickerKinds: lastPickerKinds,
-            ignoreDiagnosticSourcesInVernacular: lastIgnoreDiagnosticSources,
-            controls: lastControls,
-          });
-          host.postMessage({ type: 'versionSync', version: 0, remounted: true });
-        }
-        break;
-      }
       case 'hoverReply':
         settleRequest(msg.id, msg.hover);
         break;
@@ -661,9 +507,6 @@ export function mountWebviewClient(
         break;
       case 'pickerReply':
         settleRequest(msg.id, msg.result);
-        break;
-      case 'customBlockReply':
-        settleRequest(msg.id, msg.rendered);
         break;
       case 'flushRequest':
         // The host may be about to open the text editor where the caret is now.
@@ -725,7 +568,6 @@ export function mountWebviewClient(
         entry.resolve(entry.fallback);
       }
       pendingRequests.clear();
-      lastDecorationsByOwner.clear();
       editor?.destroy();
       editor = null;
       clearBanners();

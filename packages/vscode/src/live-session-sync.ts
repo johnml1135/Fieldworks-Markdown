@@ -198,19 +198,12 @@ export class LiveSessionSync {
     });
   }
 
-  /** `remounted` marks a count the webview restarted on its own, not one answering a `setText`. */
-  syncWebviewVersion(version: number, remounted = false): number {
-    if (!remounted && this.#unansweredSetTexts > 0) this.#unansweredSetTexts--;
+  syncWebviewVersion(version: number): number {
+    if (this.#unansweredSetTexts > 0) this.#unansweredSetTexts--;
     // A webview still behind a later setText must not wind the count back.
     if (this.#unansweredSetTexts > 0) return this.diagnosticsVersion;
     this.#editorVersion = version;
-    if (remounted && (this.#applyingEdit || this.hasPendingChanges)) {
-      // The count starts over, so what still waits to be applied is numbered on the new one.
-      this.#queuedSteps = this.#queuedSteps.map((step) => ({ ...step, version }));
-      this.#inFlightTargetVersion = version;
-      this.#latestWebviewVersion = version;
-      this.#appliedWebviewVersion = version - 1;
-    } else if (this.#queuedSteps.length === 0 && this.#latestWebviewText === this.#lastAppliedText) {
+    if (this.#queuedSteps.length === 0 && this.#latestWebviewText === this.#lastAppliedText) {
       this.#latestWebviewVersion = version;
       this.#appliedWebviewVersion = version;
     }

@@ -3,6 +3,7 @@ import { type Command, type EditorState, Plugin, PluginKey, TextSelection } from
 import type { EditorView } from 'prosemirror-view';
 import { ACTIONS, type EditorAction, tooltipOf } from '../actions.js';
 import { getActiveBlockType } from '../commands.js';
+import { fieldAt } from '../field.js';
 import type { ControlsMode, WritingSystemOverride } from '../host.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 import { type LinkPopoverHandle, openLinkPopover } from './link-popover.js';
@@ -184,7 +185,8 @@ export function bubbleMenuPlugin(options: BubbleMenuPluginOptions): Plugin {
           !sel.empty &&
           sel instanceof TextSelection &&
           getActiveBlockType(state) !== 'code_block' &&
-          !isSlashMenuOpen(state);
+          !isSlashMenuOpen(state) &&
+          !fieldAt(view); // the selection is then the text's old one
 
         if (!shouldShow) {
           hide();

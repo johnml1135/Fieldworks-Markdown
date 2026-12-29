@@ -41,7 +41,6 @@ function setupHost() {
     extensionUri: fake.vscode.Uri.file('/ext'),
     getWritingSystems: () => ({}),
     pickerRegistry: { kinds: () => [], onDidChange: () => ({ dispose() {} }), resolve: async () => null },
-    customBlockRegistry: { onDidChange: () => ({ dispose() {} }), languages: () => [] },
     statusBarItem: { show() {}, hide() {} },
     onOpenAsText: () => {},
   });
@@ -129,10 +128,8 @@ test('live-editor replays stored decorations before open and in split views, doe
   assert.deepEqual(decosOf(first), [{ type: 'setDecorations', owner: 'vern.marks', decorations: [] }]);
   assert.deepEqual(decosOf(second), [{ type: 'setDecorations', owner: 'vern.marks', decorations: [] }]);
 
-  // versionSync (with or without remounted) must NOT replay stale pre-edit ranges from host
+  // versionSync must NOT replay stale pre-edit ranges from host
   first.posted.length = 0;
-  first.send({ type: 'versionSync', version: 0, remounted: true });
-  assert.deepEqual(decosOf(first), []);
   first.send({ type: 'versionSync', version: 1 });
   assert.deepEqual(decosOf(first), []);
 
@@ -163,7 +160,7 @@ test('live-editor replays stored decorations before open and in split views, doe
   h.provider.dispose();
 });
 
-test('webview client buffers decorations before mount, forwards live updates, and replays across remount', async () => {
+test('webview client forwards decorations, and clearing them, to the editor', async () => {
   const { window } = new JSDOM('<div></div>');
   const root = window.document.querySelector('div');
   const mod = { exports: {} };
@@ -208,7 +205,14 @@ test('webview client buffers decorations before mount, forwards live updates, an
     },
   });
 
-  // Arrives BEFORE init
+  deliver({
+    type: 'init',
+    text: '```mermaid\ngraph TD;\n```\n',
+    editable: true,
+    writingSystems: {},
+    diagnostics: [],
+    diagnosticsVersion: 0,
+  });
   deliver({
     type: 'setDecorations',
     owner: 'vern.marks',
@@ -220,31 +224,15 @@ test('webview client buffers decorations before mount, forwards live updates, an
     decorations: [{ start: 4, end: 7, style: 'underline', color: 'charts.blue' }],
   });
 
-  // Mount editor -> replays both owners
-  deliver({
-    type: 'init',
-    text: '```mermaid\ngraph TD;\n```\n',
-    editable: true,
-    writingSystems: {},
-    diagnostics: [],
-    diagnosticsVersion: 0,
-  });
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0], [
     ['vern.marks', [{ start: 0, end: 3, style: 'box' }]],
     ['vern.lens', [{ start: 4, end: 7, style: 'underline', color: 'charts.blue' }]],
   ]);
 
-  // Clear vern.marks live
+  // Clear vern.marks
   deliver({ type: 'setDecorations', owner: 'vern.marks', decorations: [] });
   assert.deepEqual(calls[0].at(-1), ['vern.marks', []]);
-
-  // Trigger remount via setCustomBlockLanguages -> only vern.lens replays
-  deliver({ type: 'setCustomBlockLanguages', languages: ['mermaid'] });
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls[1], [
-    ['vern.lens', [{ start: 4, end: 7, style: 'underline', color: 'charts.blue' }]],
-  ]);
 
   await sleep(1);
   client.dispose();

@@ -1,4 +1,3 @@
-import type { CustomBlockRenderResult } from '@fwmd/editor/vscode-api';
 import type {
   ActiveSpanInfo,
   ControlsMode,
@@ -19,8 +18,6 @@ export type LiveEditorCommand =
   | 'exitSpan'
   | 'insertGloss';
 
-export type { CustomBlockRenderResult };
-
 export type HostToWebview =
   | {
       type: 'init';
@@ -31,7 +28,6 @@ export type HostToWebview =
       writingSystems: Record<string, WritingSystemOverride>;
       diagnostics: EditorDiagnostic[];
       diagnosticsVersion: number;
-      customBlockLanguages?: string[];
       /** The picker kinds with a registered provider. */
       pickerKinds?: PickerKind[];
       ignoreDiagnosticSourcesInVernacular?: string[];
@@ -54,8 +50,6 @@ export type HostToWebview =
   /** `actions` is null when they could not be loaded. */
   | { type: 'codeActionsReply'; id: number; actions: EditorCodeAction[] | null }
   | { type: 'pickerReply'; id: number; result: PickerResult | null }
-  | { type: 'customBlockReply'; id: number; rendered: CustomBlockRenderResult | null }
-  | { type: 'setCustomBlockLanguages'; languages: string[] }
   | { type: 'setPickerKinds'; kinds: PickerKind[] }
   | { type: 'flushRequest'; id: number };
 
@@ -67,14 +61,6 @@ export type WebviewToHost =
   | { type: 'hoverCommand'; uri: string }
   | { type: 'codeActionsRequest'; id: number; menu: number; from: number; to: number }
   | { type: 'pickerRequest'; id: number; request: PickerRequest }
-  | {
-      type: 'customBlockRequest';
-      id: number;
-      language: string;
-      info: string;
-      body: string;
-      editable: boolean;
-    }
   | { type: 'openAsText' }
   | { type: 'openLink'; href: string }
   | { type: 'openAnyway' }
@@ -83,7 +69,7 @@ export type WebviewToHost =
   | { type: 'pictureStatus'; src: string; loaded: boolean; naturalWidth: number }
   | { type: 'error'; reason: string; message: string; line?: number }
   | { type: 'flushDone'; id: number; text: string; rev?: number }
-  | { type: 'versionSync'; version: number; remounted?: boolean }
+  | { type: 'versionSync'; version: number }
   /** Offsets measured on the webview text of `version`; `flush` asks to apply that text at once. */
   | {
       type: 'viewState';

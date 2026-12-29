@@ -145,7 +145,7 @@ interface Revealed extends Offsets {
 
 const revealed = new WeakMap<EditorView, Revealed>();
 
-function holdRevealed(view: EditorView, offsets: Offsets): void {
+export function holdRevealed(view: EditorView, offsets: Offsets): void {
   revealed.get(view)?.release();
   const events = ['focusin', 'mousedown'] as const;
   const release = () => {
@@ -198,6 +198,11 @@ function droppedSurface(view: EditorView): HTMLElement | null {
   const doc = view.dom.ownerDocument;
   const element = surfaces.get(view)?.element;
   return element?.isConnected && !element.closest('[hidden]') && (!doc.activeElement || doc.activeElement === doc.body) ? element : null;
+}
+
+/** What has the keyboard, or what had it when the host took it from the frame. */
+export function keyboardElement(view: EditorView): Element | null {
+  return droppedSurface(view) ?? view.dom.ownerDocument.activeElement;
 }
 
 /** Gives the keyboard back to a dropped surface, with the caret it had. False when none was dropped. */
@@ -651,6 +656,24 @@ export function selectInSurface(
     if (node.type.name === 'gloss_block') {
       const raw = String(node.attrs.raw || '');
       const starts = glossLineStarts(lineIndex.norm, normStart(serialized, pos), raw);
+      // Shown as source: unmatched lines, or the Source button.
+      const box = (view.nodeDOM(pos) as Element | null)?.querySelector<HTMLTextAreaElement>('textarea.fwmd-gloss-raw');
+      if (box) {
+        const lines = raw.split('\n');
+        const lineStarts = computeLfLineStarts(raw);
+        const last = lines.length - 1;
+        if (from < starts[0] || to > starts[last] + lines[last].length) return true;
+        if (!focus) return hold(box);
+        const at = (md: number) => {
+          const line = upperBound(starts, md);
+          return lineStarts[line] + Math.max(0, Math.min(lines[line].length, md - starts[line]));
+        };
+        box.focus({ preventScroll: true });
+        box.setSelectionRange(at(from), at(to));
+        scrollToReveal(box);
+        done = true;
+        return false;
+      }
       const span = glossSpans(raw).find(
         (s) => from >= starts[s.line] + s.from && to <= starts[s.line] + s.to,
       );

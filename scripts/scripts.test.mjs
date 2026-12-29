@@ -47,6 +47,7 @@ const WORKSPACE = {
   'packages/vscode/src/webview/main.ts': "import { both } from '@fwmd/editor';\nimport './main.css';\nconst text: string = both('a', 'b');\nexport { text };\n",
   'packages/vscode/src/webview/main.css': 'p { color: red }\n',
   'packages/vscode/src/webview/css.d.ts': "declare module '*.css';\n",
+  'packages/vscode/src/webview/preview.ts': 'export const shown = 1;\n',
   'node_modules/small/package.json': { name: 'small', main: 'index.js', types: 'index.d.ts' },
   'node_modules/small/index.js': 'exports.small = 1;\n',
   'node_modules/small/index.d.ts': 'export declare const small: number;\n',

@@ -439,7 +439,7 @@ test('5. Merge conflicts: parse refusal, and the text is kept and a way to its s
 
   const banner = (h) => h.container.querySelector('.fwmd-error-banner');
 
-  // A file that cannot be read when opened: no view, the text kept, and "Open source" when the host can.
+  // A file that cannot be read when opened: no view, the text kept, and "Edit Markdown" when the host can.
   let opened = 0;
   for (const onRequestNativeSource of [undefined, () => opened++]) {
     const h = mountTestEditor(conflictDoc, { onError: undefined, onRequestNativeSource });
@@ -449,7 +449,7 @@ test('5. Merge conflicts: parse refusal, and the text is kept and a way to its s
       assert.equal(h.editor.getText(), conflictDoc);
       assert.equal(h.editor.getViewState(), null);
       const button = banner(h).querySelector('button');
-      assert.equal(button?.textContent, onRequestNativeSource ? 'Open source' : undefined);
+      assert.equal(button?.textContent, onRequestNativeSource ? 'Edit Markdown' : undefined);
       if (button) h.clickButton(button);
       // The text mended outside brings the view back.
       h.editor.setText('# Title\n\nResolved paragraph.');

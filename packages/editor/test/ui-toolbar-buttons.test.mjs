@@ -334,7 +334,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
     await t.test('5. Gloss button & Section dropdown (Example group, Language section)', () => {
       h.editor.setText(`${RICH_FM}Intro.`);
       h.setCursorAt('Intro.', 6);
-      h.clickToolbar('Insert interlinear gloss');
+      h.clickToolbar('Insert interlinear example');
       assert.match(h.editor.getText(), /\\tx-ta\s+word/);
       assert.match(h.editor.getText(), /\\ge-en\s+gloss/);
       h.assertValidMarkdown('after Gloss button');
@@ -345,17 +345,17 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       h.assertValidMarkdown('after Example group');
 
       h.clickToolbar('Section');
-      h.clickDropdownItem('Language section: Vernacular (.v)');
+      h.clickDropdownItem('Language section: Tamil');
       assert.match(h.editor.getText(), /:::\s*\{\.v\}/);
       h.assertValidMarkdown('after .v section');
 
       h.clickToolbar('Section');
-      h.clickDropdownItem('Language section: Analysis (.a)');
+      h.clickDropdownItem('Language section: English');
       assert.match(h.editor.getText(), /:::\s*\{\.a\}/);
       h.assertValidMarkdown('after .a section');
 
       h.clickToolbar('Section');
-      h.clickDropdownItem('Language section: French (fr)');
+      h.clickDropdownItem('Language section: French');
       assert.match(h.editor.getText(), /:::\s*\{lang=fr\}/);
       h.assertValidMarkdown('after fr section');
 
@@ -841,6 +841,15 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       const GLOSS_MD = '```{.gloss}\n\\tx-ta  word\n\\mb-ta  word\n\\ge-en  gloss\n\\ft-en  \'\'\n```';
       const FM_BODY_MD = '---\nfwmd: 1\nvernacular: ta\nanalysis: en\n---\n\nBody line.';
 
+      // A click on its frame selects a block; a jump does not. jsdom has no layout: it is told what is under it.
+      const clickOn = (selector) => () => {
+        const block = h.container.querySelector(selector);
+        h.document.elementFromPoint = () => block;
+        for (const type of ['mousedown', 'mouseup']) {
+          block.dispatchEvent(new h.window.MouseEvent(type, { bubbles: true, button: 0 }));
+        }
+      };
+
       const resetAndOpen = (md, selectFn) => {
         h.editor.setText(md);
         selectFn();
@@ -852,7 +861,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
 
       // 1. empty-doc: Gloss insert + Undo/Redo + Table insert
       resetAndOpen('', () => h.editor.revealRange(0, 0));
-      h.clickToolbar('Insert interlinear gloss');
+      h.clickToolbar('Insert interlinear example');
       assert.match(h.editor.getText(), /\\tx\s+word/);
       assert.equal(h.findToolbarButton('Undo').disabled, false);
       h.assertValidMarkdown('7b empty-doc gloss');
@@ -921,14 +930,14 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       h.assertValidMarkdown('7b tablecell-middle');
 
       // 5. nodesel-gloss: NodeSelection preserved, Bold no-op, Insert gloss + Undo/Redo
-      resetAndOpen(GLOSS_MD, () => h.editor.revealRange(0, 0));
+      resetAndOpen(GLOSS_MD, clickOn('.fwmd-gloss'));
       assert.ok(
         h.container.querySelector('.fwmd-gloss.ProseMirror-selectednode'),
         'nodesel-gloss should select gloss_block node',
       );
       h.clickToolbar('Bold');
       assert.equal(h.editor.getText(), GLOSS_MD);
-      h.clickToolbar('Insert interlinear gloss');
+      h.clickToolbar('Insert interlinear example');
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 2);
       h.clickToolbar('Undo');
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 1);
@@ -936,14 +945,13 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.container.querySelectorAll('.fwmd-gloss').length, 2);
       h.assertValidMarkdown('7b nodesel-gloss');
 
-      // 6. nodesel-frontmatter: NodeSelection preserved, WS dropdown no-op, Section Example group + Undo/Redo
+      // 6. reveal-frontmatter: a jump selects no block; WS dropdown disabled, Section Example group + Undo/Redo
       resetAndOpen(FM_BODY_MD, () => h.editor.revealRange(0, 0));
-      assert.ok(
-        h.container.querySelector('.fwmd-frontmatter.ProseMirror-selectednode'),
-        'nodesel-frontmatter should select front_matter node',
-      );
+      sameNode(h.container.querySelector('.ProseMirror-selectednode'), null);
+      // The reveal put the keyboard in the front matter box, so what acts on the text is disabled.
+      assert.equal(h.findToolbarButton('Writing system').getAttribute('aria-disabled'), 'true');
       h.clickToolbar('Writing system');
-      h.clickDropdownItem(/^ta|^Vernacular|^Tamil|^French/);
+      assert.equal(h.document.querySelector('.fwmd-dropdown').hidden, true);
       assert.equal(h.editor.getText(), FM_BODY_MD);
       h.clickToolbar('Section');
       h.clickDropdownItem('Example group (:::)');
@@ -953,7 +961,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
       assert.equal(h.editor.getText(), FM_BODY_MD);
       h.clickToolbar('Redo');
       assert.match(h.editor.getText(), /:::\s*\{\.example\}/);
-      h.assertValidMarkdown('7b nodesel-frontmatter');
+      h.assertValidMarkdown('7b reveal-frontmatter');
 
       sameNode(h.document.querySelector('.fwmd-link-popover'), null);
       assert.equal(h.document.querySelector('.fwmd-dropdown')?.hidden, true);
@@ -965,46 +973,7 @@ test('toolbar full suite (Aa row, Block, WS, Table, Gloss, Section, Undo/Redo, S
   }
 });
 
-test('8a. Toolbar variant: compact', () => {
-  const compact = mountTestEditor(`${RICH_FM}Make Compact text.`, { toolbar: 'compact' });
-  try {
-    assert.ok(compact.container.querySelector('.fwmd-toolbar.is-compact'));
-    assert.ok(compact.findToolbarButton('Formatting options'));
-    assert.ok(compact.findToolbarButton('Vernacular writing system'));
-    assert.ok(compact.findToolbarButton('Analysis writing system'));
-    assert.ok(compact.findToolbarButton('Writing system'));
-    assert.ok(compact.findToolbarButton('Insert interlinear gloss'));
-    assert.ok(compact.findToolbarButton('Undo'));
-    assert.ok(compact.findToolbarButton('Redo'));
-
-    assert.equal(compact.findToolbarButton('Block type'), undefined);
-    assert.equal(compact.findToolbarButton('Table'), undefined);
-    assert.equal(compact.findToolbarButton('Section'), undefined);
-    assert.equal(compact.findToolbarButton('Document settings'), undefined);
-
-    openFormatRow(compact);
-    assert.ok(compact.findToolbarButton('Bold'));
-    assert.ok(compact.findToolbarButton('Italic'));
-    assert.ok(compact.findToolbarButton('Strikethrough'));
-    assert.ok(compact.findToolbarButton('Inline code'));
-    assert.ok(compact.findToolbarButton('Link'));
-    assert.ok(compact.findToolbarButton('Bullet list'));
-    assert.equal(compact.findToolbarButton('Numbered list'), undefined);
-    assert.equal(compact.findToolbarButton('Blockquote'), undefined);
-    assert.equal(compact.findToolbarButton('Insert divider'), undefined);
-    assert.equal(compact.findToolbarButton('Exit writing-system span'), undefined);
-
-    compact.selectText('Compact');
-    compact.clickToolbar('Bold');
-    assert.match(compact.editor.getText(), /\*\*Compact\*\*/);
-    compact.assertValidMarkdown('compact bold');
-    assert.deepEqual(compact.uncaughtErrors, []);
-  } finally {
-    compact.destroy();
-  }
-});
-
-test('8b. Toolbar variant: none', () => {
+test('8. Toolbar variant: none', () => {
   const none = mountTestEditor('Plain none mode.', { toolbar: 'none' });
   try {
     sameNode(none.container.querySelector('.fwmd-toolbar'), null);
@@ -1035,7 +1004,7 @@ test('8c. Read-only guard: initial editable: false', () => {
     ro.clickToolbar('Bold');
     ro.clickToolbar('Italic');
     ro.clickToolbar('Vernacular writing system');
-    ro.clickToolbar('Insert interlinear gloss');
+    ro.clickToolbar('Insert interlinear example');
 
     assert.equal(ro.editor.getText(), roText);
     assert.equal(ro.changes.length, 0);
@@ -1064,7 +1033,7 @@ test('8d. Read-only guard: dynamic setEditable(false) -> setEditable(true)', () 
     dyn.selectText('words');
     dyn.pressKey(dyn.pmEl(), 'b', { ctrlKey: true });
     dyn.clickToolbar('Bold');
-    dyn.clickToolbar('Insert interlinear gloss');
+    dyn.clickToolbar('Insert interlinear example');
     assert.equal(dyn.editor.getText(), dynText);
     assert.equal(dyn.changes.length, 0);
 

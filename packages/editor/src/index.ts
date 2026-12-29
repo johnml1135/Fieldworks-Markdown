@@ -3,7 +3,6 @@ export { glossSpans, type EditorViewState, type GlossSpan } from './view-state.j
 export { createFwmdEditor, createFwmdEditorState, type EditorStateOptions } from './editor.js';
 export { renderHoverContent } from './hover-sanitize.js';
 export {
-  CUSTOM_BLOCK_HTML_POLICY,
   HOVER_HTML_POLICY,
   renderSanitizedHtml,
   sanitizeHtmlToFragment,
@@ -144,9 +143,6 @@ export type {
   ActiveSpanInfo,
   AvailableWritingSystem,
   ControlsMode,
-  CustomBlockContext,
-  CustomBlockInstance,
-  CustomBlockRenderer,
   EditorChangeEvent,
   EditorCodeAction,
   EditorDiagnostic,

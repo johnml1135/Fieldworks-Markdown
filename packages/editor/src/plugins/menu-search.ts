@@ -1,4 +1,5 @@
 import type { EditorView } from 'prosemirror-view';
+import { fieldAt, setBlocked } from '../field.js';
 import { createFloatingOverlay } from './floating-overlay.js';
 import {
   buildMenuActions,
@@ -31,7 +32,7 @@ export function createMenuSearchController(options: {
   const input = doc.createElement('input');
   input.type = 'text';
   input.className = 'fwmd-menu-search-input';
-  input.placeholder = 'Search menus (table, gloss, source, bold…)';
+  input.placeholder = 'Search menus (table, example, markdown, bold…)';
   input.setAttribute('aria-label', 'Search menus');
 
   const list = doc.createElement('div');
@@ -42,9 +43,11 @@ export function createMenuSearchController(options: {
   pop.appendChild(list);
   doc.body.appendChild(pop);
 
+  /** The row Enter runs, always one that can be used; -1 when none can. */
   let selectedIndex = 0;
   let filtered: MenuAction[] = [];
-  let inField = false;
+  /** The field that had the keyboard when the search opened; its input has it from then. */
+  let field: Element | null = null;
 
   const overlay = createFloatingOverlay({
     doc,
@@ -59,8 +62,8 @@ export function createMenuSearchController(options: {
   });
 
   const runSelected = () => {
-    const chosen = filtered[selectedIndex] ?? filtered[0];
-    if (!chosen) return;
+    const chosen = filtered[selectedIndex];
+    if (!chosen || chosen.blocked) return;
     overlay.close('programmatic');
     const prevActive = doc.activeElement;
     chosen.run();
@@ -76,17 +79,22 @@ export function createMenuSearchController(options: {
     }
   };
 
+  const scrollToSelected = () => {
+    const row = list.children[selectedIndex] as HTMLElement | undefined;
+    row?.scrollIntoView?.({ block: 'nearest' });
+  };
+
   const renderList = () => {
     const ctx = getContext();
     const all = buildMenuActions({
       ...ctx,
-      inField,
+      fieldBlock: fieldAt(view, field)?.block,
       state: view.state,
       dispatch: view.dispatch,
       view,
     });
     filtered = filterMenuActions(all, input.value);
-    if (selectedIndex >= filtered.length) selectedIndex = 0;
+    if (!filtered[selectedIndex] || filtered[selectedIndex].blocked) selectedIndex = filtered.findIndex((a) => !a.blocked);
 
     list.textContent = '';
     if (filtered.length === 0) {
@@ -100,6 +108,7 @@ export function createMenuSearchController(options: {
     filtered.forEach((action, idx) => {
       const row = doc.createElement('button');
       row.type = 'button';
+      setBlocked(row, Boolean(action.blocked));
       row.className =
         idx === selectedIndex ? 'fwmd-menu-search-item is-selected' : 'fwmd-menu-search-item';
       row.setAttribute('role', 'option');
@@ -131,12 +140,27 @@ export function createMenuSearchController(options: {
       row.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (action.blocked) return;
         selectedIndex = idx;
         runSelected();
       });
 
       list.appendChild(row);
     });
+  };
+
+  /** Selects the next row that can be used, `by` 1 downwards or -1 upwards, going round at an end. */
+  const step = (by: 1 | -1) => {
+    if (selectedIndex < 0) return; // no row can be used
+    const count = filtered.length;
+    for (let k = 1; k <= count; k++) {
+      const i = (selectedIndex + by * k + count) % count;
+      if (filtered[i].blocked) continue;
+      selectedIndex = i;
+      renderList();
+      scrollToSelected();
+      return;
+    }
   };
 
   const open = (anchorEl?: HTMLElement) => {
@@ -147,8 +171,7 @@ export function createMenuSearchController(options: {
     }
     input.value = '';
     selectedIndex = 0;
-    const active = doc.activeElement;
-    inField = !!active && active !== view.dom && view.dom.contains(active);
+    field = fieldAt(view)?.element ?? null;
     renderList();
     overlay.open(() => {
       const target = anchorEl ?? getDefaultAnchor?.();
@@ -156,12 +179,15 @@ export function createMenuSearchController(options: {
       const r = view.dom.getBoundingClientRect();
       return { left: r.left, top: r.top, bottom: r.top };
     });
+    // Only now, as a hidden list cannot scroll.
+    scrollToSelected();
     input.focus();
   };
 
   input.addEventListener('input', () => {
     selectedIndex = 0;
     renderList();
+    scrollToSelected();
   });
 
   input.addEventListener('keydown', (e) => {
@@ -171,24 +197,9 @@ export function createMenuSearchController(options: {
       overlay.close('escape');
       return;
     }
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      if (filtered.length > 0) {
-        selectedIndex = (selectedIndex + 1) % filtered.length;
-        renderList();
-        const sel = list.children[selectedIndex] as HTMLElement | undefined;
-        sel?.scrollIntoView?.({ block: 'nearest' });
-      }
-      return;
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (filtered.length > 0) {
-        selectedIndex = (selectedIndex - 1 + filtered.length) % filtered.length;
-        renderList();
-        const sel = list.children[selectedIndex] as HTMLElement | undefined;
-        sel?.scrollIntoView?.({ block: 'nearest' });
-      }
+      step(e.key === 'ArrowDown' ? 1 : -1);
       return;
     }
     if (e.key === 'Enter') {

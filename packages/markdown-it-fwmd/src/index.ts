@@ -8,4 +8,5 @@ export { resolveWritingSystem, matchWritingSystem, parseFrontMatter } from './ws
 export type { ResolvedWs, WsMatch, WsMatchReason, KeyboardRef, Meta } from './ws.js';
 export { trackPositions, checkSegments, placeLines, alignLine, cellsOf, same } from './positions.js';
 export type { Tracked, LineEntry, OpenItem, TableCellMeta, SpanRange } from './positions.js';
-export { noteLabelEnd, noteKey } from './notes.js';
+export { noteLabelEnd, noteKey, definitionRule as noteDefinitionRule, referenceRule as noteReferenceRule, keepLineEnds } from './notes.js';
+export type { NoteRef } from './notes.js';

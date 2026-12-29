@@ -215,7 +215,7 @@ async function open({ size: [width, height], text, dark, hover }) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   const theme = dark ? Object.entries(DARK).map(([k, v]) => `--vscode-${k}:${v}`).join(';') : '';
-  const init = { type: 'init', text, editable: true, writingSystems: {}, diagnostics: [], diagnosticsVersion: 0, customBlockLanguages: [] };
+  const init = { type: 'init', text, editable: true, writingSystems: {}, diagnostics: [], diagnosticsVersion: 0 };
   const html = `<!doctype html><html style="${theme}"><meta charset="utf-8"><link rel="stylesheet" href="${pathToFileURL(join(dist, 'webview.css'))}">
 <body class="${dark ? 'vscode-dark' : 'vscode-light'}"><div id="app"></div><script>
 const reply = (m) => setTimeout(() => postMessage(m, '*'));
