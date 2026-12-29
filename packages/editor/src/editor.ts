@@ -268,11 +268,6 @@ function buildFwmdKeymap() {
   });
 }
 
-/**
- * prosemirror-view prevents Enter, Escape, Mod-B and Mod-I even when nothing uses them. This plugin comes last,
- * so it sees only keys that no handler took, and marks them for a host that asks whether the editor used a key.
- * In a code block it marks every shortcut of the editor, so that the host does not act on a formatting key.
- */
 const GLOSS_INPUT_SELECTOR = '.fwmd-flex-cell-input, textarea.fwmd-gloss-raw';
 
 function hasBlockAtomSelection(state: EditorState): boolean {
@@ -293,6 +288,9 @@ function selectedBlockGuard(
       const dom = editorView.dom;
       const doc = dom.ownerDocument;
       let locked = false;
+      let dropped = false;
+      let pendingMouseUnlock = false;
+      let pendingOutsideSync = false;
 
       const isGlossInput = (node: EventTarget | null): boolean => {
         const el = node as Element | null;
@@ -310,8 +308,10 @@ function selectedBlockGuard(
       };
 
       const sync = () => {
+        const blockSelected = hasBlockAtomSelection(editorView.state);
+        if (!blockSelected) dropped = false;
         const shouldLock =
-          isEditable() && hasBlockAtomSelection(editorView.state) && !isGlossInput(doc.activeElement);
+          isEditable() && blockSelected && !isGlossInput(doc.activeElement) && !dropped;
         if (shouldLock && !locked) {
           const nodeDom = editorView.nodeDOM(editorView.state.selection.from) as Element | null;
           if (nodeDom && typeof nodeDom.classList?.add === 'function') {
@@ -329,13 +329,31 @@ function selectedBlockGuard(
         }
       };
 
-      const onMouseDown = (event: Event) => {
-        if (locked && isEditable() && isGlossInput(event.target)) {
-          unlockForInput();
+      const onMouseDown = (event: MouseEvent) => {
+        if (event.button !== 0 || !isEditable()) return;
+        if (isGlossInput(event.target)) {
+          if (locked) {
+            dropped = false;
+            pendingMouseUnlock = true;
+            unlockForInput();
+          }
+        } else {
+          dropped = false;
+          pendingOutsideSync = true;
+        }
+      };
+
+      const onMouseUp = () => {
+        const shouldSync = pendingMouseUnlock || pendingOutsideSync;
+        pendingMouseUnlock = false;
+        pendingOutsideSync = false;
+        if (shouldSync && !isGlossInput(doc.activeElement)) {
+          sync();
         }
       };
 
       const onFocusIn = (event: Event) => {
+        dropped = false;
         if (locked && isEditable() && isGlossInput(event.target)) {
           unlockForInput();
         }
@@ -343,10 +361,18 @@ function selectedBlockGuard(
 
       const onFocusOut = (event: FocusEvent) => {
         if (!isGlossInput(event.target) || isGlossInput(event.relatedTarget)) return;
+        // Focus leaving the frame (e.g. command palette, sidebar, window switch) keeps the cell
+        // editable so view-state.ts droppedSurface can restore the caret when focus returns.
+        if (!event.relatedTarget) {
+          dropped = true;
+          return;
+        }
+        dropped = false;
         sync();
       };
 
       dom.addEventListener('mousedown', onMouseDown, true);
+      doc.addEventListener('mouseup', onMouseUp, true);
       dom.addEventListener('focusin', onFocusIn, true);
       dom.addEventListener('focusout', onFocusOut, true);
       const unsubscribe = subscribeEditable?.(sync);
@@ -357,15 +383,21 @@ function selectedBlockGuard(
         destroy() {
           unsubscribe?.();
           dom.removeEventListener('mousedown', onMouseDown, true);
+          doc.removeEventListener('mouseup', onMouseUp, true);
           dom.removeEventListener('focusin', onFocusIn, true);
           dom.removeEventListener('focusout', onFocusOut, true);
-          dom.classList.remove('fwmd-block-selected');
+          apply(false);
         },
       };
     },
   });
 }
 
+/**
+ * prosemirror-view prevents Enter, Escape, Mod-B and Mod-I even when nothing uses them. This plugin comes last,
+ * so it sees only keys that no handler took, and marks them for a host that asks whether the editor used a key.
+ * In a code block it marks every shortcut of the editor, so that the host does not act on a formatting key.
+ */
 function unusedKeys(): Plugin {
   const inCode = Object.values<EditorAction>(ACTIONS).filter((action) => !action.listOnly);
   return new Plugin({

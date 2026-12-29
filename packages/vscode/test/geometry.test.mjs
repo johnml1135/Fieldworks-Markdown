@@ -2395,6 +2395,79 @@ test('typing at an example or raw HTML directly after a standalone attr_line lea
   }
 });
 
+test('selectedBlockGuard keeps outline on right-click and aborted drag, and keeps cell editable on focus drop (#264)', { skip: skipReason }, async () => {
+  const doc = `Pre.\n\n${GOOD_EXAMPLE}\n\n${GOOD_EXAMPLE}\n`;
+  const h = await openForTyping(doc, 'guard-p2');
+  try {
+    const clickAt = async (x, y, button = 'left') => {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await h.page.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 });
+      }
+    };
+    const [ex, ey] = await h.page.eval(`
+      const el = document.querySelectorAll('.fwmd-gloss')[1];
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return [r.left + 4, r.top + Math.min(r.height / 2, 8)];
+    `);
+    const [cx, cy] = await h.page.eval(`
+      const el = document.querySelectorAll('.fwmd-gloss')[0].querySelector('.fwmd-flex-cell-input[data-fwmd-cell="tx"]');
+      const r = el.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    `);
+
+    // Select gloss[1].
+    await clickAt(ex, ey);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal((await h.selected())?.[1], 'solid');
+
+    // P2 #1a: right-click on a gloss cell keeps gloss[1] outlined and cells locked.
+    await clickAt(cx, cy, 'right');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal((await h.selected())?.[1], 'solid');
+    assert.equal(
+      await h.page.eval(`return document.querySelectorAll('.fwmd-gloss')[0].querySelector('.fwmd-flex-cell-input[data-fwmd-cell="tx"]').contentEditable;`),
+      'false',
+    );
+
+    // P2 #1b: aborted left-press on a cell that releases without focusing a cell re-locks on mouseup.
+    await h.page.eval(`
+      const el = document.querySelectorAll('.fwmd-gloss')[0].querySelector('.fwmd-flex-cell-input[data-fwmd-cell="tx"]');
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }));
+    `);
+    assert.equal((await h.selected())?.[1], 'solid');
+    assert.equal(
+      await h.page.eval(`return document.querySelectorAll('.fwmd-gloss')[0].querySelector('.fwmd-flex-cell-input[data-fwmd-cell="tx"]').contentEditable;`),
+      'false',
+    );
+
+    // P2 #2: click into gloss[0] cell, simulate focus dropping to document.body (relatedTarget: null);
+    // the cell must stay editable so focusDroppedSurface can restore the caret.
+    await clickAt(cx, cy);
+    await new Promise((r) => setTimeout(r, 100));
+    const cellStateAfterDrop = await h.page.eval(`
+      const cell = document.querySelectorAll('.fwmd-gloss')[0].querySelector('.fwmd-flex-cell-input[data-fwmd-cell="tx"]');
+      cell.blur();
+      return {
+        ce: cell.contentEditable,
+        locked: document.querySelector('.fwmd-pm').classList.contains('fwmd-block-selected'),
+      };
+    `);
+    assert.equal(cellStateAfterDrop.ce, 'true');
+    assert.equal(cellStateAfterDrop.locked, false);
+
+    // Re-clicking gloss[1] edge re-locks and restores solid outline; typing still leaves Pre. alone.
+    await clickAt(ex, ey);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal((await h.selected())?.[1], 'solid');
+    await h.type('q');
+    assert.equal(await h.text(), doc);
+  } finally {
+    await h.close();
+  }
+});
+
 /** Composes 'ka' as an input method does, on a computer slow enough that no frame comes between the events. */
 async function compose({ page }, key, first = () => {}) {
   await page.send('Emulation.setCPUThrottlingRate', { rate: 8 });
