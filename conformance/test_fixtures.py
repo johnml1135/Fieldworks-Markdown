@@ -147,7 +147,7 @@ def test_latex_smoke():
 
 def test_latex_group_and_script_fonts():
     out = _latex("l2-example-group")
-    for needle in ("\\begin{exe}", "\\begin{xlist}", "\\end{xlist}", "\\ref{ex-b}", "\\label{ex-group}"):
+    for needle in ("\\begin{exe}", "\\begin{xlist}", "\\end{xlist}", "(\\ref{ex-b})", "\\label{ex-group}"):
         assert needle in out, needle
     out = _latex("l1-font-by-script")
     for needle in ("\\usepackage{fontspec}", "Abyssinica SIL", "Ezra SIL", "Doulos SIL"):
@@ -809,6 +809,21 @@ def test_xelatex_compile(tmp_path):
         "\\ft-en  'The children are reading.'\n"
         "\\nt-en  A note below the translation.\n"
         "```\n\n"
+        "::: {.example #ex-grp}\n\n"
+        "```{.gloss #ex-grp-a}\n"
+        "\\tx-tr  evda\n"
+        "\\mb-tr  ev-da\n"
+        "\\ge-en  house-LOC\n"
+        "\\ft-en  'at home'\n"
+        "```\n\n"
+        "```{.gloss #ex-grp-b}\n"
+        "\\tx-tr  evde\n"
+        "\\mb-tr  ev-de\n"
+        "\\ge-en  house-LOC\n"
+        "\\ft-en  'at home'\n"
+        "```\n\n"
+        ":::\n\n"
+        "Refs: [(1)](#ex-glll) and [(2b)](#ex-grp-b).\n\n"
         "```{.gloss #ex-star judgement=\"*\"}\n"
         "\\tx-tr  evda\n"
         "\\mb-tr  ev-da\n"
@@ -855,6 +870,8 @@ def test_xelatex_compile(tmp_path):
     assert "\\gll " in star_block and "\\begin{flushleft}" not in star_block, star_block
     hash_block = tex.split("\\ex[\\#]{\\label{ex-hash}\n", 1)[1].split("\\end{exe}", 1)[0]
     assert "\\glll " in hash_block and "\\begin{flushleft}" not in hash_block, hash_block
+    assert "(\\ref{ex-glll})" in tex, tex
+    assert "(\\ref{ex-grp-b})" in tex, tex
     assert tex.count("\\begin{flushleft}") == 1, tex
 
     tex_path = tmp_path / "doc.tex"
@@ -872,3 +889,10 @@ def test_xelatex_compile(tmp_path):
     assert not missing, "\n".join(missing)
     underfull = [line for line in log.splitlines() if "Underfull \\hbox (badness 10000)" in line]
     assert not underfull, "\n".join(underfull)
+    aux = (tmp_path / "doc.aux").read_text(encoding="utf-8")
+    labels = dict(re.findall(r"\\newlabel\{([^}]+)\}\{\{([^}]*)\}", aux))
+    for label_id in ("ex-glll", "ex-grp", "ex-grp-a", "ex-grp-b"):
+        assert label_id in labels, f"missing \\newlabel{{{label_id}}} in doc.aux:\n{aux}"
+        assert "(" not in labels[label_id] and ")" not in labels[label_id], (
+            f"gb4e label {label_id}={labels[label_id]!r} unexpectedly contains parentheses"
+        )

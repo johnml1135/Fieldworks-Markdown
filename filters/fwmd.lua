@@ -1729,7 +1729,7 @@ local function on_link(el, line, loc)
   if not id then return nil end
   local n = gloss_numbers[id]
   if n then
-    if is_latex() then return pandoc.RawInline('latex', '\\ref{' .. id .. '}') end
+    if is_latex() then return pandoc.RawInline('latex', '(\\ref{' .. id .. '})') end
     el.content = { pandoc.Str('(' .. n .. ')') }
     return el
   end
