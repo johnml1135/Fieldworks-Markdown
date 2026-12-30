@@ -2,6 +2,21 @@
 
 All notable changes to this package. 0.2.0 is on npm; later entries ship with the repository releases.
 
+## [0.12.0] - 2026-12-29
+
+**Added**
+
+- Added optional `judgement="..."` attribute on `{.gloss}` blocks (e.g. `*`, `?`, `??`, `#`) across `filters/fwmd.lua`, `markdown-it-fwmd`, `gloss.css`, `runs`, and the spec (`conformance/bundle.json` updated to 177 fixtures). Emits `fwmd.gloss.bad-judgement` (error on empty/whitespace values) and `fwmd.gloss.duplicate-judgement` (warning when `\tx` also starts with `*`, `?`, or `#`), renders `data-judgement` and `<span class="gloss-judgement">` in a 2-column CSS grid, exports `\ex[<escaped>]{...}` in LaTeX and a prefix in plain/DOCX output, and skips vernacular runs when `judgement` contains `*`. (#294, #300)
+- Added `font-files:` support in front matter (`path`, `regular`, `bold`, `italic`, `bold-italic`; exported `FontFiles` type and `WsProps.fontFiles` / `ResolvedWs.fontFiles`) with `\`→`/` path normalization and metachar sanitization, Pandoc Lua + `markdown-it-fwmd` parity including nested YAML inline flow maps, `\glll` 3-line alignment with `\ps` across source orders, compact `gb4e` spacing with `\trans` trailing `\\` before `\nt`, inline `Code` writing-system font switching with TeX ligature breaking, and a CI XeLaTeX/TinyTeX compile test. (#296, #301)
+
+**Changed**
+
+- Gloss phrase rows (`\ft`, `\lt`, `\nt`) now render as `<p class="ft|lt|nt">` elements outside `<table class="gloss">` inside `<div class="gloss">` so long notes and translations never inflate morpheme columns (`filters/fwmd.lua`, `markdown-it-fwmd`, `gloss.css`, spec R-L2-6/R-L2-10). (#295, #299)
+
+**Fixed**
+
+- LaTeX example references now emit `(\ref{id})` instead of bare `\ref{id}`, matching HTML output `(1)` / `(2b)`. (#303, #304)
+
 ## [0.11.0] - 2026-12-29
 
 **Added**

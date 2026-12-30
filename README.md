@@ -41,8 +41,8 @@ The VS Code extension has moved into [Vern](https://github.com/johnml1135/vern) 
 
 | Package | Version | Role |
 |---|---|---|
-| [`markdown-it-fwmd`](packages/markdown-it-fwmd/README.md) | `0.11.0` | markdown-it plugin, `check()`, `trackPositions()`, writing-system resolution (`hostWs`, `canonicalizeBcp47`), `./runs` (`canSkipFindCuts`, `updateCuts`), standalone `./gloss` parser (including full-interlinear rows), `./gloss.css`, and `fwmd-html` CLI |
-| [`@fwmd/editor`](packages/editor/README.md) | `0.11.0` | Host-agnostic ProseMirror WYSIWYG editor (slim `fewer`/`more` controls, writing-system dropdown, link bubble & picker, owner-scoped decorations, missing-font notice, FLEx gloss grid with full-interlinear rows, `Alt+/` menu search) |
+| [`markdown-it-fwmd`](packages/markdown-it-fwmd/README.md) | `0.12.0` | markdown-it plugin, `check()`, `trackPositions()`, writing-system resolution (`hostWs`, `canonicalizeBcp47`), `./runs` (`canSkipFindCuts`, `updateCuts`), standalone `./gloss` parser (including full-interlinear rows), `./gloss.css`, and `fwmd-html` CLI |
+| [`@fwmd/editor`](packages/editor/README.md) | `0.12.0` | Host-agnostic ProseMirror WYSIWYG editor (slim `fewer`/`more` controls, writing-system dropdown, link bubble & picker, owner-scoped decorations, missing-font notice, FLEx gloss grid with full-interlinear rows, `Alt+/` menu search) |
 
 ## Conformance levels
 
